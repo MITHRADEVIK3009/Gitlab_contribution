@@ -83,8 +83,9 @@ module GitlabSubscriptions
 
     PREMIUM_FEATURES = %i[
       ai_chat
-      adjourned_deletion_for_projects_and_groups
       admin_audit_log
+      agent_managed_resources
+      agentic_chat
       auditor_user
       blocking_merge_requests
       board_assignee_lists
@@ -96,6 +97,7 @@ module GitlabSubscriptions
       cluster_deployments
       code_owner_approval_required
       code_suggestions
+      combined_project_analytics_dashboards
       commit_committer_check
       commit_committer_name_check
       compliance_framework
@@ -126,6 +128,7 @@ module GitlabSubscriptions
       group_allowed_email_domains
       group_coverage_reports
       group_forking_protection
+      group_level_analytics_dashboard
       group_level_compliance_dashboard
       group_milestone_project_releases
       group_project_templates
@@ -149,10 +152,12 @@ module GitlabSubscriptions
       microsoft_group_sync
       operations_dashboard
       package_forwarding
+      packages_virtual_registry
       pages_size_limit
       pages_multiple_versions
       productivity_analytics
       project_aliases
+      project_level_analytics_dashboard
       protected_environments
       reject_non_dco_commits
       reject_unsigned_commits
@@ -165,6 +170,7 @@ module GitlabSubscriptions
       ssh_certificates
       swimlanes
       target_branch_rules
+      troubleshoot_job
       type_of_work_analytics
       minimal_access_role
       unprotection_restrictions
@@ -186,38 +192,46 @@ module GitlabSubscriptions
       default_roles_assignees
       ci_component_usages_in_projects
       branch_rule_squash_options
+      work_item_status
+      glab_ask_git_command
+      generate_commit_message
+      summarize_new_merge_request
+      summarize_review
+      generate_description
+      summarize_comments
+      review_merge_request
+      board_status_lists
+      disable_invite_members
+      self_hosted_models
     ].freeze
 
     ULTIMATE_FEATURES = %i[
       ai_agents
       ai_config_chat
       ai_features
-      ai_review_mr
       ai_workflows
       amazon_q
       api_discovery
       api_fuzzing
       auto_rollback
-      glab_ask_git_command
       cluster_receptive_agents
       cluster_image_scanning
       external_status_checks
-      combined_project_analytics_dashboards
       compliance_pipeline_configuration
+      container_registry_immutable_tag_rules
       container_scanning
       credentials_inventory
       custom_roles
       dast
       dependency_scanning
       dora4_analytics
+      description_composer
       enterprise_templates
       environment_alerts
       evaluate_group_level_compliance_pipeline
       explain_code
       external_audit_events
       experimental_features
-      generate_description
-      generate_commit_message
       generate_test_file
       ai_generate_cube_query
       git_abuse_rate_limit
@@ -227,7 +241,6 @@ module GitlabSubscriptions
       project_level_compliance_dashboard
       project_level_compliance_adherence_report
       project_level_compliance_violations_report
-      group_level_analytics_dashboard
       incident_management
       inline_codequality
       insights
@@ -238,18 +251,19 @@ module GitlabSubscriptions
       jira_issue_association_enforcement
       kubernetes_cluster_vulnerabilities
       license_scanning
+      native_secrets_management
       okrs
       personal_access_token_expiration_policy
       secret_push_protection
       product_analytics
       project_quality_summary
-      project_level_analytics_dashboard
       quality_management
       release_evidence_test_artifacts
       report_approver_rules
       required_ci_templates
       requirements
       runner_maintenance_note
+      runner_maintenance_note_for_namespace
       runner_performance_insights
       runner_performance_insights_for_namespace
       runner_upgrade_management
@@ -262,23 +276,22 @@ module GitlabSubscriptions
       secret_detection
       security_configuration_in_ui
       security_dashboard
+      security_inventory
+      security_labels
       security_on_demand_scans
       security_orchestration_policies
       security_training
       ssh_key_expiration_policy
       summarize_mr_changes
-      summarize_my_mr_code_review
-      summarize_new_merge_request
-      summarize_comments
       stale_runner_cleanup_for_namespace
       status_page
       suggested_reviewers
       subepics
       observability
-      troubleshoot_job
       unique_project_download_limit
       vulnerability_finding_signatures
       container_scanning_for_registry
+      secret_detection_validity_checks
       security_exclusions
       security_scans_api
       observability_alerts

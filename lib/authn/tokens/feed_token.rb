@@ -4,7 +4,10 @@ module Authn
   module Tokens
     class FeedToken
       def self.prefix?(plaintext)
-        plaintext.start_with?(::User::FEED_TOKEN_PREFIX)
+        feed_token_prefixes = [::User.prefix_for_feed_token,
+          ::User::FEED_TOKEN_PREFIX].uniq
+
+        plaintext.start_with?(*feed_token_prefixes)
       end
 
       attr_reader :revocable, :source

@@ -8,6 +8,9 @@ query complianceFrameworksGroupProjects(
   $first: Int
   $last: Int
   $project: String
+  $ids: [ID!]
+  $includeArchived: Boolean
+  $archivedOnly: Boolean
   $frameworks: [ComplianceManagementFrameworkID!]!
   $frameworksNot: [ComplianceManagementFrameworkID!]!
   $presenceFilter: ComplianceFrameworkPresenceFilter
@@ -21,6 +24,10 @@ query complianceFrameworksGroupProjects(
       first: $first
       last: $last
       search: $project
+      ids: $ids
+      sort: FULL_PATH_ASC
+      includeArchived: $includeArchived
+      archivedOnly: $archivedOnly
       complianceFrameworkFilters: {
         ids: $frameworks
         not: { ids: $frameworksNot }

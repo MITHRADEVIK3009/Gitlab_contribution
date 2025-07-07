@@ -23,6 +23,16 @@ RSpec.describe Issuables::CustomFields::CreateService, feature_category: :team_p
       expect(custom_field.created_by_id).to eq(user.id)
     end
 
+    it "triggers an internal event" do
+      expect do
+        response.payload[:custom_field]
+      end.to trigger_internal_events('create_custom_field_in_group_settings').with(
+        namespace: group,
+        user: user,
+        additional_properties: { label: params[:field_type] }
+      )
+    end
+
     context 'when setting select options' do
       let(:params) do
         {
@@ -43,6 +53,24 @@ RSpec.describe Issuables::CustomFields::CreateService, feature_category: :team_p
           have_attributes(id: a_kind_of(Integer), value: 'option2', position: 1)
         ])
       end
+
+      context 'when there are duplicate options' do
+        let(:params) do
+          {
+            name: 'my custom field',
+            field_type: 'single_select',
+            select_options: [
+              { value: 'option1' },
+              { value: 'option1' }
+            ]
+          }
+        end
+
+        it 'returns an error' do
+          expect(response).to be_error
+          expect(response.message).to contain_exactly('Select options value has already been taken')
+        end
+      end
     end
 
     context 'when setting work item types' do
@@ -54,8 +82,8 @@ RSpec.describe Issuables::CustomFields::CreateService, feature_category: :team_p
           name: 'my custom field',
           field_type: 'single_select',
           work_item_type_ids: [
-            task_type.correct_id,
-            issue_type.correct_id
+            task_type.id,
+            issue_type.id
           ]
         }
       end
@@ -92,17 +120,6 @@ RSpec.describe Issuables::CustomFields::CreateService, feature_category: :team_p
     it 'returns an error' do
       expect(response).to be_error
       expect(response.message).to eq(described_class::NotAuthorizedError.message)
-    end
-  end
-
-  context 'when custom_fields_feature is disabled' do
-    before do
-      stub_feature_flags(custom_fields_feature: false)
-    end
-
-    it 'returns an error' do
-      expect(response).to be_error
-      expect(response.message).to eq(described_class::FeatureNotAvailableError.message)
     end
   end
 

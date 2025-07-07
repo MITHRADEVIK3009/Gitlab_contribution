@@ -4,6 +4,7 @@ module EE
   module Types
     module ProjectType
       extend ActiveSupport::Concern
+      extend ::Gitlab::Utils::Override
 
       prepended do
         field :security_scanners, ::Types::SecurityScanners,
@@ -16,11 +17,18 @@ module EE
           description: 'List of security training providers for the project',
           resolver: ::Resolvers::SecurityTrainingProvidersResolver
 
+        field :vulnerability_archives, [::Types::Vulnerabilities::ArchiveType],
+          null: true,
+          description: 'All vulnerability archives of the project.',
+          experiment: { milestone: '17.9' },
+          resolver: ::Resolvers::Vulnerabilities::ArchivesResolver
+
         field :vulnerabilities, ::Types::VulnerabilityType.connection_type,
           null: true,
           extras: [:lookahead],
           description: 'Vulnerabilities reported on the project.',
-          resolver: ::Resolvers::VulnerabilitiesResolver
+          resolver: ::Resolvers::VulnerabilitiesResolver,
+          scopes: [:api, :read_api, :ai_workflows]
 
         field :vulnerability_scanners, ::Types::VulnerabilityScannerType.connection_type,
           null: true,
@@ -31,6 +39,13 @@ module EE
           null: true,
           description: 'The historical number of vulnerabilities per day for the project.',
           resolver: ::Resolvers::VulnerabilitiesCountPerDayResolver
+
+        field :vulnerability_statistic, ::Types::Security::VulnerabilityStatisticType,
+          null: true,
+          description: 'Counts for each vulnerability severity in the project.',
+          authorize: :read_vulnerability_statistics,
+          skip_type_authorization: :read_vulnerability_statistics,
+          experiment: { milestone: '18.0' }
 
         field :vulnerability_severities_count, ::Types::VulnerabilitySeveritiesCountType,
           null: true,
@@ -54,7 +69,11 @@ module EE
 
         field :compliance_frameworks, ::Types::ComplianceManagement::ComplianceFrameworkType.connection_type,
           description: 'Compliance frameworks associated with the project.',
-          null: true
+          null: true do
+            argument :sort, ::Types::ComplianceManagement::ComplianceFrameworkSortEnum,
+              required: false,
+              description: 'Sort compliance frameworks by the criteria.'
+          end
 
         field :merge_request_violations,
           ::Types::ComplianceManagement::MergeRequests::ComplianceViolationType.connection_type,
@@ -69,6 +88,22 @@ module EE
           description: 'Compliance standards adherence for the project.',
           resolver: ::Resolvers::Projects::ComplianceStandards::ProjectAdherenceResolver,
           authorize: :read_compliance_adherence_report
+
+        field :compliance_control_status,
+          ::Types::ComplianceManagement::ComplianceFramework::ProjectControlStatusType.connection_type,
+          null: true,
+          description: 'Compliance control statuses for a project.',
+          resolver: ::Resolvers::ComplianceManagement::ComplianceFramework::ProjectControlStatusResolver,
+          authorize: :read_compliance_adherence_report,
+          experiment: { milestone: '17.11' }
+
+        field :compliance_requirement_statuses,
+          ::Types::ComplianceManagement::ComplianceFramework::ProjectRequirementStatusType.connection_type,
+          null: true,
+          description: 'Compliance requirement statuses for a project.',
+          resolver: ::Resolvers::ComplianceManagement::ComplianceFramework::ProjectRequirementStatusResolver,
+          authorize: :read_compliance_adherence_report,
+          experiment: { milestone: '18.0' }
 
         field :security_dashboard_path, GraphQL::Types::String,
           description: "Path to project's security dashboard.",
@@ -194,6 +229,14 @@ module EE
           extras: [:lookahead],
           resolver: ::Resolvers::PathLocksResolver
 
+        field :security_policies,
+          ::Types::SecurityOrchestration::SecurityPolicyType.connection_type,
+          calls_gitaly: true,
+          null: true,
+          description: 'All security policies of the project.',
+          resolver: ::Resolvers::SecurityOrchestration::SecurityPolicyResolver,
+          experiment: { milestone: '18.1' }
+
         field :vulnerability_management_policies,
           ::Types::Security::VulnerabilityManagementPolicyType.connection_type,
           calls_gitaly: true,
@@ -208,6 +251,13 @@ module EE
           null: true,
           description: 'Pipeline Execution Policies of the project.',
           resolver: ::Resolvers::SecurityOrchestration::PipelineExecutionPolicyResolver
+
+        field :pipeline_execution_schedule_policies,
+          ::Types::SecurityOrchestration::PipelineExecutionSchedulePolicyType.connection_type,
+          calls_gitaly: true,
+          null: true,
+          description: 'Pipeline Execution Schedule Policies of the namespace.',
+          resolver: ::Resolvers::SecurityOrchestration::PipelineExecutionSchedulePolicyResolver
 
         field :scan_execution_policies,
           ::Types::SecurityOrchestration::ScanExecutionPolicyType.connection_type,
@@ -261,7 +311,7 @@ module EE
           resolver: ::Resolvers::SecurityOrchestration::SecurityPolicyProjectSuggestionsResolver
 
         field :dora,
-          ::Types::DoraType,
+          ::Types::Analytics::Dora::DoraType,
           null: true,
           method: :itself,
           description: "Project's DORA metrics."
@@ -312,7 +362,7 @@ module EE
         field :duo_workflow_status_check, ::Types::Ai::DuoWorkflows::EnablementType,
           null: true,
           experiment: { milestone: '17.7' },
-          description: 'Indicates whether GitLab Duo Workflow is enabled for the project.'
+          description: 'Indicates whether Duo Agent Platform is enabled for the project.'
 
         field :gitlab_subscriptions_preview_billable_user_change,
           ::Types::GitlabSubscriptions::PreviewBillableUserChangeType,
@@ -321,19 +371,19 @@ module EE
           description: 'Preview Billable User Changes',
           resolver: ::Resolvers::GitlabSubscriptions::PreviewBillableUserChangeResolver
 
-        field :customizable_dashboards, ::Types::ProductAnalytics::DashboardType.connection_type,
+        field :customizable_dashboards, ::Types::Analytics::Dashboards::DashboardType.connection_type,
           description: 'Customizable dashboards for the project.',
           null: true,
           calls_gitaly: true,
           experiment: { milestone: '15.6' },
-          resolver: ::Resolvers::ProductAnalytics::DashboardsResolver
+          resolver: ::Resolvers::Analytics::Dashboards::DashboardsResolver
 
-        field :customizable_dashboard_visualizations, ::Types::ProductAnalytics::VisualizationType.connection_type,
+        field :customizable_dashboard_visualizations, ::Types::Analytics::Dashboards::VisualizationType.connection_type,
           description: 'Visualizations of the project or associated configuration project.',
           null: true,
           calls_gitaly: true,
           experiment: { milestone: '16.1' },
-          resolver: ::Resolvers::ProductAnalytics::VisualizationsResolver
+          resolver: ::Resolvers::Analytics::Dashboards::VisualizationsResolver
 
         field :product_analytics_state, ::Types::ProductAnalytics::StateEnum,
           description: 'Current state of the product analytics stack for this project.' \
@@ -366,6 +416,15 @@ module EE
           description: 'Software dependencies used by the project.',
           resolver: ::Resolvers::Sbom::DependenciesResolver
 
+        field :dependency_paths,
+          ::Types::Sbom::DependencyPathPage,
+          null: true,
+          authorize: :read_dependency,
+          description: 'Ancestor dependency paths for a dependency used by the project. \
+          Returns `null` if `dependency_graph_graphql` feature flag is disabled.',
+          resolver: ::Resolvers::Sbom::DependencyPathsResolver,
+          experiment: { milestone: '17.10' }
+
         field :components,
           [::Types::Sbom::ComponentType],
           null: true,
@@ -373,6 +432,14 @@ module EE
           description: 'Find software dependencies by name.',
           resolver: ::Resolvers::Sbom::ComponentResolver,
           experiment: { milestone: '17.9' }
+
+        field :component_versions,
+          ::Types::Sbom::ComponentVersionType.connection_type,
+          null: false,
+          authorize: :read_dependency,
+          description: 'Find software dependency versions by component name.',
+          resolver: ::Resolvers::Sbom::ComponentVersionResolver,
+          experiment: { milestone: '17.10' }
 
         field :merge_requests_disable_committers_approval, GraphQL::Types::Boolean,
           null: false,
@@ -386,12 +453,19 @@ module EE
         field :pre_receive_secret_detection_enabled, GraphQL::Types::Boolean,
           null: true,
           description: 'Indicates whether Secret Push Protection is on or not for the project.',
+          method: :secret_push_protection_enabled,
           authorize: :read_secret_push_protection_info
 
         field :secret_push_protection_enabled, GraphQL::Types::Boolean,
           null: true,
           description: 'Indicates whether Secret Push Protection is on or not for the project.',
           authorize: :read_secret_push_protection_info
+
+        field :container_scanning_for_registry_enabled, GraphQL::Types::Boolean,
+          null: true,
+          description: 'Indicates whether Container Scanning for Registry is enabled or not for the project. ' \
+            'Returns `null` if unauthorized.',
+          authorize: :read_security_configuration
 
         field :prevent_merge_without_jira_issue_enabled, GraphQL::Types::Boolean,
           null: false,
@@ -413,6 +487,8 @@ module EE
         field :member_roles, ::Types::MemberRoles::MemberRoleType.connection_type,
           null: true, description: 'Member roles available for the group.',
           resolver: ::Resolvers::MemberRoles::RolesResolver,
+          authorize: :read_member_role,
+          skip_type_authorization: :read_member_role,
           experiment: { milestone: '16.5' }
 
         field :ci_subscriptions_projects,
@@ -493,22 +569,6 @@ module EE
           description: 'Aggregated usage counts within the project',
           experiment: { milestone: '17.2' }
 
-        field :marked_for_deletion_on, ::Types::TimeType,
-          null: true,
-          description: 'Date when project was scheduled to be deleted.',
-          experiment: { milestone: '16.10' }
-
-        field :is_adjourned_deletion_enabled, GraphQL::Types::Boolean,
-          null: false,
-          description: 'Indicates if delayed project deletion is enabled.',
-          method: :adjourned_deletion?,
-          experiment: { milestone: '16.11' }
-
-        field :permanent_deletion_date, GraphQL::Types::String,
-          null: true,
-          description: 'Date when project will be deleted if delayed project deletion is enabled.',
-          experiment: { milestone: '16.11' }
-
         field :saved_replies,
           ::Types::Projects::SavedReplyType.connection_type,
           null: true,
@@ -527,7 +587,6 @@ module EE
         field :pending_member_approvals,
           EE::Types::GitlabSubscriptions::MemberManagement::MemberApprovalType.connection_type,
           null: true,
-          experiment: { milestone: '17.3' },
           resolver: ::Resolvers::GitlabSubscriptions::MemberManagement::MemberApprovalResolver,
           description: 'Pending member promotions of the project.'
 
@@ -574,6 +633,17 @@ module EE
         field :target_branch_rules, ::Types::Projects::TargetBranchRuleType.connection_type,
           null: true,
           description: 'Target branch rules of the project.'
+
+        field :analyzer_statuses, [::Types::Security::AnalyzerProjectStatusType],
+          null: true,
+          description: 'Status for all analyzers in the project.',
+          experiment: { milestone: '18.0' }
+
+        field :duo_agentic_chat_available, ::GraphQL::Types::Boolean,
+          null: true,
+          resolver: ::Resolvers::Ai::ProjectAgenticChatAccessResolver,
+          experiment: { milestone: '18.1' },
+          description: 'User access to Duo agentic Chat feature.'
       end
 
       def tracking_key
@@ -611,9 +681,9 @@ module EE
         Rails.application.routes.url_helpers.project_security_dashboard_index_path(object)
       end
 
-      def compliance_frameworks
+      def compliance_frameworks(sort: nil)
         BatchLoader::GraphQL.for(object.id).batch(default_value: []) do |project_ids, loader|
-          results = ::ComplianceManagement::Framework.with_projects(project_ids)
+          results = ::ComplianceManagement::Framework.with_projects(project_ids).sort_by_attribute(sort)
 
           results.each do |framework|
             framework.project_ids.each do |project_id|
@@ -637,22 +707,41 @@ module EE
         project
       end
 
-      def marked_for_deletion_on
-        ## marked_for_deletion_at is deprecated in our v5 REST API in favor of marked_for_deletion_on
-        ## https://docs.gitlab.com/ee/api/projects.html#removals-in-api-v5
-        return unless project.adjourned_deletion?
-
-        project.marked_for_deletion_at
+      def duo_workflow_status_check
+        ::Ai::DuoWorkflows::EnablementCheckService.new(project: object, current_user: current_user).execute
       end
 
-      def permanent_deletion_date
-        if project.adjourned_deletion? || License.feature_available?(:adjourned_deletion_for_projects_and_groups)
-          project.permanent_deletion_date(Time.now.utc).strftime('%F')
+      def vulnerability_statistic
+        return unless ::Feature.enabled?(:security_inventory_dashboard, object.group&.root_ancestor)
+        return unless object.licensed_feature_available?(:security_inventory)
+
+        object.vulnerability_statistic
+      end
+
+      def analyzer_statuses
+        BatchLoader::GraphQL.for(object).batch do |projects, loader|
+          namespaces = projects.map(&:project_namespace).uniq
+
+          ::Namespaces::Preloaders::NamespaceRootAncestorPreloader.new(namespaces).execute if namespaces.present?
+
+          projects.each do |project|
+            unless ::Feature.enabled?(:security_inventory_dashboard, project.root_ancestor) &&
+                project.licensed_feature_available?(:security_inventory)
+              next loader.call(project, nil)
+            end
+
+            loader.call(project, project.analyzer_statuses)
+          end
         end
       end
 
-      def duo_workflow_status_check
-        ::Ai::DuoWorkflows::EnablementCheckService.new(project: object, current_user: current_user).execute
+      override :container_protection_tag_rules
+      def container_protection_tag_rules
+        return super if ::Feature.disabled?(:container_registry_immutable_tags, object)
+        return super unless object.licensed_feature_available?(:container_registry_immutable_tag_rules)
+
+        # mutable tag rules come first before immutable
+        super + object.container_registry_protection_tag_rules.immutable
       end
     end
   end

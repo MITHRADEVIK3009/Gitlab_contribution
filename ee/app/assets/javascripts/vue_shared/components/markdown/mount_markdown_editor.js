@@ -10,9 +10,8 @@ export function mountMarkdownEditor(options = {}) {
   }
 
   const editor = mountCEMarkdownEditor({
-    useApollo: true,
     provide: {
-      editorAiActions: provideEEAiActions,
+      legacyEditorAiActions: provideEEAiActions,
       mrGeneratedContent,
       ...(options.provide ?? {}),
     },

@@ -17,38 +17,14 @@ module API
                 def logger
                   @logger ||= ::Search::Zoekt::Logger.build
                 end
+
+                def abort_indexing?(node)
+                  return true if ::Gitlab::CurrentSettings.zoekt_indexing_paused?
+
+                  node.watermark_exceeded_critical?
+                end
               end
               route_param :uuid, type: String, desc: 'Indexer node identifier' do
-                desc 'Get tasks for a zoekt indexer node' do
-                  detail 'This feature was introduced in GitLab 16.5'
-                end
-                params do
-                  requires "node.url", type: String, desc: 'Location where indexer can be reached'
-                  requires "disk.all", type: Integer, desc: 'Total disk space'
-                  requires "disk.used", type: Integer, desc: 'Total disk space utilized'
-                  requires "disk.free", type: Integer, desc: 'Total disk space available'
-                  requires "node.name", type: String, desc: 'Name of indexer node'
-                  optional "disk.indexed", type: Integer, desc: 'Total indexed space'
-                end
-                get 'tasks' do
-                  node = ::Search::Zoekt::Node.find_or_initialize_by_task_request(params)
-                  new_node = node.new_record?
-
-                  # We don't want to register (save) the node if the feature flag is disabled
-                  if Feature.disabled?(:zoekt_internal_api_register_nodes, type: :ops) || node.save_debounce
-                    { id: node.id, truncate: new_node }.tap do |resp|
-                      resp[:tasks] = ::Search::Zoekt::TaskPresenterService.execute(node)
-                      resp[:optimized_performance] = Feature.enabled?(:zoekt_optimized_performance_indexing)
-                      resp[:pull_frequency] = node.task_pull_frequency
-                      if Feature.enabled?(:zoekt_critical_watermark_stop_indexing)
-                        resp[:stop_indexing] = node.watermark_exceeded_critical?
-                      end
-                    end
-                  else
-                    unprocessable_entity!
-                  end
-                end
-
                 desc 'Zoekt indexer sends callback logging to Gitlab' do
                   detail 'This feature was introduced in GitLab 16.6'
                 end
@@ -73,6 +49,33 @@ module API
 
                   ::Search::Zoekt::CallbackService.execute(node, params.except(:uuid))
                   accepted!
+                end
+
+                desc 'Fetch tasks for a zoekt indexer node' do
+                  detail 'This feature was introduced in GitLab 18.0'
+                end
+                params do
+                  requires 'node.url', type: String, desc: 'Location where indexer can be reached'
+                  requires 'disk.all', type: Integer, desc: 'Total disk space'
+                  requires 'disk.used', type: Integer, desc: 'Total disk space utilized'
+                  requires 'node.name', type: String, desc: 'Name of indexer node'
+                  optional 'node.schema_version', type: Integer, desc: 'Schema version of the node'
+                  optional 'disk.indexed', type: Integer, desc: 'Total indexed space'
+                end
+                post 'heartbeat' do
+                  node = ::Search::Zoekt::Node.find_or_initialize_by_task_request(params)
+                  new_node = node.new_record?
+
+                  if node.save_debounce
+                    status :ok
+                    { id: node.id, truncate: new_node }.tap do |resp|
+                      resp[:tasks] = ::Search::Zoekt::TaskPresenterService.execute(node)
+                      resp[:pull_frequency] = node.task_pull_frequency
+                      resp[:stop_indexing] = abort_indexing?(node)
+                    end
+                  else
+                    unprocessable_entity!
+                  end
                 end
               end
             end

@@ -36,9 +36,9 @@ export default {
   },
   computed: {
     severityOptions() {
-      return Object.keys(SEVERITY_LEVELS).map((key) => ({
-        value: key,
-        text: SEVERITY_LEVELS[key],
+      return Object.entries(SEVERITY_LEVELS).map(([value, text]) => ({
+        value,
+        text,
       }));
     },
   },
@@ -49,7 +49,7 @@ export default {
     },
     validate() {
       this.severityValid = Boolean(this.severity);
-      this.commentValid = Boolean(this.comment);
+      this.commentValid = Boolean(this.comment?.trim());
     },
     saveChange(event) {
       this.validate();
@@ -59,8 +59,8 @@ export default {
         return;
       }
 
-      this.$emit('severityChange', {
-        severity: this.severity,
+      this.$emit('change', {
+        newSeverity: this.severity,
         comment: this.comment,
       });
       this.resetForm();
@@ -73,7 +73,7 @@ export default {
     },
   },
   actions: {
-    primary: { text: __('Save change') },
+    primary: { text: __('Change severity') },
     cancel: { text: __('Cancel') },
   },
 };

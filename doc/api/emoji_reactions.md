@@ -5,18 +5,25 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 title: Emoji reactions API
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
 
-> [Renamed](https://gitlab.com/gitlab-org/gitlab/-/issues/409884) from "award emoji" to "emoji reactions" in GitLab 16.0.
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
+
+{{< history >}}
+
+- [Renamed](https://gitlab.com/gitlab-org/gitlab/-/issues/409884) from "award emoji" to "emoji reactions" in GitLab 16.0.
+
+{{< /history >}}
 
 An [emoji reaction](../user/emoji_reactions.md) tells a thousand words.
 
 We call GitLab objects that accept emoji reactions awardables. You can react with emoji on the following:
 
-- [Epics](../user/group/epics/index.md) ([API](epics.md)).
-- [Issues](../user/project/issues/index.md) ([API](issues.md)).
+- [Epics](../user/group/epics/_index.md) ([API](epics.md)).
+- [Issues](../user/project/issues/_index.md) ([API](issues.md)).
 - [Merge requests](../user/project/merge_requests/_index.md) ([API](merge_requests.md)).
 - [Snippets](../user/snippets.md) ([API](snippets.md)).
 - [Comments](../user/emoji_reactions.md#emoji-reactions-for-comments) ([API](notes.md)).
@@ -27,7 +34,11 @@ For information on using these endpoints with comments, see [Add reactions to co
 
 ### List an awardable's emoji reactions
 
-> - [Changed](https://gitlab.com/gitlab-org/gitlab/-/issues/335068) in GitLab 15.1 to allow unauthenticated access to public awardables.
+{{< history >}}
+
+- [Changed](https://gitlab.com/gitlab-org/gitlab/-/issues/335068) in GitLab 15.1 to allow unauthenticated access to public awardables.
+
+{{< /history >}}
 
 Get a list of all emoji reactions for a specified awardable. This endpoint can
 be accessed without authentication if the awardable is publicly accessible.
@@ -92,7 +103,11 @@ Example response:
 
 ### Get single emoji reaction
 
-> - [Changed](https://gitlab.com/gitlab-org/gitlab/-/issues/335068) in GitLab 15.1 to allow unauthenticated access to public awardables.
+{{< history >}}
+
+- [Changed](https://gitlab.com/gitlab-org/gitlab/-/issues/335068) in GitLab 15.1 to allow unauthenticated access to public awardables.
+
+{{< /history >}}
 
 Get a single emoji reaction from an issue, snippet, or merge request. This endpoint can
 be accessed without authentication if the awardable is publicly accessible.
@@ -209,14 +224,21 @@ curl --request DELETE --header "PRIVATE-TOKEN: <your_access_token>" "https://git
 
 Comments (also known as notes) are a sub-resource of issues, merge requests, and snippets.
 
-NOTE:
+{{< alert type="note" >}}
+
 The examples below describe working with emoji reactions on an issue's comments, but can be
 adapted to comments on merge requests and snippets. Therefore, you have to replace
 `issue_iid` either with `merge_request_iid` or with the `snippet_id`.
 
+{{< /alert >}}
+
 ### List a comment's emoji reactions
 
-> - [Changed](https://gitlab.com/gitlab-org/gitlab/-/issues/335068) in GitLab 15.1 to allow unauthenticated access to public comments.
+{{< history >}}
+
+- [Changed](https://gitlab.com/gitlab-org/gitlab/-/issues/335068) in GitLab 15.1 to allow unauthenticated access to public comments.
+
+{{< /history >}}
 
 Get all emoji reactions for a comment (note). This endpoint can
 be accessed without authentication if the comment is publicly accessible.
@@ -264,7 +286,11 @@ Example response:
 
 ### Get an emoji reaction for a comment
 
-> - [Changed](https://gitlab.com/gitlab-org/gitlab/-/issues/335068) in GitLab 15.1 to allow unauthenticated access to public comments.
+{{< history >}}
+
+- [Changed](https://gitlab.com/gitlab-org/gitlab/-/issues/335068) in GitLab 15.1 to allow unauthenticated access to public comments.
+
+{{< /history >}}
 
 Get a single emoji reaction for a comment (note). This endpoint can
 be accessed without authentication if the comment is publicly accessible.

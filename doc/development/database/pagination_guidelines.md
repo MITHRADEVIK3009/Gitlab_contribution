@@ -1,7 +1,7 @@
 ---
 stage: Data Access
 group: Database Frameworks
-info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/ee/development/development_processes.html#development-guidelines-review.
+info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/development/development_processes/#development-guidelines-review.
 title: Pagination guidelines
 ---
 
@@ -34,7 +34,7 @@ Rendering long lists can significantly affect both the frontend and backend perf
 
 With pagination, the data is split into equal pieces (pages). On the first visit, the user receives only a limited number of items (page size). The user can see more items by paginating forward which results in a new HTTP request and a new database query.
 
-![Project issues page with pagination](../img/project_issues_pagination_v13_11.jpg)
+![Project issues page with pagination](img/project_issues_pagination_v13_11.jpg)
 
 ## General guidelines for paginating
 
@@ -68,8 +68,11 @@ Offset-based pagination is the easiest way to paginate over records, however, it
   - Promote the usage of the [`Link` header](../../api/rest/_index.md#pagination-link-header) where the URLs for the next and previous page are provided by the backend.
   - This way changing the URL structure is possible without breaking backward compatibility.
 
-NOTE:
+{{< alert type="note" >}}
+
 Infinite scroll can use keyset pagination without affecting the user experience since there are no exposed page numbers.
+
+{{< /alert >}}
 
 ## Options for pagination
 
@@ -94,7 +97,7 @@ Notice that the query also orders the rows by the primary key (`id`). When pagin
 
 Example pagination bar:
 
-![Page selector rendered by Kaminari](../img/offset_pagination_ui_v13_11.jpg)
+![Page selector rendered by Kaminari](img/offset_pagination_ui_v13_11.jpg)
 
 The Kaminari gem renders a nice pagination bar on the UI with page numbers and optionally quick shortcuts the next, previous, first, and last page buttons. To render these buttons, Kaminari needs to know the number of rows, and for that, a count query is executed.
 
@@ -146,8 +149,11 @@ CREATE INDEX index_on_issues_project_id ON issues (project_id, id);
 
 By making the `id` column part of the index, the previous query reads maximum 20 rows. The query performs well regardless of the number of issues within a project. So with this change, we've also improved the initial page load (when the user loads the issue page).
 
-NOTE:
+{{< alert type="note" >}}
+
 Here we're leveraging the ordered property of the b-tree database index. Values in the index are sorted so reading 20 rows does not require further sorting.
+
+{{< /alert >}}
 
 #### Known issues
 
@@ -223,18 +229,18 @@ Keyset pagination used in both the [GraphQL API](../graphql_guide/pagination.md#
 
 Consider the following `issues` table:
 
-|`id`|`project_id`|
-|-|-|
-|1|1|
-|2|1|
-|3|2|
-|4|1|
-|5|1|
-|6|2|
-|7|2|
-|8|1|
-|9|1|
-|10|2|
+| `id` | `project_id` |
+|------|--------------|
+| 1    | 1            |
+| 2    | 1            |
+| 3    | 2            |
+| 4    | 1            |
+| 5    | 1            |
+| 6    | 2            |
+| 7    | 2            |
+| 8    | 1            |
+| 9    | 1            |
+| 10   | 2            |
 
 Let's paginate over the whole table ordered by the primary key (`id`). The query for the first page is the same as the offset pagination query, for simplicity, we use 5 as the page size:
 
@@ -279,8 +285,11 @@ In GraphQL, the parameters are serialized to JSON and then encoded:
 eyJpZCI6Ijk0NzMzNTk0IiwidXBkYXRlZF9hdCI6IjIwMjEtMDQtMDkgMDg6NTA6MDUuODA1ODg0MDAwIFVUQyJ9
 ```
 
-NOTE:
+{{< alert type="note" >}}
+
 Pagination parameters are visible to the user, so be careful about which columns we order by.
+
+{{< /alert >}}
 
 Keyset pagination can only provide the next, previous, first, and last pages.
 

@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 class CreateWorkItemsIndex < Elastic::Migration
-  include Elastic::MigrationCreateIndex
+  include ::Search::Elastic::MigrationCreateIndexHelper
 
   retry_on_failure
 
@@ -14,4 +14,4 @@ class CreateWorkItemsIndex < Elastic::Migration
   end
 end
 
-CreateWorkItemsIndex.prepend ::Elastic::MigrationObsolete
+CreateWorkItemsIndex.prepend ::Search::Elastic::MigrationObsolete

@@ -5,6 +5,7 @@ class Projects::MergeRequests::CreationsController < Projects::MergeRequests::Ap
   include DiffHelper
   include RendersCommits
   include ProductAnalyticsTracking
+  include RapidDiffs::Resource
 
   skip_before_action :merge_request
   before_action :authorize_create_merge_request_from!
@@ -28,6 +29,18 @@ class Projects::MergeRequests::CreationsController < Projects::MergeRequests::Ap
 
   def new
     define_new_vars
+    return unless rapid_diffs?
+
+    # load 'rapid_diffs' javascript entrypoint instead of 'new'
+    @js_action_name = 'rapid_diffs'
+    @rapid_diffs_presenter = ::RapidDiffs::MergeRequestCreationPresenter.new(
+      @merge_request,
+      project,
+      diff_view,
+      diff_options,
+      { merge_request: merge_request_params }
+    )
+    render action: :rapid_diffs
   end
 
   def create
@@ -105,6 +118,10 @@ class Projects::MergeRequests::CreationsController < Projects::MergeRequests::Ap
     render json: ProjectSerializer.new.represent(get_target_projects)
   end
 
+  def diffs_resource(options = {})
+    @merge_request&.compare&.diffs(options)
+  end
+
   private
 
   def get_target_projects
@@ -118,8 +135,12 @@ class Projects::MergeRequests::CreationsController < Projects::MergeRequests::Ap
     @target_project = @merge_request.target_project
     @source_project = @merge_request.source_project
 
+    recent_commits = @merge_request.recent_commits(
+      load_from_gitaly: true
+    ).with_latest_pipeline(@merge_request.source_branch)
+
     @commits = set_commits_for_rendering(
-      @merge_request.recent_commits.with_latest_pipeline(@merge_request.source_branch),
+      recent_commits,
       commits_count: @merge_request.commits_count
     )
 
@@ -132,6 +153,16 @@ class Projects::MergeRequests::CreationsController < Projects::MergeRequests::Ap
     @labels = LabelsFinder.new(current_user, project_id: @project.id).execute
 
     set_pipeline_variables
+  end
+
+  def rapid_diffs?
+    ::Feature.enabled?(:rapid_diffs, current_user, type: :beta) &&
+      ::Feature.enabled?(:rapid_diffs_on_mr_creation, current_user, type: :beta) &&
+      !rapid_diffs_disabled?
+  end
+
+  def rapid_diffs_disabled?
+    ::Feature.enabled?(:rapid_diffs_debug, current_user, type: :ops) && params[:rapid_diffs_disabled] == 'true'
   end
 
   # rubocop: disable CodeReuse/ActiveRecord

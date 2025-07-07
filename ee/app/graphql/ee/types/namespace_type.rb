@@ -14,14 +14,6 @@ module EE
           resolver: ::Resolvers::GitlabSubscriptions::AddOnEligibleUsersResolver,
           experiment: { milestone: '16.5' }
 
-        field :add_on_purchase,
-          ::Types::GitlabSubscriptions::AddOnPurchaseType,
-          null: true,
-          description: 'AddOnPurchase associated with the namespace',
-          resolver: ::Resolvers::GitlabSubscriptions::Namespaces::AddOnPurchaseResolver,
-          authorize: :read_namespace_via_membership,
-          deprecated: { reason: 'Use root addOnPurchases instead', milestone: '17.5' }
-
         field :additional_purchased_storage_size,
           GraphQL::Types::Float,
           null: true,
@@ -84,12 +76,27 @@ module EE
           resolver: ::Resolvers::ComplianceManagement::FrameworkResolver,
           authorize: :read_namespace_via_membership
 
+        field :security_policies,
+          ::Types::SecurityOrchestration::SecurityPolicyType.connection_type,
+          calls_gitaly: true,
+          null: true,
+          description: 'List of security policies configured for the namespace.',
+          resolver: ::Resolvers::SecurityOrchestration::SecurityPolicyResolver,
+          experiment: { milestone: '18.1' }
+
         field :pipeline_execution_policies,
           ::Types::SecurityOrchestration::PipelineExecutionPolicyType.connection_type,
           calls_gitaly: true,
           null: true,
           description: 'Pipeline Execution Policies of the namespace.',
           resolver: ::Resolvers::SecurityOrchestration::PipelineExecutionPolicyResolver
+
+        field :pipeline_execution_schedule_policies,
+          ::Types::SecurityOrchestration::PipelineExecutionSchedulePolicyType.connection_type,
+          calls_gitaly: true,
+          null: true,
+          description: 'Pipeline Execution Schedule Policies of the namespace.',
+          resolver: ::Resolvers::SecurityOrchestration::PipelineExecutionSchedulePolicyResolver
 
         field :scan_execution_policies,
           ::Types::SecurityOrchestration::ScanExecutionPolicyType.connection_type,
@@ -156,6 +163,39 @@ module EE
           description: 'Cluster agents in the namespace with workspaces capabilities',
           experiment: { milestone: '17.8' },
           resolver: ::Resolvers::RemoteDevelopment::Namespace::ClusterAgentsResolver
+
+        field :custom_fields,
+          null: true,
+          description: 'Custom fields configured for the namespace.',
+          resolver: ::Resolvers::Issuables::CustomFieldsResolver,
+          experiment: { milestone: '17.10' }
+
+        field :lifecycles, ::Types::WorkItems::LifecycleType.connection_type,
+          null: true,
+          description: 'Lifecycles of work items available to the namespace.',
+          experiment: { milestone: '18.1' },
+          resolver: ::Resolvers::WorkItems::LifecyclesResolver
+
+        field :designated_as_csp,
+          GraphQL::Types::Boolean,
+          null: false,
+          description: 'Indicates whether the namespace is designated to centrally manage security policies.',
+          method: :designated_as_csp?,
+          experiment: { milestone: '18.1' }
+
+        field :statuses, ::Types::WorkItems::StatusType.connection_type,
+          null: true,
+          description: 'Statuses of work items available to the namespace.',
+          experiment: { milestone: '18.1' },
+          resolver: ::Resolvers::WorkItems::StatusesResolver
+
+        field :plan,
+          ::Types::Namespaces::PlanType,
+          null: true,
+          description: 'Subscription plan associated with the namespace.',
+          method: :actual_plan,
+          authorize: :admin_namespace,
+          experiment: { milestone: '18.2' }
 
         def product_analytics_stored_events_limit
           object.root_ancestor.product_analytics_stored_events_limit

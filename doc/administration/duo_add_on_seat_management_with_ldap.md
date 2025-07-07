@@ -1,15 +1,22 @@
 ---
 stage: Fulfillment
-group: Provision
+group: Seat Management
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 title: GitLab Duo add-on seat management with LDAP
 ---
 
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/175101) in GitLab 17.8.
+- Tier: Premium, Ultimate
+- Offering: GitLab Self-Managed
+
+{{< /details >}}
+
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/175101) in GitLab 17.8.
+
+{{< /history >}}
 
 GitLab administrators can configure automatic GitLab Duo add-on seat assignment based on LDAP group membership. When enabled, GitLab will automatically assign or remove add-on seats for users when they sign in, depending on their LDAP group memberships.
 
@@ -47,7 +54,7 @@ sequenceDiagram
     Background Job-->>Background Job: Complete
 ```
 
-### Configure Duo add-on seat management
+## Configure Duo add-on seat management
 
 To turn on add-on seat management with LDAP:
 
@@ -60,12 +67,8 @@ The following example is a `gitlab.rb` configuration for Linux package installat
 ```ruby
 gitlab_rails['ldap_servers'] = {
   'main' => {
-    # ... other LDAP settings ...
+    # Additional LDAP settings removed for readability
     'duo_add_on_groups' => ['duo_users', 'admins'],
   }
 }
 ```
-
-## Troubleshooting
-
-See [LDAP troubleshooting](auth/ldap/ldap-troubleshooting.md).

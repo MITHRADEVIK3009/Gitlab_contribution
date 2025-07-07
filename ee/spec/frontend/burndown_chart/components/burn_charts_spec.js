@@ -1,10 +1,10 @@
 import { shallowMount } from '@vue/test-utils';
-import axios from 'axios';
 import MockAdapter from 'axios-mock-adapter';
 import timezoneMock from 'timezone-mock';
 import Vue from 'vue';
 import VueApollo from 'vue-apollo';
 import { GlSegmentedControl } from '@gitlab/ui';
+import axios from '~/lib/utils/axios_utils';
 import { HTTP_STATUS_OK } from '~/lib/utils/http_status';
 import BurnupQueryIteration from 'shared_queries/burndown_chart/burnup.iteration.query.graphql';
 import BurnupQueryMilestone from 'shared_queries/burndown_chart/burnup.milestone.query.graphql';
@@ -108,8 +108,8 @@ describe('burndown_chart', () => {
     createComponent();
 
     expect(findFilterByControl().props('options')).toEqual([
-      { value: 'issues', text: 'Issue count', props: { 'data-testid': 'issue-button' } },
-      { value: 'issue_weight', text: 'Issue weight', props: { 'data-testid': 'weight-button' } },
+      { value: 'issues', text: 'Count', props: { 'data-testid': 'issue-button' } },
+      { value: 'issue_weight', text: 'Weight', props: { 'data-testid': 'weight-button' } },
     ]);
   });
 

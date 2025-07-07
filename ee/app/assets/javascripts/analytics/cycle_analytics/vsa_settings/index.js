@@ -1,30 +1,69 @@
 import Vue from 'vue';
-import { parseBoolean } from '~/lib/utils/common_utils';
-import { buildCycleAnalyticsInitialData } from 'ee/analytics/shared/utils';
-import createStore from '../store';
+import VueApollo from 'vue-apollo';
+import { s__ } from '~/locale';
+import { createAlert } from '~/alert';
+import { parseBoolean, convertObjectPropsToCamelCase } from '~/lib/utils/common_utils';
+import { defaultClient } from '~/analytics/shared/graphql/client';
+import { capitalizeFirstCharacter } from '~/lib/utils/text_utility';
 import VSASettingsApp from './components/app.vue';
+
+Vue.use(VueApollo);
 
 export default () => {
   const el = document.getElementById('js-vsa-settings-app');
   if (!el) return false;
 
-  const { isEditPage, vsaPath } = el.dataset;
-  const initialData = buildCycleAnalyticsInitialData(el.dataset);
-  const store = createStore();
+  const {
+    vsaPath,
+    fullPath,
+    isProject,
+    groupPath,
+    defaultStages: rawDefaultStages,
+    stageEvents: rawStageEvents,
+    valueStreamGid,
+  } = el.dataset;
 
-  store.dispatch('initializeCycleAnalytics', initialData);
+  let stageEvents = [];
+  try {
+    stageEvents = JSON.parse(rawStageEvents).map((ev) =>
+      convertObjectPropsToCamelCase(ev, { deep: true }),
+    );
+  } catch (e) {
+    createAlert({
+      message: s__('CycleAnalytics|Failed to parse stage events.'),
+    });
+    return false;
+  }
+
+  let defaultStages = [];
+  if (rawDefaultStages) {
+    try {
+      defaultStages = JSON.parse(rawDefaultStages).map(({ name, ...rest }) => ({
+        ...convertObjectPropsToCamelCase(rest),
+        name: capitalizeFirstCharacter(name),
+      }));
+    } catch (e) {
+      createAlert({
+        message: s__('CycleAnalytics|Failed to parse default stages.'),
+      });
+      return false;
+    }
+  }
+
+  const apolloProvider = new VueApollo({ defaultClient });
 
   return new Vue({
     el,
-    store,
+    apolloProvider,
     provide: {
       vsaPath,
+      fullPath,
+      isProject: parseBoolean(isProject),
+      groupPath,
+      stageEvents,
+      valueStreamGid,
+      defaultStages,
     },
-    render: (createElement) =>
-      createElement(VSASettingsApp, {
-        props: {
-          isEditing: parseBoolean(isEditPage),
-        },
-      }),
+    render: (createElement) => createElement(VSASettingsApp),
   });
 };

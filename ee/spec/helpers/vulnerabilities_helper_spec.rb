@@ -6,7 +6,7 @@ RSpec.describe VulnerabilitiesHelper, feature_category: :vulnerability_managemen
   let_it_be(:user) { create(:user) }
   let_it_be(:project) { create(:project, :repository, :public) }
   let_it_be(:pipeline) { create(:ci_pipeline, :success, project: project) }
-  let_it_be(:finding) { create(:vulnerabilities_finding, :with_pipeline, :with_cve, project: project, severity: :high) }
+  let_it_be_with_refind(:finding) { create(:vulnerabilities_finding, :with_pipeline, :with_cve, :with_token_status, token_status: :active, project: project, severity: :high) }
   let_it_be(:advisory) { create(:pm_advisory, cve: finding.cve_value) }
   let_it_be(:cve_enrichment_object) { create(:pm_cve_enrichment, cve: finding.cve_value) }
 
@@ -48,7 +48,7 @@ RSpec.describe VulnerabilitiesHelper, feature_category: :vulnerability_managemen
       )
     end
 
-    let(:desired_serializer_fields) { %i[metadata identifiers name issue_feedback merge_request_feedback project project_fingerprint scanner uuid details dismissal_feedback false_positive state_transitions issue_links merge_request_links] }
+    let(:desired_serializer_fields) { %i[metadata identifiers name issue_feedback merge_request_feedback project scanner uuid details dismissal_feedback false_positive state_transitions issue_links merge_request_links] }
 
     before do
       vulnerability_serializer_stub = instance_double("VulnerabilitySerializer")
@@ -123,7 +123,30 @@ RSpec.describe VulnerabilitiesHelper, feature_category: :vulnerability_managemen
       allow(helper).to receive(:can?).and_return(true)
     end
 
-    subject { helper.vulnerability_details(vulnerability, pipeline) }
+    subject(:vulnerability_details) { helper.vulnerability_details(vulnerability, pipeline) }
+
+    describe '[:archival_information]' do
+      let(:expected_archival_date) { Time.zone.now.beginning_of_month }
+
+      subject { vulnerability_details[:archival_information] }
+
+      before do
+        allow(vulnerability).to receive(:about_to_be_archived?).and_return(about_to_be_archived?)
+        allow(vulnerability).to receive(:expected_to_be_archived_on).and_return(expected_archival_date)
+      end
+
+      context 'when the vulnerability is about to be archived' do
+        let(:about_to_be_archived?) { true }
+
+        it { is_expected.to match(about_to_be_archived: true, expected_to_be_archived_on: expected_archival_date) }
+      end
+
+      context 'when the vulnerability is not about to be archived' do
+        let(:about_to_be_archived?) { false }
+
+        it { is_expected.to match(about_to_be_archived: false, expected_to_be_archived_on: expected_archival_date) }
+      end
+    end
 
     describe '[:can_modify_related_issues]' do
       context 'with security dashboard feature enabled' do
@@ -217,6 +240,67 @@ RSpec.describe VulnerabilitiesHelper, feature_category: :vulnerability_managemen
           expect(subject[:dismissal_descriptions].keys).to eq(expected_descriptions.keys)
           expect(subject[:dismissal_descriptions].values).to eq(translated_descriptions)
         end
+      end
+    end
+
+    describe '[:severity_override]' do
+      subject(:severity_override) { vulnerability_details[:severity_override] }
+
+      context 'when there is no severity override for the vulnerability' do
+        it { is_expected.to be_nil }
+      end
+
+      context 'when there are severity overrides for the vulnerability' do
+        let!(:author) { create(:user) }
+        let!(:old_severity_override) do
+          create(:vulnerability_severity_override, vulnerability: vulnerability, author: author)
+        end
+
+        let!(:most_recent_severity_override) do
+          create(:vulnerability_severity_override, vulnerability: vulnerability, author: author)
+        end
+
+        it 'contains the information from the most recent severity override record' do
+          expect(severity_override).to include(
+            id: most_recent_severity_override.id,
+            new_severity: 'critical',
+            original_severity: 'low',
+            author: {
+              name: author.name,
+              web_url: user_path(author)
+            }
+          )
+          expect(severity_override[:created_at]).to be_present
+        end
+      end
+    end
+
+    describe 'ai_resolution_enabled' do
+      subject(:ai_resolution_enabled) { vulnerability_details[:ai_resolution_enabled] }
+
+      context 'when vulnerability_read is present' do
+        let(:has_vulnerability_resolution) { true }
+
+        before do
+          vulnerability.vulnerability_read.update!(has_vulnerability_resolution: has_vulnerability_resolution)
+        end
+
+        it { is_expected.to be_truthy }
+
+        context 'when has_vulnerability_resolution is false' do
+          let(:has_vulnerability_resolution) { false }
+
+          it { is_expected.to be_falsey }
+        end
+      end
+
+      context 'when vulnerability_read is not present' do
+        before do
+          vulnerability.vulnerability_read.destroy!
+          vulnerability.reload
+        end
+
+        it { is_expected.to be_nil }
       end
     end
   end
@@ -336,7 +420,7 @@ RSpec.describe VulnerabilitiesHelper, feature_category: :vulnerability_managemen
 
       context 'when the given object is a Security::Finding' do
         let(:pipeline) { create(:ci_pipeline, project: project) }
-        let(:scan) { create(:security_scan, pipeline: pipeline) }
+        let(:scan) { create(:security_scan, pipeline: pipeline, project: project) }
         let(:vulnerability) { create(:security_finding, :with_finding_data, scan: scan) }
         let(:expected_jira_issue_description) do
           <<~TEXT
@@ -395,7 +479,6 @@ RSpec.describe VulnerabilitiesHelper, feature_category: :vulnerability_managemen
         name: finding.name,
         merge_request_feedback: anything,
         project: kind_of(Grape::Entity::Exposure::NestingExposure::OutputBuilder),
-        project_fingerprint: finding.project_fingerprint,
         remediations: finding.remediations,
         solution: kind_of(String),
         solution_html: match(%r{p data-sourcepos.*?\<\/p}),
@@ -414,7 +497,6 @@ RSpec.describe VulnerabilitiesHelper, feature_category: :vulnerability_managemen
         merge_request_links: kind_of(Array),
         ai_explanation_available: finding.ai_explanation_available?,
         ai_resolution_available: finding.ai_resolution_available?,
-        ai_resolution_enabled: finding.ai_resolution_enabled?,
         belongs_to_public_project: vulnerability.project.public?,
         cve_enrichment: {
           epss_score: cve_enrichment_object.epss_score,
@@ -423,7 +505,8 @@ RSpec.describe VulnerabilitiesHelper, feature_category: :vulnerability_managemen
         cvss: [{
           overall_score: advisory.cvss_v3.overall_score,
           version: advisory.cvss_v3.version
-        }]
+        }],
+        validity_checks_enabled: be_in([true, false])
       )
 
       expect(subject[:location]['blob_path']).to match(kind_of(String))
@@ -507,6 +590,44 @@ RSpec.describe VulnerabilitiesHelper, feature_category: :vulnerability_managemen
         end
       end
     end
+
+    context 'when validity_checks feature flag is disabled' do
+      before do
+        stub_feature_flags(validity_checks: false)
+      end
+
+      it 'does not include finding_token_status or validity_checks_enabled in the result' do
+        expect(subject).not_to include(:finding_token_status)
+        expect(subject).not_to include(:validity_checks_enabled)
+      end
+    end
+
+    context 'when validity_checks feature flag is enabled' do
+      before do
+        stub_feature_flags(validity_checks: true)
+      end
+
+      context 'when validity checks is disabled for the project' do
+        before do
+          project.security_setting.update!(validity_checks_enabled: false)
+        end
+
+        it 'does not include finding_token_status in the result' do
+          expect(subject).not_to include(:finding_token_status)
+        end
+      end
+
+      context 'when validity checks is enabled for the project' do
+        before do
+          project.security_setting.update!(validity_checks_enabled: true)
+        end
+
+        it 'returns finding token status and validity_checks_enabled' do
+          expect(subject[:finding_token_status]).to eq(finding.finding_token_status)
+          expect(subject[:validity_checks_enabled]).to eq(finding.project.security_setting&.validity_checks_enabled)
+        end
+      end
+    end
   end
 
   describe '#vulnerability_scan_data?' do
@@ -571,6 +692,36 @@ RSpec.describe VulnerabilitiesHelper, feature_category: :vulnerability_managemen
         expect(subject[:resolved_in_commit_sha]).to be_nil
         expect(subject[:resolved_in_commit_sha_link]).to be_nil
         expect(subject[:created_at]).to eq(Date.yesterday)
+      end
+    end
+  end
+
+  describe '#vulnerabilities_exportable_link' do
+    using RSpec::Parameterized::TableSyntax
+
+    let_it_be(:url_builder) { Gitlab::UrlBuilder.instance }
+
+    subject(:exportable_link) { helper.vulnerabilities_exportable_link(export) }
+
+    context 'when exportable is a project' do
+      let(:project) { build_stubbed(:project) }
+      let(:export) { build_stubbed(:vulnerability_export, project: project) }
+
+      it { is_expected.to eq("project <a href=\"#{url_builder.project_url(project)}\">#{project.full_name}</a>") }
+    end
+
+    context 'when exportable is a group' do
+      let(:group) { build_stubbed(:group) }
+      let(:export) { build_stubbed(:vulnerability_export, group: group, project: nil) }
+
+      it { is_expected.to eq("group <a href=\"#{url_builder.group_canonical_url(group)}\">#{group.full_name}</a>") }
+    end
+
+    context 'when exportable is invalid' do
+      let(:export) { build_stubbed(:vulnerability_export, group: nil, project: nil) }
+
+      it 'raises a NoMethodError' do
+        expect { exportable_link }.to raise_error(NoMethodError, /undefined method `full_name'/)
       end
     end
   end

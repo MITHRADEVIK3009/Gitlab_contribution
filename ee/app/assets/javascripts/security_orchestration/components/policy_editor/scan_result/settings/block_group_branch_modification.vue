@@ -86,7 +86,6 @@ export default {
       groups: [],
       selectedExceptionType: this.exceptions.length ? EXCEPT_GROUPS : WITHOUT_EXCEPTIONS,
       searchValue: '',
-      searching: false,
       pageInfo: {},
     };
   },
@@ -218,7 +217,7 @@ export default {
   },
 
   GROUP_PROTECTED_BRANCHES_DOCS: helpPagePath('user/project/repository/branches/protected', {
-    anchor: 'for-all-projects-in-a-group',
+    anchor: 'in-a-group',
   }),
   EXCEPTION_GROUPS_TEXTS,
   EXCEPTION_GROUPS_LISTBOX_ITEMS,

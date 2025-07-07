@@ -42,6 +42,10 @@ RSpec.describe Search::Zoekt::Repository, feature_category: :global_search do
       zoekt_repo2 = build(:zoekt_repository, project: nil, project_identifier: project.id, zoekt_index: zoekt_index)
       expect(zoekt_repo2).to be_invalid
     end
+
+    it { is_expected.to validate_presence_of(:zoekt_index_id) }
+    it { is_expected.to validate_presence_of(:state) }
+    it { is_expected.to validate_presence_of(:schema_version) }
   end
 
   describe 'scope' do
@@ -70,6 +74,22 @@ RSpec.describe Search::Zoekt::Repository, feature_category: :global_search do
       end
     end
 
+    describe '.indexable' do
+      let_it_be(:ready) { create(:zoekt_repository, state: :ready) }
+      let_it_be(:pending) { create(:zoekt_repository, state: :pending) }
+      let_it_be(:initializing) { create(:zoekt_repository, state: :initializing) }
+      let_it_be(:orphaned) { create(:zoekt_repository, state: :orphaned) }
+      let_it_be(:pending_deletion) { create(:zoekt_repository, state: :pending_deletion) }
+      let_it_be(:failed) { create(:zoekt_repository, state: :failed) }
+
+      subject(:records) { described_class.indexable }
+
+      it 'returns all repositories with state includes in INDEXABLE_STATES' do
+        expect(records).to include pending, initializing, ready
+        expect(records).not_to include orphaned, pending_deletion, failed
+      end
+    end
+
     describe '.searchable' do
       let_it_be(:ready) { create(:zoekt_repository, state: :ready) }
       let_it_be(:pending) { create(:zoekt_repository, state: :pending) }
@@ -83,6 +103,26 @@ RSpec.describe Search::Zoekt::Repository, feature_category: :global_search do
       it 'returns all repositories with state includes in SEARCHABLE_STATES' do
         expect(records).to include ready
         expect(records).not_to include pending, initializing, orphaned, pending_deletion, failed
+      end
+    end
+
+    describe '.should_be_indexed' do
+      let_it_be(:ready) { create(:zoekt_repository, state: :ready) }
+      let_it_be(:ready_mismatch_schema_version) { create(:zoekt_repository, state: :ready, schema_version: 2510) }
+      let_it_be(:pending) { create(:zoekt_repository, state: :pending) }
+      let_it_be(:orphaned) { create(:zoekt_repository, state: :orphaned) }
+      let_it_be(:pending_deletion) { create(:zoekt_repository, state: :pending_deletion) }
+      let_it_be(:failed) { create(:zoekt_repository, state: :failed) }
+      let_it_be(:initializing) { create(:zoekt_repository, state: :initializing) }
+      let_it_be(:initializing_mismatch_schema_version) do
+        create(:zoekt_repository, state: :initializing, schema_version: 2510)
+      end
+
+      subject(:records) { described_class.should_be_indexed }
+
+      it 'returns all repositories with pending states and indexable states with mismatched schema_version' do
+        expect(records).to include ready_mismatch_schema_version, pending, initializing_mismatch_schema_version
+        expect(records).not_to include ready, initializing, orphaned, pending_deletion, failed
       end
     end
   end
@@ -109,9 +149,9 @@ RSpec.describe Search::Zoekt::Repository, feature_category: :global_search do
         expect(zoekt_repo_with_processing_tasks.reload.tasks.count).to eq processing_tasks_count + 1
         expect(zoekt_repo_without_tasks.reload.tasks.count).to eq 1
         expect(failed_zoekt_repo_without_tasks.reload.tasks.count).to eq 1
-        expect(zoekt_repo_without_tasks).to be_initializing
+        expect(zoekt_repo_without_tasks).to be_deleted
         expect(zoekt_repo_without_tasks.retries_left).to eq 3
-        expect(zoekt_repo_with_processing_tasks).to be_initializing
+        expect(zoekt_repo_with_processing_tasks).to be_deleted
         expect(zoekt_repo_with_pending_tasks).to be_pending
       end
     end

@@ -7,7 +7,7 @@ RSpec.describe DependenciesHelper, feature_category: :dependency_management do
     it 'returns data shared between all views' do
       is_expected.to include(
         has_dependencies: 'false',
-        documentation_path: a_string_including("user/application_security/dependency_list/index"),
+        documentation_path: a_string_including("user/application_security/dependency_list/_index"),
         empty_state_svg_path: match(%r{illustrations/empty-state/empty-radar-md.*\.svg})
       )
     end
@@ -67,9 +67,8 @@ RSpec.describe DependenciesHelper, feature_category: :dependency_management do
 
   describe '#group_dependencies_data' do
     let_it_be(:group) { build_stubbed(:group, traversal_ids: [1]) }
-    let(:below_group_limit) { true }
 
-    subject { helper.group_dependencies_data(group, below_group_limit) }
+    subject { helper.group_dependencies_data(group) }
 
     it_behaves_like 'a helper method that returns shared dependencies data'
 
@@ -79,8 +78,7 @@ RSpec.describe DependenciesHelper, feature_category: :dependency_management do
         licenses_endpoint: "/groups/#{group.full_path}/-/dependencies/licenses",
         locations_endpoint: "/groups/#{group.full_path}/-/dependencies/locations",
         export_endpoint: "/api/v4/groups/#{group.id}/dependency_list_exports",
-        vulnerabilities_endpoint: "/api/v4/occurrences/vulnerabilities",
-        below_group_limit: "true"
+        vulnerabilities_endpoint: "/api/v4/occurrences/vulnerabilities"
       )
     end
   end
@@ -109,18 +107,17 @@ RSpec.describe DependenciesHelper, feature_category: :dependency_management do
         licenses_endpoint: nil,
         locations_endpoint: nil,
         export_endpoint: "/api/v4/organizations/#{organization.id}/dependency_list_exports",
-        vulnerabilities_endpoint: nil,
-        below_group_limit: "false"
+        vulnerabilities_endpoint: nil
       )
     end
   end
 
-  describe '#exportable_link' do
+  describe '#dependencies_exportable_link' do
     using RSpec::Parameterized::TableSyntax
 
     let_it_be(:url_builder) { Gitlab::UrlBuilder.instance }
 
-    subject(:exportable_link) { helper.exportable_link(export) }
+    subject(:exportable_link) { helper.dependencies_exportable_link(export) }
 
     context 'when exportable is a project' do
       let(:project) { build_stubbed(:project) }

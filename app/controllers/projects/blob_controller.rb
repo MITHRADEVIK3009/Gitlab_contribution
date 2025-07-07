@@ -13,6 +13,8 @@ class Projects::BlobController < Projects::ApplicationController
   include ProductAnalyticsTracking
   extend ::Gitlab::Utils::Override
 
+  MAX_PREVIEW_CONTENT = 512.kilobytes
+
   prepend_before_action :authenticate_user!, only: [:edit]
 
   around_action :allow_gitaly_ref_name_caching, only: [:show]
@@ -45,9 +47,10 @@ class Projects::BlobController < Projects::ApplicationController
 
   before_action do
     push_frontend_feature_flag(:inline_blame, @project)
-    push_frontend_feature_flag(:blob_overflow_menu, current_user)
-    push_frontend_feature_flag(:blob_repository_vue_header_app, @project)
+    push_frontend_feature_flag(:filter_blob_path, current_user)
     push_licensed_feature(:file_locks) if @project.licensed_feature_available?(:file_locks)
+    push_frontend_feature_flag(:directory_code_dropdown_updates, current_user)
+    push_frontend_feature_flag(:repository_file_tree_browser, @project)
   end
 
   def new
@@ -105,6 +108,11 @@ class Projects::BlobController < Projects::ApplicationController
 
   def preview
     @content = params[:content]
+
+    if @content.bytesize >= MAX_PREVIEW_CONTENT
+      return render json: { errors: ["Preview content too large"] }, status: :payload_too_large
+    end
+
     blob.load_all_data!
     diffy = Diffy::Diff.new(blob.data, @content, diff: '-U 3', include_diff_info: true)
     diff_lines = diffy.diff.scan(/.*\n/)[2..]
@@ -171,7 +179,7 @@ class Projects::BlobController < Projects::ApplicationController
   attr_reader :branch_name
 
   def rapid_diffs_enabled?
-    ::Feature.enabled?(:rapid_diffs, current_user, type: :wip)
+    ::Feature.enabled?(:rapid_diffs, current_user, type: :beta)
   end
 
   def blob

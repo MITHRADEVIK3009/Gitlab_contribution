@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 module Vulnerabilities
-  class NamespaceHistoricalStatistic < Gitlab::Database::SecApplicationRecord
+  class NamespaceHistoricalStatistic < ::SecApplicationRecord
+    include ::Namespaces::Traversal::Traversable
     include EachBatch
 
     self.table_name = 'vulnerability_namespace_historical_statistics'
@@ -18,7 +19,7 @@ module Vulnerabilities
     validates :traversal_ids, presence: true
     validates :letter_grade, presence: true
 
-    enum letter_grade: Vulnerabilities::Statistic.letter_grades
+    enum :letter_grade, Vulnerabilities::Statistic.letter_grades
 
     scope :by_direct_group, ->(group) { where(namespace: group) }
     scope :older_than, ->(days:) {
@@ -26,8 +27,7 @@ module Vulnerabilities
     }
 
     scope :for_namespace_and_descendants, ->(namespace) do
-      where("traversal_ids >= ('{?}')", namespace.traversal_ids)
-        .where("traversal_ids < ('{?}')", namespace.next_traversal_ids)
+      within(namespace.traversal_ids)
     end
 
     scope :between_dates, ->(start_date, end_date) { where(date: start_date..end_date) }

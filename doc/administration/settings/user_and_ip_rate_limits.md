@@ -5,9 +5,12 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 title: User and IP rate limits
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab Self-Managed
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab Self-Managed
+
+{{< /details >}}
 
 Rate limiting is a common technique used to improve the security and durability
 of a web application. For more details, see
@@ -20,13 +23,18 @@ The following limits are disabled by default:
 - [Authenticated API requests (per user)](#enable-authenticated-api-request-rate-limit).
 - [Authenticated web requests (per user)](#enable-authenticated-web-request-rate-limit).
 
-NOTE:
+{{< alert type="note" >}}
+
 By default, all Git operations are first tried unauthenticated. Because of this, HTTP Git operations
 may trigger the rate limits configured for unauthenticated requests.
 
-NOTE:
+{{< /alert >}}
+
+{{< alert type="note" >}}
+
 The rate limits for API requests don't affect requests made by the frontend, as these are always
 counted as web traffic.
+{{< /alert >}}
 
 ## Enable unauthenticated API request rate limit
 
@@ -99,7 +107,11 @@ To use a custom response:
 
 ## Maximum authenticated requests to `project/:id/jobs` per minute
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/129319) in GitLab 16.5.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/129319) in GitLab 16.5.
+
+{{< /history >}}
 
 To reduce timeouts, the `project/:id/jobs` endpoint has a default [rate limit](../../security/rate_limits.md#project-jobs-api-endpoint) of 600 calls per authenticated user.
 
@@ -119,13 +131,13 @@ attached into the response headers.
 
 | Header                | Example                         | Description                                                                                                                                                                                                      |
 |:----------------------|:--------------------------------|:------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `RateLimit-Limit`     | `60`                            | The request quota for the client **each minute**. If the rate limit period set in the **Admin** area is different from 1 minute, the value of this header is adjusted to approximately the nearest 60-minute period. |
+| `RateLimit-Limit`     | `60`                            | The request quota for the client each minute. If the rate limit period set in the **Admin** area is different from 1 minute, the value of this header is adjusted to approximately the nearest 60-minute period. |
 | `RateLimit-Name`      | `throttle_authenticated_web`    | Name of the throttle blocking the requests.                                                                                                                                                                      |
 | `RateLimit-Observed`  | `67`                            | Number of requests associated to the client in the time window.                                                                                                                                                  |
 | `RateLimit-Remaining` | `0`                             | Remaining quota in the time window. The result of `RateLimit-Limit` - `RateLimit-Observed`.                                                                                                                     |
 | `RateLimit-Reset`     | `1609844400`                    | [Unix time](https://en.wikipedia.org/wiki/Unix_time)-formatted time when the request quota is reset.                                                                                                             |
 | `RateLimit-ResetTime` | `Tue, 05 Jan 2021 11:00:00 GMT` | [RFC2616](https://www.rfc-editor.org/rfc/rfc2616#section-3.3.1)-formatted date and time when the request quota is reset.                                                                                            |
-| `Retry-After`         | `30`                            | Remaining duration **in seconds** until the quota is reset. This is a [standard HTTP header](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Retry-After).                                             |
+| `Retry-After`         | `30`                            | Remaining duration in seconds until the quota is reset. This is a [standard HTTP header](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Retry-After).                                             |
 
 ## Use an HTTP header to bypass rate limiting
 
@@ -164,7 +176,7 @@ To disable the bypass mechanism, make sure the environment variable
 
 ## Allow specific users to bypass authenticated request rate limiting
 
-Similarly to the bypass header described above, it is possible to allow
+Similarly to the bypass header described previously, it is possible to allow
 a certain set of users to bypass the rate limiter. This only applies
 to authenticated requests: with unauthenticated requests, by definition
 GitLab does not know who the user is.
@@ -221,7 +233,7 @@ Setting a throttle to dry run mode logs a message to the
 request continue. The log message contains an `env` field set to `track`. The `matched`
 field contains the name of throttle that was hit.
 
-It is important to set the environment variable **before** enabling
+It is important to set the environment variable before enabling
 the rate limiting in the settings. The settings in the **Admin** area
 take effect immediately, while setting the environment variable
 requires a restart of all the Puma processes.

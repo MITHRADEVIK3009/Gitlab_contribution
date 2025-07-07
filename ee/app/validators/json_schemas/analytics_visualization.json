@@ -11,6 +11,7 @@
         },
         "type": {
           "enum": [
+            "AreaChart",
             "LineChart",
             "ColumnChart",
             "DataTable",
@@ -19,7 +20,13 @@
             "UsageOverview",
             "DoraPerformersScore",
             "DoraProjectsComparison",
-            "AiImpactTable"
+            "AiImpactTable",
+            "ContributionsByUserTable",
+            "ContributionsPushesChart",
+            "ContributionsIssuesChart",
+            "ContributionsMergeRequestsChart",
+            "NamespaceMetadata",
+            "MergeRequestsThroughputTable"
           ]
         },
         "slug": {
@@ -30,13 +37,25 @@
         },
         "data": {
           "$ref": "#/definitions/Data"
+        },
+        "errors": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
         "data",
         "options",
-        "type",
-        "version"
+        "type"
       ],
       "title": "AnalyticsVisualization"
     },
@@ -49,9 +68,15 @@
             "cube_analytics",
             "value_stream",
             "usage_overview",
-            "dora_metrics_over_time",
+            "usage_count",
+            "dora_metrics",
             "dora_metrics_by_project",
-            "ai_impact_over_time"
+            "ai_impact_over_time",
+            "contributions",
+            "namespace_metadata",
+            "merge_requests",
+            "merge_request_counts",
+            "mean_time_to_merge"
           ]
         },
         "query": {
@@ -74,6 +99,9 @@
         "yAxis": {
           "$ref": "#/definitions/YAxis"
         },
+        "chartTooltip": {
+          "$ref": "#/definitions/ChartTooltip"
+        },
         "links": {
           "type": "array",
           "items": {
@@ -94,6 +122,23 @@
         },
         "titleIcon": {
           "type": "string"
+        },
+        "includeLegendAvgMax": {
+          "type": "boolean"
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "component": {
+                "enum": [
+                  "AssigneeAvatars",
+                  "DiffLineChanges"
+                ]
+              }
+            }
+          }
         }
       },
       "title": "Options"
@@ -170,6 +215,23 @@
         "href"
       ],
       "title": "Link"
+    },
+    "ChartTooltip": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "valueUnit": {
+          "type": {
+            "enum": [
+              "DAYS",
+              "PER_DAY",
+              "PERCENT",
+              "TIME_INTERVAL"
+            ]
+          }
+        }
+      },
+      "title": "ChartTooltip"
     }
   }
 }

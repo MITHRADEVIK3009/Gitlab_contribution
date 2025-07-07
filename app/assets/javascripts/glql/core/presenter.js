@@ -19,6 +19,7 @@ const presentersByObjectType = {
   MergeRequest: IssuablePresenter,
   Issue: IssuablePresenter,
   Epic: IssuablePresenter,
+  WorkItem: IssuablePresenter,
   Milestone: MilestonePresenter,
   MergeRequestAuthor: UserPresenter,
   MergeRequestReviewer: UserPresenter,
@@ -33,12 +34,12 @@ const presentersByFieldName = {
   state: StatePresenter,
   description: HtmlPresenter,
   descriptionHtml: HtmlPresenter,
+  lastComment: HtmlPresenter,
 };
 
 const presentersByDisplayType = {
   list: ListPresenter,
   orderedList: ListPresenter,
-
   table: TablePresenter,
 };
 
@@ -71,14 +72,14 @@ export default class Presenter {
   #config;
   #component;
 
-  forField(item, fieldName) {
+  forField(item, fieldName, props) {
     const field = fieldName === 'title' || !fieldName ? item : item[fieldName];
     const component = componentForField(field, fieldName);
     const { source } = this.#config || {};
 
     return {
       render(h) {
-        return h(component, { props: { data: field, source } });
+        return h(component, { props: { data: field, source, ...props } });
       },
     };
   }
@@ -89,7 +90,7 @@ export default class Presenter {
    * @param {{ data: any, config: any, ...props: any[] }} props
    * @returns {Presenter}
    */
-  init({ data, config, ...props }) {
+  init({ data, config, queryKey, ...props }) {
     const { display } = config;
     const component = presentersByDisplayType[display] || ListPresenter;
     const additionalProps = additionalPropsByDisplayType[display] || {};
@@ -98,6 +99,7 @@ export default class Presenter {
     this.#component = {
       provide: {
         presenter: this,
+        queryKey,
       },
       render: (h) => {
         return h(component, {
@@ -114,7 +116,7 @@ export default class Presenter {
   }
 }
 
-export const present = (data, config, ...props) => {
+export const present = (data, config, props) => {
   const presenter = new Presenter().init({ data, config, ...props });
   return presenter.component;
 };

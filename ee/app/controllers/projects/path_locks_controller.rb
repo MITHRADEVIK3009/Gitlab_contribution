@@ -1,104 +1,57 @@
 # frozen_string_literal: true
 
-class Projects::PathLocksController < Projects::ApplicationController
-  include PathLocksHelper
+module Projects
+  class PathLocksController < Projects::ApplicationController
+    before_action :require_non_empty_project
+    before_action :ensure_feature_licensed!
+    before_action :authorize_read_path_locks!
 
-  # Authorize
-  before_action :require_non_empty_project
-  before_action :authorize_read_code!
-  before_action :authorize_push_code!, only: [:toggle]
+    feature_category :source_code_management
+    urgency :low, [:index]
 
-  before_action :check_license
-
-  feature_category :source_code_management
-  urgency :low, [:index]
-
-  def index
-    @path_locks = @project.path_locks.page(allowed_params[:page])
-  end
-
-  # rubocop: disable CodeReuse/ActiveRecord
-  def toggle
-    path_lock = @project.path_locks.find_by(path: path)
-
-    if path_lock
-      unlock_file(path_lock)
-    else
-      lock_file
+    def index
+      @path_locks = project.path_locks.page(allowed_params[:page])
     end
 
-    head :ok
-  rescue PathLocks::UnlockService::AccessDenied, PathLocks::LockService::AccessDenied
-    access_denied!
-  end
-  # rubocop: enable CodeReuse/ActiveRecord
+    def toggle
+      path = allowed_params[:path]
+      path_lock = project.path_locks.for_path(path)
 
-  def destroy
-    path_lock = @project.path_locks.find(allowed_params[:id])
-
-    begin
-      PathLocks::UnlockService.new(project, current_user).execute(path_lock)
-    rescue PathLocks::UnlockService::AccessDenied
-      return access_denied!
-    end
-
-    respond_to do |format|
-      format.html do
-        redirect_to project_locks_path(@project), status: :found
+      if path_lock
+        PathLocks::UnlockService.new(project, current_user).execute(path_lock)
+      else
+        PathLocks::LockService.new(project, current_user).execute(path)
       end
-      format.js
+
+      head :ok
+    rescue PathLocks::UnlockService::AccessDenied, PathLocks::LockService::AccessDenied
+      access_denied!
     end
-  end
 
-  private
+    def destroy
+      path_lock = project.path_locks.find(allowed_params[:id])
 
-  def check_license
-    unless @project.feature_available?(:file_locks)
+      PathLocks::UnlockService.new(project, current_user).execute(path_lock)
+
+      respond_to do |format|
+        format.html { redirect_to project_path_locks_path(project), status: :found }
+        format.js
+      end
+    rescue PathLocks::UnlockService::AccessDenied
+      access_denied!
+    end
+
+    private
+
+    def ensure_feature_licensed!
+      return if project.licensed_feature_available?(:file_locks)
+
       flash[:alert] = _('You need a different license to enable FileLocks feature')
       redirect_to admin_subscription_path
     end
-  end
 
-  def lock_file
-    path_lock = PathLocks::LockService.new(project, current_user).execute(path)
-
-    if path_lock.persisted? && sync_with_lfs?
-      Lfs::LockFileService.new(
-        project,
-        current_user,
-        path: path,
-        create_path_lock: false
-      ).execute
+    def allowed_params
+      params.permit(:path, :id, :page)
     end
-  end
-
-  def unlock_file(path_lock)
-    PathLocks::UnlockService.new(project, current_user).execute(path_lock)
-
-    if sync_with_lfs?
-      Lfs::UnlockFileService.new(project, current_user, path: path_lock.path, force: true).execute
-    end
-  end
-
-  def lfs_file?
-    blob = repository.blob_at_branch(repository.root_ref, path)
-
-    return false unless blob
-
-    lfs_blob_ids = LfsPointersFinder.new(repository, path).execute
-
-    lfs_blob_ids.include?(blob.id)
-  end
-
-  def sync_with_lfs?
-    project.lfs_enabled? && lfs_file?
-  end
-
-  def path
-    allowed_params[:path]
-  end
-
-  def allowed_params
-    params.permit(:path, :id, :page)
   end
 end

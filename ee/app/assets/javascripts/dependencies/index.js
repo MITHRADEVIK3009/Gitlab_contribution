@@ -1,9 +1,9 @@
 import Vue from 'vue';
-import { parseBoolean, convertObjectPropsToCamelCase } from '~/lib/utils/common_utils';
+import { parseBoolean } from '~/lib/utils/common_utils';
 import DependenciesApp from './components/app.vue';
 import createStore from './store';
 import apolloProvider from './graphql/provider';
-import { NAMESPACE_GROUP } from './constants';
+import { NAMESPACE_GROUP, NAMESPACE_PROJECT } from './constants';
 
 export default (namespaceType) => {
   const el = document.querySelector('#js-dependencies-app');
@@ -17,8 +17,6 @@ export default (namespaceType) => {
     exportEndpoint,
     vulnerabilitiesEndpoint,
     locationsEndpoint,
-    belowGroupLimit,
-    pageInfo,
     sbomReportsErrors,
     latestSuccessfulScanPath,
     scanFinishedAt,
@@ -37,16 +35,20 @@ export default (namespaceType) => {
     exportEndpoint,
     vulnerabilitiesEndpoint,
     namespaceType,
-    pageInfo: pageInfo ? convertObjectPropsToCamelCase(JSON.parse(pageInfo)) : {},
-    belowGroupLimit: parseBoolean(belowGroupLimit),
     latestSuccessfulScanPath,
     scanFinishedAt,
     groupFullPath,
     projectFullPath,
+    fullPath: '',
   };
 
   if (namespaceType === NAMESPACE_GROUP) {
     provide.locationsEndpoint = locationsEndpoint;
+    provide.fullPath = groupFullPath;
+  }
+
+  if (namespaceType === NAMESPACE_PROJECT) {
+    provide.fullPath = projectFullPath;
   }
 
   const props = {

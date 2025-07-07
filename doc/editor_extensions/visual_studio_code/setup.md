@@ -2,7 +2,7 @@
 stage: Create
 group: Editor Extensions
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
-description: "Use the GitLab Workflow extension for VS Code to handle common GitLab tasks directly in VS Code."
+description: Use the GitLab Workflow extension for VS Code to handle common GitLab tasks directly in VS Code.
 title: Install and set up the GitLab Workflow extension for VS Code
 ---
 
@@ -61,8 +61,7 @@ the GitLab Duo add-on and a seat assigned, you should have access.
 
 ### Code security
 
-To configure the code security settings, go to **Settings > Extensions > GitLab Workflow > Code
-Security**.
+To configure the code security settings, go to **Settings > Extensions > GitLab Workflow > Code Security**.
 
 - To enable SAST scanning of the active file, select the **Enable Real-time SAST scan** checkbox.
 - Optional. To enable SAST scanning of the active file when you save it, select the

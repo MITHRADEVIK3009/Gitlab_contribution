@@ -54,7 +54,7 @@ Learn how to use the [Google Cloud Run component](https://gitlab.com/google-gitl
 After you have set up the Google IAM for the integration for your organization or group, you can
 reuse the integration in new projects in that organization or group:
 
-1. [Create a new GitLab project](../../user/project/index.md) in your organization or group.
+1. [Create a new GitLab project](../../user/project/_index.md) in your organization or group.
 1. In your GitLab project, select **Settings > Integrations**.
 1. Select **Google Cloud IAM**.
 1. In the **Google Cloud project** section, enter the following:
@@ -269,9 +269,9 @@ Replace the following:
 
 **Caution**: Deleting a project has the following effects:
 
-- **Everything in the project is deleted.** If you used an existing project for the tasks in this document, when
+- **Everything in the project is deleted**. If you used an existing project for the tasks in this document, when
   you delete it, you also delete any other work you've done in the project.
-- **Custom project IDs are lost.** When you created this project, you might have created a custom project ID that
+- **Custom project IDs are lost**. When you created this project, you might have created a custom project ID that
   you want to use in the future. To preserve the URLs that use the project ID, such as an appspot.com URL, delete selected
   resources inside the project instead of deleting the whole project.
 

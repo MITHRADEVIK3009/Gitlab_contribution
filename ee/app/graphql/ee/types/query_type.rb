@@ -5,19 +5,21 @@ module EE
     module QueryType
       extend ActiveSupport::Concern
       prepended do
-        field :add_on_purchase,
-          ::Types::GitlabSubscriptions::AddOnPurchaseType,
-          null: true,
-          description: 'Retrieve the active add-on purchase. ' \
-                       'This query can be used in GitLab SaaS and self-managed environments.',
-          deprecated: { reason: 'Use [addOnPurchases](#queryaddonpurchases) instead', milestone: '17.4' },
-          resolver: ::Resolvers::GitlabSubscriptions::AddOnPurchaseResolver
         field :add_on_purchases,
           [::Types::GitlabSubscriptions::AddOnPurchaseType],
           null: true,
           description: 'Retrieve all active add-on purchases. ' \
                        'This query can be used in GitLab.com and self-managed environments.',
           resolver: ::Resolvers::GitlabSubscriptions::AddOnPurchasesResolver
+        field :ai_catalog_item,
+          resolver: ::Resolvers::Ai::Catalog::ItemResolver,
+          null: true,
+          experiment: { milestone: '18.2' }
+        field :ai_catalog_items,
+          ::Types::Ai::Catalog::ItemType.connection_type,
+          null: false,
+          experiment: { milestone: '18.2' },
+          description: 'List of AI Catalog items.'
         field :blob_search, ::Types::Search::Blob::BlobSearchType,
           null: true,
           resolver: ::Resolvers::Search::Blob::BlobSearchResolver,
@@ -33,13 +35,37 @@ module EE
             required: false,
             description: 'Date for which to retrieve the usage data, should be the first day of a month.'
         end
+        field :ci_dedicated_hosted_runner_filters, Types::Ci::Minutes::DedicatedRunnerFiltersType,
+          null: true,
+          fallback_value: {},
+          description: 'Returns available filters for GitLab Dedicated runner usage data.'
+        field :ci_dedicated_hosted_runner_usage, Types::Ci::Minutes::DedicatedMonthlyUsageType.connection_type,
+          null: true,
+          resolver: EE::Resolvers::Ci::Minutes::DedicatedMonthlyUsageResolver,
+          description: 'Compute usage data for runners across namespaces on GitLab Dedicated. ' \
+                       'Defaults to the current year if no year or billing month is specified. ' \
+                       'Ultimate only.' do
+          argument :billing_month, ::Types::DateType,
+            required: false,
+            description: 'First day of the month to retrieve data for.'
+          argument :year, GraphQL::Types::Int,
+            required: false,
+            description: 'Year to retrieve data for.'
+          argument :grouping,
+            type: EE::Types::Ci::Minutes::GroupingEnum,
+            required: false,
+            description: 'Groups usage data by instance aggregate or root namespace.'
+          argument :runner_id, ::Types::GlobalIDType[::Ci::Runner],
+            required: false,
+            description: 'Runner ID to retrieve data for.'
+        end
         field :current_license, ::Types::Admin::CloudLicenses::CurrentLicenseType,
           null: true,
           resolver: ::Resolvers::Admin::CloudLicenses::CurrentLicenseResolver,
           description: 'Fields related to the current license.'
         field :devops_adoption_enabled_namespaces,
           null: true,
-          description: 'Get configured DevOps adoption namespaces. **Status:** Beta. This endpoint is subject to ' \
+          description: 'Get configured DevOps adoption namespaces. **Status**: Beta. This endpoint is subject to ' \
                        'change without notice.',
           resolver: ::Resolvers::Analytics::DevopsAdoption::EnabledNamespacesResolver
         field :epic_board_list, ::Types::Boards::EpicListType,
@@ -73,7 +99,8 @@ module EE
           null: true,
           extras: [:lookahead],
           description: "Vulnerabilities reported on projects on the current user's instance security dashboard.",
-          resolver: ::Resolvers::VulnerabilitiesResolver
+          resolver: ::Resolvers::VulnerabilitiesResolver,
+          scopes: [:api, :read_api, :ai_workflows]
         field :vulnerabilities_count_by_day,
           ::Types::VulnerabilitiesCountByDayType.connection_type,
           null: true,
@@ -83,10 +110,19 @@ module EE
         field :vulnerability,
           ::Types::VulnerabilityType,
           null: true,
+          scopes: [:api, :read_api, :ai_workflows],
           description: "Find a vulnerability." do
           argument :id, ::Types::GlobalIDType[::Vulnerability],
             required: true,
             description: 'Global ID of the Vulnerability.'
+        end
+        field :dependency,
+          ::Types::Sbom::DependencyType,
+          null: true,
+          description: "Find a dependency." do
+          argument :id, ::Types::GlobalIDType[::Sbom::Occurrence],
+            required: true,
+            description: 'Global ID of the Dependency.'
         end
         field :workspace, ::Types::RemoteDevelopment::WorkspaceType,
           null: true,
@@ -124,6 +160,7 @@ module EE
 
         field :duo_workflow_workflows, ::Types::Ai::DuoWorkflows::WorkflowType.connection_type,
           resolver: ::Resolvers::Ai::DuoWorkflows::WorkflowsResolver,
+          scopes: [:api, :read_api, :ai_features, :ai_workflows],
           experiment: { milestone: '17.2' },
           description: 'List the workflows owned by the current user.'
 
@@ -152,20 +189,31 @@ module EE
           description: 'Instance level google cloud logging configurations.',
           resolver: ::Resolvers::AuditEvents::Instance::GoogleCloudLoggingConfigurationsResolver
         field :member_role_permissions,
-          ::Types::MemberRoles::CustomizablePermissionType.connection_type,
+          ::Types::Members::CustomizableStandardPermissionType.connection_type,
           null: true,
-          description: 'List of all customizable permissions.',
+          description: 'List of all standard customizable permissions.',
           experiment: { milestone: '16.4' }
+        field :admin_member_role_permissions,
+          ::Types::Members::CustomizableAdminPermissionType.connection_type,
+          description: 'List of all admin customizable permissions.',
+          experiment: { milestone: '17.9' }
         field :member_role, ::Types::MemberRoles::MemberRoleType,
-          null: true, description: 'Finds a single custom role for the instance. Available only for self-managed.',
+          null: true,
+          description: 'Finds a single custom role for the instance. Available only for GitLab Self-Managed.',
           resolver: ::Resolvers::MemberRoles::RolesResolver.single,
           experiment: { milestone: '16.6' }
+        field :admin_member_role,
+          ::Types::Members::AdminMemberRoleType,
+          description: 'Finds a single admin custom role for the instance. Available only for GitLab Self-Managed.',
+          resolver: ::Resolvers::Members::AdminRolesResolver.single,
+          experiment: { milestone: '17.10' }
         field :standard_role, ::Types::Members::StandardRoleType,
-          null: true, description: 'Finds a single default role for the instance. Available only for self-managed.',
+          null: true,
+          description: 'Finds a single default role for the instance. Available only for GitLab Self-Managed.',
           resolver: ::Resolvers::Members::StandardRolesResolver.single,
           experiment: { milestone: '17.6' }
         field :standard_roles, ::Types::Members::StandardRoleType.connection_type,
-          null: true, description: 'Default roles available for the instance. Available only for self-managed.',
+          null: true, description: 'Default roles available for the instance. Available only for GitLab Self-Managed.',
           resolver: ::Resolvers::Members::StandardRolesResolver,
           experiment: { milestone: '17.3' }
         field :self_managed_add_on_eligible_users,
@@ -177,7 +225,6 @@ module EE
         field :self_managed_users_queued_for_role_promotion,
           EE::Types::GitlabSubscriptions::MemberManagement::UsersQueuedForRolePromotionType.connection_type,
           null: true,
-          experiment: { milestone: '17.1' },
           resolver: ::Resolvers::GitlabSubscriptions::MemberManagement::SelfManaged::
               UsersQueuedForRolePromotionResolver,
           description: 'Fields related to users within a self-managed instance that are pending role ' \
@@ -188,9 +235,14 @@ module EE
           description: 'Instance-level Amazon S3 configurations for audit events.',
           resolver: ::Resolvers::AuditEvents::Instance::AmazonS3ConfigurationsResolver
         field :member_roles, ::Types::MemberRoles::MemberRoleType.connection_type,
-          null: true, description: 'Custom roles available for the instance. Available only for self-managed.',
+          null: true, description: 'Custom roles available for the instance. Available only for GitLab Self-Managed.',
           resolver: ::Resolvers::MemberRoles::RolesResolver,
           experiment: { milestone: '16.7' }
+        field :admin_member_roles,
+          ::Types::Members::AdminMemberRoleType.connection_type,
+          description: 'Admin custom roles available for the instance. Available only for GitLab Self-Managed.',
+          resolver: ::Resolvers::Members::AdminRolesResolver,
+          experiment: { milestone: '17.10' }
         field :google_cloud_artifact_registry_repository_artifact,
           ::Types::GoogleCloud::ArtifactRegistry::ArtifactDetailsType,
           null: true,
@@ -240,6 +292,12 @@ module EE
           description: 'View a specific project secret.',
           resolver: ::Resolvers::SecretsManagement::ProjectSecretViewResolver
 
+        field :secret_permissions, ::Types::SecretsManagement::Permissions::SecretPermissionType.connection_type,
+          null: true,
+          experiment: { milestone: '17.10' },
+          description: 'List secret permissions.',
+          resolver: ::Resolvers::SecretsManagement::Permissions::SecretPermissionsResolver
+
         field :ai_feature_settings,
           ::Types::Ai::FeatureSettings::FeatureSettingType.connection_type,
           null: true,
@@ -249,7 +307,12 @@ module EE
 
         field :ai_slash_commands, [::Types::Ai::SlashCommandType], null: true,
           resolver: ::Resolvers::Ai::SlashCommandsResolver,
-          description: 'Get available Duo Chat slash commands for the current user for a specific URL'
+          description: 'Get available GitLab Duo Chat slash commands for the current user for a specific URL'
+
+        field :ai_chat_context_presets, ::Types::Ai::Chat::ContextPresetsType, null: true,
+          resolver: ::Resolvers::Ai::Chat::ContextPresetsResolver,
+          calls_gitaly: true,
+          description: 'Get available GitLab Duo Chat context presets for the current user for a specific URL'
 
         field :compliance_requirement_controls, ::Types::ComplianceManagement::ComplianceRequirementControlType,
           null: true,
@@ -262,9 +325,41 @@ module EE
           description: 'Get GitLab Duo settings',
           resolver: ::Resolvers::Ai::DuoSettings::DuoSettingsResolver,
           experiment: { milestone: '17.9' }
+
+        field :custom_field, ::Types::Issuables::CustomFieldType,
+          null: true,
+          description: 'Find a custom field by its ID.',
+          resolver: ::Resolvers::Issuables::CustomFieldResolver,
+          experiment: { milestone: '17.10' }
+
+        field :ldap_admin_role_links,
+          ::Types::Authz::LdapAdminRoleLinkType.connection_type,
+          description: 'LDAP admin links. Available only for GitLab Self-Managed.',
+          resolver: ::Resolvers::Authz::LdapAdminRoleLinksResolver,
+          experiment: { milestone: '17.11' }
+
+        field :ai_model_selection_namespace_settings,
+          ::Types::Ai::ModelSelection::Namespaces::FeatureSettingType.connection_type,
+          null: true,
+          description: 'List of configurable AI features for namespace Model Selection.',
+          resolver: ::Resolvers::Ai::ModelSelection::Namespaces::FeatureSettingsResolver,
+          experiment: { milestone: '18.1' }
+
+        field :project_compliance_violation,
+          ::Types::ComplianceManagement::Projects::ComplianceViolationType,
+          null: true,
+          description: "Find a project compliance violation." do
+          argument :id, ::Types::GlobalIDType[::ComplianceManagement::Projects::ComplianceViolation],
+            required: true,
+            description: 'Global ID of the project compliance violation.'
+        end
       end
 
       def vulnerability(id:)
+        ::GitlabSchema.find_by_gid(id)
+      end
+
+      def dependency(id:)
         ::GitlabSchema.find_by_gid(id)
       end
 
@@ -296,12 +391,28 @@ module EE
       end
 
       def member_role_permissions
-        MemberRole.all_customizable_permissions.keys.filter do |permission|
-          ::MemberRole.permission_enabled?(permission, current_user)
-        end
+        get_enabled_permissions(MemberRole.all_customizable_standard_permissions.keys)
+      end
+
+      def admin_member_role_permissions
+        get_enabled_permissions(MemberRole.all_customizable_admin_permission_keys)
+      end
+
+      def project_compliance_violation(id:)
+        ::GitlabSchema.find_by_gid(id)
+      end
+
+      def ai_catalog_items
+        return ::Ai::Catalog::Item.none unless ::Feature.enabled?(:global_ai_catalog, current_user)
+
+        ::Ai::Catalog::Item.all
       end
 
       private
+
+      def get_enabled_permissions(permission_keys)
+        permission_keys.select { |key| ::MemberRole.permission_enabled?(key, current_user) }
+      end
 
       def find_root_namespace(namespace_id)
         return current_user&.namespace unless namespace_id

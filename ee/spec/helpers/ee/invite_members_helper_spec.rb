@@ -17,7 +17,7 @@ RSpec.describe EE::InviteMembersHelper, feature_category: :groups_and_projects d
 
     it 'has expected common attributes' do
       expect(helper.common_invite_group_modal_data(project, ProjectMember))
-        .to include({ free_user_cap_enabled: 'true', free_users_limit: 5 })
+        .to include({ free_user_cap_enabled: 'true', free_users_limit: 5, root_group_path: group.full_path })
     end
 
     describe 'invite_with_custom_role_enabled' do
@@ -108,7 +108,7 @@ RSpec.describe EE::InviteMembersHelper, feature_category: :groups_and_projects d
         stub_member_access_level(group, owner: current_user)
 
         expect(helper.common_invite_modal_dataset(project)[:add_seats_href])
-          .to eq(help_page_url("subscriptions/self_managed/_index.md", anchor: "add-seats-to-a-subscription"))
+          .to eq(help_page_url("subscriptions/self_managed/_index.md", anchor: "buy-seats-for-a-subscription"))
       end
 
       context "when seat control feature is not licensed" do
@@ -223,51 +223,6 @@ RSpec.describe EE::InviteMembersHelper, feature_category: :groups_and_projects d
       it 'does not include users limit notification data' do
         expect(helper.common_invite_modal_dataset(project))
           .to include(manage_member_roles_path: admin_application_settings_roles_and_permissions_path)
-      end
-    end
-  end
-
-  describe '#users_filter_data' do
-    let_it_be(:group) { create(:group, :private) }
-    let_it_be(:saml_provider) { create(:saml_provider, group: group) }
-
-    let!(:group2) { create(:group) }
-
-    context 'when the group has enforced sso' do
-      before do
-        allow(group).to receive(:enforced_sso?).and_return(true)
-      end
-
-      context 'when there is a group with a saml provider' do
-        it 'returns user filter data' do
-          expected = { users_filter: 'saml_provider_id', filter_id: saml_provider.id }
-
-          expect(helper.users_filter_data(group)).to eq expected
-        end
-      end
-
-      context 'when there is a group without a saml provider' do
-        it 'does not return user filter data' do
-          expect(helper.users_filter_data(group2)).to eq({})
-        end
-      end
-    end
-
-    context 'when group has enforced sso disabled' do
-      before do
-        allow(group).to receive(:enforced_sso?).and_return(false)
-      end
-
-      context 'when there is a group with a saml provider' do
-        it 'does not return user filter data' do
-          expect(helper.users_filter_data(group)).to eq({})
-        end
-      end
-
-      context 'when there is a group without a saml provider' do
-        it 'does not return user filter data' do
-          expect(helper.users_filter_data(group2)).to eq({})
-        end
       end
     end
   end

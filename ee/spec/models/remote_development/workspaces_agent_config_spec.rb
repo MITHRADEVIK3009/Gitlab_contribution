@@ -9,19 +9,20 @@ RSpec.describe RemoteDevelopment::WorkspacesAgentConfig, feature_category: :work
   let(:default_network_policy_egress) do
     [
       {
-        allow: "0.0.0.0/0",
-        except: [
+        "allow" => "0.0.0.0/0",
+        "except" => [
           -"10.0.0.0/8",
           -"172.16.0.0/12",
           -"192.168.0.0/16"
         ]
-      }.deep_stringify_keys
+      }
     ]
   end
 
   let(:allow_privilege_escalation) { false }
   let(:use_kubernetes_user_namespaces) { false }
   let(:default_runtime_class) { "" }
+  let(:shared_namespace) { "" }
 
   subject(:config) { agent.unversioned_latest_workspaces_agent_config }
 
@@ -44,6 +45,7 @@ RSpec.describe RemoteDevelopment::WorkspacesAgentConfig, feature_category: :work
         use_kubernetes_user_namespaces
         workspaces_per_user_quota
         workspaces_quota
+        shared_namespace
       ].map { |field| [field] }
     end
 
@@ -72,14 +74,23 @@ RSpec.describe RemoteDevelopment::WorkspacesAgentConfig, feature_category: :work
   end
 
   describe 'validations' do
-    context 'when config has an invalid dns_zone' do
-      subject(:config) { build(:workspaces_agent_config, dns_zone: "invalid dns zone") }
+    context 'for dns_zone' do
+      using RSpec::Parameterized::TableSyntax
 
-      it 'prevents config from being created' do
-        expect { config.save! }.to raise_error(
-          ActiveRecord::RecordInvalid,
-          "Validation failed: Dns zone contains invalid characters (valid characters: [a-z0-9\\-])"
-        )
+      where(:dns_zone, :validity, :errors) do
+        "1.domain.com"          | be_valid   | []
+        "example.1.domain.com"  | be_valid   | []
+        # noinspection RubyResolve -- RubyMine cannot find matchers that works general predicate matcher system
+        "invalid dns"           | be_invalid | ["contains invalid characters (valid characters: [a-z0-9\\-])"]
+      end
+
+      with_them do
+        subject(:config) { build(:workspaces_agent_config, dns_zone: dns_zone) }
+
+        it 'validates' do
+          expect(config).to validity
+          expect(config.errors[:dns_zone]).to eq(errors)
+        end
       end
     end
 
@@ -108,6 +119,32 @@ RSpec.describe RemoteDevelopment::WorkspacesAgentConfig, feature_category: :work
 
         it { expect(config.valid?).to eq(validity) }
         it { expect(config.errors[:image_pull_secrets]).to eq(errors) }
+      end
+    end
+
+    context 'when image_pull_secrets and shared_namespace are specified' do
+      using RSpec::Parameterized::TableSyntax
+
+      where(:shared_namespace, :image_pull_secrets, :validity, :error_field, :errors) do
+        # rubocop:disable Layout/LineLength -- The RSpec table syntax often requires long lines for errors
+        ''               | []                                                         | true  | :image_pull_secrets | []
+        ''               | [{ name: 'secret-a', namespace: 'my-namespace' }]          | true  | :image_pull_secrets | []
+        'my-namespace'   | []                                                         | true  | :image_pull_secrets | []
+        'my-namespace'   | [{ name: 'secret-a', namespace: 'my-namespace' }]          | true  | :image_pull_secrets | []
+        'my-namespace'   | [{ name: 'secret-a', namespace: 'different-namespace' }]   | false | :image_pull_secrets | ["image_pull_secrets.namespace and shared_namespace must match if shared_namespace is specified"]
+        'my-namespace'   | [{ name: 'secret-a', namespace: 'my-namespace' }, { name: 'secret-b', namespace: 'different-namespace' }] | false | :image_pull_secrets | ["image_pull_secrets.namespace and shared_namespace must match if shared_namespace is specified"]
+        # rubocop:enable Layout/LineLength
+      end
+
+      with_them do
+        before do
+          config.shared_namespace = shared_namespace
+          config.image_pull_secrets = image_pull_secrets
+          config.validate
+        end
+
+        it { expect(config.valid?).to eq(validity) }
+        it { expect(config.errors[error_field]).to eq(errors) }
       end
     end
 
@@ -158,6 +195,48 @@ RSpec.describe RemoteDevelopment::WorkspacesAgentConfig, feature_category: :work
           expect(config.allow_privilege_escalation).to be(true)
           expect(config.default_runtime_class).to eq(default_runtime_class)
         end
+      end
+
+      context 'when shared_namespace is set to non-empty value' do
+        let(:shared_namespace) { "test" }
+
+        subject(:config) do
+          build(
+            :workspaces_agent_config,
+            shared_namespace: shared_namespace
+          )
+        end
+
+        it 'allows the config to be created' do
+          expect(config).to be_valid
+          expect(config.shared_namespace).to eq(shared_namespace)
+        end
+      end
+    end
+
+    context 'when max_resources_per_workspace and shared_namespace are specified' do
+      using RSpec::Parameterized::TableSyntax
+
+      where(:shared_namespace, :max_resources_per_workspace, :validity, :error_field, :errors) do
+        # rubocop:disable Layout/LineLength -- The RSpec table syntax often requires long lines for errors
+        ''               | {}                                                                              | true  | :max_resources_per_workspace | []
+        ''               | { requests: { cpu: "1", memory: "1Gi" }, limits: { cpu: "2", memory: "2Gi" } }  | true  | :max_resources_per_workspace | []
+        ''               | nil                                                                             | false | :max_resources_per_workspace | ["must be a valid json schema", "must be a hash"]
+        'my-namespace'   | {}                                                                              | true  | :max_resources_per_workspace | []
+        'my-namespace'   | nil                                                                             | false | :max_resources_per_workspace | ["must be a valid json schema", "must be a hash"]
+        'my-namespace'   | { requests: { cpu: "1", memory: "1Gi" }, limits: { cpu: "2", memory: "2Gi" } }  | false | :max_resources_per_workspace | ["max_resources_per_workspace must be an empty hash if shared_namespace is specified"]
+        # rubocop:enable Layout/LineLength
+      end
+
+      with_them do
+        before do
+          config.shared_namespace = shared_namespace
+          config.max_resources_per_workspace = max_resources_per_workspace
+          config.validate
+        end
+
+        it { expect(config.valid?).to eq(validity) }
+        it { expect(config.errors[error_field]).to eq(errors) }
       end
     end
 
@@ -233,6 +312,48 @@ RSpec.describe RemoteDevelopment::WorkspacesAgentConfig, feature_category: :work
       expect(config.errors[:base]).to include(
         "Sum of max_active_hours_before_stop and max_stopped_hours_before_termination must not exceed 8760 hours"
       )
+    end
+  end
+
+  describe "when using 'with_overrides_for_all_possible_config_values' factory trait" do
+    it "ensures that all possible config values are set", :unlimited_max_formatted_output_length do
+      # NOTE: If this spec fails while adding a new field or attribute to
+      #       the WorkspacesAgentConfig model, and it is a value that comes from
+      #       the agent config file then you need to update
+      #       `ee/spec/fixtures/remote_development/example.agent_config.yaml`
+      #       to include the new field or attribute with a non-default value,
+      #       then update the list below to include the attribute.
+      #
+      #       If it is a value that does not come from the agent config file, then you can just update the list.
+      #
+      #       And don't forget to update the example at `doc/user/workspace/settings.md` too!
+
+      known_attributes = %w[
+        allow_privilege_escalation
+        annotations
+        cluster_agent_id
+        created_at
+        default_resources_per_workspace_container
+        default_runtime_class
+        dns_zone
+        enabled
+        gitlab_workspaces_proxy_namespace
+        id
+        image_pull_secrets
+        labels
+        max_active_hours_before_stop
+        max_resources_per_workspace
+        max_stopped_hours_before_termination
+        network_policy_egress
+        network_policy_enabled
+        project_id
+        shared_namespace
+        updated_at
+        use_kubernetes_user_namespaces
+        workspaces_per_user_quota
+        workspaces_quota
+      ]
+      expect(config.attributes.keys.sort).to eq(known_attributes)
     end
   end
 

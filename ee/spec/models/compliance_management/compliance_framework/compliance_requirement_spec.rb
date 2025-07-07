@@ -15,317 +15,7 @@ RSpec.describe ComplianceManagement::ComplianceFramework::ComplianceRequirement,
     it { is_expected.to validate_presence_of(:name) }
     it { is_expected.to validate_presence_of(:description) }
     it { is_expected.to validate_length_of(:name).is_at_most(255) }
-    it { is_expected.to validate_length_of(:description).is_at_most(255) }
-    it { is_expected.to validate_length_of(:control_expression).is_at_most(2048) }
-
-    describe 'requirement_type' do
-      it 'raises an ArgumentError for undefined requirement_type values' do
-        expect do
-          described_class.new(requirement_type: :undefined_type)
-        end.to raise_error(ArgumentError, /'undefined_type' is not a valid requirement_type/)
-      end
-    end
-
-    describe '#validate_internal_expression' do
-      context 'when requirement_type is internal' do
-        context 'when control expression is not a json' do
-          let_it_be(:control_expression) { "non_json_string" }
-          let_it_be(:requirement) do
-            build(:compliance_requirement, name: 'Test requirement', framework: compliance_framework,
-              control_expression: control_expression)
-          end
-
-          it 'returns invalid json object error' do
-            expect(requirement).to be_invalid
-            expect(requirement.errors.full_messages).to contain_exactly('Expression should be a valid json object.')
-          end
-        end
-
-        context 'when control expression is nil' do
-          subject do
-            build(:compliance_requirement, name: 'Test requirement', framework: compliance_framework,
-              control_expression: nil)
-          end
-
-          it { is_expected.to be_valid }
-        end
-
-        context 'when control expression is a json' do
-          context 'when control expression is valid' do
-            context 'when it is a simple expression' do
-              let_it_be(:control_expression) do
-                {
-                  id: "minimum_approvals_required_2",
-                  operator: "=",
-                  field: "minimum_approvals_required",
-                  value: 2
-                }.to_json
-              end
-
-              subject do
-                build(:compliance_requirement, name: 'Test requirement', framework: compliance_framework,
-                  control_expression: control_expression)
-              end
-
-              it { is_expected.to be_valid }
-            end
-
-            context 'when less than 5 valid controls' do
-              let_it_be(:control_expression) do
-                {
-                  operator: "AND",
-                  conditions: [
-                    {
-                      id: "minimum_approvals_required_2",
-                      operator: "=",
-                      field: "minimum_approvals_required",
-                      value: 2
-                    },
-                    {
-                      id: "default_branch_protected",
-                      operator: "=",
-                      field: "default_branch_protected",
-                      value: true
-                    },
-                    {
-                      id: "project_visibility_internal",
-                      operator: "=",
-                      field: "project_visibility",
-                      value: "internal"
-                    }
-                  ]
-                }.to_json
-              end
-
-              subject do
-                build(:compliance_requirement, name: 'Test requirement', framework: compliance_framework,
-                  control_expression: control_expression)
-              end
-
-              it { is_expected.to be_valid }
-            end
-
-            context 'when there are exactly 5 valid controls' do
-              let_it_be(:control_expression) do
-                {
-                  operator: "AND",
-                  conditions: [
-                    {
-                      operator: "=",
-                      field: "minimum_approvals_required",
-                      value: 2
-                    },
-                    {
-                      operator: "=",
-                      field: "default_branch_protected",
-                      value: true
-                    },
-                    {
-                      operator: "=",
-                      field: "scanner_sast_running",
-                      value: true
-                    },
-                    {
-                      operator: "=",
-                      field: "project_visibility",
-                      value: "private"
-                    },
-                    {
-                      operator: "=",
-                      field: "merge_request_prevent_author_approval",
-                      value: false
-                    }
-                  ]
-                }.to_json
-              end
-
-              subject do
-                build(:compliance_requirement, name: 'Test requirement', framework: compliance_framework,
-                  control_expression: control_expression)
-              end
-
-              it { is_expected.to be_valid }
-            end
-          end
-
-          context 'when control expression is invalid' do
-            context 'when controls are less than 5 but one is invalid' do
-              let_it_be(:control_expression) do
-                {
-                  operator: "AND",
-                  conditions: [
-                    {
-                      operator: "=",
-                      field: "minimum_approvals_required",
-                      value: 2
-                    },
-                    {
-                      operator: "=",
-                      field: "default_branch_protected",
-                      value: "something"
-                    },
-                    {
-                      operator: "=",
-                      field: "scanner_sast_running",
-                      value: true
-                    }
-                  ]
-                }.to_json
-              end
-
-              let_it_be(:requirement) do
-                build(:compliance_requirement, name: 'Test requirement', framework: compliance_framework,
-                  control_expression: control_expression)
-              end
-
-              it 'returns invalid expression error' do
-                expect(requirement).to be_invalid
-                expect(requirement.errors.full_messages)
-                  .to include("Expression property '/conditions/1/value' is not of type: boolean")
-              end
-            end
-
-            context 'when controls are valid but more than 5' do
-              let_it_be(:control_expression) do
-                {
-                  operator: "AND",
-                  conditions: [
-                    {
-                      operator: "=",
-                      field: "minimum_approvals_required",
-                      value: 2
-                    },
-                    {
-                      operator: "=",
-                      field: "default_branch_protected",
-                      value: true
-                    },
-                    {
-                      operator: "=",
-                      field: "scanner_sast_running",
-                      value: true
-                    },
-                    {
-                      operator: "=",
-                      field: "project_visibility",
-                      value: "private"
-                    },
-                    {
-                      operator: "=",
-                      field: "merge_request_prevent_author_approval",
-                      value: false
-                    },
-                    {
-                      operator: "=",
-                      field: "merge_request_prevent_committers_approval",
-                      value: false
-                    }
-                  ]
-                }.to_json
-              end
-
-              let_it_be(:requirement) do
-                build(:compliance_requirement, name: 'Test requirement', framework: compliance_framework,
-                  control_expression: control_expression)
-              end
-
-              it 'returns invalid expression error for maxItems' do
-                expect(requirement).to be_invalid
-                expect(requirement.errors.full_messages)
-                  .to include("Expression property '/conditions' is invalid: error_type=maxItems")
-              end
-            end
-
-            context 'when OR operator is used' do
-              let_it_be(:control_expression) do
-                {
-                  operator: "OR",
-                  conditions: [
-                    {
-                      operator: "=",
-                      field: "minimum_approvals_required",
-                      value: 2
-                    },
-                    {
-                      operator: "=",
-                      field: "default_branch_protected",
-                      value: true
-                    },
-                    {
-                      operator: "=",
-                      field: "project_visibility",
-                      value: "private"
-                    }
-                  ]
-                }.to_json
-              end
-
-              let_it_be(:requirement) do
-                build(:compliance_requirement, name: 'Test requirement', framework: compliance_framework,
-                  control_expression: control_expression)
-              end
-
-              it 'returns invalid operator error in expression' do
-                expect(requirement).to be_invalid
-                expect(requirement.errors.full_messages)
-                  .to include("Expression property '/operator' is not one of: [\"AND\"]")
-              end
-            end
-
-            context 'when there is nesting in controls' do
-              let_it_be(:control_expression) do
-                {
-                  operator: "AND",
-                  conditions: [
-                    {
-                      operator: "=",
-                      field: "minimum_approvals_required",
-                      value: 2
-                    },
-                    {
-                      operator: "=",
-                      field: "default_branch_protected",
-                      value: true
-                    },
-                    {
-                      operator: "=",
-                      field: "project_visibility",
-                      value: "internal"
-                    },
-                    {
-                      operator: "AND",
-                      conditions: [
-                        {
-                          operator: "=",
-                          field: "merge_request_prevent_author_approval",
-                          value: false
-                        },
-                        {
-                          operator: "=",
-                          field: "scanner_sast_running",
-                          value: false
-                        }
-                      ]
-                    }
-                  ]
-                }.to_json
-              end
-
-              let_it_be(:requirement) do
-                build(:compliance_requirement, name: 'Test requirement', framework: compliance_framework,
-                  control_expression: control_expression)
-              end
-
-              it 'returns invalid operator error' do
-                expect(requirement).to be_invalid
-                expect(requirement.errors.full_messages)
-                  .to include("Expression property '/conditions/3/operator' is not one of: [\"=\"]")
-              end
-            end
-          end
-        end
-      end
-    end
+    it { is_expected.to validate_length_of(:description).is_at_most(500) }
 
     describe '#requirements_count_per_framework' do
       let_it_be(:compliance_framework_1) { create(:compliance_framework, :sox, namespace: group) }
@@ -359,6 +49,31 @@ RSpec.describe ComplianceManagement::ComplianceFramework::ComplianceRequirement,
         end
       end
     end
+
+    describe '#framework_belongs_to_namespace' do
+      let_it_be(:other_group) { create(:group) }
+
+      context 'when compliance framework belongs to the same group' do
+        subject(:build_requirement) do
+          build(:compliance_requirement, framework: compliance_framework, namespace: group, name: 'requirement1')
+        end
+
+        it 'is valid' do
+          expect(build_requirement).to be_valid
+        end
+      end
+
+      context 'when compliance framework belongs to a different group' do
+        subject(:build_requirement) do
+          build(:compliance_requirement, framework: compliance_framework, namespace: other_group)
+        end
+
+        it 'is invalid' do
+          expect(build_requirement).not_to be_valid
+          expect(build_requirement.errors[:namespace]).to include("must be the same as the framework's namespace.")
+        end
+      end
+    end
   end
 
   describe "associations" do
@@ -368,5 +83,83 @@ RSpec.describe ComplianceManagement::ComplianceFramework::ComplianceRequirement,
     it { is_expected.to have_many(:compliance_framework_security_policies).through(:security_policy_requirements) }
     it { is_expected.to have_many(:compliance_requirements_controls) }
     it { is_expected.to have_many(:project_control_compliance_statuses) }
+    it { is_expected.to have_many(:project_requirement_compliance_statuses) }
+  end
+
+  describe '#delete_compliance_requirements_controls' do
+    let_it_be(:group) { create(:group) }
+    let_it_be(:other_requirement) { create(:compliance_requirement) }
+    let_it_be(:other_control) { create(:compliance_requirements_control, compliance_requirement: other_requirement) }
+    let_it_be(:project) { create(:project, group: group) }
+    let_it_be(:framework) { create(:compliance_framework, namespace: group) }
+
+    let_it_be(:compliance_requirement) { create(:compliance_requirement, framework: framework) }
+    let_it_be(:control1) { create(:compliance_requirements_control, compliance_requirement: compliance_requirement) }
+    let_it_be(:control2) do
+      create(:compliance_requirements_control, :project_visibility_not_internal,
+        compliance_requirement: compliance_requirement)
+    end
+
+    before do
+      create(:project_control_compliance_status, compliance_requirement: compliance_requirement, project: project,
+        compliance_requirements_control: control1)
+      create(:project_control_compliance_status, compliance_requirement: compliance_requirement, project: project,
+        compliance_requirements_control: control2)
+    end
+
+    context 'when there are associated controls' do
+      it 'deletes all associated compliance_requirements_controls' do
+        expect do
+          compliance_requirement.delete_compliance_requirements_controls
+        end.to change { compliance_requirement.compliance_requirements_controls.count }.from(2).to(0)
+      end
+
+      it 'deletes all project controls statuses belonging to the requirement' do
+        expect do
+          compliance_requirement.delete_compliance_requirements_controls
+        end.to change { project.project_control_compliance_statuses.count }.from(2).to(0)
+      end
+
+      it 'does not delete any other compliance_requirements_controls' do
+        expect do
+          compliance_requirement.delete_compliance_requirements_controls
+        end.not_to change { other_requirement.compliance_requirements_controls.count }
+      end
+    end
+
+    context 'when there are no associated controls' do
+      let_it_be(:requirement_without_controls) { create(:compliance_requirement) }
+
+      it 'does not raise an error' do
+        expect do
+          requirement_without_controls.delete_compliance_requirements_controls
+        end.not_to raise_error
+      end
+    end
+  end
+
+  describe '.for_framework' do
+    let_it_be(:namespace) { create(:group) }
+
+    let_it_be(:framework1) { create(:compliance_framework, namespace: namespace, name: 'framework1') }
+    let_it_be(:framework2) { create(:compliance_framework, namespace: namespace, name: 'framework2') }
+    let_it_be(:framework3) { create(:compliance_framework, namespace: namespace, name: 'framework3') }
+
+    let_it_be(:requirement1) { create(:compliance_requirement, framework: framework1, namespace: namespace) }
+    let_it_be(:requirement2) { create(:compliance_requirement, framework: framework1, namespace: namespace) }
+    let_it_be(:requirement3) { create(:compliance_requirement, framework: framework2, namespace: namespace) }
+
+    context 'when framework has requirements' do
+      it 'only returns compliance requirement ids for that framework' do
+        expect(described_class.for_framework(framework1.id)).to contain_exactly(
+          requirement1, requirement2)
+      end
+    end
+
+    context 'when framework does not have requirements' do
+      it 'returns empty array' do
+        expect(described_class.for_framework(framework3)).to be_empty
+      end
+    end
   end
 end

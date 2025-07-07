@@ -61,7 +61,6 @@ describe('ResourceLinksBlock', () => {
 
   const findResourceLinkAddButton = () => wrapper.findByTestId('crud-form-toggle');
   const resourceLinkForm = () => wrapper.findComponent(AddIssuableResourceLinkForm);
-  const helpPath = '/help/user/project/issues/linked_resources';
   const issuableId = 1;
   const findResourceCount = () => wrapper.findByTestId('crud-count');
   const findResourceLinksList = () => wrapper.findComponent(ResourceLinksList);
@@ -102,7 +101,6 @@ describe('ResourceLinksBlock', () => {
     wrapper = mountExtended(ResourceLinksBlock, {
       propsData: {
         issuableId,
-        helpPath,
         canAddResourceLinks: true,
       },
       apolloProvider: mockApollo,
@@ -201,7 +199,7 @@ describe('ResourceLinksBlock', () => {
       mountComponent(mockApollo);
 
       expect(findResourceLinksList().exists()).toBe(false);
-      expect(findResourceCount().text()).toBe('...');
+      expect(findResourceCount().exists()).toBe(false);
     });
 
     it('should render the list and count', async () => {

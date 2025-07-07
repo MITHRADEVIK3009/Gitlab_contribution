@@ -1,6 +1,6 @@
 <script>
 import { isEmpty } from 'lodash';
-import { GlAlert, GlTooltipDirective, GlEmptyState, GlButton } from '@gitlab/ui';
+import { GlAlert, GlCollapse, GlTooltipDirective, GlEmptyState, GlButton } from '@gitlab/ui';
 import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { setUrlFragment } from '~/lib/utils/url_utility';
 import { __, s__, n__, sprintf } from '~/locale';
@@ -10,11 +10,9 @@ import {
   isProject,
 } from 'ee/security_orchestration/components/utils';
 import getSppLinkedProjectsGroups from 'ee/security_orchestration/graphql/queries/get_spp_linked_projects_groups.graphql';
-import { POLICY_TYPE_COMPONENT_OPTIONS } from 'ee/security_orchestration/components/constants';
 import {
   policyBodyToYaml,
   policyToYaml,
-  mapYamlApproversActionsFormatToEditorFormat,
 } from 'ee/security_orchestration/components/policy_editor/utils';
 import {
   ACTION_SECTION_DISABLE_ERROR,
@@ -40,6 +38,7 @@ import ActionSection from './action/action_section.vue';
 import BotCommentAction from './action/bot_message_action.vue';
 import RuleSection from './rule/rule_section.vue';
 import FallbackAndEdgeCasesSection from './advanced_settings/fallback_and_edge_cases_section.vue';
+import PolicyExceptions from './advanced_settings/policy_exceptions/policy_exceptions.vue';
 import {
   ACTION_LISTBOX_ITEMS,
   BLOCK_GROUP_BRANCH_MODIFICATION,
@@ -48,7 +47,6 @@ import {
   createPolicyObject,
   getInvalidBranches,
   getPolicyYaml,
-  approversOutOfSync,
   emptyBuildRule,
   humanizeInvalidBranchesError,
   BOT_MESSAGE_TYPE,
@@ -70,7 +68,7 @@ export default {
     PARSING_ERROR_MESSAGE,
     RULE_SECTION_DISABLE_ERROR,
     SETTING_SECTION_DISABLE_ERROR,
-    createMergeRequest: __('Configure with a merge request'),
+    accordionTitle: __('Advanced'),
     filterHeaderText: s__('SecurityOrchestration|Choose an action'),
     notOwnerButtonText: __('Learn more'),
     notOwnerDescription: s__(
@@ -106,8 +104,10 @@ export default {
     FallbackAndEdgeCasesSection,
     GlAlert,
     GlButton,
+    GlCollapse,
     GlEmptyState,
     EditorLayout,
+    PolicyExceptions,
     RuleSection,
     ScanFilterSelector,
     SettingsSection,
@@ -141,7 +141,6 @@ export default {
   },
   mixins: [glFeatureFlagsMixin()],
   inject: [
-    'actionApprovers',
     'disableScanPolicyUpdate',
     'namespaceId',
     'namespacePath',
@@ -150,10 +149,6 @@ export default {
     'scanPolicyDocumentationPath',
   ],
   props: {
-    assignedPolicyProject: {
-      type: Object,
-      required: true,
-    },
     errorSources: {
       type: Array,
       required: true,
@@ -175,21 +170,25 @@ export default {
       type: Boolean,
       required: true,
     },
+    selectedPolicyType: {
+      type: String,
+      required: true,
+    },
   },
   data() {
     const newPolicyYaml = getPolicyYaml({
       isGroup: isGroup(this.namespaceType),
-      newYamlFormat: this.glFeatures.securityPoliciesNewYamlFormat,
     });
 
     const yamlEditorValue = this.existingPolicy
-      ? policyToYaml(this.existingPolicy, POLICY_TYPE_COMPONENT_OPTIONS.approval.urlParameter)
+      ? policyToYaml(this.existingPolicy, this.selectedPolicyType)
       : newPolicyYaml;
 
     const { policy, parsingError } = createPolicyObject(yamlEditorValue);
 
     return {
       errors: { action: [] },
+      isExpanded: false,
       invalidBranches: [],
       linkedSppGroups: [],
       parsingError,
@@ -199,11 +198,13 @@ export default {
         'scan-result-policy-editor',
       ),
       mode: EDITOR_MODE_RULE,
-      existingApprovers: this.actionApprovers,
       yamlEditorValue,
     };
   },
   computed: {
+    hasBypassOptions() {
+      return this.glFeatures.securityPoliciesBypassOptions;
+    },
     actionError() {
       const actionErrors = this.errorSources.filter(([primaryKey]) => primaryKey === 'action');
       if (actionErrors.length) {
@@ -242,6 +243,12 @@ export default {
         this.approversActions.length === 1 &&
         this.approversActions[0].approvals_required === 0
       );
+    },
+    hasNewSplitView() {
+      return this.glFeatures.securityPoliciesSplitView;
+    },
+    icon() {
+      return this.isExpanded ? 'chevron-down' : 'chevron-right';
     },
     isProject() {
       return isProject(this.namespaceType);
@@ -310,7 +317,7 @@ export default {
       return this.policy.rules.some(this.ruleHasBranchesProperty);
     },
     settingAlert() {
-      if (this.hasEmptySettings && this.hasEmptyActions) {
+      if ((this.hasEmptySettings && this.hasEmptyActions) || this.hasEmptyRules) {
         return {
           variant: 'danger',
           title: this.$options.i18n.settingErrorTitle,
@@ -335,8 +342,9 @@ export default {
     },
   },
   methods: {
-    getExistingApprover(index) {
-      return this.existingApprovers[index] || {};
+    areManifestsEqual(manifest) {
+      const policyManifest = policyToYaml(this.policy, this.selectedPolicyType);
+      return policyManifest === manifest && this.hasNewSplitView;
     },
     ruleHasBranchesProperty(rule) {
       return BRANCHES_KEY in rule;
@@ -351,7 +359,6 @@ export default {
         (!this.hasWarnAction && type === WARN_TYPE)
       ) {
         this.policy.actions = [];
-        this.updatePolicyApprovers({}, 0);
       }
 
       switch (type) {
@@ -391,12 +398,10 @@ export default {
     removeApproverAction(index) {
       this.policy.actions?.splice(index, 1);
       this.updateYamlEditorValue(this.policy);
-      this.updatePolicyApprovers({}, index);
     },
     removeWarnAction() {
       this.policy.actions = [];
       this.updateYamlEditorValue(this.policy);
-      this.updatePolicyApprovers({}, 0);
     },
     updateAction(values, index) {
       this.policy.actions.splice(index, 1, values);
@@ -449,16 +454,15 @@ export default {
        * policy body is extracted
        * and policy type is added to a policy body
        */
-      const type = POLICY_TYPE_COMPONENT_OPTIONS.approval.urlParameter;
-      const policy = extractPolicyContent({ manifest: this.yamlEditorValue, type, withType: true });
-
-      const payload = this.glFeatures.securityPoliciesNewYamlFormat
-        ? policyBodyToYaml(policy)
-        : this.yamlEditorValue;
+      const policy = extractPolicyContent({
+        manifest: this.yamlEditorValue,
+        type: this.selectedPolicyType,
+        withType: true,
+      });
 
       this.$emit('save', {
         action,
-        policy: payload,
+        policy: policyBodyToYaml(policy),
         isRuleMode: this.isRuleMode,
       });
     },
@@ -472,23 +476,21 @@ export default {
       this.updateYamlEditorValue(this.policy);
     },
     updateYaml(manifest) {
+      if (this.areManifestsEqual(manifest)) {
+        return;
+      }
+
       const { policy, parsingError } = createPolicyObject(manifest);
       this.yamlEditorValue = manifest;
       this.parsingError = parsingError;
       this.policy = policy;
-      this.updatePolicyApproversFromYaml();
     },
     updateYamlEditorValue(policy) {
-      this.yamlEditorValue = policyToYaml(
-        policy,
-        POLICY_TYPE_COMPONENT_OPTIONS.approval.urlParameter,
-      );
+      this.yamlEditorValue = policyToYaml(policy, this.selectedPolicyType);
     },
     async changeEditorMode(mode) {
       this.mode = mode;
       if (this.isRuleMode) {
-        this.parsingError = this.verifyActions();
-
         if (!this.hasEmptyRules && this.isProject && this.rulesHaveBranches) {
           this.invalidBranches = await getInvalidBranches({
             branches: this.allBranches,
@@ -496,19 +498,6 @@ export default {
           });
         }
       }
-    },
-    updatePolicyApprovers(values, index) {
-      this.existingApprovers[index] = values;
-    },
-    updatePolicyApproversFromYaml() {
-      this.existingApprovers = mapYamlApproversActionsFormatToEditorFormat(this.approversActions);
-    },
-    verifyActions() {
-      const hasInvalidApprovers = this.existingApprovers.some((existingApprovers, index) =>
-        approversOutOfSync(this.approversActions[index], existingApprovers),
-      );
-
-      return { ...this.parsingError, actions: hasInvalidApprovers };
     },
     shouldDisableActionSelector(filter) {
       if (filter === WARN_TYPE) {
@@ -522,6 +511,9 @@ export default {
       return (
         !this.hasWarnAction && this.approversActions.length >= MAX_ALLOWED_APPROVER_ACTION_LENGTH
       );
+    },
+    toggleCollapse() {
+      this.isExpanded = !this.isExpanded;
     },
     customFilterSelectorTooltip(filter) {
       if (filter.value === BOT_MESSAGE_TYPE) {
@@ -537,14 +529,13 @@ export default {
 <template>
   <editor-layout
     v-if="!disableScanPolicyUpdate"
-    :custom-save-button-text="$options.i18n.createMergeRequest"
     :is-editing="isEditing"
     :is-removing-policy="isDeleting"
     :is-updating-policy="isCreating"
     :policy="policy"
     :yaml-editor-value="yamlEditorValue"
     @remove-policy="handleModifyPolicy($options.SECURITY_POLICY_ACTIONS.REMOVE)"
-    @save-policy="handleModifyPolicy()"
+    @save-policy="handleModifyPolicy"
     @remove-property="handleRemoveProperty"
     @update-property="handleUpdateProperty"
     @update-yaml="updateYaml"
@@ -613,15 +604,13 @@ export default {
         <div v-if="!hasWarnAction">
           <action-section
             v-for="(action, index) in approversActions"
-            :key="`${action.id}_${index}`"
+            :key="action.id"
             :data-testid="`action-${index}`"
             class="gl-mb-4"
             :action-index="index"
             :init-action="action"
             :errors="actionError.action"
-            :existing-approvers="getExistingApprover(index)"
             @error="handleParsingError"
-            @updateApprovers="updatePolicyApprovers($event, index)"
             @changed="updateAction($event, index)"
             @remove="removeApproverAction(index)"
           />
@@ -638,16 +627,14 @@ export default {
         <div v-else>
           <action-section
             v-for="(action, index) in approversActions"
-            :key="`${action.id}_${index}`"
+            :key="action.id"
             :data-testid="`warn-action`"
             class="gl-mb-4"
             :action-index="index"
             :init-action="action"
             :is-warn-type="true"
             :errors="actionError.action"
-            :existing-approvers="getExistingApprover(index)"
             @error="handleParsingError"
-            @updateApprovers="updatePolicyApprovers($event, index)"
             @changed="updateAction($event, index)"
             @remove="removeWarnAction"
           />
@@ -665,22 +652,40 @@ export default {
       </disabled-section>
     </template>
     <template #settings>
-      <disabled-section
-        :disabled="parsingError.settings"
-        :error="$options.i18n.SETTING_SECTION_DISABLE_ERROR"
-        data-testid="disabled-settings"
+      <gl-button
+        class="gl-mt-5"
+        variant="link"
+        :icon="icon"
+        data-testid="collapse-button"
+        @click="toggleCollapse"
       >
-        <template #title>
-          <h4>{{ $options.i18n.settingsTitle }}</h4>
-        </template>
+        <h4 class="gl-mr-3">{{ $options.i18n.accordionTitle }}</h4>
+      </gl-button>
+      <gl-collapse v-model="isExpanded" class="gl-ml-7 gl-mt-0">
+        <disabled-section
+          :disabled="parsingError.settings"
+          :error="$options.i18n.SETTING_SECTION_DISABLE_ERROR"
+          data-testid="disabled-settings"
+        >
+          <template #title>
+            <h4>{{ $options.i18n.settingsTitle }}</h4>
+          </template>
 
-        <settings-section :rules="policy.rules" :settings="settings" @changed="updateSettings" />
-      </disabled-section>
-      <fallback-and-edge-cases-section
-        :has-error="parsingError.fallback"
-        :policy="policy"
-        @changed="updateFallbackAndEdgeCases"
-      />
+          <settings-section :rules="policy.rules" :settings="settings" @changed="updateSettings" />
+        </disabled-section>
+
+        <policy-exceptions
+          v-if="hasBypassOptions"
+          :exceptions="policy.bypass_settings"
+          @changed="handleUpdateProperty"
+        />
+
+        <fallback-and-edge-cases-section
+          :has-error="parsingError.fallback"
+          :policy="policy"
+          @changed="updateFallbackAndEdgeCases"
+        />
+      </gl-collapse>
       <gl-alert
         v-if="showAlert"
         data-testid="empty-actions-alert"

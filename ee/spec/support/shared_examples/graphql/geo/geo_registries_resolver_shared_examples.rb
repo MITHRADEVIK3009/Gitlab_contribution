@@ -42,12 +42,35 @@ RSpec.shared_examples_for 'a Geo registries resolver' do |registry_factory_name|
 
               expect(resolve_registries(args).to_a).to eq(expected)
             end
+
+            it 'returns an error if the id is not supported' do
+              requested_ids = [registry3.id, registry1.id]
+              args = { ids: requested_ids }
+
+              expect(resolve_registries(args)).to be_a(::GraphQL::CoercionError)
+            end
+
+            it 'returns an error if the id type does not match the registry' do
+              requested_id = [create(:project).to_global_id]
+              args = { ids: requested_id }
+
+              expect(resolve_registries(args)).to be_a(::GraphQL::CoercionError)
+            end
           end
 
           context 'when the replication_state argument is present' do
             it 'returns registries with requested replication state, in order' do
               args = { replication_state: ::Types::Geo::ReplicationStateEnum.values['SYNCED'].value }
               expected = [registry1, registry2, registry4]
+
+              expect(resolve_registries(args).to_a).to eq(expected)
+            end
+          end
+
+          context 'when the sort argument is present' do
+            it 'returns all registries in sort order' do
+              args = { sort: 'id_desc'.upcase }
+              expected = [registry4, registry3, registry2, registry1]
 
               expect(resolve_registries(args).to_a).to eq(expected)
             end
@@ -66,6 +89,15 @@ RSpec.shared_examples_for 'a Geo registries resolver' do |registry_factory_name|
                 expect(resolve_registries(args).to_a).to eq(expected)
               end
             end
+
+            context 'when the verified_at sort argument is present' do
+              it 'returns registries with requested verified_at, in order' do
+                args = { sort: 'verified_at_asc'.upcase }
+                expected = [registry2, registry4, registry1, registry3]
+
+                expect(resolve_registries(args).to_a).to eq(expected)
+              end
+            end
           end
 
           context 'with verification disabled' do
@@ -77,6 +109,16 @@ RSpec.shared_examples_for 'a Geo registries resolver' do |registry_factory_name|
               it 'raises ArgumentError' do
                 args = { verification_state: ::Types::Geo::VerificationStateEnum.values['SUCCEEDED'].value }
                 message = "Filtering by verification_state is not supported " \
+                  "because verification is not enabled for #{replicator_class.model}"
+
+                expect { resolve_registries(args) }.to raise_error(ArgumentError, message)
+              end
+            end
+
+            context 'when the verified_at sort argument is present' do
+              it 'raises ArgumentError' do
+                args = { sort: 'verified_at_asc'.upcase }
+                message = "Sorting by verified_at is not supported " \
                   "because verification is not enabled for #{replicator_class.model}"
 
                 expect { resolve_registries(args) }.to raise_error(ArgumentError, message)

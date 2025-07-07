@@ -1,20 +1,33 @@
 <script>
-import { GlTruncate, GlTooltipDirective } from '@gitlab/ui';
+import { GlLink, GlTooltipDirective } from '@gitlab/ui';
 import fuzzaldrinPlus from 'fuzzaldrin-plus';
-import { __, sprintf } from '~/locale';
-import { formatSelectOptionForCustomField } from '~/work_items/utils';
+import { s__, __, sprintf } from '~/locale';
+import { getIdFromGraphQLId } from '~/graphql_shared/utils';
+import { formatSelectOptionForCustomField, newWorkItemId } from '~/work_items/utils';
+import * as Sentry from '~/sentry/sentry_browser_wrapper';
+import {
+  CUSTOM_FIELDS_TYPE_SINGLE_SELECT,
+  I18N_WORK_ITEM_ERROR_UPDATING,
+  NAME_TO_TEXT_LOWERCASE_MAP,
+} from '~/work_items/constants';
+import updateWorkItemCustomFieldsMutation from 'ee/work_items/graphql/update_work_item_custom_fields.mutation.graphql';
 import WorkItemSidebarDropdownWidget from '~/work_items/components/shared/work_item_sidebar_dropdown_widget.vue';
-import { CUSTOM_FIELDS_TYPE_SINGLE_SELECT } from '~/work_items/constants';
+import customFieldSelectOptionsQuery from 'ee/work_items/graphql/work_item_custom_field_select_options.query.graphql';
 
 export default {
   components: {
-    GlTruncate,
+    GlLink,
     WorkItemSidebarDropdownWidget,
   },
   directives: {
     GlTooltip: GlTooltipDirective,
   },
+  inject: ['issuesListPath'],
   props: {
+    workItemId: {
+      type: String,
+      required: true,
+    },
     workItemType: {
       type: String,
       required: false,
@@ -28,32 +41,27 @@ export default {
     customField: {
       type: Object,
       required: true,
-      validator: (customField) => {
-        return (
-          customField.customField?.fieldType === CUSTOM_FIELDS_TYPE_SINGLE_SELECT &&
-          (customField.selectedOptions === null || Array.isArray(customField.selectedOptions))
-        );
-      },
+    },
+    fullPath: {
+      type: String,
+      required: true,
     },
   },
   data() {
     return {
+      selectOptions: [],
       searchTerm: '',
       searchStarted: false,
       isUpdating: false,
       selectedOption: null,
-      selectedOptionCache: null,
     };
   },
   computed: {
     customFieldId() {
       return this.customField.customField?.id;
     },
-    dropdownLabel() {
+    customFieldName() {
       return this.customField.customField?.name;
-    },
-    headerText() {
-      return sprintf(__('Select %{name}'), { name: this.dropdownLabel });
     },
     editingValueText() {
       return this.selectedOption?.text || __('None');
@@ -87,9 +95,7 @@ export default {
       return this.selectedOption?.value;
     },
     defaultOptions() {
-      return (
-        this.customField.customField?.selectOptions?.map(formatSelectOptionForCustomField) || []
-      );
+      return this.selectOptions.map(formatSelectOptionForCustomField);
     },
     displayWidget() {
       return this.customField.customField?.fieldType === CUSTOM_FIELDS_TYPE_SINGLE_SELECT;
@@ -99,21 +105,50 @@ export default {
         this.customField.selectedOptions === null || Array.isArray(this.customField.selectedOptions)
       );
     },
-  },
-  watch: {
-    searchTerm(newVal, oldVal) {
-      if (newVal === '' && oldVal !== '') {
-        this.selectedOption = this.selectedOptionCache;
-      }
+    isLoadingOptionsList() {
+      return this.$apollo.queries.selectOptions.loading;
     },
   },
-  beforeMount() {
-    if (this.isValueValid) {
-      this.selectedOption =
-        this.customField.selectedOptions?.map(formatSelectOptionForCustomField)?.[0] || null;
+  watch: {
+    customField: {
+      immediate: true,
+      handler(customField) {
+        if (this.isValueValid) {
+          this.selectedOption = customField.selectedOptions?.map(
+            formatSelectOptionForCustomField,
+          )?.[0];
+        }
+      },
+    },
+  },
+  apollo: {
+    selectOptions: {
+      query: customFieldSelectOptionsQuery,
+      variables() {
+        return {
+          fieldId: this.customFieldId,
+        };
+      },
+      skip() {
+        return !this.searchStarted || !this.customFieldId;
+      },
+      update(data) {
+        return data?.customField?.selectOptions || [];
+      },
+      error(e) {
+        const msg = sprintf(
+          s__(
+            'WorkItemCustomFields|Options could not be loaded for field: %{customFieldName}. Please try again.',
+          ),
+          {
+            customFieldName: this.customFieldName,
+          },
+        );
 
-      this.selectedOptionCache = this.selectedOption;
-    }
+        this.$emit('error', msg);
+        Sentry.captureException(e);
+      },
+    },
   },
   methods: {
     onDropdownShown() {
@@ -124,11 +159,72 @@ export default {
       this.searchTerm = searchTerm;
       this.searchStarted = true;
     },
-    async updateSelectedOption(selectedOption) {
-      this.selectedOption = selectedOption;
-      this.selectedOptionCache = selectedOption;
+    async updateSelectedOption(selectedOptionId) {
+      if (!this.canUpdate) return;
 
-      // @todo add mutation logic
+      this.isUpdating = true;
+
+      this.selectedOption = selectedOptionId
+        ? this.defaultOptions.find(({ value }) => value === selectedOptionId)
+        : null;
+
+      // Create work item flow
+      if (this.workItemId === newWorkItemId(this.workItemType)) {
+        const selectedOption = this.selectedOption
+          ? { id: this.selectedOption.value, value: this.selectedOption.text }
+          : null;
+
+        this.$emit('updateWidgetDraft', {
+          workItemType: this.workItemType,
+          fullPath: this.fullPath,
+          customField: {
+            id: this.customFieldId,
+            selectedOptions: selectedOption ? [selectedOption] : [],
+          },
+        });
+        this.isUpdating = false;
+
+        return;
+      }
+
+      await this.$apollo
+        .mutate({
+          mutation: updateWorkItemCustomFieldsMutation,
+          variables: {
+            input: {
+              id: this.workItemId,
+              customFieldsWidget: [
+                {
+                  customFieldId: this.customFieldId,
+                  selectedOptionIds: [selectedOptionId],
+                },
+              ],
+            },
+          },
+        })
+        .then(({ data }) => {
+          if (data.workItemUpdate.errors.length) {
+            throw new Error(data.workItemUpdate.errors.join('\n'));
+          }
+        })
+        .catch((error) => {
+          const msg = sprintf(I18N_WORK_ITEM_ERROR_UPDATING, {
+            workItemType: NAME_TO_TEXT_LOWERCASE_MAP[this.workItemType],
+          });
+          this.$emit('error', msg);
+          Sentry.captureException(error);
+        })
+        .finally(() => {
+          this.searchTerm = '';
+          this.isUpdating = false;
+        });
+    },
+    searchPath(optionId) {
+      const customFieldId = getIdFromGraphQLId(this.customFieldId);
+      const customFieldOptionId = getIdFromGraphQLId(optionId);
+
+      const query = `?custom-field[${customFieldId}]=${customFieldOptionId}`;
+      return `${this.issuesListPath}/${query}`;
     },
   },
 };
@@ -139,14 +235,14 @@ export default {
     v-if="displayWidget"
     :key="customFieldId"
     dropdown-name="single-select"
-    :dropdown-label="dropdownLabel"
+    :dropdown-label="customFieldName"
     :can-update="canUpdate"
+    :loading="isLoadingOptionsList"
     :list-items="optionsList"
     :item-value="optionValue"
     :toggle-dropdown-text="editingValueText"
-    :header-text="headerText"
+    :header-text="s__('WorkItemCustomFields|Select one')"
     :update-in-progress="isUpdating"
-    show-footer
     clear-search-on-item-select
     @dropdownShown="onDropdownShown"
     @searchStarted="search"
@@ -156,9 +252,15 @@ export default {
       <span class="gl-break-words">{{ item.text }}</span>
     </template>
     <template #readonly>
-      <span v-gl-tooltip :title="editingValueText">
-        <gl-truncate :text="editingValueText" />
-      </span>
+      <gl-link
+        v-gl-tooltip
+        class="gl-truncate"
+        :href="searchPath(optionValue)"
+        :title="editingValueText"
+        data-testid="option-text"
+      >
+        {{ editingValueText }}
+      </gl-link>
     </template>
   </work-item-sidebar-dropdown-widget>
 </template>

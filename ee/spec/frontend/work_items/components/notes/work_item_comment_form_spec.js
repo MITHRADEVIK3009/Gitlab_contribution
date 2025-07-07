@@ -11,7 +11,7 @@ import WorkItemCommentForm from '~/work_items/components/notes/work_item_comment
 import WorkItemStateToggle from '~/work_items/components/work_item_state_toggle.vue';
 import MarkdownEditor from '~/vue_shared/components/markdown/markdown_editor.vue';
 
-import { workItemByIidResponseFactory } from 'jest/work_items/mock_data';
+import { workItemByIidResponseFactory } from '../../mock_data';
 
 jest.mock('~/lib/utils/autosave');
 
@@ -49,6 +49,7 @@ describe('WorkItemCommentForm', () => {
         workItemIid: '1',
         markdownPreviewPath: '/group/project/preview_markdown?target_type=WorkItem',
         fullPath: 'group/project',
+        uploadsPath: 'http://127.0.0.1:3000/test-project-path/uploads',
         ariaLabel: 'test-aria-label',
         autosaveKey: mockAutosaveKey,
         ...props,

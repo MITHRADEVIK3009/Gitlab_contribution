@@ -12,14 +12,15 @@ module ContainerRegistry
     queue_namespace :container_repository_delete
     feature_category :container_registry
     urgency :low
-    worker_resource_boundary :unknown
+    worker_resource_boundary :cpu
     idempotent!
 
     MAX_CAPACITY = 2
     CLEANUP_TAGS_SERVICE_PARAMS = {
       'name_regex_delete' => '.*',
       'keep_latest' => false,
-      'container_expiration_policy' => true # to avoid permissions checks
+      'container_expiration_policy' => true, # to avoid permissions checks
+      'skip_protected_tags' => true
     }.freeze
 
     def perform_work

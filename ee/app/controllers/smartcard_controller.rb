@@ -52,9 +52,16 @@ class SmartcardController < ApplicationController
 
   def client_certificate
     if ldap_provider?
-      Gitlab::Auth::Smartcard::LdapCertificate.new(params[:provider], certificate_from_encrypted_param)
+      Gitlab::Auth::Smartcard::LdapCertificate.new(
+        params[:provider],
+        certificate_from_encrypted_param,
+        Current.organization
+      )
     else
-      Gitlab::Auth::Smartcard::Certificate.new(certificate_from_encrypted_param)
+      Gitlab::Auth::Smartcard::Certificate.new(
+        certificate_from_encrypted_param,
+        Current.organization
+      )
     end
   end
 
@@ -65,7 +72,7 @@ class SmartcardController < ApplicationController
   def sign_in_with(certificate)
     user = certificate.find_or_create_user
     unless user&.persisted?
-      flash[:alert] = _('Failed to signing using smartcard authentication')
+      flash[:alert] = _('Failed to sign in using smart card authentication.')
       redirect_to new_user_session_path
 
       return

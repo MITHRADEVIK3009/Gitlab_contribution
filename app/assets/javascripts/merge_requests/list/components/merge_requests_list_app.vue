@@ -50,6 +50,10 @@ import {
   TOKEN_TYPE_DEPLOYED_AFTER,
   TOKEN_TYPE_ENVIRONMENT,
   TOKEN_TITLE_ENVIRONMENT,
+  TOKEN_TYPE_SUBSCRIBED,
+  TOKEN_TITLE_SUBSCRIBED,
+  TOKEN_TYPE_SEARCH_WITHIN,
+  TOKEN_TITLE_SEARCH_WITHIN,
 } from '~/vue_shared/components/filtered_search_bar/constants';
 import {
   convertToApiParams,
@@ -125,7 +129,7 @@ export default {
     GlTooltip: GlTooltipDirective,
   },
   inject: {
-    autocompleteAwardEmojisPat: { default: '' },
+    autocompleteAwardEmojisPath: { default: '' },
     fullPath: { default: '' },
     hasAnyMergeRequests: { default: false },
     hasScopedLabelsFeature: { default: false },
@@ -449,6 +453,42 @@ export default {
           token: DateToken,
           operators: OPERATORS_IS,
         },
+        {
+          type: TOKEN_TYPE_SUBSCRIBED,
+          title: TOKEN_TITLE_SUBSCRIBED,
+          icon: 'notifications',
+          token: GlFilteredSearchToken,
+          unique: true,
+          operators: OPERATORS_IS,
+          options: [
+            {
+              icon: 'notifications',
+              value: 'EXPLICITLY_SUBSCRIBED',
+              title: __('Explicitly subscribed'),
+            },
+            {
+              icon: 'notifications-off',
+              value: 'EXPLICITLY_UNSUBSCRIBED',
+              title: __('Explicitly unsubscribed'),
+            },
+          ],
+        },
+        {
+          type: TOKEN_TYPE_SEARCH_WITHIN,
+          title: TOKEN_TITLE_SEARCH_WITHIN,
+          icon: 'search',
+          token: GlFilteredSearchToken,
+          unique: true,
+          operators: OPERATORS_IS,
+          options: [
+            { icon: 'title', value: 'TITLE', title: __('Titles') },
+            {
+              icon: 'text-description',
+              value: 'DESCRIPTION',
+              title: __('Descriptions'),
+            },
+          ],
+        },
       ].filter(Boolean);
     },
     showPaginationControls() {
@@ -458,7 +498,11 @@ export default {
       );
     },
     sortOptions() {
-      return getSortOptions({ hasManualSort: false, hasMergedDate: this.state === STATUS_MERGED });
+      return getSortOptions({
+        hasManualSort: false,
+        hasMergedDate: this.state === STATUS_MERGED,
+        hasDueDate: false,
+      });
     },
     tabCounts() {
       const { openedMergeRequests, closedMergeRequests, mergedMergeRequests, allMergeRequests } =
@@ -735,6 +779,9 @@ export default {
         target_branch: mergeRequest.targetBranch,
       });
     },
+    handleDismissAlert() {
+      this.mergeRequestsError = null;
+    },
   },
   STATUS_OPEN,
 };
@@ -772,6 +819,7 @@ export default {
       @sort="handleSort"
       @filter="handleFilter"
       @update-legacy-bulk-edit="handleUpdateLegacyBulkEdit"
+      @dismiss-alert="handleDismissAlert"
     >
       <template #nav-actions>
         <div class="gl-flex gl-gap-3">
@@ -821,7 +869,7 @@ export default {
         <gl-link
           v-if="issuable.state === $options.STATUS_OPEN && isMergeRequestBroken(issuable)"
           v-gl-tooltip
-          :href="issuable.webUrl"
+          :href="issuable.webPath"
           :title="__('Cannot be merged automatically')"
           data-testid="merge-request-cannot-merge"
         >

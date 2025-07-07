@@ -5,9 +5,12 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 title: Reply by email
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab Self-Managed
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab Self-Managed
+
+{{< /details >}}
 
 GitLab can be set up to allow users to comment on issues and merge requests by
 replying to notification emails.
@@ -16,7 +19,7 @@ replying to notification emails.
 
 Make sure [incoming email](incoming_email.md) is set up.
 
-## How it works
+## How replying by email works
 
 Replying by email happens in three steps:
 

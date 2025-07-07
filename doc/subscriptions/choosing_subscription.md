@@ -1,8 +1,8 @@
 ---
 stage: Fulfillment
 group: Subscription Management
-description: Options for accessing GitLab.
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
+description: Options for accessing GitLab.
 title: GitLab plans
 ---
 
@@ -24,9 +24,12 @@ features for all users.
 On GitLab.com, you can apply a subscription to a top-level group
 namespace. You cannot apply a subscription to a personal namespace.
 
-NOTE:
+{{< alert type="note" >}}
+
 Subscriptions cannot be transferred between GitLab.com and GitLab Self-Managed.
 A new subscription must be purchased and applied as needed.
+
+{{< /alert >}}
 
 ## Choose a subscription tier
 
@@ -43,9 +46,9 @@ experience.
 
 You can purchase the following add-ons:
 
-- [GitLab Duo](subscription-add-ons.md): Get access to AI-powered features like Code Suggestions, GitLab
+- [GitLab Duo](subscription-add-ons.md): Get access to AI-native features like Code Suggestions, GitLab
 Duo Chat, and more.
-- [Enterprise Agile Planning](gitlab_com/_index.md#enterprise-agile-planning): Increase collaboration between
+- [Enterprise Agile Planning](manage_subscription.md#enterprise-agile-planning): Increase collaboration between
 technical and non-technical teams on a single platform. Non-engineering team members can participate in planning,
 measure impact with Value Stream Analytics, and gain visibility into software development velocity.
 - [Storage](gitlab_com/_index.md#purchase-more-storage): Buy more storage when you exceed your

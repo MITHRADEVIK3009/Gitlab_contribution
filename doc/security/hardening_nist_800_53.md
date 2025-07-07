@@ -5,12 +5,15 @@ info: All material changes to this page must be approved by the [FedRAMP Complia
 title: NIST 800-53 compliance
 ---
 
-DETAILS:
-**Tier:** Ultimate
-**Offering:** GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
 
-This page provides a reference for GitLab administrators
-who want to configure self-managed instances to meet applicable
+- Tier: Ultimate
+- Offering: GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
+
+This page is a reference for GitLab administrators
+who want to configure GitLab Self-Managed instances to meet applicable
 NIST 800-53 controls. GitLab does not provide specific configuration
 guidance because of the variety of requirements an administrator might have.
 Before you deploy a GitLab instance that meets the NIST 800-53 security controls,
@@ -20,7 +23,7 @@ you should work with a customer solutions architect for technical details.
 
 This page follows the structure of the NIST 800-53 control families. Because
 the scope of the page is limited primarily to configurations made to GitLab itself, not
-all control families apply. Configuration details are intended to be infrastructure agnostic.
+all control families apply. Configuration details are intended to be platform-independent.
 
 GitLab guidance does not constitute a fully compliant system.
 Before you handle government data, you should:
@@ -32,7 +35,7 @@ Before you handle government data, you should:
 
 ## Compliance features
 
-GitLab offers several [compliance features](../administration/compliance.md) you can use to automate critical controls and workflows in GitLab. Before you make configurations aligned with NIST 800-53, you should enable these foundational features.
+GitLab offers several [compliance features](../administration/compliance/compliance_features.md) you can use to automate critical controls and workflows in GitLab. Before you make configurations aligned with NIST 800-53, you should enable these foundational features.
 
 ## Configuration by control family
 
@@ -40,7 +43,7 @@ GitLab offers several [compliance features](../administration/compliance.md) you
 
 GitLab is a [DevSecOps platform](../devsecops.md) that
 integrates security throughout the development lifecycle.
-At its core, you can use GitLab to address a wide range of controls within the SA control family.
+At its core, you can use GitLab to address a wide range of controls in the SA control family.
 
 #### System development lifecycle
 
@@ -55,18 +58,18 @@ enforce security policies. GitLab includes a suite of security tools
 that you can incorporate into the development of customer applications,
 including but not limited to:
 
-- [Security configuration](../user/application_security/configuration/index.md)
-- [Container Scanning](../user/application_security/container_scanning/index.md)
-- [Dependency Scanning](../user/application_security/dependency_scanning/index.md)
-- [Static Application Security Testing](../user/application_security/sast/index.md)
-- [Infrastructure as Code (IaC) Scanning](../user/application_security/iac_scanning/index.md)
-- [Secret Detection](../user/application_security/secret_detection/index.md)
-- [Dynamic Application Security Testing (DAST)](../user/application_security/dast/index.md)
-- [API fuzzing](../user/application_security/api_fuzzing/index.md)
-- [Coverage-guided fuzz testing](../user/application_security/coverage_fuzzing/index.md)
+- [Security configuration](../user/application_security/detect/security_configuration.md)
+- [Container Scanning](../user/application_security/container_scanning/_index.md)
+- [Dependency Scanning](../user/application_security/dependency_scanning/_index.md)
+- [Static Application Security Testing](../user/application_security/sast/_index.md)
+- [Infrastructure as Code (IaC) Scanning](../user/application_security/iac_scanning/_index.md)
+- [Secret Detection](../user/application_security/secret_detection/_index.md)
+- [Dynamic Application Security Testing (DAST)](../user/application_security/dast/_index.md)
+- [API fuzzing](../user/application_security/api_fuzzing/_index.md)
+- [Coverage-guided fuzz testing](../user/application_security/coverage_fuzzing/_index.md)
 
-Beyond the CI/CD pipeline, GitLab provides [detailed guidance on how to configure releases](../user/project/releases/index.md).
-Releases can be created with a CI/CD pipeline and take a snapshot of any branch of source code in a repository. Instructions for creating releases are included in [Create a Release](../user/project/releases/index.md#create-a-release).
+Beyond the CI/CD pipeline, GitLab provides [detailed guidance on how to configure releases](../user/project/releases/_index.md).
+Releases can be created with a CI/CD pipeline and take a snapshot of any branch of source code in a repository. Instructions for creating releases are included in [Create a Release](../user/project/releases/_index.md#create-a-release).
 An important consideration for NIST 800-53 or
 FedRAMP compliance is that released code may need to be signed to verify
 authenticity of code and satisfy requirements in the System and Information Integrity (SI) control family.
@@ -82,9 +85,9 @@ GitLab instance.
 
 #### Identity Providers
 
-Access within GitLab can be managed with the UI or by
+Access in GitLab can be managed with the UI or by
 integrating with an existing identity provider.
-In order to meet FedRAMP requirements, ensure that the
+To meet FedRAMP requirements, ensure that the
 existing identity provider is FedRAMP authorized on the [FedRAMP Marketplace](https://marketplace.fedramp.gov/products). To
 meet requirements such as PIV, you should leverage an
 identity provider rather than using native authentication in
@@ -97,7 +100,7 @@ identity providers and protocols, including
 
 - [SAML](../integration/saml.md)
 
-- More information on identity providers can be found in [GitLab Docs](../administration/auth/_index.md).
+- For more information about identity providers, see [GitLab authentication and authorization](../administration/auth/_index.md).
 
 #### Native GitLab User Authentication Configurations
 
@@ -118,7 +121,7 @@ access. At the project level, the following roles are supported
 - Owner
 
 Additional details on [project level permissions](../user/permissions.md#project-members-permissions)
-can be found in the documentation. GitLab also supports [custom roles](../user/custom_roles.md)
+can be found in the documentation. GitLab also supports [custom roles](../user/custom_roles/_index.md)
 for customers that have unique permission requirements.
 
 GitLab also supports the following user types for unique use cases:
@@ -135,7 +138,7 @@ GitLab also supports the following user types for unique use cases:
   to projects by default and assisting administrators in identifying
   which users are not employed by the organization.
 
-- [Service Accounts](../user/profile/service_accounts.md#administrators-in-gitlab-self-managed) -
+- [Service Accounts](../user/profile/service_accounts.md) -
   Service accounts may be added to accommodate automated tasks.
   Service accounts do not use a seat under the license.
 
@@ -171,7 +174,7 @@ requirements:
 
 - [Credentials inventory](../administration/credentials_inventory.md)
   enables administrators to review all secrets used in a GitLab
-  self-managed instance in one place. A consolidated view of
+  GitLab Self-Managed instance in one place. A consolidated view of
   credentials, tokens, and keys may assist with satisfying
   requirements such as reviewing passwords or rotating credentials.
 
@@ -180,7 +183,7 @@ requirements:
   length requirements. GitLab supports 8-128 character passwords, with
   8 characters set as the default. GitLab provides [instructions for updating the minimum password length](password_length_limits.md#modify-minimum-password-length)
   with the GitLab UI, which organizations interested
-  in enforcing longer passwords can use. Additionally, self-managed customers
+  in enforcing longer passwords can use. Additionally, GitLab Self-Managed customers
   may [configure complexity requirements](../administration/settings/sign_up_restrictions.md#password-complexity-requirements)
   through the **Admin** area UI.
 
@@ -221,7 +224,7 @@ requirements:
 are provided in the documentation. Customers pursuing FedRAMP must consider
 two-factor providers that are FedRAMP authorized and support FIPS
 requirements. FedRAMP authorized providers can be found on the [FedRAMP Marketplace](https://marketplace.fedramp.gov/products).
-When selecting a second factor, it is important to note that NIST and
+When selecting a second factor, NIST and
 FedRAMP are now indicating that phishing resistant authentication, such
 as WebAuthn, must be used (IA-2).
 
@@ -229,7 +232,7 @@ as WebAuthn, must be used (IA-2).
 
 - GitLab [provides instructions](../user/ssh.md) on how to configure SSH keys to authenticate and communicate with Git. [Commits can be signed](../user/project/repository/signed_commits/ssh.md), providing additional verification for anyone with a public key.
 
-- Keys should be configured to meet applicable strength and complexity requirements, such as using FIPS 140-2 and FIPS 140-3 validated ciphers . Administrators can [restrict minimum key technologies and key lengths](ssh_keys_restrictions.md). Additionally, administrators can [block or ban compromised keys](ssh_keys_restrictions.md#block-banned-or-compromised-keys).
+- Keys should be configured to meet applicable strength and complexity requirements, such as using FIPS 140-2 and FIPS 140-3 validated ciphers. Administrators can [restrict minimum key technologies and key lengths](ssh_keys_restrictions.md). Additionally, administrators can [block or ban compromised keys](ssh_keys_restrictions.md#block-banned-or-compromised-keys).
 
 **Personal access tokens**
 
@@ -258,7 +261,7 @@ boundary.
 **Personal Identity Verification (PIV)**
 
 Personal Identification Verification cards may be a requirement for
-organizations meeting federal requirements. In order to meet PIV
+organizations meeting federal requirements. To meet PIV
 requirements, GitLab requires customers to connect PIV-enabled identity
 solutions with SAML. A link to SAML documentation is provided earlier in
 this guide.
@@ -388,7 +391,7 @@ satisfy configuration management controls.
 Merge requests offer a method for standardizing changes from a source
 branch to a target branch. In the context of NIST 800-53, it is
 important to consider how approvals should be collected prior to merging
-code and who has the ability to merge code within the organization.
+code and who has the ability to merge code inside the organization.
 GitLab provides guidance on the [various settings available for approvals in merge requests](../user/project/merge_requests/approvals/_index.md).
 Consider assigning approval and merge privileges only to appropriate
 roles after the necessary reviews have been completed. Additional merge
@@ -415,7 +418,7 @@ settings to consider:
 are a critical component of testing and validating changes. It is the
 responsibility of the customer to implement sufficient testing and
 validation pipelines for specific use cases. When selecting services,
-consider where that pipeline will run. Connecting to external services
+consider where that pipeline runs. Connecting to external services
 may violate an established authorization boundary where federal data is
 permitted to be stored and processed. GitLab provides runner container
 images configured to run on FIPS-enabled systems. GitLab provides
@@ -429,10 +432,10 @@ updating the code.
 
 NIST 800-53 requires cloud services providers to maintain component
 inventories. GitLab cannot directly track underlying hardware, however,
-it can generate software inventories via container and dependency
+it can generate software inventories through container and dependency
 scanning. GitLab outlines the [dependencies that container scanning and dependency scanning can detect](../user/application_security/comparison_dependency_and_container_scanning.md).
 GitLab offers additional documentation around generating dependency
-lists, which can be used in [software component inventories](../user/application_security/dependency_list/index.md).
+lists, which can be used in [software component inventories](../user/application_security/dependency_list/_index.md).
 Software Bill of Materials support is covered further down in this
 document, under Supply Chain Risk Management.
 
@@ -456,7 +459,7 @@ organizational needs prior to establishing a contingency plan.
 **Selecting a GitLab Architecture**
 
 GitLab provides extensive documentation on the architectures supported
-in a self-managed instance. GitLab supports the following cloud service
+in a GitLab Self-Managed instance. GitLab supports the following cloud service
 providers:
 
 - [Azure](../install/azure/_index.md)
@@ -482,7 +485,7 @@ appropriate.
 
 **Backups**
 
-GitLab Docs outlines backup strategies for critical components,
+The documentation outlines backup strategies for critical components,
 including:
 
 - [PostgreSQL databases](../administration/backup_restore/backup_gitlab.md#postgresql-databases)
@@ -590,33 +593,33 @@ NIST 800-53 requires continuous monitoring for vulnerabilities and flaw
 remediation. In addition to infrastructure scanning, compliance
 frameworks like FedRAMP have scoped in containers and DAST scans into
 monthly reporting requirements. GitLab provides security
-[tooling that can support container scanning](../user/application_security/container_scanning/index.md),
+[tooling that can support container scanning](../user/application_security/container_scanning/_index.md),
 including [Trivy](https://github.com/aquasecurity/trivy)
 and [Grype](https://github.com/anchore/grype) scanners.
-Additionally, GitLab provides [dependency scanning functionality](../user/application_security/dependency_scanning/index.md).
+Additionally, GitLab provides [dependency scanning functionality](../user/application_security/dependency_scanning/_index.md).
 Dynamic Application Security Testing (DAST) in GitLab can be used to
-satisfy web application scanning requirements. [GitLab DAST](../user/application_security/dast/index.md)
+satisfy web application scanning requirements. [GitLab DAST](../user/application_security/dast/_index.md)
 can be configured to run in a pipeline and produce vulnerability reports
 for running web applications.
 
 Additional security features that may be used to secure and manage
 application code include:
 
-- [Static Application Security Testing (SAST)](../user/application_security/sast/index.md)
+- [Static Application Security Testing (SAST)](../user/application_security/sast/_index.md)
 
-- [Secret Detection](../user/application_security/secret_detection/index.md)
+- [Secret Detection](../user/application_security/secret_detection/_index.md)
 
-- [API Security](../user/application_security/api_security/index.md)
+- [API Security](../user/application_security/api_security/_index.md)
 
 #### Patch Management
 
 GitLab documents its [Release and Maintenance Policy](../policy/maintenance.md)
-in the documentation. Prior to upgrading a GitLab instance, please review the
+in the documentation. Prior to upgrading a GitLab instance, review the
 available guidance, which can assist with [planning an upgrade](../update/plan_your_upgrade.md),
 [upgrading without downtime](../update/zero_downtime.md),
 and other [upgrade paths](../update/upgrade_paths.md).
 
-[Security dashboards](../user/application_security/security_dashboard/index.md)
+[Security dashboards](../user/application_security/security_dashboard/_index.md)
 can be configured to track vulnerability data over time, which you can use to identify
 trends in vulnerability management programs.
 
@@ -637,9 +640,8 @@ scanners [support CycloneDX formatted reports](../ci/yaml/artifacts_reports.md#a
 Compliance programs based on NIST 800-53, such as FedRAMP, require FIPS
 compliance for all applicable cryptographic modules. GitLab has released
 FIPS versions of its container images and provides guidance on
-[how to configure GitLab to meet FIPS compliance standards](../development/fips_gitlab.md).
-It is important to note that
-[certain features are not available or supported in FIPS mode](../development/fips_gitlab.md#unsupported-features-in-fips-mode).
+how to configure GitLab to meet FIPS compliance standards.
+Certain features are not available or supported in FIPS mode.
 
 While GitLab provides FIPS-compliant images, it is the responsibility of
 the customer to configure underlying infrastructure and evaluate the
@@ -649,7 +651,7 @@ environment to confirm FIPS-validated ciphers are enforced.
 
 #### Security Alerts, Advisories, and Directives
 
-GitLab maintains an [advisory database](../user/application_security/gitlab_advisory_database/index.md)
+GitLab maintains an [advisory database](../user/application_security/gitlab_advisory_database/_index.md)
 for tracking security vulnerabilities related to software and
 dependencies. GitLab is a CVE Numbering Authority (CNA). Follow this
 page for generating [CVE ID Requests](../user/application_security/cve_id_request.md).
@@ -710,7 +712,7 @@ customer's authorization boundary.
 ### Additional Resources
 
 GitLab provides a [hardening guide](hardening.md)
-for self-managed customers that covers topics such as:
+for GitLab Self-Managed customers that covers topics such as:
 
 - [Application hardening recommendations](hardening_application_recommendations.md)
 

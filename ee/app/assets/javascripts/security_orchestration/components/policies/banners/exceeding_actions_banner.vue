@@ -3,8 +3,10 @@ import { GlAlert, GlLink, GlSprintf } from '@gitlab/ui';
 import { helpPagePath } from '~/helpers/help_page_helper';
 import LocalStorageSync from '~/vue_shared/components/local_storage_sync.vue';
 import { s__ } from '~/locale';
+import { ACTION_LIMIT } from 'ee/security_orchestration/components/policies/constants';
 
 export default {
+  ACTION_LIMIT,
   SCAN_EXECUTION_ACTION_LIMIT_PATH: helpPagePath(
     'user/application_security/policies/scan_execution_policies',
   ),
@@ -14,7 +16,7 @@ export default {
       'SecurityOrchestration|Maximum action limit for scan execution policies will be enabled in 18.0',
     ),
     bannerDescription: s__(
-      'SecurityOrchestration|SecurityOrchestration|Scan execution policies with more than %{maxCount} actions detected. Those policies will not work after GitLab 18.0 (May 15, 2025). Before then you must edit these policies to reduce the number of actions.',
+      'SecurityOrchestration|Scan execution policies that exceed the maximum of %{maxCount} actions per policy have been detected. Those policies will not work after GitLab 18.0 (May 15, 2025). Before then you must edit these policies to reduce the number of actions.',
     ),
   },
   name: 'ExceedingActionsBanner',
@@ -24,7 +26,6 @@ export default {
     GlSprintf,
     LocalStorageSync,
   },
-  inject: ['maxScanExecutionPolicyActions'],
   data() {
     return {
       alertDismissed: false,
@@ -61,7 +62,7 @@ export default {
             }}</gl-link>
           </template>
           <template #maxCount>
-            {{ maxScanExecutionPolicyActions }}
+            {{ $options.ACTION_LIMIT }}
           </template>
         </gl-sprintf>
       </p>

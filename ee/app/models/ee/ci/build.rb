@@ -44,7 +44,6 @@ module EE
         after_commit :track_ci_secrets_management_usage, on: :create
         delegate :service_specification, to: :runner_session, allow_nil: true
         delegate :secrets_provider?, to: :secrets_integration
-        delegate :variable_value, to: :secrets_integration
 
         scope :license_scan, -> { joins(:job_artifacts).merge(::Ci::JobArtifact.of_report_type(:license_scanning)) }
         scope :with_reports_of_type, ->(report_type) do
@@ -112,7 +111,7 @@ module EE
       end
 
       def has_security_reports?
-        job_artifacts.security_reports(project: project).any?
+        job_artifacts.security_reports.any?
       end
 
       def collect_security_reports!(security_reports, report_types: ::EE::Enums::Ci::JobArtifact.security_report_file_types)
@@ -190,7 +189,7 @@ module EE
       end
 
       def secrets_integration
-        ::Ci::Secrets::Integration.new(variables: variables, project: project)
+        ::Ci::Secrets::Integration.new(variables: variables_encompassing_secrets_configs, project: project)
       end
 
       def playable?
@@ -207,13 +206,10 @@ module EE
       private
 
       def expand_pages_variables
-        pages_options = {}
-
-        pages_options[:path_prefix] = expanded_path_prefix if pages_config[:path_prefix].present?
-
-        return pages_options unless pages_config[:expire_in].present?
-
-        pages_options.merge(expire_in: pages_config[:expire_in])
+        pages_config
+          .slice(:path_prefix, :expire_in)
+          .select { |_, v| v.present? }
+          .transform_values { |v| expand_variable(v) }
       end
 
       def variables_hash
@@ -297,13 +293,27 @@ module EE
         )
       end
 
+      def variables_encompassing_secrets_configs
+        # We DO NOT need to pass all the build.variables to the Secrets Integration because scoped_variables and
+        # job_variables (included in scoped_variables) are the ONLY two subsets of variables that may potentially
+        # include information for integration with secrets providers.
+        ::Gitlab::Ci::Variables::Collection.new
+          .concat(scoped_variables)
+      end
+
       def pages_config
         config = options&.dig(:pages)
         config.is_a?(Hash) ? config : {}
       end
 
-      def expanded_path_prefix
-        ExpandVariables.expand(pages_config[:path_prefix].to_s, -> { base_variables.sort_and_expand_all })
+      def expand_variable(value)
+        ExpandVariables.expand(value.to_s, -> { base_variables_expanded })
+      end
+
+      def base_variables_expanded
+        strong_memoize(:base_variables_expanded) do
+          base_variables.sort_and_expand_all
+        end
       end
     end
   end

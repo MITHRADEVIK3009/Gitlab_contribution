@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Project > Settings > Packages and registries',
+RSpec.describe 'Project > Settings > Packages and registries', :aggregate_failures,
   feature_category: :container_registry do
   let_it_be(:user) { create(:user) }
   let_it_be(:project, reload: true) { create(:project, namespace: user.namespace) }
@@ -48,7 +48,7 @@ RSpec.describe 'Project > Settings > Packages and registries',
 
       wait_for_requests
 
-      expect(page).to be_axe_clean.within('[data-testid="packages-and-registries-project-settings"]') # rubocop:todo Capybara/TestidFinders -- Doesn't cover use case, see https://gitlab.com/gitlab-org/gitlab/-/issues/442224
+      expect(page).to be_axe_clean.within_testid('packages-and-registries-project-settings')
                                   .skipping :'link-in-text-block'
     end
   end
@@ -72,20 +72,20 @@ RSpec.describe 'Project > Settings > Packages and registries',
 
             within_testid settings_block_id do
               click_button 'Add protection rule'
-
-              fill_in 'Name pattern', with: '*test*'
-              select 'Npm', from: 'Type'
-              select 'Owner', from: access_level_dropdown
-
-              click_button 'Add rule'
             end
 
-            within_testid settings_block_id do
-              expect(page).not_to have_button 'Add rule'
-              expect(page).to have_content('*test*')
-              expect(page).to have_content('npm')
-              expect(page).to have_select(access_level_dropdown, selected: 'Owner')
-            end
+            expect(page).to have_selector 'h2', text: 'Add protection rule'
+            fill_in 'Name pattern', with: 'v.*'
+            select 'Owner', from: access_level_dropdown
+            select 'PyPI', from: 'Type'
+            click_button 'Add rule'
+
+            settings_block = find_by_testid(settings_block_id)
+            expect(page).not_to have_selector 'h2', text: 'Add protection rule'
+            expect(page).to have_content('Package protection rule created.')
+            expect(settings_block).to have_content('v.*')
+            expect(settings_block).to have_content('PyPI')
+            expect(settings_block).to have_content('Owner')
           end
         end
 
@@ -102,16 +102,30 @@ RSpec.describe 'Project > Settings > Packages and registries',
             within_testid settings_block_id do
               expect(page).to have_content(package_protection_rule.package_name_pattern)
               expect(page).to have_content(package_protection_rule.package_type)
-              expect(page).to have_select(access_level_dropdown, selected: 'Maintainer')
+              expect(find_by_testid('minimum-access-level-push-value')).to have_content('Maintainer')
             end
           end
 
-          it 'allows editing the rule' do
+          it 'updates a rule' do
             within_testid settings_block_id do
-              select 'Admin', from: access_level_dropdown
+              click_button 'Edit'
             end
 
+            expect(page).to have_selector 'h2', text: 'Edit protection rule'
+
+            within_testid 'packages-protection-rule-form' do
+              fill_in 'Name pattern', with: 'v1.*'
+              select 'PyPI', from: 'Type'
+              select 'Administrator', from: access_level_dropdown
+              click_button 'Save changes'
+            end
+
+            settings_block = find_by_testid(settings_block_id)
+            expect(page).not_to have_selector 'h2', text: 'Edit protection rule'
             expect(page).to have_content('Package protection rule updated.')
+            expect(settings_block).to have_content('v1.*')
+            expect(find_by_testid('package-type')).to have_content('PyPI')
+            expect(find_by_testid('minimum-access-level-push-value')).to have_content('Administrator')
           end
 
           it 'allows deleting the rule' do
@@ -133,7 +147,7 @@ RSpec.describe 'Project > Settings > Packages and registries',
   end
 
   shared_examples 'container registry settings' do
-    describe 'Container repository protection rules' do
+    describe 'Container protection repository rules' do
       let(:settings_block_id) { 'project-container-repository-protection-rules-settings' }
 
       it 'shows available section' do
@@ -151,19 +165,27 @@ RSpec.describe 'Project > Settings > Packages and registries',
             click_button 'Add protection rule'
             fill_in 'Repository path pattern', with: "#{project.full_path}/*test*"
             select 'Owner', from: 'Minimum access level for push'
+            select 'Developer (default)', from: 'Minimum access level for delete'
             click_button 'Add rule'
           end
 
+          expect(page).not_to have_selector 'h2', text: 'Add protection rule'
+          expect(page).to have_content('Protection rule created.')
+
           settings_block = find_by_testid(settings_block_id)
-          expect(settings_block).not_to have_button 'Add rule'
           expect(settings_block).to have_content("#{project.full_path}/*test*")
-          expect(settings_block).to have_select('Minimum access level for push', selected: 'Owner')
+          expect(find_by_testid('minimum-access-level-push-value', context: settings_block)).to have_content('Owner')
+          expect(find_by_testid('minimum-access-level-delete-value', context: settings_block)).to have_content('Developer (default)')
         end
       end
 
       context 'with protection rule' do
         let_it_be(:container_repository_protection_rule) do
-          create(:container_registry_protection_rule, project: project)
+          create(:container_registry_protection_rule,
+            project: project,
+            minimum_access_level_for_push: :maintainer,
+            minimum_access_level_for_delete: :owner
+          )
         end
 
         it 'renders the rule' do
@@ -171,17 +193,32 @@ RSpec.describe 'Project > Settings > Packages and registries',
 
           settings_block = find_by_testid(settings_block_id)
           expect(settings_block).to have_content(container_repository_protection_rule.repository_path_pattern)
-          expect(settings_block).to have_select('Minimum access level for push', selected: 'Maintainer')
+          expect(find_by_testid('minimum-access-level-push-value', context: settings_block)).to have_content('Maintainer')
+          expect(find_by_testid('minimum-access-level-delete-value', context: settings_block)).to have_content('Owner')
         end
 
-        it 'edits rule' do
+        it 'updates rule' do
           visit_method
 
           within_testid settings_block_id do
-            select 'Admin', from: 'Minimum access level for push'
+            click_button 'Edit'
           end
 
-          expect(page).to have_content('Container protection rule updated.')
+          within_testid settings_block_id do |settings_block|
+            expect(settings_block).to have_selector 'h2', text: 'Edit protection rule'
+            fill_in 'Repository path pattern', with: "#{project.full_path}/*test*-updated"
+            select 'Administrator', from: 'Minimum access level for push'
+            click_button 'Save changes'
+          end
+
+          expect(page).not_to have_selector 'h2', text: 'Edit protection rule'
+          expect(page).to have_content('Protection rule updated.')
+
+          within_testid settings_block_id do |settings_block|
+            expect(settings_block).to have_content("#{project.full_path}/*test*-updated")
+            expect(find_by_testid('minimum-access-level-push-value', context: settings_block)).to have_content('Administrator')
+            expect(find_by_testid('minimum-access-level-delete-value', context: settings_block)).to have_content('Owner')
+          end
         end
 
         it 'deletes rule' do
@@ -258,11 +295,13 @@ RSpec.describe 'Project > Settings > Packages and registries',
             click_button 'Edit'
           end
 
-          expect(page).to have_selector 'h2', text: 'Edit protection rule'
-          fill_in 'Protect container tags matching', with: 'v1.*'
-          select 'Maintainer', from: 'Minimum role allowed to push'
-          select 'Maintainer', from: 'Minimum role allowed to delete'
-          click_button 'Save changes'
+          within_testid settings_block_id do
+            expect(page).to have_selector 'h2', text: 'Edit protection rule'
+            fill_in 'Protect container tags matching', with: 'v1.*'
+            select 'Maintainer', from: 'Minimum role allowed to push'
+            select 'Maintainer', from: 'Minimum role allowed to delete'
+            click_button 'Save changes'
+          end
 
           settings_block = find_by_testid(settings_block_id)
           expect(page).not_to have_selector 'h2', text: 'Edit protection rule'
@@ -344,7 +383,7 @@ RSpec.describe 'Project > Settings > Packages and registries',
 
       visit_method
 
-      expect(page).to have_link('next-generation container registry', href: help_page_href)
+      expect(page).to have_link('Learn more', href: help_page_href)
     end
   end
 

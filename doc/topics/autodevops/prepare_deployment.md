@@ -5,9 +5,12 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 title: Prepare Auto DevOps for deployment
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 If you enable Auto DevOps without setting the base domain and deployment
 strategy, GitLab can't deploy your application directly. Therefore, we
@@ -19,11 +22,11 @@ When using Auto DevOps to deploy your applications, choose the
 [continuous deployment strategy](../../ci/_index.md)
 that works best for your needs:
 
-| Deployment strategy | Setup | Methodology |
-|--|--|--|
-| **Continuous deployment to production** | Enables [Auto Deploy](stages.md#auto-deploy) with the default branch continuously deployed to production. | Continuous deployment to production.|
+| Deployment strategy                                                     | Setup | Methodology |
+|-------------------------------------------------------------------------|-------|-------------|
+| **Continuous deployment to production**                                 | Enables [Auto Deploy](stages.md#auto-deploy) with the default branch continuously deployed to production. | Continuous deployment to production.|
 | **Continuous deployment to production using timed incremental rollout** | Sets the [`INCREMENTAL_ROLLOUT_MODE`](cicd_variables.md#timed-incremental-rollout-to-production) variable to `timed`. | Continuously deploy to production with a 5 minutes delay between rollouts. |
-| **Automatic deployment to staging, manual deployment to production** | Sets [`STAGING_ENABLED`](cicd_variables.md#deploy-policy-for-staging-and-production-environments) to `1` and [`INCREMENTAL_ROLLOUT_MODE`](cicd_variables.md#incremental-rollout-to-production) to `manual`. | The default branch is continuously deployed to staging and continuously delivered to production. |
+| **Automatic deployment to staging, manual deployment to production**    | Sets [`STAGING_ENABLED`](cicd_variables.md#deploy-policy-for-staging-and-production-environments) to `1` and [`INCREMENTAL_ROLLOUT_MODE`](cicd_variables.md#incremental-rollout-to-production) to `manual`. | The default branch is continuously deployed to staging and continuously delivered to production. |
 
 You can choose the deployment method when enabling Auto DevOps or later:
 
@@ -31,9 +34,12 @@ You can choose the deployment method when enabling Auto DevOps or later:
 1. Choose the deployment strategy.
 1. Select **Save changes**.
 
-NOTE:
+{{< alert type="note" >}}
+
 Use the [blue-green deployment](../../ci/environments/incremental_rollouts.md#blue-green-deployment) technique
 to minimize downtime and risk.
+
+{{< /alert >}}
 
 ## Auto DevOps base domain
 

@@ -5,16 +5,33 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 title: GitLab Pages administration
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab Self-Managed
+{{< details >}}
 
-GitLab Pages allows for hosting of static sites. It must be configured by an
-administrator. Separate [user documentation](../../user/project/pages/index.md) is available.
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab Self-Managed
 
-NOTE:
+{{< /details >}}
+
+GitLab Pages provides static site hosting for GitLab projects and groups.
+Server administrators must configure Pages before users can access this feature.
+With GitLab Pages, administrators:
+
+- Host static websites securely with custom domains and SSL/TLS certificates.
+- Enable authentication to control access to Pages sites through GitLab permissions.
+- Scale deployments using object storage or network storage in multi-node environments.
+- Monitor and manage traffic with rate limiting and custom headers.
+- Support IPv4 and IPv6 addresses for all Pages sites.
+
+The GitLab Pages daemon runs as a separate process and can be configured either on the same server
+as GitLab or on its own dedicated infrastructure.
+For user documentation, see [GitLab Pages](../../user/project/pages/_index.md).
+
+{{< alert type="note" >}}
+
 This guide is for Linux package installations. If you have a self-compiled GitLab installation, see
 [GitLab Pages administration for self-compiled installations](source.md).
+
+{{< /alert >}}
 
 ## The GitLab Pages daemon
 
@@ -56,9 +73,9 @@ Before configuring Pages for wildcard domains, you must:
 
    | GitLab domain        | Pages domain        | Does it work? |
    | -------------------- | ------------------- | ------------- |
-   | `example.com`        | `example.io`        | **{check-circle}** Yes |
-   | `example.com`        | `pages.example.com` | **{dotted-circle}** No |
-   | `gitlab.example.com` | `pages.example.com` | **{check-circle}** Yes |
+   | `example.com`        | `example.io`        | {{< icon name="check-circle" >}} Yes |
+   | `example.com`        | `pages.example.com` | {{< icon name="dotted-circle" >}} No |
+   | `gitlab.example.com` | `pages.example.com` | {{< icon name="check-circle" >}} Yes |
 
 1. Configure a **wildcard DNS record**.
 1. Optional. Have a **wildcard certificate** for that domain if you decide to
@@ -75,9 +92,9 @@ Before configuring Pages for single-domain sites, you must:
 
    | GitLab domain        | Pages domain        | Supported |
    | -------------------- | ------------------- | ------------- |
-   | `example.com`        | `example.io`        | **{check-circle}** Yes |
-   | `example.com`        | `pages.example.com` | **{dotted-circle}** No |
-   | `gitlab.example.com` | `pages.example.com` | **{check-circle}** Yes |
+   | `example.com`        | `example.io`        | {{< icon name="check-circle" >}} Yes |
+   | `example.com`        | `pages.example.com` | {{< icon name="dotted-circle" >}} No |
+   | `gitlab.example.com` | `pages.example.com` | {{< icon name="check-circle" >}} Yes |
 
 1. Configure a **DNS record**.
 1. Optional. If you decide to serve Pages under HTTPS, have a **TLS certificate** for that domain.
@@ -85,8 +102,11 @@ Before configuring Pages for single-domain sites, you must:
    so that your users don't have to bring their own.
 1. For custom domains, have a **secondary IP**.
 
-NOTE:
+{{< alert type="note" >}}
+
 If your GitLab instance and the Pages daemon are deployed in a private network or behind a firewall, your GitLab Pages websites are only accessible to devices/users that have access to the private network.
+
+{{< /alert >}}
 
 ### Add the domain to the Public Suffix List
 
@@ -120,15 +140,19 @@ IPv6 address. If you don't have IPv6, you can omit the `AAAA` record.
 
 #### DNS configuration for single-domain sites
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/17584) as an [experiment](../../policy/development_stages_support.md) in GitLab 16.7.
-> - [Moved](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/148621) to [beta](../../policy/development_stages_support.md) in GitLab 16.11.
-> - [Changed](https://gitlab.com/gitlab-org/gitlab-pages/-/issues/1111) implementation from NGINX to the GitLab Pages codebase in GitLab 17.2.
-> - [Generally available](https://gitlab.com/gitlab-org/gitlab/-/issues/483365) in GitLab 17.4.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/17584) as an [experiment](../../policy/development_stages_support.md) in GitLab 16.7.
+- [Moved](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/148621) to [beta](../../policy/development_stages_support.md) in GitLab 16.11.
+- [Changed](https://gitlab.com/gitlab-org/gitlab-pages/-/issues/1111) implementation from NGINX to the GitLab Pages codebase in GitLab 17.2.
+- [Generally available](https://gitlab.com/gitlab-org/gitlab/-/issues/483365) in GitLab 17.4.
+
+{{< /history >}}
 
 To configure GitLab Pages DNS for single-domain sites without wildcard DNS:
 
 1. Enable the GitLab Pages flag for this feature by adding
-   `gitlab_pages["namespace_in_path"] = true` to `/etc/gitlab/gitlab.rb`.
+   `gitlab_pages['namespace_in_path'] = true` to `/etc/gitlab/gitlab.rb`.
 1. In your DNS provider, add entries for `example.io`.
    Replace `example.io` with your domain name, and `192.0.0.0` with
    the IPv4 version of your IP address. The entries look like this:
@@ -169,8 +193,11 @@ This example contains the following:
 - `192.0.2.1`: The primary IP of your GitLab instance.
 - `192.0.2.2`: The secondary IP, which is dedicated to GitLab Pages. It must be different than the primary IP.
 
-NOTE:
+{{< alert type="note" >}}
+
 You should not use the GitLab domain to serve user pages. For more information see the [security section](#security).
+
+{{< /alert >}}
 
 ## Configuration
 
@@ -211,10 +238,14 @@ For an overview, see [How to Enable GitLab Pages for GitLab CE and EE](https://y
 
 ### Single-domain sites
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/17584) as an [experiment](../../policy/development_stages_support.md) in GitLab 16.7.
-> - [Moved](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/148621) to [beta](../../policy/development_stages_support.md) in GitLab 16.11.
-> - [Changed](https://gitlab.com/gitlab-org/gitlab-pages/-/issues/1111) implementation from NGINX to the GitLab Pages codebase in GitLab 17.2.
-> - [Generally available](https://gitlab.com/gitlab-org/gitlab/-/issues/483365) in GitLab 17.4.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/17584) as an [experiment](../../policy/development_stages_support.md) in GitLab 16.7.
+- [Moved](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/148621) to [beta](../../policy/development_stages_support.md) in GitLab 16.11.
+- [Changed](https://gitlab.com/gitlab-org/gitlab-pages/-/issues/1111) implementation from NGINX to the GitLab Pages codebase in GitLab 17.2.
+- [Generally available](https://gitlab.com/gitlab-org/gitlab/-/issues/483365) in GitLab 17.4.
+
+{{< /history >}}
 
 The following configuration is the minimum setup to use GitLab Pages.
 It is the foundation for all other setups described here.
@@ -237,25 +268,28 @@ To configure GitLab Pages to use single-domain sites:
    pages_external_url 'http://example.io' # Important: not a subdomain of external_url, so cannot be http://pages.example.com
 
    # Set this flag to enable this feature
-   gitlab_pages["namespace_in_path"] = true
+   gitlab_pages['namespace_in_path'] = true
    ```
 
 1. [Reconfigure GitLab](../restart_gitlab.md#reconfigure-a-linux-package-installation).
 
 The resulting URL scheme is `http://example.io/<namespace>/<project_slug>`.
 
-WARNING:
+{{< alert type="warning" >}}
+
 GitLab Pages supports only one URL scheme at a time:
 wildcard domains or single-domain sites.
 If you enable `namespace_in_path`, existing GitLab Pages websites
 are accessible only on single-domain.
+
+{{< /alert >}}
 
 ### Wildcard domains with TLS support
 
 Prerequisites:
 
 - [Wildcard DNS setup](#dns-configuration)
-- TLS certificate. Can be either Wildcard, or any other type meeting the [requirements](../../user/project/pages/custom_domains_ssl_tls_certification/index.md#manual-addition-of-ssltls-certificates).
+- TLS certificate. Can be either Wildcard, or any other type meeting the [requirements](../../user/project/pages/custom_domains_ssl_tls_certification/_index.md#manual-addition-of-ssltls-certificates).
 
 NGINX proxies all requests to the daemon. Pages daemon doesn't listen to the
 public internet.
@@ -285,21 +319,30 @@ public internet.
 
 The resulting URL scheme is `https://<namespace>.example.io/<project_slug>`.
 
-WARNING:
+{{< alert type="warning" >}}
+
 Multiple wildcards for one instance is not supported. Only one wildcard per instance can be assigned.
 
-WARNING:
+{{< /alert >}}
+
+{{< alert type="warning" >}}
+
 GitLab Pages does not update the OAuth application if changes are made to the redirect URI.
 Before you reconfigure, remove the `gitlab_pages` section from `/etc/gitlab/gitlab-secrets.json`,
 then run `gitlab-ctl reconfigure`. For more information, read
 [GitLab Pages does not regenerate OAuth](https://gitlab.com/gitlab-org/omnibus-gitlab/-/issues/3947).
+{{< /alert >}}
 
 ### Single-domain sites with TLS support
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/17584) as an [experiment](../../policy/development_stages_support.md) in GitLab 16.7.
-> - [Moved](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/148621) to [beta](../../policy/development_stages_support.md) in GitLab 16.11.
-> - [Changed](https://gitlab.com/gitlab-org/gitlab-pages/-/issues/1111) implementation from NGINX to the GitLab Pages codebase in GitLab 17.2.
-> - [Generally available](https://gitlab.com/gitlab-org/gitlab/-/issues/483365) in GitLab 17.4.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/17584) as an [experiment](../../policy/development_stages_support.md) in GitLab 16.7.
+- [Moved](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/148621) to [beta](../../policy/development_stages_support.md) in GitLab 16.11.
+- [Changed](https://gitlab.com/gitlab-org/gitlab-pages/-/issues/1111) implementation from NGINX to the GitLab Pages codebase in GitLab 17.2.
+- [Generally available](https://gitlab.com/gitlab-org/gitlab/-/issues/483365) in GitLab 17.4.
+
+{{< /history >}}
 
 Prerequisites:
 
@@ -320,7 +363,7 @@ daemon doesn't listen to the public internet:
    pages_nginx['redirect_http_to_https'] = true
 
    # Set this flag to enable this feature
-   gitlab_pages["namespace_in_path"] = true
+   gitlab_pages['namespace_in_path'] = true
    ```
 
 1. If your TLS certificate and key don't match the name of your domain, like
@@ -336,22 +379,28 @@ daemon doesn't listen to the public internet:
    [System OAuth application](../../integration/oauth_provider.md#create-an-instance-wide-application)
    to use the HTTPS protocol.
 
-   WARNING:
+   {{< alert type="warning" >}}
+
    GitLab Pages does not update the OAuth application, and
    the default `auth_redirect_uri` is updated to `https://example.io/projects/auth`.
    Before you reconfigure, remove the `gitlab_pages` section from `/etc/gitlab/gitlab-secrets.json`,
    then run `gitlab-ctl reconfigure`. For more information, see
    [GitLab Pages does not regenerate OAuth](https://gitlab.com/gitlab-org/omnibus-gitlab/-/issues/3947).
 
+   {{< /alert >}}
+
 1. [Reconfigure GitLab](../restart_gitlab.md#reconfigure-a-linux-package-installation).
 
 The resulting URL scheme is `https://example.io/<namespace>/<project_slug>`.
 
-WARNING:
+{{< alert type="warning" >}}
+
 GitLab Pages supports only one URL scheme at a time:
 wildcard domains or single-domain sites.
 If you enable `namespace_in_path`, existing GitLab Pages websites
 are accessible only as single-domain sites.
+
+{{< /alert >}}
 
 ### Wildcard domains with TLS-terminating Load Balancer
 
@@ -404,6 +453,7 @@ control over how the Pages daemon runs and serves content in your environment.
 | `enable`                                | Enable or disable GitLab Pages on the current system.                                                                                                                                                                                                                                                      |
 | `external_http`                         | Configure Pages to bind to one or more secondary IP addresses, serving HTTP requests. Multiple addresses can be given as an array, along with exact ports, for example `['1.2.3.4', '1.2.3.5:8063']`. Sets value for `listen_http`. If running GitLab Pages behind a reverse proxy with TLS termination, specify `listen_proxy` instead of `external_http`. |
 | `external_https`                        | Configure Pages to bind to one or more secondary IP addresses, serving HTTPS requests. Multiple addresses can be given as an array, along with exact ports, for example `['1.2.3.4', '1.2.3.5:8063']`. Sets value for `listen_https`.                                                                      |
+| `custom_domain_mode`                    | Configure Pages to enable custom domain: `http` or `https`. When running a [separate Pages server](#running-gitlab-pages-on-a-separate-server), configure this setting on the GitLab server as well. [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/285089) in GitLab 18.1.|
 | `server_shutdown_timeout`               | GitLab Pages server shutdown timeout in seconds (default: `30s`).                                                                                                                                                                                                                                          |
 | `gitlab_client_http_timeout`            | GitLab API HTTP client connection timeout in seconds (default: `10s`).                                                                                                                                                                                                                                     |
 | `gitlab_client_jwt_expiry`              | JWT Token expiry time in seconds (default: `30s`).                                                                                                                                                                                                                                                         |
@@ -440,7 +490,7 @@ control over how the Pages daemon runs and serves content in your environment.
 | `sentry_dsn`                            | The address for sending Sentry crash reporting to.                                                                                                                                                                                                                                                         |
 | `sentry_enabled`                        | Enable reporting and logging with Sentry, true/false.                                                                                                                                                                                                                                                      |
 | `sentry_environment`                    | The environment for Sentry crash reporting.                                                                                                                                                                                                                                                                |
-| `status_uri`                            | The URL path for a status page, for example, `/@status`.                                                                                                                                                                                                                                                   |
+| `status_uri`                            | The URL path for a status page, for example, `/@status`. Configure to enable health check endpoint on GitLab Pages.                                                                                                                                                                                                                                                   |
 | `tls_max_version`                       | Specifies the maximum TLS version ("tls1.2" or "tls1.3").                                                                                                                                                                                                                                                  |
 | `tls_min_version`                       | Specifies the minimum TLS version ("tls1.2" or "tls1.3").                                                                                                                                                                                                                                                  |
 | `use_http2`                             | Enable HTTP2 support.                                                                                                                                                                                                                                                                                      |
@@ -475,7 +525,7 @@ In addition to the wildcard domains, you can also have the option to configure
 GitLab Pages to work with custom domains. Again, there are two options here:
 support custom domains with and without TLS certificates. The easiest setup is
 that without TLS certificates. In either case, you need a **secondary IP**. If
-you have IPv6 as well as IPv4 addresses, you can use them both.
+you have IPv6 and IPv4 addresses, you can use them both.
 
 ### Custom domains
 
@@ -485,7 +535,7 @@ Prerequisites:
 - Secondary IP
 
 In that case, the Pages daemon is running, NGINX still proxies requests to
-the daemon but the daemon is also able to receive requests from the outside
+the daemon but the daemon can receive requests from the outside
 world. Custom domains are supported, but no TLS.
 
 1. In `/etc/gitlab/gitlab.rb` specify the following configuration:
@@ -496,6 +546,7 @@ world. Custom domains are supported, but no TLS.
    nginx['listen_addresses'] = ['192.0.2.1'] # The primary IP of the GitLab instance
    pages_nginx['enable'] = false
    gitlab_pages['external_http'] = ['192.0.2.2:80', '[2001:db8::2]:80'] # The secondary IPs for the GitLab Pages daemon
+   gitlab_pages['custom_domain_mode'] = 'http' # Enable custom domain
    ```
 
    If you don't have IPv6, you can omit the IPv6 address.
@@ -509,7 +560,7 @@ The resulting URL schemes are `http://<namespace>.example.io/<project_slug>` and
 Prerequisites:
 
 - [Wildcard DNS setup](#dns-configuration)
-- TLS certificate. Can be either Wildcard, or any other type meeting the [requirements](../../user/project/pages/custom_domains_ssl_tls_certification/index.md#manual-addition-of-ssltls-certificates).
+- TLS certificate. Can be either Wildcard, or any other type meeting the [requirements](../../user/project/pages/custom_domains_ssl_tls_certification/_index.md#manual-addition-of-ssltls-certificates).
 - Secondary IP
 
 In that case, the Pages daemon is running, NGINX still proxies requests to
@@ -526,6 +577,7 @@ world. Custom domains and TLS are supported.
    pages_nginx['enable'] = false
    gitlab_pages['external_http'] = ['192.0.2.2:80', '[2001:db8::2]:80'] # The secondary IPs for the GitLab Pages daemon
    gitlab_pages['external_https'] = ['192.0.2.2:443', '[2001:db8::2]:443'] # The secondary IPs for the GitLab Pages daemon
+   gitlab_pages['custom_domain_mode'] = 'https' # Enable custom domain
    # Redirect pages from HTTP to HTTPS
    gitlab_pages['redirect_http'] = true
    ```
@@ -550,15 +602,18 @@ The resulting URL schemes are `https://<namespace>.example.io/<project_slug>` an
 ### Custom domain verification
 
 To prevent malicious users from hijacking domains that don't belong to them,
-GitLab supports [custom domain verification](../../user/project/pages/custom_domains_ssl_tls_certification/index.md#steps).
+GitLab supports [custom domain verification](../../user/project/pages/custom_domains_ssl_tls_certification/_index.md#steps).
 When adding a custom domain, users are required to prove they own it by
 adding a GitLab-controlled verification code to the DNS records for that domain.
 
-WARNING:
+{{< alert type="warning" >}}
+
 Disabling domain verification is unsafe and can lead to various vulnerabilities.
-If you *do* disable it, either ensure that the Pages root domain itself does not point to the
+If you do disable it, either ensure that the Pages root domain itself does not point to the
 secondary IP or add the root domain as custom domain to a project; otherwise, any user can add this
 domain as a custom domain to their project.
+
+{{< /alert >}}
 
 If your user base is private or otherwise trusted, you can disable the
 verification requirement:
@@ -611,9 +666,12 @@ Pages access control is disabled by default. To enable it:
 1. [Reconfigure GitLab](../restart_gitlab.md#reconfigure-a-linux-package-installation).
 1. Users can now configure it in their [projects' settings](../../user/project/pages/pages_access_control.md).
 
-NOTE:
+{{< alert type="note" >}}
+
 For this setting to be effective with multi-node setups, it has to be applied to
 all the App nodes and Sidekiq nodes.
+
+{{< /alert >}}
 
 #### Using Pages with reduced authentication scope
 
@@ -638,6 +696,11 @@ this:
 
 #### Disable public access to all Pages sites
 
+Prerequisites:
+
+- You must have administrator access to the instance.
+- You must enable [Access Control](#access-control) first for the setting to show in the **Admin** area.
+
 You can enforce [Access Control](#access-control) for all GitLab Pages websites hosted
 on your GitLab instance. By doing so, only authenticated users have access to them.
 This setting overrides Access Control set by users in individual projects.
@@ -651,9 +714,6 @@ To do that:
 1. Expand **Pages**.
 1. Select the **Disable public access to Pages sites** checkbox.
 1. Select **Save changes**.
-
-NOTE:
-You must enable [Access Control](#access-control) first for the setting to show in the **Admin** area.
 
 ### Running behind a proxy
 
@@ -677,14 +737,18 @@ fails to work if the custom CA is not recognized.
 This usually results in this error:
 `Post /oauth/token: x509: certificate signed by unknown authority`.
 
-For Linux package installations, this is fixed by [installing a custom CA](https://docs.gitlab.com/omnibus/settings/ssl/index.html#install-custom-public-certificates).
+For Linux package installations, this is fixed by [installing a custom CA](https://docs.gitlab.com/omnibus/settings/ssl/#install-custom-public-certificates).
 
 For self-compiled installations, this can be fixed by installing the custom Certificate
 Authority (CA) in the system certificate store.
 
 ### Support mutual TLS when calling the GitLab API
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab-pages/-/issues/548) in GitLab 17.1.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab-pages/-/issues/548) in GitLab 17.1.
+
+{{< /history >}}
 
 Prerequisites:
 
@@ -733,9 +797,12 @@ To configure the certificates in your GitLab Pages server:
 
 ### ZIP serving and cache configuration
 
-WARNING:
+{{< alert type="warning" >}}
+
 These instructions deal with some advanced settings of your GitLab instance. The recommended default values are set inside GitLab Pages. You should
 change these settings only if absolutely necessary. Use extreme caution.
+
+{{< /alert >}}
 
 GitLab Pages can serve content from ZIP archives through object storage (an
 [issue](https://gitlab.com/gitlab-org/gitlab-pages/-/issues/485) exists for supporting disk storage
@@ -747,7 +814,7 @@ archive. You can modify the cache behavior by changing the following configurati
 | `zip_cache_expiration` | The cache expiration interval of ZIP archives. Must be greater than zero to avoid serving stale content. Default is `60s`. |
 | `zip_cache_cleanup` | The interval at which archives are cleaned from memory if they have already expired. Default is `30s`. |
 | `zip_cache_refresh` | The time interval in which an archive is extended in memory if accessed before `zip_cache_expiration`. This works together with `zip_cache_expiration` to determine if an archive is extended in memory. See the [example below](#zip-cache-refresh-example) for important details. Default is `30s`. |
-| `zip_open_timeout` | The maximum time allowed to open a ZIP archive. Increase this time for big archives or slow network connections, as doing so may affect the latency of serving Pages. Default is 30 s. |
+| `zip_open_timeout` | The maximum time allowed to open a ZIP archive. Increase this time for big archives or slow network connections because doing so may affect the latency of serving Pages. Default is 30 s. |
 | `zip_http_client_timeout` | The maximum time for the ZIP HTTP client. Default is `30m`. |
 
 #### ZIP cache refresh example
@@ -776,7 +843,11 @@ gitlab_pages['headers'] = ['Strict-Transport-Security: max-age=63072000']
 
 ### Pages project redirects limits
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab-pages/-/merge_requests/778) in GitLab 15.2.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab-pages/-/merge_requests/778) in GitLab 15.2.
+
+{{< /history >}}
 
 GitLab Pages comes with a set of default limits for the [`_redirects` file](../../user/project/pages/redirects.md)
 to minimize the impact on performance. You can configure these limits if you'd like to increase or decrease the limits.
@@ -878,9 +949,12 @@ Follow the steps below to configure the proxy listener of GitLab Pages.
 
 ## Set global maximum size of each GitLab Pages site
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab Self-Managed
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab Self-Managed
+
+{{< /details >}}
 
 Prerequisites:
 
@@ -896,9 +970,12 @@ To set the global maximum pages size for a project:
 
 ## Set maximum size of each GitLab Pages site in a group
 
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** GitLab Self-Managed
+{{< details >}}
+
+- Tier: Premium, Ultimate
+- Offering: GitLab Self-Managed
+
+{{< /details >}}
 
 Prerequisites:
 
@@ -914,9 +991,12 @@ To set the maximum size of each GitLab Pages site in a group, overriding the inh
 
 ## Set maximum size of GitLab Pages site in a project
 
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** GitLab Self-Managed
+{{< details >}}
+
+- Tier: Premium, Ultimate
+- Offering: GitLab Self-Managed
+
+{{< /details >}}
 
 Prerequisites:
 
@@ -945,14 +1025,18 @@ To set the maximum number of GitLab Pages custom domains for a project:
 
 ## Configure the default expiry for parallel deployments
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/456477) in GitLab 17.4.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/456477) in GitLab 17.4.
+
+{{< /history >}}
 
 Prerequisites:
 
 - You must have administrator access to the instance.
 
 To configure the default duration for the instance after which
-[parallel deployments](../../user/project/pages/index.md#parallel-deployments)
+[parallel deployments](../../user/project/pages/_index.md#parallel-deployments)
 are deleted:
 
 1. On the left sidebar, at the bottom, select **Admin**.
@@ -978,10 +1062,13 @@ your main application server. This configuration does not support mutual TLS (mT
 
 To configure GitLab Pages on a separate server:
 
-WARNING:
+{{< alert type="warning" >}}
+
 The following procedure includes steps to back up and edit the
 `gitlab-secrets.json` file. This file contains secrets that control
 database encryption. Proceed with caution.
+
+{{< /alert >}}
 
 1. Optionally, to enable [access control](#access-control), add the following to `/etc/gitlab/gitlab.rb` and [reconfigure the **GitLab server**](../restart_gitlab.md#reconfigure-a-linux-package-installation):
 
@@ -989,10 +1076,13 @@ database encryption. Proceed with caution.
    gitlab_pages['access_control'] = true
    ```
 
-   WARNING:
+   {{< alert type="warning" >}}
+
    If you plan to use GitLab Pages with access control, you must enable it on the first GitLab server before copying `gitlab-secrets.json`.
    Enabling access control generates a new OAuth application, and information about it propagates to `gitlab-secrets.json`. If it's not done
    in the correct order, you may face issues with access control.
+
+   {{< /alert >}}
 
 1. Create a backup of the secrets file on the **GitLab server**:
 
@@ -1039,6 +1129,11 @@ database encryption. Proceed with caution.
    cp /etc/gitlab/gitlab-secrets.json /etc/gitlab/gitlab-secrets.json.bak
    ```
 
+1. To enable custom domains for individual GitLab Pages sites, set up the **Pages server** using either:
+
+   - [Custom domains](#custom-domains)
+   - [Custom domains with TLS support](#custom-domains-with-tls-support)
+
 1. Copy the `/etc/gitlab/gitlab-secrets.json` file from the **GitLab server**
    to the **Pages server**.
 
@@ -1060,13 +1155,28 @@ database encryption. Proceed with caution.
    pages_nginx['enable'] = false
    ```
 
+1. To enable custom domains for individual GitLab Pages sites, on the **GitLab server**,
+   make the following changes to `/etc/gitlab/gitlab.rb`:
+
+   - Custom domains
+
+     ```ruby
+        gitlab_pages['custom_domain_mode'] = 'http' # Enable custom domain mode to http
+     ```
+
+   - Custom domains with TLS support
+
+     ```ruby
+        gitlab_pages['custom_domain_mode'] = 'https' # Enable custom domain mode to https
+     ```
+
 1. [Reconfigure the **GitLab server**](../restart_gitlab.md#reconfigure-a-linux-package-installation) for the changes to take effect.
 
 It's possible to run GitLab Pages on multiple servers if you wish to distribute
 the load. You can do this through standard load balancing practices such as
 configuring your DNS server to return multiple IPs for your Pages server, or
 configuring a load balancer to work at the IP level. If you wish to
-set up GitLab Pages on multiple servers, perform the above procedure for each
+set up GitLab Pages on multiple servers, perform the previous procedure for each
 Pages server.
 
 ## Domain source configuration
@@ -1089,11 +1199,14 @@ The cache behavior can be modified by changing the cache settings, however, the 
 Incorrect configuration of these values may result in intermittent
 or persistent errors, or the Pages Daemon serving old content.
 
-NOTE:
+{{< alert type="note" >}}
+
 Expiry, interval and timeout flags use [Go duration formatting](https://pkg.go.dev/time#ParseDuration).
 A duration string is a possibly signed sequence of decimal numbers,
 each with optional fraction and a unit suffix, such as `300ms`, `1.5h` or `2h45m`.
 Valid time units are `ns`, `us` (or `µs`), `ms`, `s`, `m`, `h`.
+
+{{< /alert >}}
 
 Examples:
 
@@ -1126,9 +1239,12 @@ The following [object storage](../object_storage.md) settings are:
 | `remote_directory` | The name of the bucket where Pages site content is stored. | |
 | `connection` | Various connection options described below. | |
 
-NOTE:
+{{< alert type="note" >}}
+
 If you want to stop using and disconnect the NFS server, you need to
 [explicitly disable local storage](#disable-pages-local-storage).
+
+{{< /alert >}}
 
 ### S3-compatible connection settings
 
@@ -1228,7 +1344,11 @@ than GitLab to prevent XSS attacks.
 
 ### Rate limits
 
-> - [Changed](https://gitlab.com/groups/gitlab-org/-/epics/14653) in GitLab 17.3: You can exclude subnets from Pages rate limits.
+{{< history >}}
+
+- [Changed](https://gitlab.com/groups/gitlab-org/-/epics/14653) in GitLab 17.3: You can exclude subnets from Pages rate limits.
+
+{{< /history >}}
 
 You can enforce rate limits to help minimize the risk of a Denial of Service (DoS) attack. GitLab Pages
 uses a [token bucket algorithm](https://en.wikipedia.org/wiki/Token_bucket) to enforce rate limiting. By default,
@@ -1243,7 +1363,7 @@ HTTP request-based rate limits are enforced using the following:
 
 - `rate_limit_source_ip`: Sets the maximum threshold in number of requests per client IP per second. Set to 0 to disable this feature.
 - `rate_limit_source_ip_burst`: Sets the maximum threshold of number of requests allowed in an initial outburst of requests per client IP.
-  For example, when you load a web page that loads a number of resources at the same time.
+  For example, when you load a web page that loads multiple resources at the same time.
 - `rate_limit_domain`: Sets the maximum threshold in number of requests per hosted pages domain per second. Set to 0 to disable this feature.
 - `rate_limit_domain_burst`: Sets the maximum threshold of number of requests allowed in an initial outburst of requests per hosted pages domain.
 
@@ -1259,7 +1379,7 @@ To allow certain IP ranges (subnets) to bypass all rate limits:
 
 - `rate_limit_subnets_allow_list`: Sets the allow list with the IP ranges (subnets) that should bypass all rate limits.
   For example, `['1.2.3.4/24', '2001:db8::1/32']`.
-  [Charts example](https://docs.gitlab.com/charts/charts/gitlab/gitlab-pages/index.html#configure-rate-limits-subnets-allow-list) is available.
+  [Charts example](https://docs.gitlab.com/charts/charts/gitlab/gitlab-pages/#configure-rate-limits-subnets-allow-list) is available.
 
 An IPv6 address receives a large prefix in the 128-bit address space. The prefix is typically at least size /64. Because of the large number of possible addresses, if the client's IP address is IPv6, the limit is applied to the IPv6 prefix with a length of 64, rather than the entire IPv6 address.
 

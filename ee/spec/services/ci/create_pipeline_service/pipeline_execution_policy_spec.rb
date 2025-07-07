@@ -5,8 +5,9 @@ require 'spec_helper'
 RSpec.describe Ci::CreatePipelineService, feature_category: :security_policy_management do
   include RepoHelpers
 
-  subject(:execute) { service.execute(:push, **opts) }
+  subject(:execute) { service.execute(source, **opts) }
 
+  let(:source) { :push }
   let(:opts) { {} }
   let_it_be(:group) { create(:group) }
   let_it_be_with_refind(:project) { create(:project, :repository, :auto_devops_disabled, group: group) }
@@ -70,7 +71,8 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :security_policy_man
     YAML
   end
 
-  let(:service) { described_class.new(project, user, { ref: 'master' }) }
+  let(:service) { described_class.new(project, user, params) }
+  let(:params) { { ref: 'master' } }
 
   around do |example|
     create_and_delete_files(project, { '.gitlab-ci.yml' => project_ci_yaml }) do
@@ -313,6 +315,72 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :security_policy_man
     end
   end
 
+  context 'with jobs using rules:changes' do
+    let(:project_policy_content) do
+      {
+        project_policy_job: {
+          stage: 'test',
+          script: 'project script',
+          rules: [
+            {
+              changes: [
+                'development.txt'
+              ]
+            }
+          ]
+        }
+      }
+    end
+
+    it 'includes the job' do
+      builds = execute.payload.builds
+
+      expect(builds.map(&:name)).to include('project_policy_job')
+    end
+
+    context 'when a file is touched in a commit' do
+      before_all do
+        group.add_owner(user)
+      end
+
+      let(:before_sha) { project.repository.commit.sha }
+      let(:opts) do
+        { origin_ref: project.default_branch_or_main, before_sha: before_sha, source_sha: before_sha,
+          target_sha: new_sha }
+      end
+
+      let(:new_sha) do
+        create_file_in_repo(
+          project,
+          project.default_branch_or_main,
+          project.default_branch_or_main,
+          touched_tile_name, 'This is a test',
+          commit_message: 'Touch file'
+        )[:result]
+      end
+
+      context 'when the file listed in changes is not touched' do
+        let(:touched_tile_name) { 'production.txt' }
+
+        it 'does not include the job' do
+          builds = execute.payload.builds
+
+          expect(builds.map(&:name)).not_to include('project_policy_job')
+        end
+      end
+
+      context 'when the file listed in changes is touched' do
+        let(:touched_tile_name) { 'development.txt' }
+
+        it 'includes the job' do
+          builds = execute.payload.builds
+
+          expect(builds.map(&:name)).to include('project_policy_job')
+        end
+      end
+    end
+  end
+
   context 'when any policy contains `override_project_ci` strategy' do
     let(:project_policy) do
       build(:pipeline_execution_policy, :override_project_ci,
@@ -474,22 +542,6 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :security_policy_man
         expect(execute).to be_error
         expect(execute.payload).not_to be_persisted
         expect(execute.payload.errors.full_messages).to contain_exactly 'Missing CI config file'
-      end
-
-      context 'when feature flag "policies_always_override_project_ci" is disabled' do
-        before do
-          stub_feature_flags(policies_always_override_project_ci: false)
-        end
-
-        it 'creates the pipeline with project jobs and without policy jobs' do
-          expect { execute }.to change { Ci::Build.count }.from(0).to(2)
-
-          stages = execute.payload.stages
-          build_stage = stages.find_by(name: 'build')
-          expect(build_stage.builds.map(&:name)).to contain_exactly('build')
-          test_stage = stages.find_by(name: 'test')
-          expect(test_stage.builds.map(&:name)).to contain_exactly('rspec')
-        end
       end
     end
   end
@@ -750,6 +802,100 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :security_policy_man
       expect(get_job_variable(project_test_job, 'TEST_TOKEN')).to eq('run token')
     end
 
+    context 'when policies use `variables_override` setting' do
+      let(:project_policy) do
+        build(:pipeline_execution_policy,
+          variables_override: variables_override,
+          content: { include: [{
+            project: compliance_project.full_path,
+            file: project_policy_file,
+            ref: compliance_project.default_branch_or_main
+          }] })
+      end
+
+      context 'when override is allowed' do
+        let(:variables_override) { { allowed: true } }
+
+        it 'uses run variables for project policy but not for namespace policy' do
+          stages = execute.payload.stages
+          test_stage = stages.find_by(name: 'test')
+
+          project_policy_job = test_stage.builds.find_by(name: 'project_policy_job')
+          expect(get_job_variable(project_policy_job, 'TEST_TOKEN')).to eq('run token')
+
+          namespace_policy_job = test_stage.builds.find_by(name: 'namespace_policy_job')
+          expect(get_job_variable(namespace_policy_job, 'TEST_TOKEN')).to eq('namespace policy token')
+        end
+
+        context 'with exception' do
+          let(:variables_override) { { allowed: true, exceptions: ['TEST_TOKEN'] } }
+
+          it 'ignores run variables' do
+            stages = execute.payload.stages
+            test_stage = stages.find_by(name: 'test')
+
+            project_policy_job = test_stage.builds.find_by(name: 'project_policy_job')
+            expect(get_job_variable(project_policy_job, 'TEST_TOKEN')).to eq('project policy token')
+          end
+        end
+
+        context 'when feature flag "security_policies_optional_variables_control" is disabled' do
+          before do
+            stub_feature_flags(security_policies_optional_variables_control: false)
+          end
+
+          it 'ignores run variables' do
+            stages = execute.payload.stages
+            test_stage = stages.find_by(name: 'test')
+
+            project_policy_job = test_stage.builds.find_by(name: 'project_policy_job')
+            expect(get_job_variable(project_policy_job, 'TEST_TOKEN')).to eq('project policy token')
+          end
+        end
+      end
+
+      context 'when override is disallowed' do
+        let(:variables_override) { { allowed: false } }
+
+        it 'ignores run variables for both project and namespace policies' do
+          stages = execute.payload.stages
+          test_stage = stages.find_by(name: 'test')
+
+          project_policy_job = test_stage.builds.find_by(name: 'project_policy_job')
+          expect(get_job_variable(project_policy_job, 'TEST_TOKEN')).to eq('project policy token')
+
+          namespace_policy_job = test_stage.builds.find_by(name: 'namespace_policy_job')
+          expect(get_job_variable(namespace_policy_job, 'TEST_TOKEN')).to eq('namespace policy token')
+        end
+
+        context 'with exception' do
+          let(:variables_override) { { allowed: false, exceptions: ['TEST_TOKEN'] } }
+
+          it 'uses run variables' do
+            stages = execute.payload.stages
+            test_stage = stages.find_by(name: 'test')
+
+            project_policy_job = test_stage.builds.find_by(name: 'project_policy_job')
+            expect(get_job_variable(project_policy_job, 'TEST_TOKEN')).to eq('run token')
+          end
+
+          context 'when feature flag "security_policies_optional_variables_control" is disabled' do
+            before do
+              stub_feature_flags(security_policies_optional_variables_control: false)
+            end
+
+            it 'ignores run variables' do
+              stages = execute.payload.stages
+              test_stage = stages.find_by(name: 'test')
+
+              project_policy_job = test_stage.builds.find_by(name: 'project_policy_job')
+              expect(get_job_variable(project_policy_job, 'TEST_TOKEN')).to eq('project policy token')
+            end
+          end
+        end
+      end
+    end
+
     it 'does not leak policy variables into the project jobs and other policy jobs', :aggregate_failures do
       stages = execute.payload.stages
 
@@ -869,6 +1015,62 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :security_policy_man
 
       stages = execute.payload.stages
       expect(stages.find_by(name: 'test').builds.map(&:name)).to include('namespace_policy_job')
+    end
+  end
+
+  context 'when running for a merge request' do
+    let_it_be(:merge_request) do
+      create(:merge_request, source_project: project, target_project: project,
+        source_branch: 'feature', target_branch: 'master')
+    end
+
+    let(:source) { :merge_request_event }
+    let(:opts) { { merge_request: merge_request } }
+    let(:params) do
+      { ref: merge_request.ref_path,
+        source_sha: merge_request.source_branch_sha,
+        target_sha: merge_request.target_branch_sha,
+        checkout_sha: merge_request.diff_head_sha }
+    end
+
+    let(:project_policy_content) do
+      {
+        project_policy_job: {
+          rules: [{ if: '$CI_MERGE_REQUEST_TARGET_BRANCH_SHA' }],
+          script: 'project script'
+        }
+      }
+    end
+
+    let(:namespace_policy_content) do
+      {
+        namespace_policy_job: {
+          rules: [{ if: '$CI_MERGE_REQUEST_SOURCE_BRANCH_SHA' }],
+          script: 'namespace script'
+        }
+      }
+    end
+
+    before do
+      project.update!(merge_pipelines_enabled: true)
+      stub_licensed_features(merge_pipelines: true, security_orchestration_policies: true)
+      stub_ci_pipeline_yaml_file(project_ci_yaml)
+    end
+
+    it 'creates pipeline with policy jobs', :aggregate_failures do
+      expect { execute }.to change { Ci::Build.count }.by(2)
+
+      stages = execute.payload.stages
+      test_stage = stages.find_by(name: 'test')
+      expect(test_stage.builds.map(&:name)).to include('namespace_policy_job', 'project_policy_job')
+
+      project_policy_job = test_stage.builds.find_by(name: 'project_policy_job')
+      expect(get_job_variable(project_policy_job, 'CI_MERGE_REQUEST_TARGET_BRANCH_SHA'))
+        .to eq(merge_request.target_branch_sha)
+
+      namespace_policy_job = test_stage.builds.find_by(name: 'namespace_policy_job')
+      expect(get_job_variable(namespace_policy_job, 'CI_MERGE_REQUEST_SOURCE_BRANCH_SHA'))
+        .to eq(merge_request.source_branch_sha)
     end
   end
 
@@ -1077,6 +1279,10 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :security_policy_man
     end
 
     context 'when user does not have access to the policy repository' do
+      before do
+        project_policies_project.project_setting.update!(spp_repository_pipeline_access: false)
+      end
+
       it 'responds with error' do
         expect(execute).to be_error
         expect(execute.payload.errors.full_messages)
@@ -1099,6 +1305,7 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :security_policy_man
       context 'when group has setting `spp_repository_pipeline_access` enabled' do
         before do
           group.namespace_settings.update!(spp_repository_pipeline_access: true)
+          project_policies_project.project_setting.update!(spp_repository_pipeline_access: nil)
         end
 
         it 'responds with success' do
@@ -1108,6 +1315,8 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :security_policy_man
 
       context 'when application setting `spp_repository_pipeline_access` is enabled' do
         before do
+          group.namespace_settings.update!(spp_repository_pipeline_access: nil)
+          project_policies_project.project_setting.update!(spp_repository_pipeline_access: nil)
           stub_application_setting(spp_repository_pipeline_access: true)
         end
 
@@ -1115,6 +1324,33 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :security_policy_man
           expect(execute).to be_success
         end
       end
+    end
+  end
+
+  context 'with pipeline triggered via chat command' do
+    let(:source) { :chat }
+    let(:chat_name) { create(:chat_name) }
+    let(:params) do
+      {
+        ref: 'master',
+        chat_data: {
+          chat_name: chat_name,
+          name: 'spinach',
+          arguments: 'foo',
+          command: :project_policy_job,
+          response_url: 'https://example.com'
+        }
+      }
+    end
+
+    it 'creates the pipeline', :aggregate_failures do
+      expect { execute }.to change { Ci::Build.count }.by(1)
+
+      expect(execute).to be_success
+      expect(execute.payload).to be_persisted
+
+      test_stage = execute.payload.stages.find_by(name: 'test')
+      expect(test_stage.builds.map(&:name)).to include('project_policy_job')
     end
   end
 

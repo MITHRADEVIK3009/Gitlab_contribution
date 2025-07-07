@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Llm::GitCommandService, feature_category: :source_code_management do
+RSpec.describe Llm::GitCommandService, feature_category: :code_review_workflow do
   subject { described_class.new(current_user, user, options) }
 
   describe '#perform', :saas do
@@ -11,6 +11,8 @@ RSpec.describe Llm::GitCommandService, feature_category: :source_code_management
     let_it_be(:add_on_purchase) do
       create(:gitlab_subscription_add_on_purchase, :duo_enterprise, namespace: group)
     end
+
+    let_it_be(:cloud_connector_keys) { create(:cloud_connector_keys) }
 
     let_it_be(:seat_assignment) do
       create(
@@ -53,9 +55,10 @@ RSpec.describe Llm::GitCommandService, feature_category: :source_code_management
       allow_next_instance_of(
         ::Gitlab::Llm::AiGateway::Client,
         current_user,
-        service_name: :glab_ask_git_command
+        service_name: :glab_ask_git_command,
+        tracking_context: {}
       ) do |client|
-        allow(client).to receive(:complete).and_return(response)
+        allow(client).to receive(:complete_prompt).and_return(response)
       end
     end
 
@@ -65,6 +68,12 @@ RSpec.describe Llm::GitCommandService, feature_category: :source_code_management
       stub_const("#{described_class}::INPUT_CONTENT_LIMIT", 4)
 
       expect(subject.execute).to be_error
+    end
+
+    it 'tracks user AI feature utilization', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/545538' do
+      expect(Gitlab::Tracking::AiTracking).to receive(:track_user_activity).with(user)
+
+      subject.execute
     end
   end
 end

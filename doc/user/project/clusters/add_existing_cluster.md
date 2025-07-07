@@ -5,16 +5,26 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 title: Connect existing clusters through cluster certificates (deprecated)
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed
+{{< details >}}
 
-> - [Deprecated](https://gitlab.com/groups/gitlab-org/configure/-/epics/8) in GitLab 14.5.
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed
 
-WARNING:
+{{< /details >}}
+
+{{< history >}}
+
+- [Deprecated](https://gitlab.com/groups/gitlab-org/configure/-/epics/8) in GitLab 14.5.
+
+{{< /history >}}
+
+{{< alert type="warning" >}}
+
 This feature was [deprecated](https://gitlab.com/groups/gitlab-org/configure/-/epics/8) in GitLab 14.5.
 To connect your cluster to GitLab, use the [GitLab agent](../../clusters/agent/_index.md)
 instead.
+
+{{< /alert >}}
 
 If you have an existing Kubernetes cluster, you can add it to a project, group,
 or instance and benefit from the integration with GitLab.
@@ -39,10 +49,13 @@ To host them on premises and with other providers,
 use either the EKS or GKE method to guide you through and enter your cluster's
 settings manually.
 
-WARNING:
+{{< alert type="warning" >}}
+
 GitLab doesn't support `arm64` clusters. See the issue
 [Helm Tiller fails to install on `arm64` cluster](https://gitlab.com/gitlab-org/gitlab/-/issues/29838)
 for details.
+
+{{< /alert >}}
 
 ### EKS clusters
 
@@ -68,8 +81,8 @@ To add an existing **GKE** cluster, you need:
 To add a Kubernetes cluster to your project, group, or instance:
 
 1. Go to your:
-   1. Project's **{cloud-gear}** **Operate > Kubernetes clusters** page, for a project-level cluster.
-   1. Group's **{cloud-gear}** **Kubernetes** page, for a group-level cluster.
+   1. Project's {{< icon name="cloud-gear" >}} **Operate > Kubernetes clusters** page, for a project-level cluster.
+   1. Group's {{< icon name="cloud-gear" >}} **Kubernetes** page, for a group-level cluster.
    1. The **Admin** area's **Kubernetes** page, for an instance-level cluster.
 1. On the **Kubernetes clusters** page, select the **Connect with a certificate** option from the **Actions** dropdown list.
 1. On the **Connect a cluster** page, fill in the details:
@@ -116,7 +129,7 @@ To add a Kubernetes cluster to your project, group, or instance:
       scoped to a particular `namespace`.
       **The token used should belong to a service account with
       [`cluster-admin`](https://kubernetes.io/docs/reference/access-authn-authz/rbac/#user-facing-roles)
-      privileges.** To create this service account:
+      privileges**. To create this service account:
       1. Create a file called `gitlab-admin-service-account.yaml` with contents:
 
          ```yaml
@@ -155,9 +168,12 @@ To add a Kubernetes cluster to your project, group, or instance:
          kubectl apply -f gitlab-admin-service-account.yaml --username=admin --password=<password>
          ```
 
-         NOTE:
+         {{< alert type="note" >}}
+
          Basic Authentication can be turned on and the password credentials
          can be obtained using the Google Cloud Console.
+
+         {{< /alert >}}
 
          Output:
 
@@ -210,18 +226,21 @@ After about 10 minutes, your cluster is ready.
 
 When connecting a cluster through GitLab integration, you may specify whether the
 cluster is RBAC-enabled or not. This affects how GitLab interacts with the
-cluster for certain operations. If you did *not* check the **RBAC-enabled cluster**
+cluster for certain operations. If you did not check the **RBAC-enabled cluster**
 checkbox at creation time, GitLab assumes RBAC is disabled for your cluster
 when interacting with it. If so, you must disable RBAC on your cluster for the
 integration to work properly.
 
 ![RBAC](img/rbac_v13_1.png)
 
-WARNING:
+{{< alert type="warning" >}}
+
 Disabling RBAC means that any application running in the cluster,
 or user who can authenticate to the cluster, has full API access. This is a
-[security concern](../../infrastructure/clusters/connect/index.md#security-implications-for-clusters-connected-with-certificates),
+[security concern](../../infrastructure/clusters/connect/_index.md#security-implications-for-clusters-connected-with-certificates),
 and may not be desirable.
+
+{{< /alert >}}
 
 To effectively disable RBAC, global permissions can be applied granting full access:
 

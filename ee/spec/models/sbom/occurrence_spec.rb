@@ -357,6 +357,45 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
     end
   end
 
+  describe '.filter_by_component_version_ids' do
+    let_it_be(:occurrence_1) { create(:sbom_occurrence) }
+    let_it_be(:occurrence_2) { create(:sbom_occurrence) }
+
+    it 'returns records filtered by component version IDs' do
+      expect(described_class.filter_by_component_version_ids([occurrence_1.component_version_id])).to eq([occurrence_1])
+    end
+  end
+
+  describe '.filter_by_non_component_version_ids' do
+    let_it_be(:occurrence_1) { create(:sbom_occurrence) }
+    let_it_be(:occurrence_2) { create(:sbom_occurrence) }
+
+    it 'returns records filtered by component version IDs' do
+      expect(described_class.filter_by_non_component_version_ids(
+        [occurrence_1.component_version_id])).to eq([occurrence_2])
+    end
+  end
+
+  describe '.filter_by_component_versions' do
+    let_it_be(:occurrence_1) { create(:sbom_occurrence) }
+    let_it_be(:occurrence_2) { create(:sbom_occurrence) }
+
+    it 'returns records filtered by component versions' do
+      expect(described_class.filter_by_component_versions(
+        [occurrence_1.component_version.version])).to eq([occurrence_1])
+    end
+  end
+
+  describe '.filter_by_non_component_versions' do
+    let_it_be(:occurrence_1) { create(:sbom_occurrence) }
+    let_it_be(:occurrence_2) { create(:sbom_occurrence) }
+
+    it 'returns records filtered by component versions' do
+      expect(described_class.filter_by_non_component_versions(
+        [occurrence_1.component_version.version])).to eq([occurrence_2])
+    end
+  end
+
   describe '.filter_by_source_types' do
     let_it_be(:container_scanning_occurrence) { create(:sbom_occurrence, :os_occurrence) }
     let_it_be(:dependency_scanning_occurrence) { create(:sbom_occurrence) }
@@ -388,7 +427,7 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
     let_it_be(:occurrence_2) { create(:sbom_occurrence, :mit) }
     let_it_be(:occurrence_3) { create(:sbom_occurrence, :mpl_2) }
     let_it_be(:occurrence_4) { create(:sbom_occurrence, :apache_2, :mpl_2) }
-    let_it_be(:occurrence_5) { create(:sbom_occurrence) }
+    let_it_be(:occurrence_5) { create(:sbom_occurrence, :unknown) }
 
     where(:input, :expected) do
       %w[MIT MPL-2.0]     | [ref(:occurrence_2), ref(:occurrence_3), ref(:occurrence_4)]
@@ -398,7 +437,7 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
     end
 
     with_them do
-      it 'returns expected output for each input' do
+      it "returns the expected occurrences" do
         expect(described_class.by_licenses(input)).to match_array(expected)
       end
     end
@@ -411,7 +450,7 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
     let_it_be(:occurrence_2) { create(:sbom_occurrence, :mit) }
     let_it_be(:occurrence_3) { create(:sbom_occurrence, :mpl_2) }
     let_it_be(:occurrence_4) { create(:sbom_occurrence, :apache_2, :mpl_2) }
-    let_it_be(:occurrence_5) { create(:sbom_occurrence) }
+    let_it_be(:occurrence_5) { create(:sbom_occurrence, :unknown) }
 
     where(:input, :expected) do
       %w[MIT MPL-2.0]     | [ref(:occurrence_2), ref(:occurrence_3)]
@@ -421,7 +460,7 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
     end
 
     with_them do
-      it 'returns expected output for each input' do
+      it "returns the expected occurrences" do
         expect(described_class.by_primary_license(input)).to match_array(expected)
       end
     end
@@ -586,6 +625,60 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
     end
   end
 
+  describe '.filter_by_reachability' do
+    let(:filter_values) { [:in_use] }
+
+    subject(:filter_by_reachability) { described_class.filter_by_reachability(filter_values) }
+
+    it { is_expected.to be_empty }
+
+    context 'with existing records' do
+      let_it_be(:occurrence_in_use) { create(:sbom_occurrence, reachability: :in_use) }
+      let_it_be(:occurrence_unknown) { create(:sbom_occurrence, reachability: :unknown) }
+      let_it_be(:occurrence_not_found) { create(:sbom_occurrence, reachability: :not_found) }
+
+      it { is_expected.to match_array(occurrence_in_use) }
+
+      context 'with multiple filter values' do
+        let(:filter_values) { [:in_use, :not_found] }
+
+        it { is_expected.to match_array([occurrence_in_use, occurrence_not_found]) }
+      end
+    end
+  end
+
+  describe '.filter_by_vulnerability_id' do
+    let(:filter_values) { [vulnerability_1.id] }
+    let_it_be(:vulnerability_1) { create(:vulnerability) }
+    let_it_be(:occurrence_1) { create(:sbom_occurrence) }
+    let_it_be(:occ_vuln_1) do
+      create(:sbom_occurrences_vulnerability, vulnerability: vulnerability_1, occurrence: occurrence_1)
+    end
+
+    subject(:filter_by_vulnerability_id) { described_class.filter_by_vulnerability_id(filter_values) }
+
+    it { is_expected.to match_array([occurrence_1]) }
+
+    context 'with unrelated records' do
+      let_it_be(:vulnerability_2) { create(:vulnerability) }
+      let_it_be(:occurrence_2) { create(:sbom_occurrence) }
+      let_it_be(:occ_vuln_2) do
+        create(:sbom_occurrences_vulnerability, vulnerability: vulnerability_2, occurrence: occurrence_2)
+      end
+
+      it { is_expected.to match_array([occurrence_1]) }
+    end
+  end
+
+  describe '.for_project' do
+    let_it_be(:occurrence_1) { create(:sbom_occurrence) }
+    let_it_be(:occurrence_2) { create(:sbom_occurrence) }
+
+    it 'returns records filtered by project_id' do
+      expect(described_class.for_project(occurrence_1.project)).to eq([occurrence_1])
+    end
+  end
+
   describe 'group related scopes' do
     let_it_be(:parent_group) { create(:group) }
     let_it_be(:child_group_1) { create(:group, parent: parent_group) }
@@ -714,6 +807,42 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
       end
     end
 
+    describe '#purl' do
+      let(:occurrence) { build(:sbom_occurrence, component: component) }
+
+      subject(:purl) { occurrence.purl }
+
+      context 'when component has no purl_type' do
+        let(:component) { build(:sbom_component, purl_type: nil) }
+
+        it { is_expected.to be_nil }
+      end
+
+      context 'when component has a namspace' do
+        let(:component) { build(:sbom_component, purl_type: :maven, name: 'foo/bar/bin') }
+
+        it 'initializes purl with namespace and name' do
+          expect(purl).to be_a(::Sbom::PackageUrl)
+          expect(purl.type).to eq('maven')
+          expect(purl.namespace).to eq('foo/bar')
+          expect(purl.name).to eq('bin')
+          expect(purl.version).to eq(occurrence.version)
+        end
+      end
+
+      context 'when component does not have a namespace' do
+        let(:component) { build(:sbom_component, purl_type: :maven, name: 'foo') }
+
+        it 'initializes purl without namepsace' do
+          expect(purl).to be_a(::Sbom::PackageUrl)
+          expect(purl.type).to eq('maven')
+          expect(purl.namespace).to be_empty
+          expect(purl.name).to eq('foo')
+          expect(purl.version).to eq(occurrence.version)
+        end
+      end
+    end
+
     describe '#location' do
       subject(:location) { occurrence.location }
 
@@ -723,7 +852,9 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
             blob_path: "/#{occurrence.project.full_path}/-/blob/#{occurrence.commit_sha}/#{occurrence.input_file_path}",
             path: occurrence.input_file_path,
             top_level: false,
-            ancestors: []
+            ancestors: [],
+            has_dependency_paths: false,
+            dependency_paths: []
           }
         )
       end
@@ -734,6 +865,18 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
 
         it 'returns location data including ancestors' do
           expect(location[:ancestors]).to eq(ancestors)
+        end
+
+        context 'when ancestors contains empty hash' do
+          let(:ancestors) { [{ 'name' => 'name', 'version' => 'version' }, {}] }
+
+          it 'returns location data including ancestors' do
+            expect(location[:ancestors]).to eq(ancestors)
+          end
+
+          it 'returns top_level set to true' do
+            expect(location[:top_level]).to be true
+          end
         end
       end
 
@@ -749,7 +892,9 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
                          "#{occurrence.input_file_path}",
               path: occurrence.input_file_path,
               top_level: false,
-              ancestors: []
+              ancestors: [],
+              has_dependency_paths: false,
+              dependency_paths: []
             }
           )
         end
@@ -764,7 +909,9 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
               blob_path: nil,
               path: nil,
               top_level: false,
-              ancestors: []
+              ancestors: [],
+              has_dependency_paths: false,
+              dependency_paths: []
             }
           )
         end

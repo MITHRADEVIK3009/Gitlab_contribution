@@ -1,11 +1,15 @@
 ---
 stage: Data Access
 group: Database Frameworks
-info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/ee/development/development_processes.html#development-guidelines-review.
+info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/development/development_processes/#development-guidelines-review.
 title: List partition
 ---
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/96815) in GitLab 15.4.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/96815) in GitLab 15.4.
+
+{{< /history >}}
 
 ## Description
 
@@ -24,8 +28,6 @@ Add the partitioning key column. For example, in a rails migration:
 
 ```ruby
 class AddPartitionNumberForPartitioning < Gitlab::Database::Migration[2.1]
-  enable_lock_retries!
-
   TABLE_NAME = :table_name
   COLUMN_NAME = :partition_id
   DEFAULT_VALUE = 100
@@ -160,8 +162,11 @@ class PreparePrimaryKeyForPartitioning < Gitlab::Database::Migration[2.1]
 end
 ```
 
-NOTE:
+{{< alert type="note" >}}
+
 Do not forget to set the primary key explicitly in your model as `ActiveRecord` does not support composite primary keys.
+
+{{< /alert >}}
 
 ```ruby
 class Model < ApplicationRecord
@@ -207,6 +212,14 @@ class PrepareTableConstraintsForListPartitioning < Gitlab::Database::Migration[2
 end
 ```
 
+{{< alert type="note" >}}
+
+`initial_partitioning_value` could be an array of values. It must contain all of the
+values for the existing partitions. See [this issue](https://gitlab.com/gitlab-org/gitlab/-/issues/465859)
+for more details.
+
+{{< /alert >}}
+
 ```ruby
 class ConvertTableToListPartitioning < Gitlab::Database::Migration[2.1]
   include Gitlab::Database::PartitioningMigrationHelpers::TableManagementHelpers
@@ -238,10 +251,13 @@ class ConvertTableToListPartitioning < Gitlab::Database::Migration[2.1]
 end
 ```
 
-NOTE:
+{{< alert type="note" >}}
+
 Do not forget to set the sequence name explicitly in your model because it will
 be owned by the routing table and `ActiveRecord` can't determine it. This can
 be cleaned up after the `table_name` is changed to the routing table.
+
+{{< /alert >}}
 
 ```ruby
 class Model < ApplicationRecord
@@ -322,8 +338,6 @@ For example:
 ```ruby
 class EnsureIdUniquenessForPCiBuilds < Gitlab::Database::Migration[2.1]
   include Gitlab::Database::PartitioningMigrationHelpers::UniquenessHelpers
-
-  enable_lock_retries!
 
   TABLE_NAME = :p_ci_builds
   SEQ_NAME = :ci_builds_id_seq

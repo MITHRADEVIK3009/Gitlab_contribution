@@ -4,7 +4,16 @@ mutation createComplianceRequirement($input: CreateComplianceRequirementInput!) 
       id
       name
       description
-      controlExpression
+      complianceRequirementsControls {
+        nodes {
+          id
+          name
+          controlType
+          externalControlName
+          externalUrl
+          expression
+        }
+      }
     }
     errors
   }

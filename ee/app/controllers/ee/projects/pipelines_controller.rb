@@ -14,6 +14,20 @@ module EE
           push_frontend_feature_flag(:vulnerability_report_type_scanner_filter)
         end
 
+        before_action only: [:charts] do
+          push_frontend_feature_flag(:dora_metrics_dashboard, project.group)
+        end
+
+        before_action only: [:show, :security] do
+          if ::Feature.enabled?(:pipeline_security_ai_vr, project)
+            push_frontend_ability(
+              ability: :resolve_vulnerability_with_ai,
+              resource: project,
+              user: current_user
+            )
+          end
+        end
+
         feature_category :software_composition_analysis, [:licenses, :license_count]
         feature_category :vulnerability_management, [:security]
         feature_category :code_quality, [:codequality_report]

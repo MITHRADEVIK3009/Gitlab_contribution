@@ -43,7 +43,6 @@ export default {
   },
   mounted() {
     this.popoverTarget?.addEventListener('click', this.handleButtonClick);
-    this.trackEvent('render_duo_chat_callout');
   },
   beforeDestroy() {
     this.stopListeningToPopover();
@@ -74,7 +73,7 @@ export default {
   },
   DUO_CHAT_ILLUSTRATION,
   i18n,
-  learnHowPath: helpPagePath('user/gitlab_duo/index'),
+  learnHowPath: helpPagePath('user/gitlab_duo/_index'),
 };
 </script>
 <template>
@@ -85,10 +84,17 @@ export default {
         :target="popoverTarget"
         :show="shouldShowCallout"
         show-close-button
-        :css-classes="['duo-chat-callout-popover', 'gl-max-w-48', 'gl-shadow-lg', 'gl-p-2']"
+        :css-classes="[
+          'js-duo-chat-callout-popover',
+          'duo-chat-callout-popover',
+          'gl-max-w-48',
+          'gl-shadow-lg',
+          'gl-p-2',
+        ]"
         triggers="manual"
         data-testid="duo-chat-promo-callout-popover"
         @close-button-clicked="dismissCallout(dismiss)"
+        @shown="trackEvent('render_duo_chat_callout')"
       >
         <img
           :src="$options.DUO_CHAT_ILLUSTRATION"

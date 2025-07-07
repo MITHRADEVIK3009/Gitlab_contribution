@@ -63,8 +63,46 @@ RSpec.describe ::Ai::DuoWorkflows::CreateOauthAccessTokenService, feature_catego
       context 'when the user does not have the duo_workflow feature flag enabled' do
         it 'returns an error' do
           stub_feature_flags(duo_workflow: false)
+          stub_feature_flags(duo_agentic_chat: false)
 
           expect(execute).to be_error
+        end
+      end
+    end
+
+    context 'when workflow_definition exists' do
+      subject(:execute) do
+        described_class.new(current_user: user, organization: organization, workflow_definition: workflow_definition)
+          .execute
+      end
+
+      context 'when workflow_definition is chat' do
+        let(:workflow_definition) { 'chat' }
+
+        it 'returns error when duo_agentic_chat feature flag is disabled' do
+          stub_feature_flags(duo_agentic_chat: false)
+
+          expect(execute).to be_error
+        end
+
+        it 'creates token when duo_agentic_chat feature flag is enabled' do
+          expect { execute }.to change { OauthAccessToken.count }.by(1)
+        end
+      end
+
+      context 'when workflow_definition is software_developer' do
+        let(:workflow_definition) { 'software_developer' }
+
+        it 'returns error when duo_workflow feature flag is disabled' do
+          stub_feature_flags(duo_workflow: false)
+
+          expect(execute).to be_error
+        end
+
+        it 'creates token when duo_workflow feature flag is enabled' do
+          stub_feature_flags(duo_workflow: true)
+
+          expect { execute }.to change { OauthAccessToken.count }.by(1)
         end
       end
     end

@@ -7,18 +7,28 @@ module EE
       extend ::Gitlab::Utils::Override
       include ::Gitlab::Utils::StrongMemoize
 
+      # These widgets require some configuration at the group level
+      # so we need to hide these for personal namespaces
+      EXCLUDED_USER_NAMESPACE_LICENSED_WIDGETS = [
+        ::WorkItems::Widgets::Iteration,
+        ::WorkItems::Widgets::CustomFields,
+        ::WorkItems::Widgets::Status
+      ].freeze
+
       LICENSED_WIDGETS = {
         iterations: ::WorkItems::Widgets::Iteration,
         issue_weights: ::WorkItems::Widgets::Weight,
         requirements: [
-          ::WorkItems::Widgets::Status,
+          ::WorkItems::Widgets::VerificationStatus,
           ::WorkItems::Widgets::RequirementLegacy,
           ::WorkItems::Widgets::TestReports
         ],
         issuable_health_status: ::WorkItems::Widgets::HealthStatus,
         okrs: ::WorkItems::Widgets::Progress,
         epic_colors: ::WorkItems::Widgets::Color,
-        custom_fields: ::WorkItems::Widgets::CustomFields
+        custom_fields: ::WorkItems::Widgets::CustomFields,
+        security_dashboard: ::WorkItems::Widgets::Vulnerabilities,
+        work_item_status: ::WorkItems::Widgets::Status
       }.freeze
 
       LICENSED_TYPES = { epic: :epics, objective: :okrs, key_result: :okrs, requirement: :requirements }.freeze
@@ -35,10 +45,7 @@ module EE
         def allowed_group_level_types(resource_parent)
           allowed_types = super
 
-          if ::Feature.enabled?(:work_item_epics, resource_parent.root_ancestor, type: :beta) &&
-              resource_parent.licensed_feature_available?(:epics)
-            allowed_types << 'epic'
-          end
+          allowed_types << 'epic' if resource_parent.licensed_feature_available?(:epics)
 
           allowed_types
         end
@@ -48,17 +55,44 @@ module EE
       def widgets(resource_parent)
         strong_memoize_with(:widgets, resource_parent) do
           unavailable_widgets = unlicensed_widget_classes(resource_parent)
+          namespace = resource_parent.respond_to?(:namespace) ? resource_parent.namespace : resource_parent
+          unavailable_widgets += EXCLUDED_USER_NAMESPACE_LICENSED_WIDGETS if namespace.user_namespace?
 
-          if epic? && !resource_parent.try(:work_items_beta_feature_flag_enabled?)
-            unavailable_widgets << ::WorkItems::Widgets::Assignees
-          end
-
-          if ::Feature.disabled?(:custom_fields_feature, resource_parent.root_ancestor)
-            unavailable_widgets << ::WorkItems::Widgets::CustomFields
+          unless resource_parent.root_ancestor.try(:work_item_status_feature_available?)
+            unavailable_widgets << ::WorkItems::Widgets::Status
           end
 
           super.reject { |widget_def| unavailable_widgets.include?(widget_def.widget_class) }
         end
+      end
+
+      def status_lifecycle_for(namespace_id)
+        custom_lifecycle_for(namespace_id) || system_defined_lifecycle
+      end
+
+      def custom_status_enabled_for?(namespace_id)
+        return false unless namespace_id
+
+        ::WorkItems::TypeCustomLifecycle.exists?(
+          work_item_type_id: id,
+          namespace_id: namespace_id
+        )
+      end
+
+      def custom_lifecycle_for(namespace_id)
+        return unless namespace_id
+
+        ::WorkItems::Statuses::Custom::Lifecycle
+          .includes(:statuses)
+          .joins(:type_custom_lifecycles)
+          .find_by(
+            namespace_id: namespace_id,
+            type_custom_lifecycles: { work_item_type_id: id, namespace_id: namespace_id }
+          )
+      end
+
+      def system_defined_lifecycle
+        ::WorkItems::Statuses::SystemDefined::Lifecycle.of_work_item_base_type(base_type.to_sym)
       end
 
       private
@@ -77,10 +111,7 @@ module EE
 
         group = resource_parent.is_a?(Group) ? resource_parent : resource_parent.group
 
-        unless ::Feature.enabled?(:work_item_epics, resource_parent.root_ancestor,
-          type: :beta) && Ability.allowed?(user, :create_epic, group)
-          ee_base_types -= %w[epic]
-        end
+        ee_base_types -= %w[epic] unless Ability.allowed?(user, :create_epic, group)
 
         project = if resource_parent.is_a?(Project)
                     resource_parent

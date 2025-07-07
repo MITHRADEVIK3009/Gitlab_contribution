@@ -6,6 +6,9 @@ module Ai
       DEFAULT_USERNAME = 'amazon-q'
 
       def execute
+        return ServiceResponse.error(message: 'Missing organization_id parameter') \
+          unless params[:organization_id].present?
+
         return ServiceResponse.error(message: 'Missing role_arn parameter') unless params[:role_arn].present?
         return availability_param_error if availability_param_error
 
@@ -24,8 +27,9 @@ module Ai
       def update_settings
         return unless ai_settings.update(amazon_q_role_arn: params[:role_arn])
         return unless application_settings.update(duo_availability: params[:availability])
+        return unless create_amazon_q_onboarding
 
-        create_amazon_q_onboarding
+        update_integration(params)
       end
 
       def create_amazon_q_onboarding
@@ -50,7 +54,7 @@ module Ai
               username: username,
               avatar: Users::Internal.bot_avatar(image: 'q_avatar.png'),
               composite_identity_enforced: true,
-              organization_id: Organizations::Organization::DEFAULT_ORGANIZATION_ID,
+              organization_id: params[:organization_id],
               private_profile: true
             }
           ).execute

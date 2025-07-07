@@ -12,14 +12,6 @@ module CloudConnector
       false
     end
 
-    def allowed_for?(_user)
-      false
-    end
-
-    def purchased?(_namespace = nil)
-      false
-    end
-
     def access_token(_resource = nil, **)
       nil
     end

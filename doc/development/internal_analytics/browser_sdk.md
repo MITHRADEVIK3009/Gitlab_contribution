@@ -13,21 +13,25 @@ This SDK is for instrumenting web sites and applications to send data for the Gi
 
 Add the NPM package to your package JSON using your preferred package manager:
 
-::Tabs
+{{< tabs >}}
 
-:::TabTitle yarn
+{{< tab title="yarn" >}}
 
 ```shell
 yarn add @gitlab/application-sdk-browser
 ```
 
-:::TabTitle npm
+{{< /tab >}}
+
+{{< tab title="npm" >}}
 
 ```shell
 npm i @gitlab/application-sdk-browser
 ```
 
-::EndTabs
+{{< /tab >}}
+
+{{< /tabs >}}
 
 Then, for browser usage import the client SDK:
 
@@ -190,8 +194,11 @@ glClient.refreshLinkClickTracking();
 
 ### `trackError`
 
-NOTE:
+{{< alert type="note" >}}
+
 `trackError` is supported on the Browser SDK, but the resulting events are not used or available.
+
+{{< /alert >}}
 
 Used to capture errors. This works only when the `errorTracking` plugin is enabled. The [plugin](#plugins) is enabled by default.
 
@@ -208,9 +215,9 @@ try {
 } catch (error) {
   glClient.trackError({
     message: error.message, // "This is a custom error"
-    filename: error.fileName || 'unknown', // The file in which the error occurred (e.g., "index.html")
-    lineno: error.lineNumber || 0, // The line number where the error occurred (e.g., 2)
-    colno: error.columnNumber || 0, // The column number where the error occurred (e.g., 6)
+    filename: error.fileName || 'unknown', // The file in which the error occurred (for example, "index.html")
+    lineno: error.lineNumber || 0, // The line number where the error occurred (for example, 2)
+    colno: error.columnNumber || 0, // The column number where the error occurred (for example, 6)
     error: error, // The Error object itself
   });
 }

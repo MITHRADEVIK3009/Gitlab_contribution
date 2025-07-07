@@ -23,6 +23,8 @@ module Gitlab
       delegate :model, to: :class
       delegate :replication_enabled_feature_key, to: :class
       delegate :in_replicables_for_current_secondary?, to: :model_record
+      delegate :replicable_title, to: :class
+      delegate :replicable_title_plural, to: :class
 
       class << self
         delegate :find_registries_never_attempted_sync,
@@ -80,16 +82,6 @@ module Gitlab
         self.replicable_name.pluralize
       end
 
-      # @return [String] human-readable title of this replicator. E.g. "Package File"
-      def self.replicable_title
-        self.replicable_name.titleize
-      end
-
-      # @return [String] human-readable title of this replicator, pluralized. E.g. "Package Files"
-      def self.replicable_title_plural
-        self.replicable_name.pluralize.titleize
-      end
-
       # @return [String] GraphQL registries field name. E.g. "packageFileRegistries"
       def self.graphql_field_name
         "#{self.replicable_name.camelize(:lower)}Registries"
@@ -113,6 +105,10 @@ module Gitlab
 
       def self.graphql_registry_type
         const_get("::Types::Geo::#{replicable_name.camelize}RegistryType", false)
+      end
+
+      def self.graphql_registry_id_type
+        Types::GlobalIDType[registry_class]
       end
 
       # Given a `replicable_name`, return the corresponding replicator class
@@ -261,7 +257,7 @@ module Gitlab
       def consume(event_name, **event_data)
         raise ArgumentError, "Unsupported event: '#{event_name}'" unless self.class.event_supported?(event_name)
 
-        consume_method = "consume_event_#{event_name}".to_sym
+        consume_method = :"consume_event_#{event_name}"
         raise NotImplementedError, "Consume method not implemented: '#{consume_method}'" unless self.methods.include?(consume_method)
 
         send(consume_method, **event_data) # rubocop:disable GitlabSecurity/PublicSend
@@ -329,7 +325,10 @@ module Gitlab
       end
 
       def event_params
-        { model_record_id: model_record.id }
+        {
+          "model_record_id" => model_record.id,
+          "correlation_id" => Labkit::Correlation::CorrelationId.current_id
+        }
       end
 
       # Returns whether the actual data exists

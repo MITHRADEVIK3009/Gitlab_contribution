@@ -50,6 +50,7 @@ describe('~/environments/environment_details/components/deployment_actions.vue',
         actions,
         rollback,
         approvalEnvironment,
+        deploymentWebPath: 'deployment/web/path',
       },
     });
   };
@@ -77,6 +78,11 @@ describe('~/environments/environment_details/components/deployment_actions.vue',
         const actionsComponent = wrapper.findComponent(ActionsComponent);
         expect(actionsComponent.exists()).toBe(true);
         expect(actionsComponent.props().actions).toBe(actionsData);
+      });
+
+      it('should pass the "medium" size prop to the actions component', () => {
+        const actionsComponent = wrapper.findComponent(ActionsComponent);
+        expect(actionsComponent.props().size).toBe('medium');
       });
     });
   });

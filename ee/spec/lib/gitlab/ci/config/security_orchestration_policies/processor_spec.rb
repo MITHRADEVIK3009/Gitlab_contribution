@@ -340,7 +340,7 @@ RSpec.describe Gitlab::Ci::Config::SecurityOrchestrationPolicies::Processor, fea
                 name: '$SECURE_ANALYZERS_PREFIX/dast:$DAST_VERSION$DAST_IMAGE_SUFFIX'
               },
               variables: {
-                DAST_VERSION: 5,
+                DAST_VERSION: 6,
                 SECURE_ANALYZERS_PREFIX: '$CI_TEMPLATE_REGISTRY_HOST/security-products',
                 DAST_IMAGE_SUFFIX: '',
                 GIT_STRATEGY: 'none'
@@ -377,7 +377,11 @@ RSpec.describe Gitlab::Ci::Config::SecurityOrchestrationPolicies::Processor, fea
           let(:expected_jobs) { starting_with('secret-detection-') }
           let(:expected_configuration) do
             hash_including(
-              rules: [{ if: '$CI_COMMIT_BRANCH' }],
+              rules: [
+                { if: '$AST_ENABLE_MR_PIPELINES == "true" && $CI_PIPELINE_SOURCE == "merge_request_event"' },
+                { if: '$AST_ENABLE_MR_PIPELINES == "true" && $CI_OPEN_MERGE_REQUESTS', when: 'never' },
+                { if: '$CI_COMMIT_BRANCH' }
+              ],
               script: ["/analyzer run"],
               stage: scan_policy_stage,
               image: '$SECURE_ANALYZERS_PREFIX/secrets:$SECRETS_ANALYZER_VERSION$SECRET_DETECTION_IMAGE_SUFFIX',
@@ -385,6 +389,7 @@ RSpec.describe Gitlab::Ci::Config::SecurityOrchestrationPolicies::Processor, fea
               allow_failure: true,
               artifacts: {
                 access: 'developer',
+                paths: ['gl-secret-detection-report.json'],
                 reports: {
                   secret_detection: 'gl-secret-detection-report.json'
                 }
@@ -392,7 +397,7 @@ RSpec.describe Gitlab::Ci::Config::SecurityOrchestrationPolicies::Processor, fea
               variables: {
                 GIT_DEPTH: '50',
                 SECURE_ANALYZERS_PREFIX: '$CI_TEMPLATE_REGISTRY_HOST/security-products',
-                SECRETS_ANALYZER_VERSION: '6',
+                SECRETS_ANALYZER_VERSION: '7',
                 SECRET_DETECTION_IMAGE_SUFFIX: '',
                 SECRET_DETECTION_EXCLUDED_PATHS: '',
                 SECRET_DETECTION_HISTORIC_SCAN: 'false'
@@ -407,7 +412,13 @@ RSpec.describe Gitlab::Ci::Config::SecurityOrchestrationPolicies::Processor, fea
           let(:expected_jobs) { ending_with('-sast-0') }
           let(:expected_configuration) do
             hash_including(
-              artifacts: { access: 'developer', reports: { sast: 'gl-sast-report.json' } },
+              artifacts: {
+                access: 'developer',
+                paths: ['gl-sast-report.json'],
+                reports: {
+                  sast: 'gl-sast-report.json'
+                }
+              },
               script: ['/analyzer run'],
               image: { name: '$SAST_ANALYZER_IMAGE' }
             )

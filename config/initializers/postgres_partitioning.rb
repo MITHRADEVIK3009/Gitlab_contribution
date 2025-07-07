@@ -20,7 +20,6 @@ Gitlab::Database::Partitioning.register_models(
     Ci::BuildTag,
     Ci::BuildTraceMetadata,
     Ci::BuildSource,
-    Ci::Catalog::Resources::Components::Usage,
     Ci::Catalog::Resources::SyncEvent,
     Ci::FinishedPipelineChSyncEvent,
     Ci::JobAnnotation,
@@ -31,11 +30,13 @@ Gitlab::Database::Partitioning.register_models(
     Ci::PipelineVariable,
     Ci::RunnerManagerBuild,
     Ci::Stage,
+    Ci::Workloads::Workload,
     CommitStatus,
     Gitlab::Database::BackgroundMigration::BatchedJobTransitionLog,
     LooseForeignKeys::DeletedRecord,
     Users::GroupVisit,
     Users::ProjectVisit,
+    MergeRequest::CommitsMetadata,
     WebHookLog
   ])
 
@@ -49,7 +50,17 @@ if Gitlab.ee?
       Ci::FinishedBuildChSyncEvent,
       Search::Zoekt::Task,
       Ai::CodeSuggestionEvent,
-      Ai::DuoChatEvent
+      Ai::DuoChatEvent,
+      Ai::TroubleshootJobEvent,
+      Ai::UsageEvent,
+      Vulnerabilities::Archive,
+      Vulnerabilities::ArchivedRecord,
+      Vulnerabilities::ArchiveExport,
+      Ai::ActiveContext::Code::EnabledNamespace,
+      Ai::ActiveContext::Code::Repository,
+      Ai::KnowledgeGraph::EnabledNamespace,
+      Ai::KnowledgeGraph::Replica,
+      Ai::KnowledgeGraph::Task
     ])
 else
   Gitlab::Database::Partitioning.register_tables(
@@ -81,40 +92,13 @@ unless Gitlab.jh?
     ])
 end
 
-# Enable partition management for the backfill table during merge_request_diff_commits partitioning.
-# This way new partitions will be created as the trigger syncs new rows across to this table.
-#
+# The following table will not be used with a model yet. Will just be backfilled for now.
 Gitlab::Database::Partitioning.register_tables(
   [
     {
       limit_connection_names: %i[main],
-      table_name: 'merge_request_diff_commits_b5377a7a34',
-      partitioned_column: :merge_request_diff_id, strategy: :int_range, partition_size: 200_000_000
-    }
-  ]
-)
-
-# Enable partition management for the backfill table during merge_request_diff_files partitioning.
-# This way new partitions will be created as the trigger syncs new rows across to this table.
-#
-Gitlab::Database::Partitioning.register_tables(
-  [
-    {
-      limit_connection_names: %i[main],
-      table_name: 'merge_request_diff_files_99208b8fac',
-      partitioned_column: :merge_request_diff_id, strategy: :int_range, partition_size: 200_000_000
-    }
-  ]
-)
-
-# Enable partition management for the backfill table during web_hook_logs partitioning.
-# This way new partitions will be created as the trigger syncs new rows across to this table.
-Gitlab::Database::Partitioning.register_tables(
-  [
-    {
-      limit_connection_names: %i[main],
-      table_name: 'web_hook_logs_daily',
-      partitioned_column: :created_at, strategy: :daily, retain_for: 14.days
+      table_name: 'sent_notifications_7abbf02cb6',
+      partitioned_column: :created_at, strategy: :monthly, retain_for: 1.year
     }
   ]
 )

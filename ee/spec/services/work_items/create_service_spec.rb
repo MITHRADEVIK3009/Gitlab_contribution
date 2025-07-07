@@ -19,7 +19,8 @@ RSpec.describe WorkItems::CreateService, feature_category: :team_planning do
       subject(:service_result) { service.execute }
 
       before do
-        stub_licensed_features(epics: true, subepics: true, epic_colors: true, custom_file_templates: true)
+        stub_licensed_features(epics: true, subepics: true, epic_colors: true, custom_file_templates: true,
+          work_item_status: true)
       end
 
       context 'when user is not allowed to create a work item in the container' do
@@ -118,6 +119,45 @@ RSpec.describe WorkItems::CreateService, feature_category: :team_planning do
                 expect(service_result[:work_item].color.color.to_s).to eq('#c91c00')
                 expect(service_result[:status]).to be(:success)
               end
+            end
+          end
+        end
+
+        describe 'for custom statuses widget' do
+          let(:status) { build(:work_item_system_defined_status, :to_do) }
+
+          context "with status widget params" do
+            let(:widget_params) { { status_widget: { status: status } } }
+
+            it 'creates new work item and sets current status' do
+              expect { service_result }.to change { WorkItem.count }.by(1).and(
+                change { WorkItems::Statuses::CurrentStatus.count }.by(1)
+              )
+              expect(service_result[:status]).to be(:success)
+            end
+
+            context "when state and status params are both present" do
+              before do
+                opts[:state_event] = "close"
+              end
+
+              it 'returns an error' do
+                expect { service_result }.not_to change { WorkItems::Statuses::CurrentStatus.count }
+                expect(service_result[:status]).to eq(:error)
+                expect(service_result[:message])
+                  .to eq('State event and status widget cannot be changed at the same time')
+              end
+            end
+          end
+
+          context "without status widget params" do
+            let(:widget_params) { {} }
+
+            it 'creates new work item and sets current status' do
+              expect { service_result }.to change { WorkItem.count }.by(1).and(
+                change { WorkItems::Statuses::CurrentStatus.count }.by(1)
+              )
+              expect(service_result[:status]).to be(:success)
             end
           end
         end
@@ -235,11 +275,8 @@ RSpec.describe WorkItems::CreateService, feature_category: :team_planning do
     end
 
     let_it_be(:parent_link_issue) do
-      create(:parent_link, work_item_parent: parent, work_item: other_child_issue, relative_position: 600)
-    end
-
-    let_it_be(:epic_issue) do
-      create(:epic_issue, epic: parent.synced_epic, issue: other_child_issue, relative_position: 600)
+      create(:parent_link, :with_epic_issue, work_item_parent: parent, work_item: other_child_issue,
+        relative_position: 600)
     end
 
     let(:epic) { Epic.last }
@@ -269,7 +306,6 @@ RSpec.describe WorkItems::CreateService, feature_category: :team_planning do
 
     before do
       stub_licensed_features(epics: true, subepics: true, epic_colors: true)
-      stub_feature_flags(work_item_epics: true)
     end
 
     subject(:service_result) { service.execute }

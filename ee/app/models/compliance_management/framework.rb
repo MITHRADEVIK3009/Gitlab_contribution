@@ -4,6 +4,7 @@ module ComplianceManagement
   class Framework < ApplicationRecord
     include StripAttribute
     include Gitlab::SQL::Pattern
+    include EachBatch
 
     self.table_name = 'compliance_management_frameworks'
 
@@ -15,6 +16,11 @@ module ComplianceManagement
 
     has_many :compliance_framework_security_policies,
       class_name: 'ComplianceManagement::ComplianceFramework::SecurityPolicy'
+
+    has_many :security_policies,
+      class_name: 'Security::Policy',
+      through: :compliance_framework_security_policies,
+      source: :security_policy
 
     has_many :security_orchestration_policy_configurations,
       -> { distinct },
@@ -49,11 +55,64 @@ module ComplianceManagement
         )
     }
 
+    scope :sorted_by_name_asc, -> { reorder(Framework.arel_table['name'].lower.asc) }
+    scope :sorted_by_name_desc, -> { reorder(Framework.arel_table['name'].lower.desc) }
+    scope :sorted_by_updated_at_asc, -> { reorder(Framework.arel_table['updated_at'].asc) }
+    scope :sorted_by_updated_at_desc, -> { reorder(Framework.arel_table['updated_at'].desc) }
+
+    scope :with_requirements_and_controls, -> {
+      joins(compliance_requirements: :compliance_requirements_controls)
+        .includes(compliance_requirements: :compliance_requirements_controls)
+    }
+
+    scope :with_project_settings, -> {
+      joins(:project_settings)
+        .includes(project_settings: :project)
+    }
+
+    scope :with_active_controls, -> {
+      with_requirements_and_controls
+        .with_project_settings
+        .distinct
+    }
+
+    scope :with_project_coverage_for, ->(project_ids) do
+      return none if project_ids.blank?
+
+      subquery_sql = <<~SQL.squish
+        COALESCE((
+          SELECT COUNT(DISTINCT project_id)
+          FROM project_compliance_framework_settings
+          WHERE framework_id = compliance_management_frameworks.id
+          AND project_id IN (?)
+        ), 0) AS covered_count
+      SQL
+
+      select('*', sanitize_sql_array([subquery_sql, project_ids]))
+    end
+
     def self.search(query)
       query.present? ? fuzzy_search(query, [:name], use_minimum_char_limit: true) : all
     end
 
+    def self.sort_by_attribute(method)
+      case method.to_s
+      when 'name_asc' then sorted_by_name_asc
+      when 'name_desc' then sorted_by_name_desc
+      when 'updated_at_asc' then sorted_by_updated_at_asc
+      else
+        sorted_by_updated_at_desc
+      end
+    end
+
     def filename = "compliance-framework-#{name.parameterize}-#{id}"
+
+    def approval_settings_from_security_policies(projects)
+      ::Security::ScanResultPolicyRead
+        .for_project(projects)
+        .for_policy_configuration(security_orchestration_policy_configurations)
+        .map(&:project_approval_settings)
+    end
 
     private
 

@@ -16,8 +16,13 @@ describe('Metric table cell', () => {
   const filterLabels = ['frontend', 'UX'];
   const labelParams = '?label_name[]=frontend&label_name[]=UX';
 
-  const createWrapper = (props = {}) => {
+  const createWrapper = (props = {}, doraMetricsDashboard = false) => {
     wrapper = mountExtended(MetricTableCell, {
+      provide: {
+        glFeatures: {
+          doraMetricsDashboard,
+        },
+      },
       propsData: {
         identifier,
         requestPath: groupRequestPath,
@@ -127,6 +132,25 @@ describe('Metric table cell', () => {
     );
   });
 
+  describe.each`
+    metric                    | doraMetricsDashboard | url
+    ${'issues'}               | ${false}             | ${'/groups/test/-/issues_analytics'}
+    ${'issues'}               | ${true}              | ${'/groups/test/-/issues_analytics'}
+    ${'deployment_frequency'} | ${false}             | ${'/groups/test/-/analytics/ci_cd?tab=deployment-frequency'}
+    ${'deployment_frequency'} | ${true}              | ${'/groups/test/-/analytics/dashboards/dora_metrics'}
+  `(
+    'for the `$metric` metric when doraMetricsDashboard=$doraMetricsDashboard',
+    ({ metric, doraMetricsDashboard, url }) => {
+      beforeEach(() => {
+        createWrapper({ identifier: metric }, doraMetricsDashboard);
+      });
+
+      it('should render the correct link URL', () => {
+        expect(findMetricLabel().attributes('href')).toBe(url);
+      });
+    },
+  );
+
   describe('popover', () => {
     beforeEach(() => {
       createWrapper();
@@ -139,7 +163,7 @@ describe('Metric table cell', () => {
     it('renders popover content based on the metric identifier', () => {
       expect(findPopover().props('title')).toBe(metricLabel);
       expect(findPopover().text()).toContain('Number of new issues created.');
-      expect(findPopoverLink().attributes('href')).toBe('/help/user/group/issues_analytics/index');
+      expect(findPopoverLink().attributes('href')).toBe('/help/user/group/issues_analytics/_index');
       expect(findPopoverLink().text()).toBe(MetricTableCell.i18n.docsLabel);
     });
   });

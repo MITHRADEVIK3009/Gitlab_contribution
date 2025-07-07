@@ -8,7 +8,7 @@ RSpec.describe Security::UnenforceablePolicyRulesNotificationService, '#execute'
   let(:service) { described_class.new(merge_request) }
 
   let_it_be_with_reload(:merge_request) { create(:merge_request, source_project: project) }
-  let_it_be(:pipeline) do
+  let_it_be_with_reload(:pipeline) do
     create(:ee_ci_pipeline,
       :success,
       project: project,
@@ -57,35 +57,11 @@ RSpec.describe Security::UnenforceablePolicyRulesNotificationService, '#execute'
         let!(:approval_scan_finding_rule) { create_approval_rule(:scan_finding) }
         let!(:approval_license_scanning_rule) { create_approval_rule(:license_scanning) }
 
-        shared_examples 'for Security::GeneratePolicyViolationCommentWorker' do |report_types|
-          it 'enqueues Security::GeneratePolicyViolationCommentWorker for unenforceable report types' do
-            report_types.each do |report_type|
-              expect(Security::GeneratePolicyViolationCommentWorker).to receive(:perform_async).with(
-                merge_request.id,
-                { 'report_type' => Security::ScanResultPolicies::PolicyViolationComment::REPORT_TYPES[report_type],
-                  'violated_policy' => true,
-                  'requires_approval' => true }
-              )
-            end
+        it 'enqueues Security::GeneratePolicyViolationCommentWorker for unenforceable report types' do
+          expect(Security::GeneratePolicyViolationCommentWorker)
+            .to receive(:perform_async).exactly(unenforceable_reports.size).with(merge_request.id)
 
-            execute
-          end
-        end
-
-        context 'with dependency_scanning_for_pipelines_with_cyclonedx_reports enabled' do
-          before do
-            unenforceable_reports.push(:license_scanning) unless unenforceable_reports.include?(:license_scanning)
-          end
-
-          it_behaves_like 'for Security::GeneratePolicyViolationCommentWorker', unenforceable_reports
-        end
-
-        context 'with dependency_scanning_for_pipelines_with_cyclonedx_reports disabled' do
-          before do
-            stub_feature_flags(dependency_scanning_for_pipelines_with_cyclonedx_reports: false)
-          end
-
-          it_behaves_like 'for Security::GeneratePolicyViolationCommentWorker', unenforceable_reports
+          execute
         end
 
         it 'resets approvals', :aggregate_failures do
@@ -123,6 +99,12 @@ RSpec.describe Security::UnenforceablePolicyRulesNotificationService, '#execute'
 
   context 'without report approver rules' do
     it_behaves_like 'does not trigger policy bot comment'
+
+    it 'does not log message' do
+      expect(Gitlab::AppJsonLogger).not_to receive(:info)
+
+      execute
+    end
   end
 
   context 'when all reports are enforceable' do
@@ -132,6 +114,15 @@ RSpec.describe Security::UnenforceablePolicyRulesNotificationService, '#execute'
     end
 
     it_behaves_like 'does not block enforceable rules'
+
+    it 'logs the corresponding message' do
+      expect(Gitlab::AppJsonLogger).to receive(:info).with(
+        hash_including(message: 'No unenforceable scan_finding rules detected, skipping'))
+      expect(Gitlab::AppJsonLogger).to receive(:info).with(
+        hash_including(message: 'No unenforceable license_scanning rules detected, skipping'))
+
+      execute
+    end
   end
 
   context 'when merge request has no head pipeline' do
@@ -167,7 +158,8 @@ RSpec.describe Security::UnenforceablePolicyRulesNotificationService, '#execute'
   end
 
   shared_examples_for 'unenforceable report' do |report_type|
-    it_behaves_like 'blocks newly detected unenforceable approval rules', [report_type]
+    it_behaves_like 'blocks newly detected unenforceable approval rules',
+      report_type == :scan_finding ? %i[scan_finding license_scanning] : %i[license_scanning]
 
     context 'with violated approval rules' do
       let(:approvals_required) { 1 }
@@ -188,16 +180,46 @@ RSpec.describe Security::UnenforceablePolicyRulesNotificationService, '#execute'
           scan_result_policy_read: scan_result_policy_read)
       end
 
-      it_behaves_like 'triggers policy bot comment', report_type, true
+      it_behaves_like 'triggers policy bot comment', true
+
+      it 'logs the corresponding message' do
+        allow(Gitlab::AppJsonLogger).to receive(:info)
+        expect(Gitlab::AppJsonLogger).to receive(:info).with(hash_including(
+          event: 'unenforceable_rules',
+          message: "Unenforceable #{report_type} rules detected"
+        ))
+
+        execute
+      end
 
       it 'updates violation status' do
         expect { execute }.to change { violation.reload.status }.from('running').to('failed')
       end
 
+      it 'updates violation data' do
+        expect { execute }.to change { violation.reload.violation_data }
+          .to match(a_hash_including({ 'errors' => ['error' => 'ARTIFACTS_MISSING'] }))
+      end
+
+      context 'when pipeline failed' do
+        before do
+          pipeline.update!(status: :failed)
+        end
+
+        it 'updates violation error' do
+          expect { execute }.to change { violation.reload.status }.from('running').to('failed')
+        end
+
+        it 'updates violation data' do
+          expect { execute }.to change { violation.reload.violation_data }
+            .to match(a_hash_including({ 'errors' => ['error' => 'PIPELINE_FAILED'] }))
+        end
+      end
+
       context 'without required approvals' do
         let(:approvals_required) { 0 }
 
-        it_behaves_like 'triggers policy bot comment', report_type, true, requires_approval: false
+        it_behaves_like 'triggers policy bot comment', true
       end
 
       context 'when approval rules are not applicable to the target branch' do
@@ -208,9 +230,9 @@ RSpec.describe Security::UnenforceablePolicyRulesNotificationService, '#execute'
             security_policy_management_project: policy_project)
         end
 
-        let(:scan_result_policy) { build(:scan_result_policy, :any_merge_request, branches: ['protected']) }
+        let(:approval_policy) { build(:approval_policy, :any_merge_request, branches: ['protected']) }
         let(:policy_yaml) do
-          build(:orchestration_policy_yaml, scan_result_policy: [scan_result_policy])
+          build(:orchestration_policy_yaml, approval_policy: [approval_policy])
         end
 
         before do
@@ -220,7 +242,7 @@ RSpec.describe Security::UnenforceablePolicyRulesNotificationService, '#execute'
           end
         end
 
-        it_behaves_like 'triggers policy bot comment', report_type, false, requires_approval: false
+        it_behaves_like 'triggers policy bot comment', false
 
         it 'updates violation status' do
           expect { execute }.to change { violation.reload.status }.from('running').to('failed')
@@ -294,12 +316,12 @@ RSpec.describe Security::UnenforceablePolicyRulesNotificationService, '#execute'
         expect(merge_request.scan_result_policy_violations.map(&:status)).to contain_exactly('warn', 'failed')
       end
 
-      it_behaves_like 'triggers policy bot comment', report_type, true
+      it_behaves_like 'triggers policy bot comment', true
 
       context "when all rules fail open" do
         let(:fail_closed_rule) { nil }
 
-        it_behaves_like 'triggers policy bot comment', report_type, true, requires_approval: false
+        it_behaves_like 'triggers policy bot comment', true
 
         it 'updates violation status' do
           execute

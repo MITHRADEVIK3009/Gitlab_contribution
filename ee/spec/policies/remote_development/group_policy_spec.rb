@@ -2,6 +2,7 @@
 
 require 'spec_helper'
 
+# noinspection RubyArgCount -- Rubymine detecting wrong types, it thinks some #create are from Minitest, not FactoryBot
 RSpec.describe RemoteDevelopment::GroupPolicy, feature_category: :workspaces do
   include AdminModeHelper
   using RSpec::Parameterized::TableSyntax
@@ -15,8 +16,8 @@ RSpec.describe RemoteDevelopment::GroupPolicy, feature_category: :workspaces do
   let_it_be(:reporter) { create(:user, reporter_of: [group]) }
   let_it_be(:guest) { create(:user, guest_of: [group]) }
 
-  describe ':admin_remote_development_cluster_agent_mapping' do
-    let(:ability) { :admin_remote_development_cluster_agent_mapping }
+  describe ':admin_namespace_cluster_agent_mapping' do
+    let(:ability) { :admin_namespace_cluster_agent_mapping }
 
     where(:policy_class, :user, :result) do
       # In the future, there is a possibility that a common policy module may have to be mixed in to multiple
@@ -42,6 +43,7 @@ RSpec.describe RemoteDevelopment::GroupPolicy, feature_category: :workspaces do
         enable_admin_mode!(admin_in_admin_mode) if user == admin_in_admin_mode
 
         debug = false # Set to true to enable debugging of policies, but change back to false before committing
+        # noinspection RubyMismatchedArgumentType -- We are passing a test double
         debug_policies(user, group, policy_class, ability) if debug
       end
 
@@ -49,8 +51,8 @@ RSpec.describe RemoteDevelopment::GroupPolicy, feature_category: :workspaces do
     end
   end
 
-  describe ':read_remote_development_cluster_agent_mapping' do
-    let(:ability) { :read_remote_development_cluster_agent_mapping }
+  describe ':read_namespace_cluster_agent_mapping' do
+    let(:ability) { :read_namespace_cluster_agent_mapping }
 
     where(:policy_class, :user, :result) do
       # In the future, there is a possibility that a common policy module may have to be mixed in to multiple
@@ -76,6 +78,7 @@ RSpec.describe RemoteDevelopment::GroupPolicy, feature_category: :workspaces do
         enable_admin_mode!(admin_in_admin_mode) if user == admin_in_admin_mode
 
         debug = false # Set to true to enable debugging of policies, but change back to false before committing
+        # noinspection RubyMismatchedArgumentType -- We are passing a test double
         debug_policies(user, group, policy_class, ability) if debug
       end
 
@@ -87,6 +90,12 @@ RSpec.describe RemoteDevelopment::GroupPolicy, feature_category: :workspaces do
   #       https://docs.gitlab.com/ee/development/permissions/custom_roles.html#refactoring-abilities
   # This may be generalized in the future for use across all policy specs
   # Issue: https://gitlab.com/gitlab-org/gitlab/-/issues/463453
+  #
+  # @param user [User] the user making the request.
+  # @param group [Group] the group that is the subject of the request.
+  # @param policy_class [GroupPolicy] the policy class.
+  # @param ability [Symbol] the ability needed by the user to allow the request.
+  # @return [nil] This method does not return any value.
   def debug_policies(user, group, policy_class, ability)
     puts "\n\nPolicy debug for #{policy_class} policy:\n"
     puts "user: #{user.username} (id: #{user.id}, admin: #{user.admin?}, " \

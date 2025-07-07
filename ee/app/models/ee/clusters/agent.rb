@@ -15,12 +15,6 @@ module EE
           foreign_key: 'cluster_agent_id',
           inverse_of: :agent
 
-        # TODO: clusterAgent.remoteDevelopmentAgentConfig GraphQL is deprecated - remove in 17.10 - https://gitlab.com/gitlab-org/gitlab/-/issues/480769
-        has_one :remote_development_agent_config,
-          class_name: 'RemoteDevelopment::RemoteDevelopmentAgentConfig',
-          inverse_of: :agent,
-          foreign_key: :cluster_agent_id
-
         # WARNING: Do not use this `unversioned_latest_workspaces_agent_config`
         # association unless you are positive that is what you want to do!
         #
@@ -36,12 +30,20 @@ module EE
           inverse_of: :agent,
           foreign_key: :cluster_agent_id
 
-        has_many :remote_development_namespace_cluster_agent_mappings,
-          class_name: 'RemoteDevelopment::RemoteDevelopmentNamespaceClusterAgentMapping',
+        has_many :namespace_cluster_agent_mappings,
+          class_name: 'RemoteDevelopment::NamespaceClusterAgentMapping',
           inverse_of: :agent,
           foreign_key: 'cluster_agent_id'
 
-        scope :for_projects, ->(projects) { where(project: projects) }
+        has_one :organization_cluster_agent_mapping,
+          class_name: 'RemoteDevelopment::OrganizationClusterAgentMapping',
+          inverse_of: :agent,
+          foreign_key: 'cluster_agent_id'
+
+        scope :for_organizations, ->(organization_ids) {
+          where(project_id: ::Project.in_organization(organization_ids).select('id'))
+        }
+
         scope :with_workspaces_agent_config, -> {
                                                joins(:unversioned_latest_workspaces_agent_config)
                                              }
@@ -54,6 +56,10 @@ module EE
           with_workspaces_agent_config.where(
             unversioned_latest_workspaces_agent_config: { enabled: true }
           )
+        end
+
+        def resource_management_enabled?
+          project.licensed_feature_available?(:agent_managed_resources)
         end
       end
     end

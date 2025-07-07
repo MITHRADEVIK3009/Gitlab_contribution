@@ -2,7 +2,7 @@
 stage: Create
 group: Editor Extensions
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
-description: "Connect and use GitLab Duo in Neovim."
+description: Connect and use GitLab Duo in Neovim.
 title: Install and set up the GitLab plugin for Neovim
 ---
 
@@ -12,12 +12,13 @@ Prerequisites:
   While many extension features might work with earlier versions, they are unsupported.
   - The GitLab Duo Code Suggestions feature requires GitLab version 16.8 or later.
 - You have [Neovim](https://neovim.io/) version 0.9 or later.
+- You have [NPM](https://docs.npmjs.com/downloading-and-installing-node-js-and-npm) installed. NPM is required for the Code Suggestions install.
 
 To install the extension, follow the installation steps for your chosen plugin manager:
 
-::Tabs
+{{< tabs >}}
 
-:::TabTitle No plugin manager
+{{< tab title="No plugin manager" >}}
 
 Run this command to include this project with
 [`packadd`](https://neovim.io/doc/user/repeat.html#%3Apackadd) on startup:
@@ -26,7 +27,9 @@ Run this command to include this project with
 git clone https://gitlab.com/gitlab-org/editor-extensions/gitlab.vim.git ~/.local/share/nvim/site/pack/gitlab/start/gitlab.vim
 ```
 
-:::TabTitle `lazy.nvim`
+{{< /tab >}}
+
+{{< tab title="`lazy.nvim`" >}}
 
 Add this plugin to your [lazy.nvim](https://github.com/folke/lazy.nvim) configuration:
 
@@ -52,7 +55,9 @@ Add this plugin to your [lazy.nvim](https://github.com/folke/lazy.nvim) configur
 }
 ```
 
-:::TabTitle `packer.nvim`
+{{< /tab >}}
+
+{{< tab title="`packer.nvim`" >}}
 
 Declare the plugin in your [packer.nvim](https://github.com/wbthomason/packer.nvim) configuration:
 
@@ -62,7 +67,9 @@ use {
 }
 ```
 
-::EndTabs
+{{< /tab >}}
+
+{{< /tabs >}}
 
 ## Authenticate with GitLab
 
@@ -89,15 +96,22 @@ To configure this extension:
        enabled = false
      },
      code_suggestions = {
-       # For the full list of default languages, see the 'auto_filetypes' array in
-       # https://gitlab.com/gitlab-org/editor-extensions/gitlab.vim/-/blob/main/lua/gitlab/config/defaults.lua
+       -- For the full list of default languages, see the 'auto_filetypes' array in
+       -- https://gitlab.com/gitlab-org/editor-extensions/gitlab.vim/-/blob/main/lua/gitlab/config/defaults.lua
        auto_filetypes = { 'ruby', 'javascript' }, -- Default is { 'ruby' }
+       ghost_text = {
+         enabled = false, -- ghost text is an experimental feature
+         toggle_enabled = "<C-h>",
+         accept_suggestion = "<C-l>",
+         clear_suggestions = "<C-k>",
+         stream = true,
+       },
      }
    })
    ```
 
 1. [Configure Omni Completion](#configure-omni-completion) to set up the key mapping to trigger Code Suggestions.
-1. Optional. [Configure `<Plug>` key mappings](_index.md#configure-plug-key-mappings).
+1. Optional. [Configure `<Plug>` key mappings](#configure-plug-key-mappings).
 1. Optional. Set up helptags using `:helptags ALL` for access to
    [`:help gitlab.txt`](https://gitlab.com/gitlab-org/editor-extensions/gitlab.vim/-/blob/main/doc/gitlab.txt).
 
@@ -107,7 +121,9 @@ To enable [Omni Completion](https://neovim.io/doc/user/insert.html#compl-omni-fi
 with Code Suggestions:
 
 1. Create a [personal access token](../../user/profile/personal_access_tokens.md#create-a-personal-access-token) with the `api` scope.
-1. Install the Code Suggestions [language server](https://gitlab.com/gitlab-org/editor-extensions/gitlab-lsp).
+1. Add the token to your shell as `GITLAB_TOKEN` environment variable.
+1. Install the Code Suggestions [language server](https://gitlab.com/gitlab-org/editor-extensions/gitlab-lsp) by running the `:GitLabCodeSuggestionsInstallLanguageServer` vim command.
+1. Start the Language Server by running the `:GitLabCodeSuggestionsStart` vim command. Optionally, [Configure `<Plug>` key mappings](#configure-plug-key-mappings) to toggle the language server.
 1. Optional. Consider configuring Omni Completion's dialog even for a single suggestion:
 
    ```lua
@@ -116,6 +132,16 @@ with Code Suggestions:
 
 When working in a supported file type, open the Omni Completion menu by pressing <kbd>Ctrl</kbd>+<kbd>x</kbd>
 then <kbd>Ctrl</kbd>+<kbd>o</kbd>.
+
+## Configure `<Plug>` key mappings
+
+For convenience, this plugin provides `<Plug>` key mappings. To use the `<Plug>(GitLab...)` key mapping,
+you must include your own key mapping that references it:
+
+```lua
+-- Toggle Code Suggestions on/off with CTRL-g in normal mode:
+vim.keymap.set('n', '<C-g>', '<Plug>(GitLabToggleCodeSuggestions)')
+```
 
 ## Uninstall the extension
 

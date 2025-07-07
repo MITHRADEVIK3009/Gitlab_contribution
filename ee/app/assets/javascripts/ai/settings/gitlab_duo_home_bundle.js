@@ -14,13 +14,20 @@ export function initGitLabDuoHome() {
     name: 'GitlabDuoHome',
     apolloProvider,
     provide() {
+      const data = el.dataset;
+
       return {
         ...parseProvideData(el),
-        duoSeatUtilizationPath: el.dataset.duoSeatUtilizationPath,
-        duoConfigurationPath: el.dataset.duoConfigurationPath,
-        duoAvailability: el.dataset.duoAvailability,
-        experimentFeaturesEnabled: parseBoolean(el.dataset.experimentFeaturesEnabled),
-        areExperimentSettingsAllowed: parseBoolean(el.dataset.areExperimentSettingsAllowed),
+        modelSwitchingEnabled: parseBoolean(data.modelSwitchingEnabled),
+        modelSwitchingPath: data.modelSwitchingPath,
+        duoSeatUtilizationPath: data.duoSeatUtilizationPath,
+        duoConfigurationPath: data.duoConfigurationPath,
+        duoAvailability: data.duoAvailability,
+        experimentFeaturesEnabled: parseBoolean(data.experimentFeaturesEnabled),
+        promptCacheEnabled: parseBoolean(data.promptCacheEnabled),
+        areExperimentSettingsAllowed: parseBoolean(data.areExperimentSettingsAllowed),
+        arePromptCacheSettingsAllowed: parseBoolean(data.arePromptCacheSettingsAllowed),
+        areDuoCoreFeaturesEnabled: parseBoolean(data.areDuoCoreFeaturesEnabled),
       };
     },
     render(createElement) {

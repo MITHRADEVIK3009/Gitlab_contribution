@@ -3,20 +3,12 @@
 
 $diff-file-header: 41px;
 
-:root {
-  --diff-warning-text-color: var(--gl-feedback-warning-text-color);
-  --diff-warning-background-color: var(--gl-feedback-warning-background-color);
-}
-
-:root.gl-dark {
-  --diff-warning-background-color: #453522;
-}
-
 // Common
 .diff-file {
   margin-bottom: $gl-padding;
 
-  table.code tr:last-of-type td:last-of-type {
+  .code.md-suggestion-diff {
+    border-bottom-left-radius: $gl-border-radius-base-inner;
     border-bottom-right-radius: $gl-border-radius-base-inner;
   }
 
@@ -28,9 +20,9 @@ $diff-file-header: 41px;
       cursor: auto;
     }
 
-    &:has(.dropdown-menu.show) {
-      z-index: $zindex-dropdown-menu;
-    }
+    &:has(.gl-new-dropdown-toggle[aria-expanded="true"]) {
+   z-index: $zindex-dropdown-menu;
+  }
 
     @media (max-width: map-get($grid-breakpoints, sm)-1) {
       .file-header-content {
@@ -120,7 +112,7 @@ $diff-file-header: 41px;
       line-height: 0;
 
       img {
-        border: 1px solid $white;
+        border: 1px solid var(--gl-background-color-default);
         background-image: linear-gradient(45deg,
         var(--gl-border-color-default) 25%,
         transparent 25%,
@@ -139,11 +131,11 @@ $diff-file-header: 41px;
       }
 
       &.deleted {
-        border: 1px solid $deleted;
+        border: 1px solid var(--gl-status-danger-icon-color);
       }
 
       &.added {
-        border: 1px solid $added;
+        border: 1px solid var(--gl-status-success-icon-color);
       }
     }
 
@@ -347,13 +339,11 @@ $diff-file-header: 41px;
 
   .diff-file-container {
     .frame.deleted {
-      border: 1px solid $deleted;
-      background-color: inherit;
+      border: 1px solid var(--gl-status-danger-icon-color);
     }
 
     .frame.added {
-      border: 1px solid $added;
-      background-color: inherit;
+      border: 1px solid var(--gl-status-success-icon-color);
     }
 
     .swipe.view,
@@ -407,13 +397,8 @@ $diff-file-header: 41px;
 }
 
 .code .diff-grid-row.line_holder.diff-tr .diff-td.commented:not(.hll) {
-  --highlight-border-color: #{$blue-300};
-  background-color: $blue-50;
-
-  .gl-dark & {
-    --highlight-border-color: #{$blue-600};
-    background-color: $blue-900;
-  }
+  --highlight-border-color: #{$gl-color-blue-300};
+  background-color: $gl-color-blue-50;
 }
 
 .diff-table.code,
@@ -425,7 +410,7 @@ table.code {
   margin: 0;
   padding: 0;
   table-layout: fixed;
-  border-radius: 0 0 $gl-border-radius-base $gl-border-radius-base;
+  border-radius: 0 0 $gl-border-radius-large $gl-border-radius-large;
 
   .diff-td.highlight-top {
     box-shadow: 0 -1px var(--highlight-border-color, $blue-300);
@@ -471,6 +456,7 @@ table.code {
         transition: none;
         float: left;
         width: 100%;
+        height: 100%;
         font-weight: $gl-font-weight-normal;
 
         &[disabled] {
@@ -485,6 +471,16 @@ table.code {
 
       &:not(.js-unfold-bottom) a::before {
         content: attr(data-linenumber);
+        height: 24px;
+        min-width: 24px;
+        display: flex;
+        align-items: center;
+        justify-content: end;
+        position: absolute;
+        top: 50%;
+        right: 0;
+        padding-inline: 10px;
+        transform: translateY(-50%);
       }
     }
 
@@ -814,7 +810,7 @@ table.code {
   margin: 0 $gl-padding $gl-padding;
 
   .notes {
-    @apply gl-rounded-base;
+    @apply gl-rounded-lg;
   }
 }
 
@@ -870,18 +866,17 @@ table.code {
   }
 }
 
-.diff-file.linked-file .file-title {
-  background-color: $blue-50;
-  border-color: $blue-200;
-}
+.diff-file.linked-file {
+  border-color: var(--blue-200);
 
-.diff-file.linked-file .diff-content {
-  border-color: $blue-200;
+  .file-title {
+    @apply gl-bg-feedback-info;
+  }
 }
 
 // This is not inside page_bundles because then it won't receive a proper color value for the dark theme
 .diff-file-row.is-active.is-linked {
-  background-color: $blue-50;
+  @apply gl-bg-feedback-info;
 }
 
 .collapsed-file-warning {

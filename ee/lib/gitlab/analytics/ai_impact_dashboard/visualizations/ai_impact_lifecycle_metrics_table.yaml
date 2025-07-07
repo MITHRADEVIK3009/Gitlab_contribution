@@ -6,7 +6,10 @@ data:
   query:
     filters:
       excludeMetrics:
+        - cycle_time
+        - change_failure_rate
         - code_suggestions_usage_rate
         - code_suggestions_acceptance_rate
         - duo_chat_usage_rate
+        - duo_rca_usage_rate
 options: {}

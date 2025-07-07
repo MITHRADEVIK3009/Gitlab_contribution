@@ -4,6 +4,8 @@ module Preloaders
   class UserMemberRolesInProjectsPreloader
     include Gitlab::Utils::StrongMemoize
 
+    attr_reader :projects, :projects_relation, :user
+
     def initialize(projects:, user:)
       @projects = projects
       @user = user
@@ -28,12 +30,12 @@ module Preloaders
     def abilities_for_user_grouped_by_project(project_ids)
       @projects_relation = Project.select(:id, :namespace_id).where(id: project_ids)
 
-      ::Preloaders::ProjectRootAncestorPreloader.new(projects_relation, :namespace).execute
+      ::Namespaces::Preloaders::ProjectRootAncestorPreloader.new(projects_relation, :namespace).execute
 
       projects_with_traversal_ids = projects_relation.filter_map do |project|
         next unless custom_roles_enabled_on?(project)
 
-        [project.id, Arel.sql("ARRAY[#{project.namespace.traversal_ids.join(',')}]")]
+        [project.id, Arel.sql("ARRAY[#{project.namespace.traversal_ids_as_sql}]")]
       end
 
       return {} if projects_with_traversal_ids.empty?
@@ -48,9 +50,11 @@ module Preloaders
         ) AS custom_permissions
       SQL
 
-      grouped_by_project = ApplicationRecord.connection.execute(sql).to_a.group_by do |h|
+      grouped_by_project = ApplicationRecord.connection.select_all(sql).to_a.group_by do |h|
         h['project_id']
       end
+
+      log_statistics(project_ids)
 
       grouped_by_project.transform_values do |values|
         project_permissions = values.map do |value|
@@ -107,7 +111,7 @@ module Preloaders
 
     def custom_roles_enabled_on
       Hash.new do |hash, namespace|
-        hash[namespace] = namespace&.custom_roles_enabled?
+        hash[namespace] = namespace&.should_process_custom_roles?
       end
     end
     strong_memoize_attr :custom_roles_enabled_on
@@ -137,6 +141,12 @@ module Preloaders
       end
     end
 
-    attr_reader :projects, :projects_relation, :user
+    def log_statistics(project_ids)
+      ::Gitlab::AppLogger.info(
+        class: self.class.name,
+        user_id: user.id,
+        projects_count: project_ids.length
+      )
+    end
   end
 end

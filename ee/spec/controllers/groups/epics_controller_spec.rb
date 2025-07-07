@@ -129,16 +129,10 @@ RSpec.describe Groups::EpicsController, feature_category: :portfolio_management 
           expect(response).to render_template 'groups/work_items/show'
         end
 
-        context 'when work_item_epics is disabled' do
-          before do
-            stub_feature_flags(work_item_epics: false, namespace_level_work_items: false)
-          end
+        it 'sets the page title to New epic' do
+          get :new, params: { group_id: group }
 
-          it 'renders template' do
-            get :new, params: { group_id: group }
-
-            expect(response).to render_template 'groups/epics/new'
-          end
+          expect(assigns(:page_title)).to eq(['New epic'])
         end
       end
 
@@ -162,59 +156,11 @@ RSpec.describe Groups::EpicsController, feature_category: :portfolio_management 
             group.add_developer(user)
           end
 
-          context 'when work_item_epics is disabled' do
-            before do
-              stub_feature_flags(work_item_epics: false, namespace_level_work_items: false)
-            end
+          it 'renders work item template' do
+            show_epic
 
-            it 'renders template' do
-              show_epic
-
-              expect(response.media_type).to eq 'text/html'
-              expect(response).to render_template 'groups/epics/show'
-            end
-          end
-
-          context 'work_item_epics_list' do
-            where(:work_item_epics_list_ff, :expected_template) do
-              false | 'groups/work_items/show'
-              true  | 'groups/epics/work_items_index'
-            end
-
-            with_them do
-              before do
-                stub_feature_flags(
-                  work_item_epics_list: work_item_epics_list_ff,
-                  namespace_level_work_items: false
-                )
-              end
-
-              it 'renders work item template' do
-                show_epic
-
-                expect(response.media_type).to eq 'text/html'
-                expect(response).to render_template expected_template
-              end
-
-              it 'renders legacy template when forcing it' do
-                get :show, params: { group_id: group, id: epic.to_param, force_legacy_view: true }
-
-                expect(response).to render_template 'groups/epics/show'
-              end
-            end
-          end
-
-          context 'when work_item_epics is false' do
-            before do
-              stub_feature_flags(work_item_epics: false, namespace_level_work_items: false)
-            end
-
-            it 'renders work item template' do
-              show_epic
-
-              expect(response.media_type).to eq 'text/html'
-              expect(response).to render_template 'groups/epics/show'
-            end
+            expect(response.media_type).to eq 'text/html'
+            expect(response).to render_template 'groups/epics/work_items_index'
           end
 
           it 'logs the view with Gitlab::Search::RecentEpics' do
@@ -319,6 +265,7 @@ RSpec.describe Groups::EpicsController, feature_category: :portfolio_management 
       context 'when state_event param is reopen' do
         before do
           epic.update!(state: 'closed', closed_at: Time.current, closed_by: user)
+          epic.issue.update!(state: 'closed', closed_at: Time.current, closed_by: user)
         end
 
         it 'allows epic to be reopened' do
@@ -432,7 +379,7 @@ RSpec.describe Groups::EpicsController, feature_category: :portfolio_management 
               message: 'Application_Rate_Limiter_Request',
               env: :issues_create_request_limit,
               remote_ip: '0.0.0.0',
-              request_method: 'POST',
+              method: 'POST',
               path: group_epics_path(group),
               user_id: user.id,
               username: user.username

@@ -25,7 +25,11 @@ Otherwise, add your license in the Admin area.
 
 ## Activate subscription during installation
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/114572) in GitLab 16.0.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/114572) in GitLab 16.0.
+
+{{< /history >}}
 
 To activate your subscription during installation, set the `GITLAB_ACTIVATION_CODE` environment variable with the activation code:
 
@@ -56,9 +60,12 @@ If you have a license, you can also import it when you install GitLab.
 
 - For Helm Charts installations, use [the `global.gitlab.license` configuration keys](https://docs.gitlab.com/charts/installation/command-line-options.html#basic-configuration).
 
-WARNING:
+{{< alert type="warning" >}}
+
 These methods only add a license at the time of installation. To renew or upgrade
 a license, add the license in the **Admin area** in the web user interface.
+
+{{< /alert >}}
 
 ## Submit license usage data
 
@@ -94,7 +101,7 @@ For example, if a license has a start date of January 1, 2024 and an end date of
 - The grace period of 14 days starts at 12:00:00 AM server time January 1, 2025 and ends at 11:59:59 PM server time January 14, 2025.
 - Your instance becomes read-only at 12:00:00 AM server time January 15, 2025.
 
-To resume functionality, [renew your subscription](../subscriptions/self_managed/_index.md#renew-subscription-manually).
+To resume functionality, [renew your subscription](../subscriptions/manage_subscription.md#renew-manually).
 
 If the license has been expired for more than 30 days, you must purchase a [new subscription](../subscriptions/self_managed/_index.md) to resume functionality.
 
@@ -129,9 +136,12 @@ You can also [export](../subscriptions/self_managed/_index.md) your license usag
 
 The following commands can be run in the [Rails console](operations/rails_console.md#starting-a-rails-console-session).
 
-WARNING:
+{{< alert type="warning" >}}
+
 Any command that changes data directly could be damaging if not run correctly, or under the right conditions.
 We highly recommend running them in a test environment with a backup of the instance ready to be restored, just in case.
+
+{{< /alert >}}
 
 ### See current license information
 
@@ -239,7 +249,7 @@ You cannot add your license because there is no **Subscription** area.
 This issue might occur if:
 
 - You're running GitLab Community Edition. Before you add your license, you
-  must [upgrade to Enterprise Edition](../update/_index.md#community-to-enterprise-edition).
+  must upgrade to Enterprise Edition.
 - You're using GitLab.com. You cannot add a GitLab Self-Managed license to GitLab.com.
   To use paid features on GitLab.com, [purchase a separate subscription](../subscriptions/gitlab_com/_index.md).
 

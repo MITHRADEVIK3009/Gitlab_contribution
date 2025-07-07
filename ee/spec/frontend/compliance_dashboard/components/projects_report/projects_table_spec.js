@@ -84,6 +84,7 @@ describe('ProjectsTable component', () => {
   const createComponent = (
     props = {},
     mockFrameworksGraphQlResponse = getMockFrameworksGraphQl(),
+    provide = {},
   ) => {
     updateComplianceFrameworkMockResponse = jest
       .fn()
@@ -102,6 +103,10 @@ describe('ProjectsTable component', () => {
         rootAncestor,
         hasFilters,
         ...props,
+      },
+      provide: {
+        canAdminComplianceFrameworks: true,
+        ...provide,
       },
       stubs: {
         FrameworkSelectionBox: stubComponent(FrameworkSelectionBox, {
@@ -149,7 +154,7 @@ describe('ProjectsTable component', () => {
     });
   });
 
-  describe('when filters are aplied and no projects are found', () => {
+  describe('when filters are applied and no projects are found', () => {
     it('renders the empty state with updated text', () => {
       wrapper = createComponent({ projects: [], isLoading: false, hasFilters: true });
 
@@ -162,7 +167,11 @@ describe('ProjectsTable component', () => {
   });
 
   describe('when there are projects', () => {
-    const projectsResponse = createComplianceFrameworksResponse({ count: 2, groupPath });
+    const projectsResponse = createComplianceFrameworksResponse({
+      count: 3,
+      groupPath,
+      archivedProject: 1,
+    });
     projectsResponse.data.group.projects.nodes[1].complianceFrameworks.nodes = [];
 
     const projects = mapProjects(projectsResponse.data.group.projects.nodes);
@@ -272,7 +281,12 @@ describe('ProjectsTable component', () => {
       );
       const expectedFrameworkName = projects[idx].complianceFrameworks[0]?.name ?? 'No frameworks';
 
-      expect(projectName).toBe(`Project ${idx}`);
+      const isProjectArchived = projects[idx].archived === true;
+      if (isProjectArchived) {
+        expect(projectName).toContain('Archived');
+      } else {
+        expect(projectName).toBe(`Project ${idx}`);
+      }
       expect(projectPath).toBe(`${groupPath}/project${idx}`);
       expect(framework).toContain(expectedFrameworkName);
     });
@@ -484,6 +498,57 @@ describe('ProjectsTable component', () => {
       );
       await waitForPromises();
       expect(wrapper.findComponent(FrameworkSelectionBox).exists()).toBe(false);
+    });
+  });
+
+  describe('when used in project', () => {
+    const projectsResponse = createComplianceFrameworksResponse({
+      count: 2,
+      groupPath: subgroupPath,
+    });
+    const projects = mapProjects(projectsResponse.data.group.projects.nodes);
+
+    beforeEach(() => {
+      wrapper = createComponent({
+        projects,
+        projectPath: `${subgroupPath}/demo`,
+        projectId: 37,
+        groupPath: subgroupPath,
+        isLoading: false,
+      });
+    });
+
+    it('does not render selection operations', () => {
+      expect(wrapper.findComponent(SelectionOperations).exists()).toBe(false);
+    });
+
+    it('does not render selection column', async () => {
+      await waitForPromises();
+      expect(findTable().props('fields')).not.toContain(
+        expect.objectContaining({
+          key: 'selected',
+        }),
+      );
+    });
+
+    it('does not allow framework edit if not allowed to admin compliance framework', () => {
+      wrapper = createComponent(
+        {
+          projects,
+          projectPath: `${subgroupPath}/demo`,
+          projectId: 37,
+          groupPath: subgroupPath,
+          isLoading: false,
+        },
+        getMockFrameworksGraphQl(),
+        { canAdminComplianceFrameworks: false },
+      );
+      // We do not render checkbox column
+      const COLUMN_IDX = COMPLIANCE_FRAMEWORK_COLUMN_IDX - 1;
+
+      const badge = findTableRowData(0).at(COLUMN_IDX).findComponent(FrameworkBadge);
+
+      expect(badge.props('closeable')).toBe(false);
     });
   });
 });

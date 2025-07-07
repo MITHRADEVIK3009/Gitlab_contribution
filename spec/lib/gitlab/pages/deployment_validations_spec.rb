@@ -87,6 +87,12 @@ RSpec.describe Gitlab::Pages::DeploymentValidations, :aggregate_failures, featur
         include_examples "valid pages deployment"
       end
 
+      context 'and the directory specified with `pages.publish` contains one trailing slash' do
+        let(:build_options) { { pages: { publish: 'foo/' } } }
+
+        include_examples "valid pages deployment"
+      end
+
       context 'and `publish` is present in root as well as pages' do
         let(:build_options) { { publish: 'foo', pages: { publish: 'foo' } } }
 
@@ -128,7 +134,7 @@ RSpec.describe Gitlab::Pages::DeploymentValidations, :aggregate_failures, featur
       instance_double(
         ::Gitlab::Ci::Build::Artifacts::Metadata::Entry,
         entries: [],
-        total_size: 50.megabyte
+        total_size: 50.megabytes
       )
     end
 
@@ -169,7 +175,7 @@ RSpec.describe Gitlab::Pages::DeploymentValidations, :aggregate_failures, featur
 
       context "and size is above the limit" do
         before do
-          allow(metadata_entry).to receive(:total_size).and_return(101.megabyte)
+          allow(metadata_entry).to receive(:total_size).and_return(101.megabytes)
           allow(metadata_entry).to receive(:entries).and_return([])
         end
 

@@ -1,13 +1,16 @@
 ---
-stage: Foundations
-group: Import and Integrate
+stage: Create
+group: Import
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
-title: Project webhooks
+title: Project webhooks API
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 Manage [project webhooks](../user/project/integrations/webhooks.md) by using the REST API. Project webhooks are different
 to [system hooks](system_hooks.md), which are system-wide, and [group webhooks](group_webhooks.md).
@@ -67,6 +70,7 @@ Example response:
   "wiki_page_events": true,
   "deployment_events": true,
   "releases_events": true,
+  "milestone_events": true,
   "feature_flag_events": true,
   "enable_ssl_verification": true,
   "repository_update_events": false,
@@ -86,7 +90,11 @@ Example response:
 
 ## Get a list of project webhook events
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/151048) in GitLab 17.3.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/151048) in GitLab 17.3.
+
+{{< /history >}}
 
 Get a list of events for a specific project webhook in the past 7 days from start date.
 
@@ -357,13 +365,17 @@ Example response:
 
 ## Resend a project webhook event
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/151130) in GitLab 17.4.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/151130) in GitLab 17.4.
+
+{{< /history >}}
 
 Resend a specific project webhook event.
 
 This endpoint has a rate limit of five requests per minute for each project webhook and authenticated user.
 To disable this limit on GitLab Self-Managed and GitLab Dedicated, an administrator can
-[disable the feature flag](../administration/feature_flags.md) named `web_hook_event_resend_api_endpoint_rate_limit`.
+[disable the feature flag](../administration/feature_flags/_index.md) named `web_hook_event_resend_api_endpoint_rate_limit`.
 
 ```plaintext
 POST /projects/:id/hooks/:hook_id/events/:hook_event_id/resend
@@ -386,7 +398,11 @@ Example response:
 
 ## Add a webhook to a project
 
-> - `name` and `description` attributes [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/460887) in GitLab 17.1.
+{{< history >}}
+
+- `name` and `description` attributes [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/460887) in GitLab 17.1.
+
+{{< /history >}}
 
 Add a webhook to a specified project.
 
@@ -402,20 +418,21 @@ Supported attributes:
 | `url`                          | string            | Yes      | Project webhook URL. |
 | `name`                         | string            | No       | Name of the project webhook. |
 | `description`                  | string            | No       | Description of the webhook. |
-| `confidential_issues_events`   | boolean           | No       | Trigger project webhook on confidential issues events. |
+| `confidential_issues_events`   | boolean           | No       | Trigger project webhook on confidential issue events. |
 | `confidential_note_events`     | boolean           | No       | Trigger project webhook on confidential note events. |
 | `deployment_events`            | boolean           | No       | Trigger project webhook on deployment events. |
 | `enable_ssl_verification`      | boolean           | No       | Do SSL verification when triggering the webhook. |
 | `feature_flag_events`          | boolean           | No       | Trigger project webhook on feature flag events. |
-| `issues_events`                | boolean           | No       | Trigger project webhook on issues events. |
+| `issues_events`                | boolean           | No       | Trigger project webhook on issue events. |
 | `job_events`                   | boolean           | No       | Trigger project webhook on job events. |
-| `merge_requests_events`        | boolean           | No       | Trigger project webhook on merge requests events. |
+| `merge_requests_events`        | boolean           | No       | Trigger project webhook on merge request events. |
 | `note_events`                  | boolean           | No       | Trigger project webhook on note events. |
 | `pipeline_events`              | boolean           | No       | Trigger project webhook on pipeline events. |
 | `push_events_branch_filter`    | string            | No       | Trigger project webhook on push events for matching branches only. |
 | `branch_filter_strategy`       | string            | No       | Filter push events by branch. Possible values are `wildcard` (default), `regex`, and `all_branches`. |
 | `push_events`                  | boolean           | No       | Trigger project webhook on push events. |
 | `releases_events`              | boolean           | No       | Trigger project webhook on release events. |
+| `milestone_events`             | boolean           | No       | Trigger project webhook on milestone events. |
 | `tag_push_events`              | boolean           | No       | Trigger project webhook on tag push events. |
 | `token`                        | string            | No       | Secret token to validate received payloads; the token isn't returned in the response. |
 | `wiki_page_events`             | boolean           | No       | Trigger project webhook on wiki events. |
@@ -425,7 +442,11 @@ Supported attributes:
 
 ## Edit a project webhook
 
-> - `name` and `description` attributes [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/460887) in GitLab 17.1.
+{{< history >}}
+
+- `name` and `description` attributes [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/460887) in GitLab 17.1.
+
+{{< /history >}}
 
 Edit a project webhook for a specified project.
 
@@ -442,20 +463,21 @@ Supported attributes:
 | `url`                          | string            | Yes      | Project webhook URL. |
 | `name`                         | string            | No       | Name of the project webhook. |
 | `description`                  | string            | No       | Description of the project webhook. |
-| `confidential_issues_events`   | boolean           | No       | Trigger project webhook on confidential issues events. |
+| `confidential_issues_events`   | boolean           | No       | Trigger project webhook on confidential issue events. |
 | `confidential_note_events`     | boolean           | No       | Trigger project webhook on confidential note events. |
 | `deployment_events`            | boolean           | No       | Trigger project webhook on deployment events. |
 | `enable_ssl_verification`      | boolean           | No       | Do SSL verification when triggering the hook. |
 | `feature_flag_events`          | boolean           | No       | Trigger project webhook on feature flag events. |
-| `issues_events`                | boolean           | No       | Trigger project webhook on issues events. |
+| `issues_events`                | boolean           | No       | Trigger project webhook on issue events. |
 | `job_events`                   | boolean           | No       | Trigger project webhook on job events. |
-| `merge_requests_events`        | boolean           | No       | Trigger project webhook on merge requests events. |
+| `merge_requests_events`        | boolean           | No       | Trigger project webhook on merge request events. |
 | `note_events`                  | boolean           | No       | Trigger project webhook on note events. |
 | `pipeline_events`              | boolean           | No       | Trigger project webhook on pipeline events. |
 | `push_events_branch_filter`    | string            | No       | Trigger project webhook on push events for matching branches only. |
 | `branch_filter_strategy`       | string            | No       | Filter push events by branch. Possible values are `wildcard` (default), `regex`, and `all_branches`. |
 | `push_events`                  | boolean           | No       | Trigger project webhook on push events. |
 | `releases_events`              | boolean           | No       | Trigger project webhook on release events. |
+| `milestone_events`             | boolean           | No       | Trigger project webhook on milestone events. |
 | `tag_push_events`              | boolean           | No       | Trigger project webhook on tag push events. |
 | `token`                        | string            | No       | Secret token to validate received payloads. Not returned in the response. When you change the webhook URL, the secret token is reset and not retained. |
 | `wiki_page_events`             | boolean           | No       | Trigger project webhook on wiki page events. |
@@ -485,8 +507,12 @@ is returned.
 
 ## Trigger a test project webhook
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/147656) in GitLab 16.11.
-> - Special rate limit [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/150066) in GitLab 17.0 [with a flag](../administration/feature_flags.md) named `web_hook_test_api_endpoint_rate_limit`. Enabled by default.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/147656) in GitLab 16.11.
+- Special rate limit [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/150066) in GitLab 17.0 [with a flag](../administration/feature_flags/_index.md) named `web_hook_test_api_endpoint_rate_limit`. Enabled by default.
+
+{{< /history >}}
 
 Trigger a test project webhook for a specified project.
 
@@ -496,7 +522,7 @@ In GitLab 17.0 and later, this endpoint has a special rate limit:
 - In GitLab 17.1, this was changed to five requests per minute for each project and authenticated user.
 
 To disable this limit on GitLab Self-Managed and GitLab Dedicated, an administrator can
-[disable the feature flag](../administration/feature_flags.md) named `web_hook_test_api_endpoint_rate_limit`.
+[disable the feature flag](../administration/feature_flags/_index.md) named `web_hook_test_api_endpoint_rate_limit`.
 
 ```plaintext
 POST /projects/:id/hooks/:hook_id/test/:trigger
@@ -508,7 +534,7 @@ Supported attributes:
 |:----------|:------------------|:---------|:------------|
 | `hook_id` | integer           | Yes      | ID of the project webhook. |
 | `id`      | integer or string | Yes      | ID or [URL-encoded path of the project](rest/_index.md#namespaced-paths). |
-| `trigger` | string            | Yes      | One of `push_events`, `tag_push_events`, `issues_events`, `confidential_issues_events`, `note_events`, `merge_requests_events`, `job_events`, `pipeline_events`, `wiki_page_events`, `releases_events`, `emoji_events`, or `resource_access_token_events`. |
+| `trigger` | string            | Yes      | One of `push_events`, `tag_push_events`, `issues_events`, `confidential_issues_events`, `note_events`, `merge_requests_events`, `job_events`, `pipeline_events`, `wiki_page_events`, `releases_events`, `milestone_events`, `emoji_events`, or `resource_access_token_events`. |
 
 Example response:
 
@@ -518,7 +544,11 @@ Example response:
 
 ## Set a custom header
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/153768) in GitLab 17.1.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/153768) in GitLab 17.1.
+
+{{< /history >}}
 
 ```plaintext
 PUT /projects/:id/hooks/:hook_id/custom_headers/:key
@@ -537,7 +567,11 @@ On success, this endpoint returns the response code `204 No Content`.
 
 ## Delete a custom header
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/153768) in GitLab 17.1.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/153768) in GitLab 17.1.
+
+{{< /history >}}
 
 ```plaintext
 DELETE /projects/:id/hooks/:hook_id/custom_headers/:key
@@ -555,7 +589,11 @@ On success, this endpoint returns the response code `204 No Content`.
 
 ## Set a URL variable
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/90310) in GitLab 15.2.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/90310) in GitLab 15.2.
+
+{{< /history >}}
 
 ```plaintext
 PUT /projects/:id/hooks/:hook_id/url_variables/:key
@@ -574,7 +612,11 @@ On success, this endpoint returns the response code `204 No Content`.
 
 ## Delete a URL variable
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/90310) in GitLab 15.2.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/90310) in GitLab 15.2.
+
+{{< /history >}}
 
 ```plaintext
 DELETE /projects/:id/hooks/:hook_id/url_variables/:key

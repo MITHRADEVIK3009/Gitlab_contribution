@@ -17,6 +17,7 @@ module EE
             insert_item_after(:admin_reporting, templates_menu_item)
             insert_item_after(:admin_ci_cd, security_and_compliance_menu_item)
             insert_item_after(:security_and_compliance_menu_item, analytics_menu_item)
+            insert_item_after(:admin_preferences, usage_quotas_menu_item)
 
             true
           end
@@ -38,7 +39,7 @@ module EE
             return ::Sidebars::NilMenuItem.new(item_id: :service_accounts) unless service_accounts_available?
 
             ::Sidebars::MenuItem.new(
-              title: _('Service Accounts'),
+              title: _('Service accounts'),
               link: admin_application_settings_service_accounts_path,
               active_routes: { controller: :service_accounts },
               item_id: :service_accounts
@@ -50,8 +51,7 @@ module EE
           end
 
           def service_accounts_available?
-            ::Feature.enabled?(:service_accounts_crud, current_user) && can?(current_user, :admin_service_accounts) &&
-              !gitlab_com_subscription?
+            can?(current_user, :admin_service_accounts) && !gitlab_com_subscription?
           end
 
           def templates_menu_item
@@ -95,6 +95,22 @@ module EE
               item_id: :admin_analytics,
               container_html_options: { testid: 'admin-analytics-link' }
             )
+          end
+
+          def usage_quotas_menu_item
+            return unless dedicated?
+
+            ::Sidebars::MenuItem.new(
+              title: _('Usage Quotas'),
+              link: usage_quotas_admin_application_settings_path,
+              active_routes: { path: 'admin/application_settings#usage_quotas' },
+              item_id: :admin_usage_quotas,
+              container_html_options: { 'data-testid': 'admin-settings-usage-quotas-link' }
+            )
+          end
+
+          def dedicated?
+            ::Gitlab::CurrentSettings.gitlab_dedicated_instance?
           end
         end
       end

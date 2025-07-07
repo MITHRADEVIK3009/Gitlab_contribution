@@ -2,6 +2,7 @@
 // eslint-disable-next-line no-restricted-imports
 import { mapState } from 'vuex';
 import {
+  GlTooltipDirective,
   GlBadge,
   GlTab,
   GlTabs,
@@ -14,8 +15,7 @@ import {
   GlLink,
   GlSprintf,
 } from '@gitlab/ui';
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
-import { s__, __, sprintf } from '~/locale';
+import { s__, __, n__, sprintf } from '~/locale';
 import { queryToObject, setUrlParams, updateHistory } from '~/lib/utils/url_utility';
 import { convertObjectPropsToCamelCase } from '~/lib/utils/common_utils';
 import {
@@ -28,10 +28,15 @@ import {
   PLACEHOLDER_USER_STATUS,
   PLACEHOLDER_USER_UNASSIGNED_STATUS_OPTIONS,
   PLACEHOLDER_USER_REASSIGNED_STATUS_OPTIONS,
+  PLACEHOLDER_SORT_ID_ASC,
+  PLACEHOLDER_SORT_ID_DESC,
+  PLACEHOLDER_SORT_CREATED_AT_ASC,
+  PLACEHOLDER_SORT_CREATED_AT_DESC,
   PLACEHOLDER_SORT_STATUS_DESC,
   PLACEHOLDER_SORT_STATUS_ASC,
   PLACEHOLDER_SORT_SOURCE_NAME_ASC,
   PLACEHOLDER_SORT_SOURCE_NAME_DESC,
+  PLACEHOLDER_SORT_VALUES,
   PLACEHOLDER_TAB_AWAITING,
   PLACEHOLDER_TAB_REASSIGNED,
 } from '~/import_entities/import_groups/constants';
@@ -49,6 +54,10 @@ import KeepAllAsPlaceholderModal from './keep_all_as_placeholder_modal.vue';
 
 const UPLOAD_CSV_PLACEHOLDERS_MODAL_ID = 'upload-placeholders-csv-modal';
 const KEEP_ALL_AS_PLACEHOLDER_MODAL_ID = 'keep-all-as-placeholder-modal';
+const mapCreatedAtToID = {
+  [PLACEHOLDER_SORT_CREATED_AT_ASC]: PLACEHOLDER_SORT_ID_ASC,
+  [PLACEHOLDER_SORT_CREATED_AT_DESC]: PLACEHOLDER_SORT_ID_DESC,
+};
 
 export default {
   name: 'PlaceholdersTabApp',
@@ -68,10 +77,17 @@ export default {
     KeepAllAsPlaceholderModal,
   },
   directives: {
+    GlTooltip: GlTooltipDirective,
     GlModal: GlModalDirective,
   },
-  mixins: [glFeatureFlagsMixin()],
-  inject: ['group'],
+  inject: {
+    group: {
+      default: {},
+    },
+    allowBypassPlaceholderConfirmation: {
+      default: false,
+    },
+  },
   data() {
     return {
       selectedTabIndex: 0,
@@ -132,9 +148,6 @@ export default {
 
       return PLACEHOLDER_USER_STATUS.REASSIGNED;
     },
-    isCsvReassignmentEnabled() {
-      return this.glFeatures.importerUserMappingReassignmentCsv;
-    },
     sortOptions() {
       return [
         {
@@ -151,6 +164,14 @@ export default {
           sortDirection: {
             descending: PLACEHOLDER_SORT_SOURCE_NAME_DESC,
             ascending: PLACEHOLDER_SORT_SOURCE_NAME_ASC,
+          },
+        },
+        {
+          id: 3,
+          title: __('Created at'),
+          sortDirection: {
+            descending: PLACEHOLDER_SORT_CREATED_AT_DESC,
+            ascending: PLACEHOLDER_SORT_CREATED_AT_ASC,
           },
         },
       ];
@@ -198,7 +219,7 @@ export default {
 
       this.filterParams = { ...queryParams };
 
-      if (sort) {
+      if (sort && PLACEHOLDER_SORT_VALUES.includes(sort)) {
         this.sort = sort || PLACEHOLDER_SORT_SOURCE_NAME_ASC;
       }
 
@@ -268,9 +289,16 @@ export default {
               username: item.placeholderUser.username,
             },
           )
-        : sprintf(s__('UserMapping|%{count} placeholder users were kept as placeholders.'), {
-            count: placeholderCount,
-          });
+        : sprintf(
+            n__(
+              'UserMapping|%{count} placeholder user was kept as a placeholder.',
+              'UserMapping|%{count} placeholder users were kept as placeholders.',
+              placeholderCount,
+            ),
+            {
+              count: placeholderCount,
+            },
+          );
 
       this.$toast.show(message);
       this.reassignedCount += placeholderCount;
@@ -279,8 +307,16 @@ export default {
     onSort(sort) {
       this.sort = sort;
     },
+    /**
+     * Maps created_at sort values to id sort values for backend queries.
+     * This preserves user-friendly created_at url params
+     * while using more efficient id-based sorting on the backend.
+     */
+    mapSortValue(sort) {
+      return mapCreatedAtToID[sort] || sort;
+    },
   },
-  helpUrl: helpPagePath('user/project/import/index', {
+  helpUrl: helpPagePath('user/project/import/_index', {
     anchor: 'security-considerations',
   }),
   uploadCsvModalId: UPLOAD_CSV_PLACEHOLDERS_MODAL_ID,
@@ -291,7 +327,7 @@ export default {
 
 <template>
   <div>
-    <gl-alert variant="warning" :dismissible="false" class="mt-3">
+    <gl-alert variant="warning" :dismissible="false" class="gl-mt-3">
       <gl-sprintf
         :message="
           s__(
@@ -303,6 +339,20 @@ export default {
           <gl-link :href="$options.helpUrl" target="_blank">{{ content }}</gl-link>
         </template>
       </gl-sprintf>
+
+      <p v-if="allowBypassPlaceholderConfirmation" class="gl-mb-0 gl-mt-3">
+        <gl-sprintf
+          :message="
+            s__(
+              'UserMapping|The %{strongStart}Skip confirmation when administrators reassign placeholder users%{strongEnd} setting is enabled. Users do not have to approve the reassignment, and contributions are reassigned immediately.',
+            )
+          "
+        >
+          <template #strong="{ content }">
+            <strong>{{ content }}</strong>
+          </template>
+        </gl-sprintf>
+      </p>
     </gl-alert>
     <gl-tabs
       v-model="selectedTabIndex"
@@ -334,7 +384,7 @@ export default {
           data-testid="placeholders-table-unassigned"
           :query-statuses="unassignedUserStatuses"
           :query-search="filterParams.search"
-          :query-sort="sort"
+          :query-sort="mapSortValue(sort)"
           @confirm="onConfirm"
         />
       </gl-tab>
@@ -364,30 +414,28 @@ export default {
           data-testid="placeholders-table-reassigned"
           :query-statuses="reassignedUserStatuses"
           :query-search="filterParams.search"
-          :query-sort="sort"
+          :query-sort="mapSortValue(sort)"
           reassigned
         />
       </gl-tab>
 
       <template #tabs-end>
         <div class="gl-ml-auto gl-flex gl-gap-2">
-          <template v-if="isCsvReassignmentEnabled">
-            <gl-button
-              v-gl-modal="$options.uploadCsvModalId"
-              variant="link"
-              icon="media"
-              data-testid="reassign-csv-button"
-            >
-              {{ s__('UserMapping|Reassign with CSV file') }}
-            </gl-button>
-            <csv-upload-modal :modal-id="$options.uploadCsvModalId" />
-          </template>
+          <gl-button
+            v-gl-modal="$options.uploadCsvModalId"
+            icon="media"
+            data-testid="reassign-csv-button"
+          >
+            {{ s__('UserMapping|Reassign with CSV file') }}
+          </gl-button>
+          <csv-upload-modal :modal-id="$options.uploadCsvModalId" />
           <gl-disclosure-dropdown
+            v-gl-tooltip.hover.focus="__('More actions')"
             icon="ellipsis_v"
-            placement="bottom-end"
             category="tertiary"
             no-caret
-            block
+            text-sr-only
+            :toggle-text="__('More actions')"
             :auto-close="false"
           >
             <gl-disclosure-dropdown-item

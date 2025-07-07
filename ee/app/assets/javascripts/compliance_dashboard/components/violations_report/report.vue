@@ -45,18 +45,13 @@ export default {
   mixins: [InternalEvents.mixin()],
   inject: ['rootAncestorPath'],
   props: {
-    mergeCommitsCsvExportPath: {
-      type: String,
-      required: false,
-      default: '',
-    },
     groupPath: {
       type: String,
       required: false,
       default: null,
     },
     projectPath: {
-      type: Number,
+      type: String,
       required: false,
       default: null,
     },
@@ -130,9 +125,6 @@ export default {
     },
     isLoading() {
       return this.$apollo.queries.violations.loading;
-    },
-    hasMergeCommitsCsvExportPath() {
-      return this.mergeCommitsCsvExportPath !== '';
     },
     showPagination() {
       const { hasPreviousPage, hasNextPage } = this.violations.pageInfo || {};

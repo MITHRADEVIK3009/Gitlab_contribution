@@ -1,29 +1,35 @@
 ---
 stage: Create
 group: Source Code
-info: "To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments"
-description: "Configure Git LFS for GitLab Self-Managed."
+info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
+description: Configure Git LFS for GitLab Self-Managed.
 title: GitLab Git Large File Storage (LFS) Administration
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab Self-Managed
+{{< details >}}
 
-This page contains information about configuring Git LFS on GitLab Self-Managed.
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab Self-Managed
+
+{{< /details >}}
+
+Use Git Large File Storage (LFS) to store large files in a Git repository without
+increasing its size or affecting performance. You can enable or disable LFS, configure local
+or remote storage for LFS objects, and migrate objects between storage types.
+
 For user documentation about Git LFS, see [Git Large File Storage](../../topics/git/lfs/_index.md).
 
 Prerequisites:
 
-- Users need to install [Git LFS client](https://git-lfs.com/) version 1.0.1 or later.
+- Users must install [Git LFS client](https://git-lfs.com/) version 1.0.1 or later.
 
 ## Enable or disable LFS
 
 LFS is enabled by default. To disable it:
 
-::Tabs
+{{< tabs >}}
 
-:::TabTitle Linux package (Omnibus)
+{{< tab title="Linux package (Omnibus)" >}}
 
 1. Edit `/etc/gitlab/gitlab.rb`:
 
@@ -38,7 +44,9 @@ LFS is enabled by default. To disable it:
    sudo gitlab-ctl reconfigure
    ```
 
-:::TabTitle Helm chart (Kubernetes)
+{{< /tab >}}
+
+{{< tab title="Helm chart (Kubernetes)" >}}
 
 1. Export the Helm values:
 
@@ -61,7 +69,9 @@ LFS is enabled by default. To disable it:
    helm upgrade -f gitlab_values.yaml gitlab gitlab/gitlab
    ```
 
-:::TabTitle Docker
+{{< /tab >}}
+
+{{< tab title="Docker" >}}
 
 1. Edit `docker-compose.yml`:
 
@@ -80,7 +90,9 @@ LFS is enabled by default. To disable it:
    docker compose up -d
    ```
 
-:::TabTitle Self-compiled (source)
+{{< /tab >}}
+
+{{< tab title="Self-compiled (source)" >}}
 
 1. Edit `/home/git/gitlab/config/gitlab.yml`:
 
@@ -100,23 +112,28 @@ LFS is enabled by default. To disable it:
    sudo service gitlab restart
    ```
 
-::EndTabs
+{{< /tab >}}
+
+{{< /tabs >}}
 
 ## Change local storage path
 
 Git LFS objects can be large in size. By default, they are stored on the server
 GitLab is installed on.
 
-NOTE:
+{{< alert type="note" >}}
+
 For Docker installations, you can change the path where your data is mounted.
 For the Helm chart, use
 [object storage](https://docs.gitlab.com/charts/advanced/external-object-storage/).
 
+{{< /alert >}}
+
 To change the default local storage path location:
 
-::Tabs
+{{< tabs >}}
 
-:::TabTitle Linux package (Omnibus)
+{{< tab title="Linux package (Omnibus)" >}}
 
 1. Edit `/etc/gitlab/gitlab.rb`:
 
@@ -131,7 +148,9 @@ To change the default local storage path location:
    sudo gitlab-ctl reconfigure
    ```
 
-:::TabTitle Self-compiled (source)
+{{< /tab >}}
+
+{{< tab title="Self-compiled (source)" >}}
 
 1. Edit `/home/git/gitlab/config/gitlab.yml`:
 
@@ -152,7 +171,9 @@ To change the default local storage path location:
    sudo service gitlab restart
    ```
 
-::EndTabs
+{{< /tab >}}
+
+{{< /tabs >}}
 
 ## Storing LFS objects in remote object storage
 
@@ -165,59 +186,71 @@ You should use the
 ### Migrating to object storage
 
 You can migrate the LFS objects from local storage to object storage. The
-processing is done in the background and requires **no downtime**.
+processing is done in the background and requires no downtime.
 
 1. [Configure the object storage](../object_storage.md#configure-a-single-storage-connection-for-all-object-types-consolidated-form).
 1. Migrate the LFS objects:
 
-   ::Tabs
+   {{< tabs >}}
 
-   :::TabTitle Linux package (Omnibus)
+   {{< tab title="Linux package (Omnibus)" >}}
 
    ```shell
    sudo gitlab-rake gitlab:lfs:migrate
    ```
 
-   :::TabTitle Docker
+   {{< /tab >}}
+
+   {{< tab title="Docker" >}}
 
    ```shell
    sudo docker exec -t <container name> gitlab-rake gitlab:lfs:migrate
    ```
 
-   :::TabTitle Self-compiled (source)
+   {{< /tab >}}
+
+   {{< tab title="Self-compiled (source)" >}}
 
    ```shell
    sudo -u git -H bundle exec rake gitlab:lfs:migrate RAILS_ENV=production
    ```
 
-   ::EndTabs
+   {{< /tab >}}
+
+   {{< /tabs >}}
 
 1. Optional. Track the progress and verify that all job LFS objects migrated
    successfully using the PostgreSQL console.
    1. Open a PostgreSQL console:
 
-      ::Tabs
+      {{< tabs >}}
 
-      :::TabTitle Linux package (Omnibus)
+      {{< tab title="Linux package (Omnibus)" >}}
 
       ```shell
       sudo gitlab-psql
       ```
 
-      :::TabTitle Docker
+      {{< /tab >}}
+
+      {{< tab title="Docker" >}}
 
       ```shell
       sudo docker exec -it <container_name> /bin/bash
       gitlab-psql
       ```
 
-      :::TabTitle Self-compiled (source)
+      {{< /tab >}}
+
+      {{< tab title="Self-compiled (source)" >}}
 
       ```shell
       sudo -u git -H psql -d gitlabhq_production
       ```
 
-      ::EndTabs
+      {{< /tab >}}
+
+      {{< /tabs >}}
 
    1. Verify that all LFS files migrated to object storage with the following
       SQL query. The number of `objectstg` should be the same as `total`:
@@ -232,15 +265,17 @@ processing is done in the background and requires **no downtime**.
 
 1. Verify that there are no files on disk in the `lfs-objects` directory:
 
-   ::Tabs
+   {{< tabs >}}
 
-   :::TabTitle Linux package (Omnibus)
+   {{< tab title="Linux package (Omnibus)" >}}
 
    ```shell
    sudo find /var/opt/gitlab/gitlab-rails/shared/lfs-objects -type f | grep -v tmp | wc -l
    ```
 
-   :::TabTitle Docker
+   {{< /tab >}}
+
+   {{< tab title="Docker" >}}
 
    Assuming you mounted `/var/opt/gitlab` to `/srv/gitlab`:
 
@@ -248,25 +283,32 @@ processing is done in the background and requires **no downtime**.
    sudo find /srv/gitlab/gitlab-rails/shared/lfs-objects -type f | grep -v tmp | wc -l
    ```
 
-   :::TabTitle Self-compiled (source)
+   {{< /tab >}}
+
+   {{< tab title="Self-compiled (source)" >}}
 
    ```shell
    sudo find /home/git/gitlab/shared/lfs-objects -type f | grep -v tmp | wc -l
    ```
 
-   ::EndTabs
+   {{< /tab >}}
+
+   {{< /tabs >}}
 
 ### Migrating back to local storage
 
-NOTE:
+{{< alert type="note" >}}
+
 For the Helm chart, you should use
 [object storage](https://docs.gitlab.com/charts/advanced/external-object-storage/).
 
+{{< /alert >}}
+
 To migrate back to local storage:
 
-::Tabs
+{{< tabs >}}
 
-:::TabTitle Linux package (Omnibus)
+{{< tab title="Linux package (Omnibus)" >}}
 
 1. Migrate the LFS objects:
 
@@ -288,7 +330,9 @@ To migrate back to local storage:
    sudo gitlab-ctl reconfigure
    ```
 
-:::TabTitle Docker
+{{< /tab >}}
+
+{{< tab title="Docker" >}}
 
 1. Migrate the LFS objects:
 
@@ -313,7 +357,9 @@ To migrate back to local storage:
    docker compose up -d
    ```
 
-:::TabTitle Self-compiled (source)
+{{< /tab >}}
+
+{{< tab title="Self-compiled (source)" >}}
 
 1. Migrate the LFS objects:
 
@@ -341,15 +387,27 @@ To migrate back to local storage:
    sudo service gitlab restart
    ```
 
-::EndTabs
+{{< /tab >}}
+
+{{< /tabs >}}
 
 ## Pure SSH transfer protocol
 
-> - [Introduced](https://gitlab.com/groups/gitlab-org/-/epics/11872) in GitLab 17.2.
-> - [Introduced](https://gitlab.com/gitlab-org/charts/gitlab/-/merge_requests/3845) for Helm chart (Kubernetes) in GitLab 17.3.
+{{< history >}}
 
-WARNING:
-This feature is affected by [a known issue](https://github.com/git-lfs/git-lfs/issues/5880). If you clone a repository with multiple Git LFS objects using the pure SSH protocol, the client might crash due to a `nil` pointer reference.
+- [Introduced](https://gitlab.com/groups/gitlab-org/-/epics/11872) in GitLab 17.2.
+- [Introduced](https://gitlab.com/gitlab-org/charts/gitlab/-/merge_requests/3845) for Helm chart (Kubernetes) in GitLab 17.3.
+
+{{< /history >}}
+
+{{< alert type="warning" >}}
+
+This feature is affected by [a known issue](https://github.com/git-lfs/git-lfs/issues/5880)
+(resolved in [Git LFS 3.6.0](https://github.com/git-lfs/git-lfs/blob/main/CHANGELOG.md#360-20-november-2024)).
+If you clone a repository with multiple Git LFS objects using the pure SSH protocol,
+the client might crash due to a `nil` pointer reference.
+
+{{< /alert >}}
 
 [`git-lfs` 3.0.0](https://github.com/git-lfs/git-lfs/blob/main/CHANGELOG.md#300-24-sep-2021)
 released support for using SSH as the transfer protocol instead of HTTP.
@@ -368,9 +426,9 @@ Prerequisites:
 
 To switch Git LFS to use pure SSH protocol:
 
-::Tabs
+{{< tabs >}}
 
-:::TabTitle Linux package (Omnibus)
+{{< tab title="Linux package (Omnibus)" >}}
 
 1. Edit `/etc/gitlab/gitlab.rb`:
 
@@ -384,7 +442,9 @@ To switch Git LFS to use pure SSH protocol:
    sudo gitlab-ctl reconfigure
    ```
 
-:::TabTitle Helm chart (Kubernetes)
+{{< /tab >}}
+
+{{< tab title="Helm chart (Kubernetes)" >}}
 
 1. Export the Helm values:
 
@@ -408,7 +468,9 @@ To switch Git LFS to use pure SSH protocol:
    helm upgrade -f gitlab_values.yaml gitlab gitlab/gitlab
    ```
 
-:::TabTitle Docker
+{{< /tab >}}
+
+{{< tab title="Docker" >}}
 
 1. Edit `docker-compose.yml`:
 
@@ -426,7 +488,9 @@ To switch Git LFS to use pure SSH protocol:
    docker compose up -d
    ```
 
-:::TabTitle Self-compiled (source)
+{{< /tab >}}
+
+{{< tab title="Self-compiled (source)" >}}
 
 1. Edit `/home/git/gitlab-shell/config.yml`:
 
@@ -445,7 +509,9 @@ To switch Git LFS to use pure SSH protocol:
    sudo service gitlab-shell restart
    ```
 
-::EndTabs
+{{< /tab >}}
+
+{{< /tabs >}}
 
 ## Storage statistics
 
@@ -458,7 +524,6 @@ You can see the total storage used for LFS objects for groups and projects in:
 
 - Blog post: [Getting started with Git LFS](https://about.gitlab.com/blog/2017/01/30/getting-started-with-git-lfs-tutorial/)
 - User documentation: [Git Large File Storage (LFS)](../../topics/git/lfs/_index.md)
-- [Git LFS developer information](../../development/lfs.md)
 
 ## Troubleshooting
 
@@ -507,6 +572,32 @@ To delete these references:
    lfs_object.destroy
    ```
 
+#### Remove multiple missing LFS objects
+
+To remove references to multiple missing LFS objects at once:
+
+1. Open the [GitLab Rails Console](../operations/rails_console.md#starting-a-rails-console-session).
+1. Run the following script:
+
+   ```ruby
+   lfs_files_deleted = 0
+   LfsObject.find_each do |lfs_file|
+     next if lfs_file.file.file.exists?
+     lfs_files_deleted += 1
+     p "LFS file with ID #{lfs_file.id} and path #{lfs_file.file.path} is missing."
+     # lfs_file.lfs_objects_projects.destroy_all     # Uncomment to delete parent records
+     # lfs_file.destroy                              # Uncomment to destroy the LFS object reference
+   end
+   p "Count of identified/destroyed invalid references: #{lfs_files_deleted}"
+   ```
+
+This script identifies all missing LFS objects in the database. Before deleting any records:
+
+- It first prints information about missing files for verification.
+- The commented lines prevent accidental deletion. If you uncomment them, the script deletes the
+  identified records.
+- The script automatically prints a final count of deleted records for comparison.
+
 ### LFS commands fail on TLS v1.3 server
 
 If you configure GitLab to [disable TLS v1.2](https://docs.gitlab.com/omnibus/settings/nginx.html)
@@ -520,7 +611,7 @@ error: failed to fetch some objects from 'https://username:[MASKED]@gitlab.examp
 ```
 
 When using GitLab CI over a TLS v1.3 configured GitLab server, you must
-[upgrade to GitLab Runner](https://docs.gitlab.com/runner/install/index.html) 13.2.0
+[upgrade to GitLab Runner](https://docs.gitlab.com/runner/install/) 13.2.0
 or later to receive an updated Git LFS client version with
 the included [GitLab Runner Helper image](https://docs.gitlab.com/runner/configuration/advanced-configuration.html#helper-image).
 
@@ -572,8 +663,8 @@ If you encounter this, follow these steps to diagnose and resolve the issue:
 1. Check your [exceptions_json.log](../logs/_index.md#exceptions_jsonlog) file for the following error message:
 
    ```plaintext
-   "error_message": "Unable to fork project 12345 for repository 
-   @hashed/11/22/encoded-path -> @hashed/33/44/encoded-new-path: 
+   "error_message": "Unable to fork project 12345 for repository
+   @hashed/11/22/encoded-path -> @hashed/33/44/encoded-new-path:
    Source project has too many LFS objects"
    ```
 
@@ -603,8 +694,11 @@ If you encounter this, follow these steps to diagnose and resolve the issue:
 
 1. Repeat the fork operation.
 
-NOTE:
+{{< alert type="note" >}}
+
 If you are using GitLab Helm Chart, use [extraEnv](https://docs.gitlab.com/charts/charts/globals.html#extraenv) to configure the environment variable `GITLAB_LFS_MAX_OID_TO_FETCH`.
+
+{{< /alert >}}
 
 ## Known limitations
 

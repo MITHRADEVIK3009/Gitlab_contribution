@@ -1,8 +1,9 @@
 # frozen_string_literal: true
 
 module Vulnerabilities
-  class Scanner < Gitlab::Database::SecApplicationRecord
+  class Scanner < ::SecApplicationRecord
     include EachBatch
+
     self.table_name = "vulnerability_scanners"
 
     attr_accessor :scan_type
@@ -27,6 +28,10 @@ module Vulnerabilities
       joins("JOIN LATERAL (#{lateral.to_sql}) report_types ON true")
         .select('DISTINCT ON ("vulnerability_scanners"."external_id", "report_types"."report_type") "vulnerability_scanners".*, "report_types"."report_type" AS "report_type"')
         .order('"vulnerability_scanners"."external_id" ASC, "report_types"."report_type" ASC')
+    end
+
+    def self.sbom_scanner(project_id:)
+      find_by(external_id:  Gitlab::VulnerabilityScanning::SecurityScanner::EXTERNAL_ID, project_id: project_id)
     end
 
     def report_type

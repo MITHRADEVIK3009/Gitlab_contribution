@@ -10,6 +10,7 @@ module Ci
 
     # For legacy reasons, the table name is ci_runner_machines in the database
     self.table_name = 'ci_runner_machines'
+    self.primary_key = :id
 
     AVAILABLE_STATUSES = %w[online offline never_contacted stale].freeze
     AVAILABLE_STATUSES_INCL_DEPRECATED = AVAILABLE_STATUSES
@@ -38,12 +39,12 @@ module Ci
 
     belongs_to :runner, class_name: 'Ci::Runner', inverse_of: :runner_managers
 
-    enum creation_state: {
+    enum :creation_state, {
       started: 0,
       finished: 100
-    }, _suffix: true
+    }, suffix: true
 
-    enum runner_type: Runner.runner_types
+    enum :runner_type, Runner.runner_types
 
     has_many :runner_manager_builds, inverse_of: :runner_manager, foreign_key: :runner_machine_id,
       class_name: 'Ci::RunnerManagerBuild'
@@ -51,20 +52,26 @@ module Ci
     belongs_to :runner_version, inverse_of: :runner_managers, primary_key: :version, foreign_key: :version,
       class_name: 'Ci::RunnerVersion'
 
+    before_validation :ensure_organization_id, on: :update, if: :runner
+
     validates :runner, presence: true
     validates :runner_type, presence: true, on: :create
     validates :system_xid, presence: true, length: { maximum: 64 }
     validates :sharding_key_id, presence: true, on: :create, unless: :instance_type?
+    validates :organization_id, presence: true, on: [:create, :update], unless: :instance_type?
     validates :version, length: { maximum: 2048 }
     validates :revision, length: { maximum: 255 }
     validates :platform, length: { maximum: 255 }
     validates :architecture, length: { maximum: 255 }
     validates :ip_address, length: { maximum: 1024 }
     validates :config, json_schema: { filename: 'ci_runner_config' }
+    validates :runtime_features, json_schema: { filename: 'ci_runner_runtime_features' }
 
     validate :no_sharding_key_id, if: :instance_type?
+    validate :no_organization_id, if: :instance_type?
 
-    cached_attr_reader :version, :revision, :platform, :architecture, :ip_address, :contacted_at, :executor_type
+    cached_attr_reader :version, :revision, :platform, :architecture, :ip_address, :contacted_at,
+      :executor_type, :creation_state
 
     # The `STALE_TIMEOUT` constant defines the how far past the last contact or creation date a runner manager
     # will be considered stale
@@ -133,20 +140,25 @@ module Ci
         .transform_values { |s| Ci::RunnerVersion.statuses.key(s).to_sym }
     end
 
+    def self.ip_address_exists?(ip_address)
+      exists?(ip_address:)
+    end
+
     def uncached_contacted_at
       read_attribute(:contacted_at)
     end
 
-    def heartbeat(values, update_contacted_at: true)
+    def heartbeat(values)
       ##
       # We can safely ignore writes performed by a runner heartbeat. We do
       # not want to upgrade database connection proxy to use the primary
       # database after heartbeat write happens.
       #
       ::Gitlab::Database::LoadBalancing::SessionMap.current(load_balancer).without_sticky_writes do
-        values = values&.slice(:version, :revision, :platform, :architecture, :ip_address, :config, :executor) || {}
+        values = values&.slice(:version, :revision, :platform, :architecture, :ip_address, :config,
+          :executor, :runtime_features) || {}
 
-        values.merge!(contacted_at: Time.current, creation_state: :finished) if update_contacted_at
+        values.merge!(contacted_at: Time.current, creation_state: :finished)
 
         if values.include?(:executor)
           values[:executor_type] = EXECUTOR_NAME_TO_TYPES.fetch(values.delete(:executor), :unknown)
@@ -160,6 +172,10 @@ module Ci
         # We save data without validation, it will always change due to `contacted_at`
         update_columns(values) if persist_cached_data?
       end
+    end
+
+    def supports_after_script_on_cancel?
+      !!runtime_features['cancel_gracefully']
     end
 
     private
@@ -180,9 +196,16 @@ module Ci
     end
 
     def no_sharding_key_id
-      return if sharding_key_id.nil?
+      errors.add(:runner_manager, 'cannot have sharding_key_id assigned') if sharding_key_id
+    end
 
-      errors.add(:runner_manager, 'cannot have sharding_key_id assigned')
+    def no_organization_id
+      errors.add(:runner_manager, 'cannot have organization_id assigned') if organization_id
+    end
+
+    # TODO: Remove with https://gitlab.com/gitlab-org/gitlab/-/issues/523851
+    def ensure_organization_id
+      self.organization_id = runner.organization_id
     end
 
     def self.version_regex_expression_for_version(version)

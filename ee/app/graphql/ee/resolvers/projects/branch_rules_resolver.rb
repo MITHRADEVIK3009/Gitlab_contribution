@@ -20,15 +20,9 @@ module EE
 
         def custom_branch_rules(args)
           build_missing = args[:build_missing]
-          if squash_settings_enabled?
-            super.tap do |rules|
-              rules.append(all_protected_branches_rule) if all_protected_branches_rule.persisted? || build_missing
-            end
-          else
-            super.tap do |rules|
-              rules.unshift(all_protected_branches_rule) if all_protected_branches_rule.persisted? || build_missing
-              rules.unshift(all_branches_rule) if all_branches_rule.persisted? || build_missing
-            end
+
+          super.tap do |rules|
+            rules.append(all_protected_branches_rule) if all_protected_branches_rule.persisted? || build_missing
           end
         end
 
@@ -60,7 +54,7 @@ module EE
         end
 
         def access_levels_preloads_for(access_type)
-          access_level_name = "#{access_type}_access_levels".to_sym
+          access_level_name = :"#{access_type}_access_levels"
           access_levels_lookahead = access_levels_node_selection(access_level_name)
 
           preloads = []

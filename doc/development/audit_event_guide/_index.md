@@ -1,7 +1,7 @@
 ---
 stage: Software Supply Chain Security
 group: Compliance
-info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/ee/development/development_processes.html#development-guidelines-review.
+info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/development/development_processes/#development-guidelines-review.
 title: Audit event development guidelines
 ---
 
@@ -31,7 +31,7 @@ To instrument an audit event, the following attributes should be provided:
 | Attribute    | Type                                | Required? | Description                                                       |
 |:-------------|:------------------------------------|:----------|:------------------------------------------------------------------|
 | `name`       | String                              | false     | Action name to be audited. Represents the [type of the event](#event-type-definitions). Used for error tracking |
-| `author`     | User                                | true      | User who authors the change. Can be an [internal user](../../administration/internal_users.md). For example, [inactive project deletion](../../administration/inactive_project_deletion.md) audit events are authored by `GitLab-Admin-Bot`. |
+| `author`     | User                                | true      | User who authors the change. Can be an [internal user](../../administration/internal_users.md). For example, [dormant project deletion](../../administration/dormant_project_deletion.md) audit events are authored by `GitLab-Admin-Bot`. |
 | `scope`      | User, Project, Group, or Instance | true      | Scope which the audit event belongs to                            |
 | `target`     | Object                              | true      | Target object being audited                                       |
 | `message`    | String                              | true      | Message describing the action ([not translated](#i18n-and-the-audit-event-message-attribute)) |
@@ -148,10 +148,10 @@ participant "Audit::EventQueue" as B #LightBlue
 participant "Interacted Class" as C
 participant "AuditEvent" as D
 
-A->A1: audit <b>{ block }
+A->A1: audit <b>{ block }</b>
 activate A1
 A1->B: begin!
-A1->C: <b>block.call
+A1->C: <b>block.call</b>
 activate A1 #FFBBBB
 activate C
 C-->B: push [ message ]
@@ -196,7 +196,11 @@ In addition to recording to the database, we also write these events to
 
 ## Event type definitions
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/367847) in GitLab 15.4.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/367847) in GitLab 15.4.
+
+{{< /history >}}
 
 All new audit events must have a type definition stored in `config/audit_events/types/` or `ee/config/audit_events/types/` that contains a single source of truth for every auditable event in GitLab.
 

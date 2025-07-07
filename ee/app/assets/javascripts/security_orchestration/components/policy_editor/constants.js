@@ -156,6 +156,27 @@ export const ALL_PROTECTED_BRANCHES = {
   value: 'protected',
 };
 
+export const TARGET_PROTECTED = 'target_protected';
+
+export const TARGET_PROTECTED_BRANCHES = {
+  text: __('target all protected branches'),
+  value: TARGET_PROTECTED,
+};
+
+export const TARGET_DEFAULT = 'target_default';
+
+export const PROJECT_TARGET_DEFAULT_BRANCH = {
+  text: __('target default branch'),
+  value: TARGET_DEFAULT,
+};
+
+export const GROUP_TARGET_DEFAULT_BRANCHES = {
+  text: __('target all default branches'),
+  value: TARGET_DEFAULT,
+};
+
+export const TARGET_BRANCHES = [TARGET_DEFAULT, TARGET_PROTECTED];
+
 export const ANY_COMMIT = 'any';
 export const ANY_UNSIGNED_COMMIT = 'unsigned';
 
@@ -182,17 +203,39 @@ export const SCAN_RESULT_BRANCH_TYPE_OPTIONS = (nameSpaceType = NAMESPACE_TYPES.
   SPECIFIC_BRANCHES,
 ];
 
-export const SCAN_EXECUTION_BRANCH_TYPE_OPTIONS = (nameSpaceType = NAMESPACE_TYPES.GROUP) => [
-  ALL_BRANCHES,
-  isGroup(nameSpaceType) ? GROUP_DEFAULT_BRANCHES : PROJECT_DEFAULT_BRANCH,
-  ALL_PROTECTED_BRANCHES,
-  SPECIFIC_BRANCHES,
-];
+export const SCAN_EXECUTION_BRANCH_TYPE_OPTIONS = (namespaceType = NAMESPACE_TYPES.GROUP) => {
+  const isGroupNamespace = isGroup(namespaceType);
+
+  // Base options always included
+  const baseOptions = [
+    ALL_BRANCHES,
+    isGroupNamespace ? GROUP_DEFAULT_BRANCHES : PROJECT_DEFAULT_BRANCH,
+    ALL_PROTECTED_BRANCHES,
+    SPECIFIC_BRANCHES,
+  ];
+
+  // Feature flag dependent options
+  if (window.gon?.features?.flexibleScanExecutionPolicy) {
+    // Additional options when feature flag is enabled
+    const additionalOptions = [
+      TARGET_PROTECTED_BRANCHES,
+      isGroupNamespace ? GROUP_TARGET_DEFAULT_BRANCHES : PROJECT_TARGET_DEFAULT_BRANCH,
+    ];
+
+    return [...baseOptions, ...additionalOptions];
+  }
+
+  return baseOptions;
+};
+
 export const VALID_SCAN_EXECUTION_BRANCH_TYPE_OPTIONS = [
   ALL_BRANCHES.value,
   ALL_PROTECTED_BRANCHES.value,
   GROUP_DEFAULT_BRANCHES.value,
+  TARGET_DEFAULT,
+  TARGET_PROTECTED,
 ];
+
 export const VALID_SCAN_RESULT_BRANCH_TYPE_OPTIONS = [
   ALL_PROTECTED_BRANCHES.value,
   GROUP_DEFAULT_BRANCHES.value,
@@ -207,6 +250,12 @@ export const HUMANIZED_BRANCH_TYPE_TEXT_DICT = {
   [ALL_PROTECTED_BRANCHES.value]: s__('SecurityOrchestration|any protected branch'),
   [GROUP_DEFAULT_BRANCHES.value]: s__('SecurityOrchestration|any default branch'),
   [PROJECT_DEFAULT_BRANCH.value]: s__('SecurityOrchestration|the default branch'),
+  [TARGET_PROTECTED_BRANCHES.value]: s__(
+    'SecurityOrchestration|any branch that targets a protected branch',
+  ),
+  [GROUP_TARGET_DEFAULT_BRANCHES.value]: s__(
+    'SecurityOrchestration|any branch that targets the default branch',
+  ),
 };
 
 export const MORE_LABEL = s__('SecurityOrchestration|+%{numberOfAdditionalLabels} more');

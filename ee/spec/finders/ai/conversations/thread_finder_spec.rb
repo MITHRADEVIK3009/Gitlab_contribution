@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Ai::Conversations::ThreadFinder, feature_category: :duo_chat do
+RSpec.describe Ai::Conversations::ThreadFinder, :clean_gitlab_redis_shared_state, feature_category: :duo_chat do
   let_it_be(:user) { create(:user) }
   let_it_be(:another_user) { create(:user) }
 
@@ -11,6 +11,7 @@ RSpec.describe Ai::Conversations::ThreadFinder, feature_category: :duo_chat do
   let_it_be(:thread_3) { create(:ai_conversation_thread, user: another_user) }
 
   let(:params) { {} }
+  let(:redis) { Gitlab::Redis::SharedState.with { |redis| redis } }
 
   subject(:threads) { described_class.new(user, params).execute }
 

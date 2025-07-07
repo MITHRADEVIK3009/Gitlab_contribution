@@ -3,6 +3,7 @@ stage: Verify
 group: Runner
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 title: Runners
+description: Configuration and job execution.
 ---
 
 Runners are the agents that run the [GitLab Runner](https://docs.gitlab.com/runner/) application, to execute GitLab CI/CD jobs in a pipeline.
@@ -43,9 +44,12 @@ Runners can be group, project, or instance runners. GitLab-hosted runners are in
 
 ### GitLab-hosted runners
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Dedicated
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Dedicated
+
+{{< /details >}}
 
 GitLab-hosted runners are:
 
@@ -65,9 +69,12 @@ Choose GitLab-hosted runners when:
 
 ### Self-managed runners
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 Self-managed runners are:
 

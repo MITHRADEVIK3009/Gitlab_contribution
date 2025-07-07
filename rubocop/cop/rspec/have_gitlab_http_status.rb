@@ -12,16 +12,16 @@ module RuboCop
       #
       # @example
       #
-      # # bad
-      # expect(response).to have_http_status(200)
-      # expect(response).to have_http_status(:ok)
-      # expect(response).to have_gitlab_http_status(200)
-      # expect(response.status).to eq(200)
-      # expect(response.status).not_to eq(200)
+      #   # bad
+      #   expect(response).to have_http_status(200)
+      #   expect(response).to have_http_status(:ok)
+      #   expect(response).to have_gitlab_http_status(200)
+      #   expect(response.status).to eq(200)
+      #   expect(response.status).not_to eq(200)
       #
-      # # good
-      # expect(response).to have_gitlab_http_status(:ok)
-      # expect(response).not_to have_gitlab_http_status(:ok)
+      #   # good
+      #   expect(response).to have_gitlab_http_status(:ok)
+      #   expect(response).not_to have_gitlab_http_status(:ok)
       #
       class HaveGitlabHttpStatus < RuboCop::Cop::Base
         extend RuboCop::Cop::AutoCorrector
@@ -93,7 +93,7 @@ module RuboCop
         def corrector(node)
           ->(corrector) do
             replacement = replace_matcher(node) || replace_response_status(node)
-            corrector.replace(node.source_range, replacement) if node.source_range.source != replacement
+            corrector.replace(node, replacement) if node.source != replacement
           end
         end
 

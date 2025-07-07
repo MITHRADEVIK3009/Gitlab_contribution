@@ -5,9 +5,12 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 title: Deploy to AWS from GitLab CI/CD
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 GitLab provides Docker images with the libraries and tools you need to deploy
 to AWS. You can reference these images in your CI/CD pipeline.
@@ -15,11 +18,14 @@ to AWS. You can reference these images in your CI/CD pipeline.
 If you're using GitLab.com and deploying to the [Amazon Elastic Container Service](https://aws.amazon.com/ecs/) (ECS),
 read about [deploying to ECS](ecs/deploy_to_aws_ecs.md).
 
-NOTE:
+{{< alert type="note" >}}
+
 If you are comfortable configuring a deployment yourself and just need to retrieve
 AWS credentials, consider using [ID tokens and OpenID Connect](../cloud_services/aws/_index.md).
 ID tokens are more secure than storing credentials in CI/CD variables, but do not
 work with the guidance on this page.
+
+{{< /alert >}}
 
 ## Authenticate GitLab with AWS
 
@@ -33,11 +39,11 @@ After you set up authentication, you can configure CI/CD to deploy.
 1. In your GitLab project, go to **Settings > CI/CD**. Set the following
    [CI/CD variables](../variables/_index.md):
 
-   | Environment variable name      | Value                   |
-   |:-------------------------------|:------------------------|
-   | `AWS_ACCESS_KEY_ID`            | Your Access key ID.     |
-   | `AWS_SECRET_ACCESS_KEY`        | Your secret access key. |
-   | `AWS_DEFAULT_REGION`           | Your region code. You might want to confirm that the AWS service you intend to use is [available in the chosen region](https://aws.amazon.com/about-aws/global-infrastructure/regional-product-services/). |
+   | Environment variable name | Value |
+   |:--------------------------|:------|
+   | `AWS_ACCESS_KEY_ID`       | Your Access key ID. |
+   | `AWS_SECRET_ACCESS_KEY`   | Your secret access key. |
+   | `AWS_DEFAULT_REGION`      | Your region code. You might want to confirm that the AWS service you intend to use is [available in the chosen region](https://aws.amazon.com/about-aws/global-infrastructure/regional-product-services/). |
 
 1. Variables are [protected by default](../variables/_index.md#protect-a-cicd-variable).
    To use GitLab CI/CD with branches or tags that are not protected,
@@ -95,16 +101,19 @@ To deploy to your ECS cluster:
    [CI/CD variables](../variables/_index.md). You can find these names by
    selecting the targeted cluster on your [Amazon ECS dashboard](https://console.aws.amazon.com/ecs/home).
 
-   | Environment variable name      | Value                   |
-   |:-------------------------------|:------------------------|
-   | `CI_AWS_ECS_CLUSTER`           | The name of the AWS ECS cluster that you're targeting for your deployments. |
-   | `CI_AWS_ECS_SERVICE`           | The name of the targeted service tied to your AWS ECS cluster. Ensure that this variable is scoped to the appropriate environment (`production`, `staging`, `review/*`). |
-   | `CI_AWS_ECS_TASK_DEFINITION`   | If the task definition is in ECS, the name of the task definition tied to the service. |
+   | Environment variable name         | Value |
+   |:----------------------------------|:------|
+   | `CI_AWS_ECS_CLUSTER`              | The name of the AWS ECS cluster that you're targeting for your deployments. |
+   | `CI_AWS_ECS_SERVICE`              | The name of the targeted service tied to your AWS ECS cluster. Ensure that this variable is scoped to the appropriate environment (`production`, `staging`, `review/*`). |
+   | `CI_AWS_ECS_TASK_DEFINITION`      | If the task definition is in ECS, the name of the task definition tied to the service. |
    | `CI_AWS_ECS_TASK_DEFINITION_FILE` | If the task definition is a JSON file in GitLab, the filename, including the path. For example, `ci/aws/my_task_definition.json`. If the name of the task definition in your JSON file is the same name as an existing task definition in ECS, then a new revision is created when CI/CD runs. Otherwise, a brand new task definition is created, starting at revision 1. |
 
-   WARNING:
+   {{< alert type="warning" >}}
+
    If you define both `CI_AWS_ECS_TASK_DEFINITION_FILE` and `CI_AWS_ECS_TASK_DEFINITION`,
    `CI_AWS_ECS_TASK_DEFINITION_FILE` takes precedence.
+
+   {{< /alert >}}
 
 1. Include this template in `.gitlab-ci.yml`:
 
@@ -129,18 +138,24 @@ Finally, your AWS ECS service is updated with the new revision of the
 task definition, making the cluster pull the newest version of your
 application.
 
-NOTE:
+{{< alert type="note" >}}
+
 ECS deploy jobs wait for the rollout to complete before exiting. To disable this behavior,
 set `CI_AWS_ECS_WAIT_FOR_ROLLOUT_COMPLETE_DISABLED` to a non-empty value.
 
-WARNING:
+{{< /alert >}}
+
+{{< alert type="warning" >}}
+
 The [`AWS/Deploy-ECS.gitlab-ci.yml`](https://gitlab.com/gitlab-org/gitlab/-/blob/master/lib/gitlab/ci/templates/AWS/Deploy-ECS.gitlab-ci.yml)
 template includes two templates: [`Jobs/Build.gitlab-ci.yml`](https://gitlab.com/gitlab-org/gitlab/-/blob/master/lib/gitlab/ci/templates/Jobs/Build.gitlab-ci.yml)
 and [`Jobs/Deploy/ECS.gitlab-ci.yml`](https://gitlab.com/gitlab-org/gitlab/-/blob/master/lib/gitlab/ci/templates/Jobs/Deploy/ECS.gitlab-ci.yml). Do not include these templates on their own. Only include the
 `AWS/Deploy-ECS.gitlab-ci.yml` template. These other templates are designed to be
-used only with the main template. They may move or change unexpectedly. Also, the job names within
+used only with the main template. They may move or change unexpectedly. Also, the job names in
 these templates may change. Do not override these job names in your own pipeline,
 because the override stops working when the name changes.
+
+{{< /alert >}}
 
 ## Deploy your application to EC2
 
@@ -153,9 +168,10 @@ When you configure related JSON objects and use the template, the pipeline:
    the [AWS CloudFormation](https://aws.amazon.com/cloudformation/) API.
 1. **Pushes to an S3 bucket**: When your build runs, it creates an artifact.
    The artifact is pushed to an [AWS S3](https://aws.amazon.com/s3/) bucket.
-1. **Deploys to EC2**: The content is deployed on an [AWS EC2](https://aws.amazon.com/ec2/) instance.
+1. **Deploys to EC2**: The content is deployed on an [AWS EC2](https://aws.amazon.com/ec2/) instance,
+   as shown in this diagram:
 
-![CF-Provision-and-Deploy-EC2 diagram](../img/cf_ec2_diagram_v13_5.png)
+![Shows the CF-Provision-and-Deploy-EC2 pipeline, including the steps of provisioning infrastructure, pushing artifacts to S3, and deploying to EC2.](img/cf_ec2_diagram_v13_5.png)
 
 ### Configure the template and JSON
 
@@ -193,7 +209,7 @@ To deploy to EC2, complete the following steps.
 
    - If you do not want these JSON objects saved in your repository, add each object
      as a separate [file type CI/CD variable](../variables/_index.md#use-file-type-cicd-variables)
-     in the project settings. Use the same variable names as above.
+     in the project settings. Use the same previous variable names.
 
 1. In your `.gitlab-ci.yml` file, create a CI/CD variable for the name of the stack. For example:
 

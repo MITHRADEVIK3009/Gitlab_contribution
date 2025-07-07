@@ -124,10 +124,6 @@ RSpec.describe WorkItems::ParentLinks::ReorderService, feature_category: :portfo
       subject(:move_child) { described_class.new(new_parent, user, params).execute }
     end
 
-    before do
-      stub_feature_flags(work_item_epics: true)
-    end
-
     context 'when adjacent_work_item parent link is missing' do
       let(:synced_moving_object) { nil }
 
@@ -290,8 +286,15 @@ RSpec.describe WorkItems::ParentLinks::ReorderService, feature_category: :portfo
 
       let_it_be_with_reload(:work_item) { create(:work_item, :issue, namespace: group) }
 
+      let_it_be_with_reload(:work_item_link) do
+        create(:parent_link, work_item: work_item, work_item_parent: parent, relative_position: 40)
+      end
+
       let_it_be(:epic_issue) do
-        create(:epic_issue, epic: parent.synced_epic, issue: Issue.find(work_item.id), relative_position: 40)
+        create(
+          :epic_issue, epic: parent.synced_epic,
+          issue: Issue.find(work_item.id), relative_position: 40, work_item_parent_link: work_item_link
+        )
       end
 
       let_it_be_with_reload(:top_adjacent_link) do
@@ -300,10 +303,6 @@ RSpec.describe WorkItems::ParentLinks::ReorderService, feature_category: :portfo
 
       let_it_be_with_reload(:last_adjacent_link) do
         create(:parent_link, work_item: last_adjacent, work_item_parent: parent, relative_position: 30)
-      end
-
-      let_it_be_with_reload(:work_item_link) do
-        create(:parent_link, work_item: work_item, work_item_parent: parent, relative_position: 40)
       end
 
       before do
@@ -318,11 +317,12 @@ RSpec.describe WorkItems::ParentLinks::ReorderService, feature_category: :portfo
         include_context 'with new parent that has children'
 
         it 'updates work item parent and epic_issue epic' do
-          expect { move_child }.to change { work_item.reload.work_item_parent }.from(parent).to(new_parent)
-                               .and change { work_item.epic_issue.reload.epic }.from(parent.synced_epic)
-                                                                               .to(new_parent.synced_epic)
+          expect { move_child }
+            .to change { work_item.reload.work_item_parent }.from(parent).to(new_parent)
+            .and change { work_item.epic_issue.reload.epic }.from(parent.synced_epic).to(new_parent.synced_epic)
 
           expect(new_parent.work_item_children_by_relative_position).to eq([new_sibling1, work_item, new_sibling2])
+          expect(work_item.epic_issue.work_item_parent_link).to eq(work_item.parent_link)
         end
 
         context 'without group level work items license' do

@@ -1423,7 +1423,7 @@ describe('legacyDiffs actions', () => {
 
   describe('scrollToFile', () => {
     beforeEach(() => {
-      getters = { isVirtualScrollingEnabled: false };
+      store.virtualScrollerDisabled = true;
     });
 
     it('updates location hash', () => {
@@ -1454,34 +1454,6 @@ describe('legacyDiffs actions', () => {
       store.scrollToFile({ path: 'path' });
 
       expect(store[types.SET_CURRENT_DIFF_FILE]).toHaveBeenCalledWith('test');
-    });
-  });
-
-  describe('setShowTreeList', () => {
-    it('commits toggle', () => {
-      return testAction(
-        store.setShowTreeList,
-        { showTreeList: true },
-        {},
-        [{ type: store[types.SET_SHOW_TREE_LIST], payload: true }],
-        [],
-      );
-    });
-
-    it('updates localStorage', () => {
-      jest.spyOn(localStorage, 'setItem').mockImplementation(() => {});
-
-      store.setShowTreeList({ showTreeList: true });
-
-      expect(localStorage.setItem).toHaveBeenCalledWith('mr_tree_show', true);
-    });
-
-    it('does not update localStorage', () => {
-      jest.spyOn(localStorage, 'setItem').mockImplementation(() => {});
-
-      store.setShowTreeList({ showTreeList: true, saving: false });
-
-      expect(localStorage.setItem).not.toHaveBeenCalled();
     });
   });
 
@@ -2546,6 +2518,46 @@ describe('legacyDiffs actions', () => {
             offset: 1,
             since: 7,
             to: 8,
+            unfold: true,
+          },
+        });
+      });
+
+      it('expands lines upwards when the match line is after the target line', async () => {
+        const linkedFile = {
+          file_hash: 'abc123',
+          context_lines_path: `${TEST_HOST}/linked-file`,
+          highlighted_diff_lines: [
+            { old_line: 250, new_line: 250 },
+            { meta_data: { old_pos: 300, new_pos: 300 } },
+            { old_line: 300, new_line: 300 },
+          ],
+        };
+
+        store.$patch({
+          diffFiles: [linkedFile],
+          linkedFileHash: linkedFile.file_hash,
+        });
+
+        await store.fetchLinkedExpandedLine({
+          fileHash: linkedFile.file_hash,
+          oldLine: 286,
+          newLine: 286,
+        });
+
+        expect(store.loadMoreLines).toHaveBeenCalledWith({
+          endpoint: linkedFile.context_lines_path,
+          fileHash: linkedFile.file_hash,
+          isExpandDown: false,
+          lineNumbers: {
+            oldLineNumber: 300,
+            newLineNumber: 300,
+          },
+          params: {
+            bottom: false,
+            offset: 0,
+            since: 286,
+            to: 299,
             unfold: true,
           },
         });

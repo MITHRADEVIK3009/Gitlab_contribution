@@ -3,6 +3,7 @@
 require 'spec_helper'
 
 RSpec.describe WorkItemPolicy, feature_category: :team_planning do
+  let_it_be(:admin) { create(:user, :admin) }
   let_it_be(:guest) { create(:user) }
   let_it_be(:planner) { create(:user) }
   let_it_be(:reporter) { create(:user) }
@@ -25,9 +26,15 @@ RSpec.describe WorkItemPolicy, feature_category: :team_planning do
 
   context 'when work item has a synced epic' do
     let_it_be_with_reload(:work_item) { create(:epic, :with_synced_work_item, group: group).work_item }
+    let_it_be_with_reload(:confidential_work_item) do
+      create(:epic, :with_synced_work_item, confidential: true, group: group).work_item
+    end
 
     before do
       stub_licensed_features(issuable_resource_links: true, epics: true)
+      allow_next_instance_of(::Gitlab::Llm::FeatureAuthorizer) do |instance|
+        allow(instance).to receive(:allowed?).and_return(false)
+      end
     end
 
     it 'does allow' do
@@ -58,8 +65,28 @@ RSpec.describe WorkItemPolicy, feature_category: :team_planning do
         :read_issuable_resource_link, :read_issue_iid, :read_design,
         :create_requirement_test_report,
         :reposition_note, :create_design, :update_design, :destroy_design, :move_design,
-        :admin_issuable_resource_link, :admin_timelog, :admin_issue_metrics, :admin_issue_metrics_list
+        :admin_issuable_resource_link, :admin_timelog, :admin_issue_metrics, :admin_issue_metrics_list,
+        :summarize_comments
       )
+
+      expect(permissions(owner, confidential_work_item)).to be_disallowed(:summarize_comments)
+    end
+
+    context 'when summarize_comments is authorized' do
+      before do
+        allow_next_instance_of(::Gitlab::Llm::FeatureAuthorizer) do |instance|
+          allow(instance).to receive(:allowed?).and_return(true)
+        end
+      end
+
+      it 'checks the ability to summarize_comments' do
+        expect(permissions(guest, work_item)).to be_allowed(:read_issue, :read_work_item, :summarize_comments)
+        expect(permissions(guest, confidential_work_item)).to be_disallowed(
+          :read_issue, :read_work_item, :summarize_comments
+        )
+
+        expect(permissions(owner, confidential_work_item)).to be_allowed(:summarize_comments)
+      end
     end
 
     context 'when user is support bot and service desk is enabled' do
@@ -103,6 +130,61 @@ RSpec.describe WorkItemPolicy, feature_category: :team_planning do
           :admin_work_item_link
         )
       end
+    end
+  end
+
+  context 'with move and clone permission on various work item types' do
+    let_it_be(:issue) { create(:work_item, :issue, project: project) }
+    let_it_be(:incident) { create(:work_item, :incident, project: project) }
+    let_it_be(:test_case) { create(:work_item, :test_case, project: project) }
+    let_it_be(:task) { create(:work_item, :task, project: project) }
+    let_it_be(:objective) { create(:work_item, :objective, project: project) }
+    let_it_be(:key_result) { create(:work_item, :key_result, project: project) }
+    let_it_be(:epic) { create(:work_item, :epic, namespace: group) }
+
+    it 'checks move and clone permission on work item' do
+      move_and_clone_permissions = [:move_work_item, :move_issue, :clone_work_item, :clone_issue]
+
+      expect(permissions(owner, issue)).to be_allowed(*move_and_clone_permissions)
+      expect(permissions(owner, incident)).to be_allowed(*move_and_clone_permissions)
+      expect(permissions(owner, test_case)).to be_allowed(*move_and_clone_permissions)
+
+      expect(permissions(owner, task)).to be_disallowed(*move_and_clone_permissions)
+      expect(permissions(owner, objective)).to be_disallowed(*move_and_clone_permissions)
+      expect(permissions(owner, key_result)).to be_disallowed(*move_and_clone_permissions)
+      expect(permissions(owner, epic)).to be_disallowed(*move_and_clone_permissions)
+    end
+  end
+
+  context 'when work item type is epic' do
+    let_it_be(:author) { create(:user) }
+    let_it_be(:assignee) { create(:user) }
+    let_it_be(:project_epic) { create(:work_item, :epic, project: project) }
+
+    context 'when epics feature is available' do
+      before do
+        stub_licensed_features(epics: true)
+      end
+
+      it 'allows read permissions for guest users' do
+        expect(permissions(guest, project_epic)).to be_allowed(:read_work_item)
+      end
+
+      context 'when project_work_item_epics feature flag is disabled' do
+        before do
+          stub_feature_flags(project_work_item_epics: false)
+        end
+
+        it_behaves_like 'prevents access to project-level {issues|work_items} with type Epic', :work_item
+      end
+    end
+
+    context 'when epics feature is not available' do
+      before do
+        stub_licensed_features(epics: false)
+      end
+
+      it_behaves_like 'prevents access to project-level {issues|work_items} with type Epic', :work_item
     end
   end
 end

@@ -5,9 +5,12 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 title: Migrating from Jenkins
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 If you're migrating from Jenkins to GitLab CI/CD, you are able to create CI/CD
 pipelines that replicate and enhance your Jenkins workflows.
@@ -82,7 +85,7 @@ GitLab CI/CD has similar functionality, configured with YAML keywords.
 
 | Jenkins  | GitLab         | Explanation |
 |----------|----------------|-------------|
-| `agent`  | `image`        | Jenkins pipelines execute on agents, and the `agent` section defines how the pipeline executes, and the Docker container to use. GitLab jobs execute on _runners_, and the `image` keyword defines the container to use. You can configure your own runners in Kubernetes or on any host. |
+| `agent`  | `image`        | Jenkins pipelines execute on agents, and the `agent` section defines how the pipeline executes, and the Docker container to use. GitLab jobs execute on runners, and the `image` keyword defines the container to use. You can configure your own runners in Kubernetes or on any host. |
 | `post`   | `after_script` or `stage` | The Jenkins `post` section defines actions that should be performed at the end of a stage or pipeline. In GitLab, use `after_script` for commands to run at the end of a job, and `before_script` for actions to run before the other commands in a job. Use `stage` to select the exact stage a job should run in. GitLab supports both `.pre` and `.post` stages that always run before or after all other defined stages. |
 | `stages` | `stages`       | Jenkins stages are groups of jobs. GitLab CI/CD also uses stages, but it is more flexible. You can have multiple stages each with multiple independent jobs. Use `stages` at the top level to the stages and their execution order, and use `stage` at the job level to define the stage for that job. |
 | `steps`  | `script`       | Jenkins `steps` define what to execute. GitLab CI/CD uses a `script` section which is similar. The `script` section is a YAML array with separate entries for each command to run in sequence. |
@@ -634,7 +637,7 @@ in GitLab with keywords and features that offer similar functionality. For examp
 ### Security Scanning features
 
 You might have used plugins for things like code quality, security, or static application scanning in Jenkins.
-GitLab provides [security scanners](../../user/application_security/index.md) out-of-the-box to detect
+GitLab provides [security scanners](../../user/application_security/_index.md) out-of-the-box to detect
 vulnerabilities in all parts of the SDLC. You can add these plugins in GitLab using templates, for example to add
 SAST scanning to your pipeline, add the following to your `.gitlab-ci.yml`:
 
@@ -644,7 +647,7 @@ include:
 ```
 
 You can customize the behavior of security scanners by using CI/CD variables, for example
-with the [SAST scanners](../../user/application_security/sast/index.md#available-cicd-variables).
+with the [SAST scanners](../../user/application_security/sast/_index.md#available-cicd-variables).
 
 ### Secrets Management
 
@@ -714,7 +717,7 @@ Before doing any migration work, you should first:
 ### Migration Steps
 
 1. Migrate projects from your SCM solution to GitLab.
-   - (Recommended) You can use the available [importers](../../user/project/import/index.md)
+   - (Recommended) You can use the available [importers](../../user/project/import/_index.md)
      to automate mass imports from external SCM providers.
    - You can [import repositories by URL](../../user/project/import/repo_by_url.md).
 1. Create a `.gitlab-ci.yml` file in each project.
@@ -731,8 +734,11 @@ Before doing any migration work, you should first:
 - You can use the [JenkinsFile Wrapper](https://gitlab.com/gitlab-org/jfr-container-builder/)
   to run a complete Jenkins instance inside of a GitLab CI/CD job, including plugins. Use this tool to help ease the transition to GitLab CI/CD, by delaying the migration of less urgent pipelines.
 
-  NOTE:
+  {{< alert type="note" >}}
+
   The JenkinsFile Wrapper is not packaged with GitLab and falls outside of the scope of support.
   For more information, see the [Statement of Support](https://about.gitlab.com/support/statement-of-support/).
+
+  {{< /alert >}}
 
 If you have questions that are not answered here, the [GitLab community forum](https://forum.gitlab.com/) can be a great resource.

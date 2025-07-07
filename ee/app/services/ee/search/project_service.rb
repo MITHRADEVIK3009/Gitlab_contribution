@@ -8,9 +8,10 @@ module EE
 
       SCOPES_THAT_SUPPORT_BRANCHES = %w[wiki_blobs commits blobs].freeze
 
+      # project search always includes archived and forked projects
       override :zoekt_filters
       def zoekt_filters
-        super.merge(include_archived: true, include_forked: true)
+        super.merge(include_archived: true, exclude_forks: false)
       end
 
       override :search_type
@@ -23,32 +24,17 @@ module EE
         order_by = params[:order_by]
         sort = params[:sort]
 
-        if project.is_a?(Array)
-          project_id_root_ancestor_id_hash = project.to_h { |p| [p.id, p.root_ancestor.id] }
-          project_ids = project_id_root_ancestor_id_hash.keys
-          root_ancestor_ids = project_id_root_ancestor_id_hash.values
-          ::Gitlab::Elastic::SearchResults.new(
-            current_user,
-            search,
-            project_ids,
-            root_ancestor_ids: root_ancestor_ids,
-            public_and_internal_projects: false,
-            order_by: order_by,
-            sort: sort,
-            filters: filters
-          )
-        else
-          ::Gitlab::Elastic::ProjectSearchResults.new(
-            current_user,
-            search,
-            project: project,
-            root_ancestor_ids: [project.root_ancestor.id],
-            repository_ref: repository_ref,
-            order_by: order_by,
-            sort: sort,
-            filters: filters
-          )
-        end
+        ::Gitlab::Elastic::ProjectSearchResults.new(
+          current_user,
+          search,
+          project: project,
+          root_ancestor_ids: [project.root_ancestor.id],
+          repository_ref: repository_ref,
+          order_by: order_by,
+          sort: sort,
+          filters: filters,
+          source: params[:source]
+        )
       end
 
       def repository_ref
@@ -70,6 +56,11 @@ module EE
       override :zoekt_searchable_scope
       def zoekt_searchable_scope
         project
+      end
+
+      override :search_level
+      def search_level
+        :project
       end
 
       override :zoekt_projects

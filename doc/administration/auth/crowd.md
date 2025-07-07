@@ -5,20 +5,21 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 title: Use Atlassian Crowd as an authentication provider
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab Self-Managed
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab Self-Managed
+
+{{< /details >}}
 
 Authenticate to GitLab using the Atlassian Crowd OmniAuth provider. Enabling
 this provider also allows Crowd authentication for Git-over-https requests.
 
 ## Configure a new Crowd application
 
-1. Choose 'Applications' in the top menu, then 'Add application'.
-1. Go through the 'Add application' steps, entering the appropriate details.
-   The screenshot below shows an example configuration.
-
-   ![Final confirmation page in Crowd for application configuration](img/crowd_application_v9_0.png)
+1. On the top menu, select **Applications > Add application**.
+1. Go through the **Add application** steps, entering the appropriate details.
+1. When complete, select **Add application**.
 
 ## Configure GitLab
 
@@ -27,15 +28,15 @@ this provider also allows Crowd authentication for Git-over-https requests.
    - Linux package installations:
 
      ```shell
-       sudo editor /etc/gitlab/gitlab.rb
+     sudo editor /etc/gitlab/gitlab.rb
      ```
 
    - Self-compiled installations:
 
      ```shell
-       cd /home/git/gitlab
+     cd /home/git/gitlab
 
-       sudo -u git -H editor config/gitlab.yml
+     sudo -u git -H editor config/gitlab.yml
      ```
 
 1. Configure the [common settings](../../integration/omniauth.md#configure-common-settings)

@@ -34,8 +34,7 @@ actions:
     enabled: true
 `;
 
-export const mockAllApprovalTypesManifest = `type: approval_policy
-name: critical vulnerability CS approvals
+export const mockNoFallbackScanResultManifestNewFormat = `name: critical vulnerability CS approvals
 description: This policy enforces critical vulnerability CS approvals
 enabled: true
 rules:
@@ -53,10 +52,6 @@ actions:
     approvals_required: 1
     user_approvers:
       - the.one
-    group_approvers_ids:
-      - 29
-    role_approvers:
-      - owner
   - type: send_bot_message
     enabled: true
 `;
@@ -64,6 +59,37 @@ actions:
 export const mockDefaultBranchesScanResultManifest =
   mockNoFallbackScanResultManifest.concat(`fallback_behavior:
   fail: open
+`);
+
+export const mockDefaultBranchesScanResultManifestWithWrapper = `approval_policy:
+  - name: critical vulnerability CS approvals
+    description: This policy enforces critical vulnerability CS approvals
+    enabled: true
+    rules:
+      - type: scan_finding
+        branches: []
+        scanners:
+          - container_scanning
+        vulnerabilities_allowed: 1
+        severity_levels:
+          - critical
+        vulnerability_states:
+          - newly_detected
+    actions:
+      - type: require_approval
+        approvals_required: 1
+        user_approvers:
+          - the.one
+      - type: send_bot_message
+        enabled: true
+    fallback_behavior:
+      fail: open
+`;
+
+export const mockDefaultBranchesScanResultManifestNewFormat =
+  mockNoFallbackScanResultManifestNewFormat.concat(`fallback_behavior:
+  fail: open
+`).concat(`type: approval_policy
 `);
 
 export const mockDefaultBranchesScanResultObject = {
@@ -108,27 +134,27 @@ export const mockDefaultBranchesScanResultObjectWithoutBotAction = {
   ],
 };
 
-export const mockDeprecatedScanResultManifest = `type: scan_result_policy
-name: critical vulnerability CS approvals
-description: This policy enforces critical vulnerability CS approvals
-enabled: true
-rules:
-  - type: scan_finding
-    branches: []
-    scanners:
-      - container_scanning
-    vulnerabilities_allowed: 1
-    severity_levels:
-      - critical
-    vulnerability_states:
-      - newly_detected
-actions:
-  - type: require_approval
-    approvals_required: 1
-    user_approvers:
-      - the.one
-fallback_behavior:
-  fail: open
+export const mockDeprecatedScanResultManifest = `approval_policy:
+  - name: critical vulnerability CS approvals
+    description: This policy enforces critical vulnerability CS approvals
+    enabled: true
+    rules:
+      - type: scan_finding
+        branches: []
+        scanners:
+          - container_scanning
+        vulnerabilities_allowed: 1
+        severity_levels:
+          - critical
+        vulnerability_states:
+          - newly_detected
+    actions:
+      - type: require_approval
+        approvals_required: 1
+        user_approvers:
+          - the.one
+    fallback_behavior:
+      fail: open
 `;
 
 export const zeroActionsScanResultManifest = `type: approval_policy
@@ -238,6 +264,7 @@ export const mockDeprecatedScanResultObject = {
 
 export const mockProjectScanResultPolicy = {
   __typename: 'ScanResultPolicy',
+  csp: false,
   name: `${mockDefaultBranchesScanResultObject.name}-project`,
   updatedAt: new Date('2021-06-07T00:00:00.000Z'),
   yaml: mockDefaultBranchesScanResultManifest,
@@ -254,8 +281,40 @@ export const mockProjectScanResultPolicy = {
   },
 };
 
+export const mockProjectScanResultPolicyCombinedList = {
+  __typename: 'ScanResultPolicy',
+  csp: false,
+  policyAttributes: {
+    __typename: 'ApprovalPolicyAttributesType',
+    actionApprovers: [],
+    deprecatedProperties: [],
+    source: {
+      __typename: 'ProjectSecurityPolicySource',
+      project: {
+        fullPath: 'project/path',
+      },
+    },
+  },
+  name: `${mockDefaultBranchesScanResultObject.name}-project`,
+  updatedAt: new Date('2021-06-07T00:00:00.000Z'),
+  yaml: mockDefaultBranchesScanResultManifest,
+  deprecatedProperties: [],
+  editPath: '/policies/policy-name/edit?type="approval_policy"',
+  enabled: false,
+  actionApprovers: [],
+  type: 'approval_policy',
+  ...POLICY_SCOPE_MOCK,
+  source: {
+    __typename: 'ProjectSecurityPolicySource',
+    project: {
+      fullPath: 'project/path',
+    },
+  },
+};
+
 export const mockGroupScanResultPolicy = {
   __typename: 'ScanResultPolicy',
+  csp: false,
   name: `${mockDefaultBranchesScanResultObject.name}-group`,
   updatedAt: new Date('2021-06-07T00:00:00.000Z'),
   yaml: mockDefaultBranchesScanResultManifest,
@@ -264,6 +323,45 @@ export const mockGroupScanResultPolicy = {
   enabled: mockDefaultBranchesScanResultObject.enabled,
   actionApprovers: [],
   ...POLICY_SCOPE_MOCK,
+  source: {
+    __typename: 'GroupSecurityPolicySource',
+    inherited: true,
+    namespace: {
+      __typename: 'Namespace',
+      id: '1',
+      fullPath: 'parent-group-path',
+      name: 'parent-group-name',
+    },
+  },
+};
+
+export const mockGroupScanResultPolicyCombinedList = {
+  __typename: 'ScanResultPolicy',
+  csp: false,
+  name: `${mockDefaultBranchesScanResultObject.name}-group`,
+  policyAttributes: {
+    __typename: 'ApprovalPolicyAttributesType',
+    deprecatedProperties: [],
+    actionApprovers: [],
+    source: {
+      __typename: 'GroupSecurityPolicySource',
+      inherited: true,
+      namespace: {
+        __typename: 'Namespace',
+        id: '1',
+        fullPath: 'parent-group-path',
+        name: 'parent-group-name',
+      },
+    },
+  },
+  updatedAt: new Date('2021-06-07T00:00:00.000Z'),
+  yaml: mockDefaultBranchesScanResultManifest,
+  deprecatedProperties: [],
+  editPath: '/policies/policy-name/edit?type="approval_policy"',
+  enabled: mockDefaultBranchesScanResultObject.enabled,
+  actionApprovers: [],
+  ...POLICY_SCOPE_MOCK,
+  type: 'approval_policy',
   source: {
     __typename: 'GroupSecurityPolicySource',
     inherited: true,
@@ -359,7 +457,7 @@ enabled: true
 rules:
   - type: license_finding
     match_on_inclusion_license: true
-    license_types: []
+    license_types: ['MIT']
     license_states:
       - detected
     branch_type: protected
@@ -378,39 +476,8 @@ actions:
     approvals_required: 1
 `;
 
-export const collidingKeysScanResultManifest = `---
-name: This policy has colliding keys
-description: This policy has colliding keys
-enabled: true
-rules:
-  - type: scan_finding
-    branches: []
-    branch_type: protected
-    scanners: []
-    vulnerabilities_allowed: 0
-    severity_levels: []
-    vulnerability_states: []
-actions:
-  - type: require_approval
-    approvals_required: 1
-`;
-
-export const allowDenyScanResultLicenseManifest = `---
-name: This policy has license packages with exceptions
-description: This policy license packages with exceptions
-enabled: true
-rules:
-  - type: license_finding
-    match_on_inclusion_license: true
-    license_types: []
-    license_states: []
-    branch_type: protected
-    licenses:
-      allowed: []
-actions:
-  - type: require_approval
-    approvals_required: 1
-`;
+export const denyScanResultLicenseNonEmptyManifest =
+  allowDenyScanResultLicenseNonEmptyManifest.replace('allowed', 'denied');
 
 export const mockWithBranchesScanResultManifest = `type: approval_policy
 name: low vulnerability SAST approvals
@@ -436,6 +503,7 @@ actions:
 
 export const mockProjectWithBranchesScanResultPolicy = {
   __typename: 'ScanResultPolicy',
+  csp: false,
   name: 'low vulnerability SAST approvals',
   updatedAt: new Date('2021-06-07T00:00:00.000Z'),
   yaml: mockWithBranchesScanResultManifest,
@@ -455,6 +523,7 @@ export const mockProjectWithBranchesScanResultPolicy = {
 
 export const mockProjectWithAllApproverTypesScanResultPolicy = {
   __typename: 'ScanResultPolicy',
+  csp: false,
   name: mockDefaultBranchesScanResultObject.name,
   updatedAt: new Date('2021-06-07T00:00:00.000Z'),
   yaml: mockDefaultBranchesScanResultManifest,
@@ -583,6 +652,7 @@ export const mockWarnActionScanResultObject = {
 
 const defaultScanResultPolicy = {
   __typename: 'ScanResultPolicy',
+  csp: false,
   updatedAt: new Date('2021-06-07T00:00:00.000Z'),
   editPath: '/policies/policy-name/edit?type="approval_policy"',
   enabled: true,

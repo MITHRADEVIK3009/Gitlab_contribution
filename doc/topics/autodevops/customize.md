@@ -5,9 +5,12 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 title: Customize Auto DevOps
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 You can customize components of Auto DevOps to fit your needs. For example, you can:
 
@@ -90,15 +93,18 @@ For example, to build a Docker image based on based on the
    ARG RUBY_VERSION=latest
    FROM ruby:$RUBY_VERSION
 
-   # ... put your stuff here
+   # Include your content here
    ```
 
 To pass complex values like spaces and newlines, use Base64 encoding.
 Complex, unencoded values can cause issues with character escaping.
 
-WARNING:
+{{< alert type="warning" >}}
+
 Do not pass secrets as Docker build arguments. Secrets might persist in your image. For more information, see
 [this discussion of best practices with secrets](https://github.com/moby/moby/issues/13490).
+
+{{< /alert >}}
 
 ## Custom container image
 
@@ -116,7 +122,7 @@ These variables also affect Auto Build and Auto Container Scanning. If you don't
 
 If you use Auto Container Scanning and set a value for `$CI_APPLICATION_REPOSITORY`, then you should
 also update `$CS_DEFAULT_BRANCH_IMAGE`. For more information, see
-[Setting the default branch image](../../user/application_security/container_scanning/index.md#setting-the-default-branch-image).
+[Setting the default branch image](../../user/application_security/container_scanning/_index.md#setting-the-default-branch-image).
 
 Here is an example setup in your `.gitlab-ci.yml`:
 
@@ -198,7 +204,7 @@ To override the default values in the `values.yaml` file in the
 - Add a file with a different name or path to the repository. Set the
   `HELM_UPGRADE_VALUES_FILE` [CI/CD variable](cicd_variables.md) with the path and name of the file.
 
-Some values cannot be overridden with the options above, but [this issue](https://gitlab.com/gitlab-org/cluster-integration/auto-deploy-image/-/issues/31) proposes to change this behavior.
+Some values cannot be overridden with the previous options, but [this issue](https://gitlab.com/gitlab-org/cluster-integration/auto-deploy-image/-/issues/31) proposes to change this behavior.
 To override settings like `replicaCount`, use the `REPLICAS` [build and deployment](cicd_variables.md#build-and-deployment-variables) CI/CD variable.
 
 ### Customize `helm upgrade`
@@ -280,7 +286,7 @@ You should now use the `KUBE_NAMESPACE` environment variable and
 
 ## Use images hosted in a local Docker registry
 
-You can configure many Auto DevOps jobs to run in an [offline environment](../../user/application_security/offline_deployments/index.md):
+You can configure many Auto DevOps jobs to run in an [offline environment](../../user/application_security/offline_deployments/_index.md):
 
 1. Copy the required Auto DevOps Docker images from Docker Hub and `registry.gitlab.com` to their local GitLab container registry.
 1. After the images are hosted and available in a local registry, edit `.gitlab-ci.yml` to point to the locally hosted images. For example:
@@ -301,10 +307,13 @@ You can configure many Auto DevOps jobs to run in an [offline environment](../..
 
 ## PostgreSQL database support
 
-WARNING:
+{{< alert type="warning" >}}
+
 Provisioning a PostgreSQL database by default was [deprecated](https://gitlab.com/gitlab-org/gitlab/-/issues/387766)
 in GitLab 15.8 and will no longer be the default from 16.0. To enable database provisioning, set
 the associated [CI/CD variable](cicd_variables.md#database-variables).
+
+{{< /alert >}}
 
 To support applications that require a database,
 [PostgreSQL](https://www.postgresql.org/) is provisioned by default.

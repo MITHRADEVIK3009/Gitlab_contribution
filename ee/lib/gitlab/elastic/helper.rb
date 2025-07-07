@@ -12,7 +12,8 @@ module Gitlab
         User,
         Wiki,
         Project,
-        WorkItem
+        WorkItem,
+        Vulnerability
       ].freeze
 
       INDEXED_CLASSES = (ES_SEPARATE_CLASSES + [Repository]).freeze
@@ -27,7 +28,6 @@ module Gitlab
         client: nil,
         operation: nil,
         target_name: nil)
-
         proxy = self.class.create_proxy(version)
 
         @client = client || proxy.client(operation)
@@ -41,7 +41,7 @@ module Gitlab
         end
 
         def default
-          self.new
+          new
         end
 
         def connection_settings(uri:, user: nil, password: nil)
@@ -166,7 +166,7 @@ module Gitlab
 
       def create_standalone_indices(with_alias: true, options: {}, target_classes: nil)
         proxies = standalone_indices_proxies(target_classes: target_classes)
-        proxies.each_with_object({}) do |proxy, indices|
+        indices = proxies.each_with_object({}) do |proxy, indices|
           alias_name = proxy.index_name
           new_index_name = index_name_with_timestamp(alias_name, suffix: options[:name_suffix])
 
@@ -180,6 +180,9 @@ module Gitlab
           )
           indices[new_index_name] = alias_name
         end
+
+        ::Search::ClusterHealthCheck::IndexValidationService.execute(target_classes: target_classes)
+        indices
       end
 
       def delete_standalone_indices
@@ -211,6 +214,7 @@ module Gitlab
           options: options
         )
 
+        ::Search::ClusterHealthCheck::IndexValidationService.execute(target_classes: [Repository])
         {
           new_index_name => target_name
         }
@@ -408,13 +412,16 @@ module Gitlab
       # Examples:
       #   matching_distribution?(:opensearch)
       #   matching_distribution?(:elasticsearch, min_version: '7.10.0')
-      def matching_distribution?(distribution, min_version: nil)
+      def matching_distribution?(distribution, min_version: nil, inclusive: true)
         info = server_info
         return false if info.empty?
         return false unless info[:distribution] == distribution.to_s
         return true unless min_version
 
-        Gitlab::VersionInfo.parse(info[:version]) >= Gitlab::VersionInfo.parse(min_version)
+        parsed_version = Gitlab::VersionInfo.parse(info[:version])
+        parsed_min_version = Gitlab::VersionInfo.parse(min_version)
+
+        inclusive ? parsed_version >= parsed_min_version : parsed_version > parsed_min_version
       end
 
       def vectors_supported?(distribution)

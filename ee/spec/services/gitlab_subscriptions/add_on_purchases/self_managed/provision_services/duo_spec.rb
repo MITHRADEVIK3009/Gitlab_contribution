@@ -3,261 +3,156 @@
 require 'spec_helper'
 
 RSpec.describe GitlabSubscriptions::AddOnPurchases::SelfManaged::ProvisionServices::Duo,
-  :aggregate_failures, feature_category: :'add-on_provisioning' do
-  describe '#execute', :aggregate_failures do
-    subject(:provision_service) { described_class.new }
+  feature_category: :'add-on_provisioning' do
+  let(:duo_exclusive_class) do
+    GitlabSubscriptions::AddOnPurchases::SelfManaged::ProvisionServices::DuoExclusive
+  end
 
-    let_it_be(:add_on_duo_pro) { create(:gitlab_subscription_add_on, :code_suggestions) }
-    let_it_be(:add_on_duo_enterprise) { create(:gitlab_subscription_add_on, :duo_enterprise) }
+  let(:duo_self_hosted_class) do
+    GitlabSubscriptions::AddOnPurchases::SelfManaged::ProvisionServices::DuoSelfHosted
+  end
 
-    let_it_be(:organization) { create(:organization) }
+  let(:duo_core_class) do
+    GitlabSubscriptions::AddOnPurchases::SelfManaged::ProvisionServices::DuoCore
+  end
 
-    let(:quantity_duo_pro) { 0 }
-    let(:quantity_duo_enterprise) { 0 }
-    let(:namespace) { nil }
+  describe '::DUO_PROVISION_SERVICES' do
+    subject { described_class::DUO_PROVISION_SERVICES }
 
-    let(:started_at) { Date.current }
-    let!(:current_license) do
-      create_current_license(
-        cloud_licensing_enabled: true,
-        restrictions: {
-          add_on_products: add_on_products(started_at: started_at),
-          subscription_name: 'A-S00000001'
-        }
-      )
+    it { is_expected.to match_array([duo_exclusive_class, duo_self_hosted_class, duo_core_class]) }
+  end
+
+  describe '#execute' do
+    subject(:duo_service) { described_class.new }
+
+    let(:duo_service_classes) do
+      [
+        duo_exclusive_class,
+        duo_self_hosted_class,
+        duo_core_class
+      ]
     end
 
-    context 'without Duo' do
-      let!(:current_license) do
-        create_current_license(
-          cloud_licensing_enabled: true,
-          restrictions: {
-            add_on_products: {},
-            subscription_name: 'A-S00000001'
-          }
-        )
-      end
-
-      it 'does not create a Duo Pro add-on purchase' do
-        expect { provision_service.execute }.to change { GitlabSubscriptions::AddOnPurchase.count }.by(0)
-      end
-    end
-
-    context 'with Duo Pro' do
-      let(:quantity_duo_pro) { 1 }
-
-      context 'with a trial' do
-        let!(:current_license) do
-          create_current_license(
-            cloud_licensing_enabled: true,
-            restrictions: {
-              add_on_products: add_on_products(started_at: started_at, trial: true),
-              subscription_name: 'A-S00000001'
-            }
-          )
-        end
-
-        it 'creates a new Duo Pro add-on purchase' do
-          expect { provision_service.execute }.to change { GitlabSubscriptions::AddOnPurchase.count }.by(1)
-
-          expect(GitlabSubscriptions::AddOnPurchase.count).to eq(1)
-          expect(GitlabSubscriptions::AddOnPurchase.first).to have_attributes(
-            subscription_add_on_id: add_on_duo_pro.id,
-            quantity: quantity_duo_pro,
-            started_at: started_at,
-            expires_on: started_at + 1.year,
-            purchase_xid: 'duo_pro_purchase',
-            trial: true
-          )
+    context 'when all Duo provision service responses are the same status' do
+      let!(:duo_services) do
+        duo_service_classes.map do |service_class|
+          instance_double(service_class).tap do |service|
+            allow(service_class).to receive(:new).and_return(service)
+            allow(service).to receive(:execute).and_return(service_response)
+          end
         end
       end
 
-      it 'creates a new Duo Pro add-on purchase' do
-        expect { provision_service.execute }.to change { GitlabSubscriptions::AddOnPurchase.count }.by(1)
-
-        expect(GitlabSubscriptions::AddOnPurchase.count).to eq(1)
-        expect(GitlabSubscriptions::AddOnPurchase.first).to have_attributes(
-          subscription_add_on_id: add_on_duo_pro.id,
-          quantity: quantity_duo_pro,
-          started_at: started_at,
-          expires_on: started_at + 1.year,
-          purchase_xid: 'duo_pro_purchase',
-          trial: false
-        )
-      end
-    end
-
-    context 'with existing Duo Pro and seat count increase' do
-      let!(:add_on_purchase_duo_pro) do
-        create(
-          :gitlab_subscription_add_on_purchase,
-          add_on: add_on_duo_pro,
-          quantity: 1,
-          namespace: namespace
-        )
-      end
-
-      let(:quantity_duo_pro) { 2 }
-
-      context 'with a trial' do
-        let!(:current_license) do
-          create_current_license(
-            cloud_licensing_enabled: true,
-            restrictions: {
-              add_on_products: add_on_products(started_at: started_at, trial: true),
-              subscription_name: 'A-S00000001'
-            }
-          )
+      context 'when all services succeed' do
+        let_it_be(:add_on_purchase) do
+          build_stubbed(:gitlab_subscription_add_on_purchase)
         end
 
-        it 'updates quantity of existing add-on purchase' do
-          expect { provision_service.execute }.to change { GitlabSubscriptions::AddOnPurchase.count }.by(0)
+        let(:service_response) do
+          successful_service_response(add_on_purchase)
+        end
 
-          expect(GitlabSubscriptions::AddOnPurchase.count).to eq(1)
-          expect(GitlabSubscriptions::AddOnPurchase.first).to have_attributes(
-            subscription_add_on_id: add_on_duo_pro.id,
-            quantity: quantity_duo_pro,
-            started_at: started_at,
-            expires_on: started_at + 1.year,
-            purchase_xid: 'duo_pro_purchase',
-            trial: true
-          )
+        it 'returns success response', :aggregate_failures do
+          result = duo_service.execute
+
+          expect(duo_services).to all(have_received(:execute))
+          expect(result.message).to eq('Successfully processed Duo add-ons')
+          expect(result.payload).to eq({ add_on_purchases: [add_on_purchase] * 3 })
         end
       end
 
-      it 'updates quantity of existing add-on purchase' do
-        expect { provision_service.execute }.to change { GitlabSubscriptions::AddOnPurchase.count }.by(0)
+      context 'when all services fail' do
+        let(:error_message) { 'an error message' }
 
-        expect(GitlabSubscriptions::AddOnPurchase.count).to eq(1)
-        expect(GitlabSubscriptions::AddOnPurchase.first).to have_attributes(
-          subscription_add_on_id: add_on_duo_pro.id,
-          quantity: quantity_duo_pro,
-          started_at: started_at,
-          expires_on: started_at + 1.year,
-          purchase_xid: 'duo_pro_purchase',
-          trial: false
-        )
+        let(:service_response) do
+          ServiceResponse.error(message: error_message)
+        end
+
+        it 'returns error response', :aggregate_failures do
+          result = duo_service.execute
+
+          expect(duo_services).to all(have_received(:execute))
+          expect(result.payload).to eq({ add_on_purchases: [] })
+          expect(result.message).to eq(
+            "Error processing one or more Duo add-ons: #{([error_message] * 3).join(', ')}"
+          )
+        end
       end
     end
 
-    context 'with existing Duo Pro and additional purchase of Duo Enterprise' do
-      let!(:add_on_purchase_duo_pro) do
-        create(
-          :gitlab_subscription_add_on_purchase,
-          add_on: add_on_duo_pro,
-          quantity: quantity_duo_pro,
-          namespace: namespace
-        )
+    context 'when Duo provision services return mixed status responses' do
+      let_it_be(:duo_pro_add_on) do
+        build_stubbed(:gitlab_subscription_add_on_purchase, :duo_pro)
       end
 
-      let(:quantity_duo_enterprise) { 1 }
-      let(:quantity_duo_pro) { 1 }
-
-      it 'upgrade to Duo Enterprise' do
-        expect { provision_service.execute }.to change { GitlabSubscriptions::AddOnPurchase.count }.by(0)
-
-        expect(GitlabSubscriptions::AddOnPurchase.count).to eq(1)
-        expect(GitlabSubscriptions::AddOnPurchase.first).to have_attributes(
-          subscription_add_on_id: add_on_duo_enterprise.id,
-          quantity: quantity_duo_enterprise,
-          started_at: started_at,
-          expires_on: started_at + 1.year,
-          purchase_xid: 'duo_enterprise_purchase',
-          trial: false
-        )
-      end
-    end
-
-    context 'with Duo Enterprise' do
-      let(:quantity_duo_enterprise) { 1 }
-
-      it 'creates a new Duo Enterprise add-on purchase' do
-        expect { provision_service.execute }.to change { GitlabSubscriptions::AddOnPurchase.count }.by(1)
-
-        expect(GitlabSubscriptions::AddOnPurchase.count).to eq(1)
-        expect(GitlabSubscriptions::AddOnPurchase.first).to have_attributes(
-          subscription_add_on_id: add_on_duo_enterprise.id,
-          quantity: quantity_duo_enterprise,
-          started_at: started_at,
-          expires_on: started_at + 1.year,
-          purchase_xid: 'duo_enterprise_purchase',
-          trial: false
-        )
-      end
-    end
-
-    context 'with existing Duo Enterprise and seat count increase' do
-      let!(:add_on_purchase_duo_enterprise) do
-        create(
-          :gitlab_subscription_add_on_purchase,
-          add_on: add_on_duo_enterprise,
-          quantity: 1,
-          namespace: namespace
-        )
+      let_it_be(:duo_core_add_on) do
+        build_stubbed(:gitlab_subscription_add_on_purchase, :duo_core)
       end
 
-      let(:quantity_duo_enterprise) { 2 }
+      let(:duo_exclusive_instance) { instance_double(duo_exclusive_class) }
+      let(:duo_self_hosted_instance) { instance_double(duo_self_hosted_class) }
+      let(:duo_core_instance) { instance_double(duo_core_class) }
 
-      it 'updates quantity of existing add-on purchase' do
-        expect { provision_service.execute }.to change { GitlabSubscriptions::AddOnPurchase.count }.by(0)
-
-        expect(GitlabSubscriptions::AddOnPurchase.count).to eq(1)
-        expect(GitlabSubscriptions::AddOnPurchase.first).to have_attributes(
-          subscription_add_on_id: add_on_duo_enterprise.id,
-          quantity: quantity_duo_enterprise,
-          started_at: started_at,
-          expires_on: started_at + 1.year,
-          purchase_xid: 'duo_enterprise_purchase',
-          trial: false
-        )
-      end
-    end
-
-    context 'with existing Duo Enterprise and downgrade to Duo Pro' do
-      let!(:add_on_purchase_duo_enterprise) do
-        create(
-          :gitlab_subscription_add_on_purchase,
-          add_on: add_on_duo_enterprise,
-          quantity: 1,
-          namespace: namespace
-        )
+      before do
+        allow(duo_exclusive_class).to receive(:new).and_return(duo_exclusive_instance)
+        allow(duo_self_hosted_class).to receive(:new).and_return(duo_self_hosted_instance)
+        allow(duo_core_class).to receive(:new).and_return(duo_core_instance)
       end
 
-      let(:quantity_duo_enterprise) { 0 }
-      let(:quantity_duo_pro) { 1 }
+      context 'when some service responses do not contain an add-on purchase' do
+        let_it_be(:duo_self_hosted_add_on) { nil }
 
-      it 'downgrades to Duo Pro' do
-        expect { provision_service.execute }.to change { GitlabSubscriptions::AddOnPurchase.count }.by(0)
+        before do
+          allow(duo_exclusive_instance).to receive(:execute)
+            .and_return(successful_service_response(duo_pro_add_on))
 
-        expect(GitlabSubscriptions::AddOnPurchase.count).to eq(1)
-        expect(GitlabSubscriptions::AddOnPurchase.first).to have_attributes(
-          subscription_add_on_id: add_on_duo_pro.id,
-          quantity: quantity_duo_pro,
-          started_at: started_at,
-          expires_on: started_at + 1.year,
-          purchase_xid: 'duo_pro_purchase',
-          trial: false
-        )
+          allow(duo_self_hosted_instance).to receive(:execute)
+            .and_return(successful_service_response(duo_self_hosted_add_on))
+
+          allow(duo_core_instance).to receive(:execute)
+            .and_return(successful_service_response(duo_core_add_on))
+        end
+
+        it 'returns success response with only the available add-on purchases', :aggregate_failures do
+          result = duo_service.execute
+
+          expect(result.message).to eq('Successfully processed Duo add-ons')
+          expect(result.payload).to eq(
+            { add_on_purchases: [duo_pro_add_on, duo_core_add_on] }
+          )
+        end
+      end
+
+      context 'when some service responses are successful and others return errors' do
+        before do
+          allow(duo_exclusive_instance).to receive(:execute)
+            .and_return(successful_service_response(duo_pro_add_on))
+
+          allow(duo_self_hosted_instance).to receive(:execute)
+            .and_return(ServiceResponse.error(message: 'an error message'))
+
+          allow(duo_core_instance).to receive(:execute)
+            .and_return(successful_service_response(duo_core_add_on))
+        end
+
+        it 'returns an error response', :aggregate_failures do
+          result = duo_service.execute
+
+          expect(result.message).to eq(
+            'Error processing one or more Duo add-ons: an error message'
+          )
+
+          expect(result.payload).to eq(
+            { add_on_purchases: [duo_pro_add_on, duo_core_add_on] }
+          )
+        end
       end
     end
   end
 
   private
 
-  def add_on_products(started_at:, trial: false)
-    [:duo_pro, :duo_enterprise].each_with_object({}) do |add_on_name, products|
-      quantity = send(:"quantity_#{add_on_name}")
-      next products if quantity <= 0
-
-      products[add_on_name] = [
-        {
-          "quantity" => quantity,
-          "started_on" => started_at.to_s,
-          "expires_on" => (started_at + 1.year).to_s,
-          "purchase_xid" => "#{add_on_name}_purchase",
-          "trial" => trial
-        }
-      ]
-    end
+  def successful_service_response(add_on_purchase)
+    ServiceResponse.success(payload: { add_on_purchase: add_on_purchase })
   end
 end

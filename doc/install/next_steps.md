@@ -1,13 +1,16 @@
 ---
-stage: Systems
-group: Distribution
+stage: GitLab Delivery
+group: Self Managed
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 title: Steps after installing GitLab
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab Self-Managed
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab Self-Managed
+
+{{< /details >}}
 
 Here are a few resources you might want to check out after completing the
 installation.
@@ -32,7 +35,7 @@ installation.
 
 ## Pages
 
-- [GitLab Pages](../user/project/pages/index.md): Publish static websites directly from a repository in GitLab
+- [GitLab Pages](../user/project/pages/_index.md): Publish static websites directly from a repository in GitLab
 
 ## Security
 

@@ -21,19 +21,36 @@ module API
     end
 
     helpers do
-      def model_gateway_headers(headers, service)
+      include Gitlab::Utils::StrongMemoize
+
+      def completion_model_details
+        ::CodeSuggestions::ModelDetails::CodeCompletion.new(current_user: current_user)
+      end
+      strong_memoize_attr :completion_model_details
+
+      def project(project_path)
+        strong_memoize_with(:project, project_path) do
+          ::ProjectsFinder
+            .new(
+              params: { full_paths: [project_path] },
+              current_user: current_user
+            ).execute.first
+        end
+      end
+
+      def ai_gateway_headers(headers, service)
         Gitlab::AiGateway.headers(
           user: current_user,
           service: service,
           agent: headers["User-Agent"],
           lsp_version: headers["X-Gitlab-Language-Server-Version"]
-        ).merge(saas_headers).transform_values { |v| Array(v) }
+        ).merge(saas_headers).merge(model_config_headers).transform_values { |v| Array(v) }
       end
 
-      def connector_public_headers(service_name)
-        Gitlab::AiGateway.public_headers(user: current_user,
-          service_name: service_name)
+      def ai_gateway_public_headers(service_name)
+        Gitlab::AiGateway.public_headers(user: current_user, service_name: service_name)
           .merge(saas_headers)
+          .merge(model_config_headers)
           .merge('X-Gitlab-Authentication-Type' => 'oidc')
       end
 
@@ -45,6 +62,15 @@ module API
           'X-Gitlab-Saas-Duo-Pro-Namespace-Ids' => current_user
                                                      .duo_pro_add_on_available_namespace_ids
                                                      .join(',')
+        }
+      end
+
+      def model_config_headers
+        model_prompt_cache_enabled = model_prompt_cache_enabled?(declared_params.fetch(:project_path))
+
+        {
+          # this config will decide if we allow the underlying model to cache the generated completion response
+          'X-Gitlab-Model-Prompt-Cache-Enabled' => (!!model_prompt_cache_enabled).to_s
         }
       end
 
@@ -63,9 +89,26 @@ module API
         file_too_large!
       end
 
+      # Any Claude model (including failover provider) needs v3 of the code completion prompt
+      # which isn't supported by direct access
       def forbid_direct_access?
-        Gitlab::CurrentSettings.disabled_direct_code_suggestions ||
-          Feature.enabled?(:incident_fail_over_completion_provider, current_user)
+        return true if Gitlab::CurrentSettings.disabled_direct_code_suggestions
+        return true if Feature.enabled?(:incident_fail_over_completion_provider, current_user)
+        return true if completion_model_details.user_group_with_claude_code_completion.present?
+        return true if completion_model_details.any_user_groups_with_model_selected_for_completion?
+        return true if ::Ai::AmazonQ.connected?
+
+        false
+      end
+
+      def model_prompt_cache_enabled?(project_path)
+        current_project = project(project_path) if project_path.present?
+
+        if current_project.present?
+          current_project.model_prompt_cache_enabled
+        else
+          Gitlab::CurrentSettings.model_prompt_cache_enabled
+        end
       end
     end
 
@@ -142,7 +185,7 @@ module API
             Gitlab::Workhorse.send_url(
               task.endpoint,
               body: body,
-              headers: model_gateway_headers(headers, service),
+              headers: ai_gateway_headers(headers, service),
               method: "POST",
               timeouts: { read: 55 }
             )
@@ -164,6 +207,10 @@ module API
           ]
         end
 
+        params do
+          optional :project_path, type: String, desc: 'The path of the project',
+            documentation: { example: 'namespace/project' }
+        end
         post do
           forbidden!('Direct connections are disabled') if forbid_direct_access?
 
@@ -179,10 +226,6 @@ module API
           token = Gitlab::Llm::AiGateway::CodeSuggestionsClient.new(current_user).direct_access_token
           service_unavailable!(token[:message]) if token[:status] == :error
 
-          completion_model_details = ::CodeSuggestions::ModelDetails::CodeCompletion.new(
-            current_user: current_user
-          )
-
           unauthorized! if completion_model_details.feature_disabled?
 
           details_hash = completion_model_details.current_model
@@ -194,7 +237,7 @@ module API
             # https://gitlab.com/gitlab-org/modelops/applied-ml/code-suggestions/ai-assist/-/issues/429
             token: token[:token],
             expires_at: token[:expires_at],
-            headers: connector_public_headers(completion_model_details.feature_name)
+            headers: ai_gateway_public_headers(completion_model_details.feature_name)
           }.tap do |a|
             a[:model_details] = details_hash unless details_hash.blank?
           end

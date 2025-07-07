@@ -24,13 +24,17 @@ module RemoteDevelopment
             impersonation: false,
             scopes: [:write_repository, :api],
             organization: project.organization,
-            expires_at: max_allowed_personal_access_token_expires_at
+            expires_at: max_allowed_personal_access_token_expires_at,
+            description: "Generated automatically for this workspace. " \
+              "Revoking this token will make your workspace completely unusable."
           )
           personal_access_token.save
 
           if personal_access_token.errors.present?
             return Gitlab::Fp::Result.err(
-              PersonalAccessTokenModelCreateFailed.new({ errors: personal_access_token.errors })
+              PersonalAccessTokenModelCreateFailed.new(
+                { errors: personal_access_token.errors, context: context }
+              )
             )
           end
 

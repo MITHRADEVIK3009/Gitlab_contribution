@@ -3,21 +3,21 @@
 require 'spec_helper'
 
 RSpec.describe Security::PersistSecurityPoliciesWorker, '#perform', feature_category: :security_policy_management do
-  include_context 'with scan result policy' do
+  include_context 'with approval policy' do
     let(:policy_configuration) { create(:security_orchestration_policy_configuration) }
 
     let(:policy_yaml) do
       build(
         :orchestration_policy_yaml,
         scan_execution_policy: scan_execution_policies,
-        scan_result_policy: scan_result_policies,
+        approval_policy: approval_policies,
         pipeline_execution_policy: pipeline_execution_policies,
         vulnerability_management_policy: vulnerability_management_policies,
         pipeline_execution_schedule_policy: pipeline_execution_schedule_policies
       )
     end
 
-    let(:scan_result_policies) { build_list(:scan_result_policy, 2) + [build(:scan_result_policy, active: false)] }
+    let(:approval_policies) { build_list(:approval_policy, 2) + [build(:approval_policy, active: false)] }
     let(:scan_execution_policies) do
       build_list(:scan_execution_policy, 2) + [build(:scan_execution_policy, active: false)]
     end
@@ -35,10 +35,11 @@ RSpec.describe Security::PersistSecurityPoliciesWorker, '#perform', feature_cate
     end
 
     it_behaves_like 'an idempotent worker' do
-      subject(:perform) { perform_multiple(policy_configuration.id) }
+      let(:params) { {} }
+      subject(:perform) { perform_multiple([policy_configuration.id, params]) }
 
       context 'when policy is empty' do
-        let(:scan_result_policies) { [] }
+        let(:approval_policies) { [] }
         let(:scan_execution_policies) { [] }
         let(:pipeline_execution_policies) { [] }
         let(:vulnerability_management_policies) { [] }
@@ -59,20 +60,42 @@ RSpec.describe Security::PersistSecurityPoliciesWorker, '#perform', feature_cate
         end
       end
 
-      describe 'cache eviction' do
-        let(:config) { spy }
+      context 'when force_resync is true' do
+        let(:params) { { 'force_resync' => true } }
 
+        it 'calls PersistPolicyService for each policy type with expected arguments' do
+          [
+            [policy_configuration.scan_result_policies, :approval_policy],
+            [policy_configuration.scan_execution_policy, :scan_execution_policy],
+            [policy_configuration.pipeline_execution_policy, :pipeline_execution_policy],
+            [policy_configuration.vulnerability_management_policy, :vulnerability_management_policy],
+            [policy_configuration.pipeline_execution_schedule_policy, :pipeline_execution_schedule_policy]
+          ].each do |policies, policy_type|
+            expect(Security::SecurityOrchestrationPolicies::PersistPolicyService)
+              .to receive(:new)
+                .exactly(IdempotentWorkerHelper::WORKER_EXEC_TIMES).with(
+                  policy_configuration: policy_configuration,
+                  policies: policies,
+                  policy_type: policy_type,
+                  force_resync: true
+                ).and_call_original
+          end
+
+          perform
+        end
+      end
+
+      describe 'cache eviction' do
         before do
           allow(Security::OrchestrationPolicyConfiguration)
-            .to receive(:find_by_id).with(policy_configuration.id).and_return(config)
-
+            .to receive(:find_by_id).with(policy_configuration.id).and_return(policy_configuration)
           allow(Gitlab::AppJsonLogger).to receive(:debug)
         end
 
         it 'evicts policy cache' do
-          perform
+          expect(policy_configuration).to receive(:invalidate_policy_yaml_cache).at_least(:once)
 
-          expect(config).to have_received(:invalidate_policy_yaml_cache).at_least(:once)
+          perform
         end
       end
 

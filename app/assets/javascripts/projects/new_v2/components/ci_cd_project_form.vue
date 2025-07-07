@@ -8,23 +8,34 @@ export default {
     MultiStepFormTemplate,
   },
   props: {
-    title: {
-      type: String,
-      required: true,
+    option: {
+      type: Object,
+      required: false,
+      default: () => ({}),
     },
   },
 };
 </script>
 
 <template>
-  <multi-step-form-template :title="title" :current-step="2" :steps-total="2">
+  <multi-step-form-template :title="option.title" :current-step="2" :steps-total="2">
     <template #next>
-      <gl-button category="primary" variant="confirm" size="medium" :disabled="true">
+      <gl-button
+        category="primary"
+        variant="confirm"
+        :disabled="true"
+        data-testid="create-cicd-project-button"
+      >
         {{ __('Create project') }}
       </gl-button>
     </template>
     <template #back>
-      <gl-button category="primary" variant="default" size="medium">
+      <gl-button
+        category="primary"
+        variant="default"
+        data-testid="create-cicd-project-back-button"
+        @click="$emit('back')"
+      >
         {{ __('Go back') }}
       </gl-button>
     </template>

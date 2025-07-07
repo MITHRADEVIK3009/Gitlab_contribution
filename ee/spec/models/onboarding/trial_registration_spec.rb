@@ -5,12 +5,6 @@ require 'spec_helper'
 RSpec.describe Onboarding::TrialRegistration, type: :undefined, feature_category: :onboarding do
   subject { described_class }
 
-  describe '.company_form_type' do
-    subject { described_class.company_form_type }
-
-    it { is_expected.to eq('trial') }
-  end
-
   describe '.tracking_label' do
     subject { described_class.tracking_label }
 
@@ -41,8 +35,18 @@ RSpec.describe Onboarding::TrialRegistration, type: :undefined, feature_category
     it { is_expected.to be_nil }
   end
 
-  describe '.show_company_form_illustration?' do
-    it { is_expected.to be_show_company_form_illustration }
+  describe '.show_company_form_footer?' do
+    subject { described_class.show_company_form_footer? }
+
+    it { is_expected.to be(false) }
+  end
+
+  describe '.learn_gitlab_redesign?' do
+    it { is_expected.to be_learn_gitlab_redesign }
+  end
+
+  describe '.show_company_form_side_column?' do
+    it { is_expected.not_to be_show_company_form_side_column }
   end
 
   describe '.redirect_to_company_form?' do

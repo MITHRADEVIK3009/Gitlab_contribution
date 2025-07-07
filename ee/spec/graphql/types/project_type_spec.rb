@@ -22,21 +22,22 @@ RSpec.describe GitlabSchema.types['Project'], feature_category: :shared do
   it 'includes the ee specific fields' do
     expected_fields = %w[
       security_training_providers vulnerabilities vulnerability_scanners requirement_states_count
-      vulnerability_severities_count packages compliance_frameworks vulnerabilities_count_by_day
+      vulnerability_severities_count packages compliance_frameworks security_policies vulnerabilities_count_by_day
       security_dashboard_path iterations iteration_cadences repository_size_excess actual_repository_size_limit
       code_coverage_summary api_fuzzing_ci_configuration corpuses path_locks incident_management_escalation_policies
       incident_management_escalation_policy vulnerability_management_policies
-      scan_execution_policies pipeline_execution_policies approval_policies
+      scan_execution_policies pipeline_execution_policies pipeline_execution_schedule_policies approval_policies
       security_policy_project security_training_urls vulnerability_images only_allow_merge_if_all_status_checks_passed
       security_policy_project_linked_projects security_policy_project_linked_namespaces
       dependencies merge_requests_disable_committers_approval has_jira_vulnerability_issue_creation_enabled
       ci_upstream_project_subscriptions ci_downstream_project_subscriptions ci_subscriptions_projects ci_subscribed_projects
-      ai_agents ai_agent ai_xray_reports duo_features_enabled components
-      runner_cloud_provisioning google_cloud_artifact_registry_repository marked_for_deletion_on
-      is_adjourned_deletion_enabled permanent_deletion_date ai_metrics ai_usage_data ai_user_metrics saved_reply
+      ai_agents ai_agent ai_xray_reports duo_features_enabled components runner_cloud_provisioning
+      google_cloud_artifact_registry_repository ai_metrics ai_usage_data ai_user_metrics saved_reply
       merge_trains pending_member_approvals observability_logs_links observability_metrics_links
       observability_traces_links dependencies security_exclusions security_exclusion
       compliance_standards_adherence target_branch_rules duo_workflow_status_check component_usages
+      vulnerability_archives component_versions vulnerability_statistic analyzer_statuses
+      compliance_requirement_statuses duo_agentic_chat_available container_scanning_for_registry_enabled
     ]
 
     expect(described_class).to include_graphql_fields(*expected_fields)
@@ -90,16 +91,55 @@ RSpec.describe GitlabSchema.types['Project'], feature_category: :shared do
     let_it_be(:security_setting) { create(:project_security_setting, secret_push_protection_enabled: true) }
     let_it_be(:project) { security_setting.project }
 
-    describe 'secret_push_protection_enabled' do
-      where(:user_role, :licensed_feature, :expected) do
-        :guest     | true  | nil
-        :developer | true  | true
-        :developer | false | nil
+    %w[secretPushProtectionEnabled preReceiveSecretDetectionEnabled].each do |field_name|
+      describe field_name.underscore do
+        where(:user_role, :licensed_feature, :expected) do
+          :guest     | true  | nil
+          :developer | true  | true
+          :developer | false | nil
+        end
+
+        with_them do
+          before do
+            stub_licensed_features(secret_push_protection: licensed_feature)
+            project.add_role(user, user_role)
+          end
+
+          let(:query) do
+            %(
+              query {
+                project(fullPath: "#{project.full_path}") {
+                  #{field_name}
+                }
+              }
+            )
+          end
+
+          subject(:response) { GitlabSchema.execute(query, context: { current_user: user }).as_json }
+
+          it "returns the expected value for #{field_name}" do
+            value = response.dig('data', 'project', field_name)
+            expect(value).to eq(expected)
+          end
+        end
+      end
+    end
+  end
+
+  describe 'container scanning for_registry enabled' do
+    describe 'container_scanning_for_registry_enabled' do
+      where(:enabled, :user_role, :expected) do
+        true  | :guest     | nil
+        true  | :developer | true
+        false | :guest     | nil
+        false | :developer | false
       end
 
       with_them do
+        let!(:security_setting) { create(:project_security_setting, container_scanning_for_registry_enabled: enabled) }
+        let!(:project) { security_setting.project }
+
         before do
-          stub_licensed_features(secret_push_protection: licensed_feature)
           project.add_role(user, user_role)
         end
 
@@ -107,7 +147,7 @@ RSpec.describe GitlabSchema.types['Project'], feature_category: :shared do
           %(
             query {
               project(fullPath: "#{project.full_path}") {
-                secretPushProtectionEnabled
+                containerScanningForRegistryEnabled
               }
             }
           )
@@ -115,9 +155,9 @@ RSpec.describe GitlabSchema.types['Project'], feature_category: :shared do
 
         subject(:response) { GitlabSchema.execute(query, context: { current_user: user }).as_json }
 
-        it 'returns the expected secret_push_protection_enabled value' do
-          secret_push_protection_enabled = response.dig('data', 'project', 'secretPushProtectionEnabled')
-          expect(secret_push_protection_enabled).to eq(expected)
+        it 'returns the expected container_scanning_for_registry_enabled value' do
+          container_scanning_for_registry_enabled = response.dig('data', 'project', 'containerScanningForRegistryEnabled')
+          expect(container_scanning_for_registry_enabled).to eq(expected)
         end
       end
     end
@@ -319,7 +359,6 @@ RSpec.describe GitlabSchema.types['Project'], feature_category: :shared do
         :target_branches,
         :state,
         :draft,
-        :approved,
         :labels,
         :label_name,
         :before,
@@ -451,6 +490,97 @@ RSpec.describe GitlabSchema.types['Project'], feature_category: :shared do
 
       it 'returns nil' do
         results = search_results.dig('data', 'project', 'vulnerabilityIdentifierSearch')
+        expect(results).to be_nil
+      end
+    end
+  end
+
+  describe 'analyzer_statuses' do
+    let_it_be(:project) { create(:project, :with_analyzer_statuses) }
+    let_it_be(:user) { create(:user) }
+
+    where(:user_role, :licensed_feature, :data_expected) do
+      :guest      | false | false
+      :guest      | true  | false
+      :developer  | false | false
+      :developer  | true  | true
+      :reporter   | false | false
+      :reporter   | true  | false
+      :maintainer | false | false
+      :maintainer | true  | true
+      :owner      | false | false
+      :owner      | true  | true
+    end
+
+    with_them do
+      let(:query) do
+        <<~GQL
+          query {
+            project(fullPath: "#{project.full_path}") {
+              analyzerStatuses {
+                status
+                analyzerType
+              }
+            }
+          }
+        GQL
+      end
+
+      before do
+        stub_licensed_features(security_inventory: licensed_feature)
+        project.add_role(user, user_role)
+      end
+
+      subject(:search_results) do
+        GitlabSchema.execute(query, context: { current_user: user }).as_json
+      end
+
+      it 'returns data only when expected' do
+        results = search_results.dig('data', 'project', 'analyzerStatuses')
+        expect(results.present?).to be(data_expected)
+      end
+    end
+  end
+
+  describe 'vulnerability_statistic' do
+    subject(:search_results) do
+      GitlabSchema.execute(query, context: { current_user: user }).as_json
+    end
+
+    let_it_be(:group) { create(:group) }
+    let_it_be(:project) { create(:project, :with_vulnerability_statistic, group: group) }
+    let_it_be(:user) { create(:user) }
+
+    let(:query) do
+      <<~GQL
+        query {
+          project(fullPath: "#{project.full_path}") {
+            vulnerabilityStatistic {
+              updatedAt
+            }
+          }
+        }
+      GQL
+    end
+
+    before do
+      group.add_maintainer(user)
+    end
+
+    context 'when feature is available' do
+      it 'returns data' do
+        stub_licensed_features(security_inventory: true)
+
+        results = search_results.dig('data', 'project', 'vulnerabilityStatistic')
+        expect(results.present?).to be(true)
+      end
+    end
+
+    context 'when feature is not available' do
+      it 'returns nil' do
+        stub_licensed_features(security_inventory: false)
+
+        results = search_results.dig('data', 'project', 'vulnerabilityStatistic')
         expect(results).to be_nil
       end
     end
@@ -740,7 +870,7 @@ RSpec.describe GitlabSchema.types['Project'], feature_category: :shared do
   describe 'dora field' do
     subject { described_class.fields['dora'] }
 
-    it { is_expected.to have_graphql_type(Types::DoraType) }
+    it { is_expected.to have_graphql_type(::Types::Analytics::Dora::DoraType) }
   end
 
   describe 'vulnerability_images' do
@@ -844,84 +974,79 @@ RSpec.describe GitlabSchema.types['Project'], feature_category: :shared do
     it { is_expected.to have_graphql_type(::Types::Ci::RunnerCloudProvisioningType) }
   end
 
-  describe 'project adjourned deletion fields', feature_category: :groups_and_projects do
-    let_it_be(:pending_delete_project) { create(:project, marked_for_deletion_at: Time.current) }
+  describe 'component_versions' do
+    subject { described_class.fields['componentVersions'] }
 
-    let_it_be(:query) do
+    it { is_expected.to have_non_null_graphql_type(Types::Sbom::ComponentVersionType.connection_type) }
+    it { is_expected.to have_graphql_resolver(::Resolvers::Sbom::ComponentVersionResolver) }
+
+    it { is_expected.to include_graphql_arguments(:component_name) }
+  end
+
+  describe 'container_protection_tag_rules' do
+    let(:query) do
       %(
         query {
-          project(fullPath: "#{pending_delete_project.full_path}") {
-            markedForDeletionOn
-            isAdjournedDeletionEnabled
-            permanentDeletionDate
+          project(fullPath: "#{project.full_path}") {
+            containerProtectionTagRules {
+              nodes {
+                id
+                tagNamePattern
+                minimumAccessLevelForPush
+                minimumAccessLevelForDelete
+              }
+            }
           }
         }
       )
     end
 
+    before_all do
+      create(:container_registry_protection_tag_rule, :immutable,
+        project: project,
+        tag_name_pattern: 'immutable-1'
+      )
+
+      create(:container_registry_protection_tag_rule,
+        project: project,
+        minimum_access_level_for_push: Gitlab::Access::MAINTAINER,
+        minimum_access_level_for_delete: Gitlab::Access::OWNER,
+        tag_name_pattern: 'mutable'
+      )
+
+      create(:container_registry_protection_tag_rule, :immutable,
+        project: project,
+        tag_name_pattern: 'immutable-2'
+      )
+    end
+
     before do
-      pending_delete_project.add_developer(user)
+      project.add_maintainer(user)
     end
 
-    subject(:project_data) do
-      result = GitlabSchema.execute(query, context: { current_user: user }).as_json
-      {
-        marked_for_deletion_on: result.dig('data', 'project', 'markedForDeletionOn'),
-        is_adjourned_deletion_enabled: result.dig('data', 'project', 'isAdjournedDeletionEnabled'),
-        permanent_deletion_date: result.dig('data', 'project', 'permanentDeletionDate')
-      }
+    subject do
+      GitlabSchema.execute(query, context: { current_user: user }).as_json
+        .dig('data', 'project', 'containerProtectionTagRules', 'nodes')
     end
 
-    context 'with adjourned deletion disabled' do
+    context 'when license for container_registry_immutable_tag_rules is disabled' do
+      it { is_expected.to have_attributes(size: 1).and satisfy { |nodes| nodes.first['tagNamePattern'] == 'mutable' } }
+    end
+
+    context 'when license for container_registry_immutable_tag_rules is enabled' do
       before do
-        allow_next_found_instance_of(Project) do |project|
-          allow(project).to receive(:adjourned_deletion?).and_return(false)
-        end
+        stub_licensed_features(container_registry_immutable_tag_rules: true)
       end
 
-      it 'marked_for_deletion_on returns nil' do
-        expect(project_data[:marked_for_deletion_on]).to be_nil
-      end
-
-      it 'is_adjourned_deletion_enabled returns false' do
-        expect(project_data[:is_adjourned_deletion_enabled]).to be false
-      end
-
-      it 'permanent_deletion_date returns nil' do
-        expect(project_data[:permanent_deletion_date]).to be_nil
-      end
+      it { is_expected.to have_attributes(size: 3).and satisfy { |nodes| nodes.first['tagNamePattern'] == 'mutable' } }
     end
 
-    context 'with adjourned deletion enabled' do
+    context 'when the feature container_registry_immutable_tags is disabled' do
       before do
-        allow_next_found_instance_of(Project) do |project|
-          allow(project).to receive(:adjourned_deletion?).and_return(true)
-        end
+        stub_feature_flags(container_registry_immutable_tags: false)
       end
 
-      it 'marked_for_deletion_on returns correct date' do
-        marked_for_deletion_on_time = Time.zone.parse(project_data[:marked_for_deletion_on])
-
-        expect(marked_for_deletion_on_time).to eq(pending_delete_project.marked_for_deletion_at.iso8601)
-      end
-
-      it 'is_adjourned_deletion_enabled returns true' do
-        expect(project_data[:is_adjourned_deletion_enabled]).to be true
-      end
-
-      it 'permanent_deletion_date returns correct date' do
-        expect(project_data[:permanent_deletion_date]).to eq(pending_delete_project.permanent_deletion_date(Time.now.utc).strftime('%F'))
-      end
-    end
-
-    context 'with adjourned deletion enabled globally' do
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
-      end
-
-      it 'returns correct date for permanent_deletion_date field' do
-        expect(project_data[:permanent_deletion_date]).to eq(pending_delete_project.permanent_deletion_date(Time.now.utc).strftime('%F'))
-      end
+      it { is_expected.to have_attributes(size: 1).and satisfy { |nodes| nodes.first['tagNamePattern'] == 'mutable' } }
     end
   end
 end

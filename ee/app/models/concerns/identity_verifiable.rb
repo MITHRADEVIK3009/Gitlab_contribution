@@ -19,6 +19,7 @@ module IdentityVerifiable
   LOW_RISK_USER_METHODS = %w[email].freeze
   ACTIVE_USER_METHODS = %w[phone].freeze
   IDENTITY_VERIFICATION_RELEASE_DATE = Date.new(2024, 5, 30)
+  IDENTITY_VERIFICATION_FOR_OSS_FROM_DATE = Date.new(2025, 7, 1)
 
   def signup_identity_verification_enabled?
     return false unless ::Gitlab::Saas.feature_available?(:identity_verification)
@@ -66,9 +67,9 @@ module IdentityVerifiable
   end
 
   def identity_verified?
-    return bot_identity_verified? unless human?
     return true unless identity_verification_enabled?
-    return true if created_at < IDENTITY_VERIFICATION_RELEASE_DATE
+    return true unless created_after_require_identity_verification_release_day?
+    return bot_identity_verified? unless human?
 
     # Allow an existing credit card validation to override the identity verification state if
     # credit_card is not a required verification method.
@@ -116,7 +117,11 @@ module IdentityVerifiable
   def identity_verification_exempt?
     return true if risk_profile.identity_verification_exempt?
     return true if enterprise_user?
-    return true if belongs_to_paid_namespace?(exclude_trials: true)
+
+    # We need identity check for OSS plans to prevent abuse.
+    plans = ::Plan::PAID_HOSTED_PLANS
+    plans = plans.without(::Plan::OPEN_SOURCE) if id_check_for_oss_enabled?
+    return true if belongs_to_paid_namespace?(plans: plans, exclude_trials: true)
 
     false
   end
@@ -261,18 +266,27 @@ module IdentityVerifiable
     created_top_level_group_count >= ::Gitlab::CurrentSettings.unverified_account_group_creation_limit
   end
 
+  def created_after_require_identity_verification_release_day?
+    created_at >= IDENTITY_VERIFICATION_RELEASE_DATE
+  end
+
+  def id_check_for_oss_enabled?
+    Feature.enabled?(:id_check_for_oss, self) && created_after_require_identity_verification_for_oss?
+  end
+
+  def created_after_require_identity_verification_for_oss?
+    created_at >= IDENTITY_VERIFICATION_FOR_OSS_FROM_DATE
+  end
+
   def bot_identity_verified?
     return true unless project_bot?
 
     member = members.first
     return true if member && member.source.root_ancestor.actual_plan.paid_excluding_trials?
 
-    if created_by
-      return false if created_by.banned?
+    return false unless created_by.present?
+    return false if created_by.banned?
 
-      return created_by.identity_verified?
-    end
-
-    !created_after_require_identity_verification_release_day?
+    created_by.identity_verified?
   end
 end

@@ -31,7 +31,7 @@ RSpec.shared_examples 'anthropic client' do
   let(:default_body_params) do
     {
       prompt: "anything",
-      model: ::Gitlab::Llm::Concerns::AvailableModels::CLAUDE_2_1,
+      model: ::Gitlab::Llm::Concerns::AvailableModels::CLAUDE_3_5_SONNET,
       max_tokens_to_sample: described_class::DEFAULT_MAX_TOKENS,
       temperature: described_class::DEFAULT_TEMPERATURE
     }
@@ -57,8 +57,7 @@ RSpec.shared_examples 'anthropic client' do
   let(:ai_gateway_url) { 'https://cloud.example.com/ai' }
 
   before do
-    stub_env('AI_GATEWAY_URL', ai_gateway_url)
-
+    Ai::Setting.instance.update!(ai_gateway_url: ai_gateway_url)
     available_service_data = instance_double(CloudConnector::BaseAvailableServiceData, name: service_name,
       access_token: api_key)
     allow(::CloudConnector::AvailableServices).to receive(:find_by_name).with(service_name)
@@ -197,7 +196,7 @@ RSpec.shared_examples 'anthropic client' do
       let(:expected_request_body) do
         {
           prompt: "anything",
-          model: ::Gitlab::Llm::Concerns::AvailableModels::CLAUDE_2_1,
+          model: ::Gitlab::Llm::Concerns::AvailableModels::CLAUDE_3_5_SONNET,
           max_tokens_to_sample: described_class::DEFAULT_MAX_TOKENS,
           temperature: options[:temperature]
         }
@@ -216,12 +215,6 @@ RSpec.shared_examples 'anthropic client' do
       it 'does not pass stream: true as we do not want to retrieve SSE events' do
         expect(complete.parsed_response).to eq(expected_response)
       end
-    end
-
-    context 'when the API key is not present' do
-      let(:api_key) { nil }
-
-      it { is_expected.to be_nil }
     end
   end
 
@@ -377,29 +370,13 @@ RSpec.shared_examples 'anthropic client' do
         end
       end
     end
-
-    context 'when the API key is not present' do
-      let(:api_key) { nil }
-
-      it 'does not provide stream response' do
-        expect do |b|
-          described_class.new(user, unit_primitive: unit_primitive).stream(prompt: 'anything', **options, &b)
-        end.not_to yield_with_args
-      end
-
-      it 'returns nil' do
-        expect(
-          described_class.new(user, unit_primitive: unit_primitive).stream(prompt: 'anything', **options)
-        ).to be_nil
-      end
-    end
   end
 
   describe '#messages_complete' do
     let(:messages_body_params) do
       {
         messages: 'anything',
-        model: ::Gitlab::Llm::Concerns::AvailableModels::CLAUDE_2_1,
+        model: ::Gitlab::Llm::Concerns::AvailableModels::CLAUDE_3_5_SONNET,
         max_tokens: described_class::DEFAULT_MAX_TOKENS,
         temperature: described_class::DEFAULT_TEMPERATURE
       }
@@ -548,7 +525,7 @@ RSpec.shared_examples 'anthropic client' do
       let(:expected_request_body) do
         {
           messages: 'anything',
-          model: ::Gitlab::Llm::Concerns::AvailableModels::CLAUDE_2_1,
+          model: ::Gitlab::Llm::Concerns::AvailableModels::CLAUDE_3_5_SONNET,
           max_tokens: described_class::DEFAULT_MAX_TOKENS,
           temperature: options[:temperature]
         }
@@ -579,19 +556,13 @@ RSpec.shared_examples 'anthropic client' do
         expect { messages_complete }.to raise_error { Gitlab::AiGateway::ForbiddenError }
       end
     end
-
-    context 'when the API key is not present' do
-      let(:api_key) { nil }
-
-      it { is_expected.to be_nil }
-    end
   end
 
   describe '#messages_stream' do
     let(:messages_body_params) do
       {
         messages: 'anything',
-        model: ::Gitlab::Llm::Concerns::AvailableModels::CLAUDE_2_1,
+        model: ::Gitlab::Llm::Concerns::AvailableModels::CLAUDE_3_5_SONNET,
         max_tokens: described_class::DEFAULT_MAX_TOKENS,
         temperature: described_class::DEFAULT_TEMPERATURE
       }
@@ -756,22 +727,6 @@ RSpec.shared_examples 'anthropic client' do
             described_class.new(user, unit_primitive: unit_primitive).messages_stream(messages: 'anything', **options)
           ).to eq("")
         end
-      end
-    end
-
-    context 'when the API key is not present' do
-      let(:api_key) { nil }
-
-      it 'does not provide stream response' do
-        expect do |b|
-          described_class.new(user, unit_primitive: unit_primitive).messages_stream(messages: 'anything', **options, &b)
-        end.not_to yield_with_args
-      end
-
-      it 'returns nil' do
-        expect(
-          described_class.new(user, unit_primitive: unit_primitive).messages_stream(messages: 'anything', **options)
-        ).to be_nil
       end
     end
   end

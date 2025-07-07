@@ -209,7 +209,6 @@ module EE
             ldap_users: distinct_count(::GroupMember.of_ldap_type.where(time_period), :user_id),
             value_stream_management_customized_group_stages: count(::Analytics::CycleAnalytics::Stage.where(custom: true)),
             projects_with_compliance_framework: count(::ComplianceManagement::ComplianceFramework::ProjectSettings),
-            custom_compliance_frameworks: count(::ComplianceManagement::Framework.where(time_period)),
             compliance_frameworks_with_pipeline: count(::ComplianceManagement::Framework.where.not(pipeline_configuration_full_path: nil).where(time_period)),
             ldap_servers: ldap_available_servers.size,
             ldap_group_sync_enabled: ldap_config_present_for_any_provider?(:group_base),
@@ -285,15 +284,6 @@ module EE
 
         def ldap_available_servers
           ::Gitlab::Auth::Ldap::Config.available_servers
-        end
-
-        override :available_integrations
-        def available_integrations
-          ::Integration.available_integration_names( # rubocop: disable UsageData/LargeTable -- not counting data
-            include_dev: false,
-            include_disabled: true,
-            include_blocked_by_settings: true
-          )
         end
 
         # rubocop:disable CodeReuse/ActiveRecord

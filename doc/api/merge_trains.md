@@ -5,22 +5,18 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 title: Merge Trains API
 ---
 
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
 
-Every API call for [merge train](../ci/pipelines/merge_trains.md) must be authenticated with at least the Developer [role](../user/permissions.md).
+- Tier: Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
 
-If a user is not a member of a project and the project is private, a `GET` request on that project returns a `404` status code.
+{{< /details >}}
 
-If Merge Trains is not available for the project, a `403` status code is returned.
+Use this API to interact with [merge trains](../ci/pipelines/merge_trains.md).
 
-## Merge Trains API pagination
+Prerequisites:
 
-By default, `GET` requests return 20 results at a time because the API results
-are paginated.
-
-For more information, see [pagination](rest/_index.md#pagination).
+- You must have at least the Developer role.
 
 ## List Merge Trains for a project
 
@@ -31,6 +27,9 @@ GET /projects/:id/merge_trains
 GET /projects/:id/merge_trains?scope=complete
 ```
 
+Use the `page` and `per_page` [pagination](rest/_index.md#offset-based-pagination) parameters to
+control the pagination of results.
+
 | Attribute | Type           | Required | Description |
 |-----------|----------------|----------|-------------|
 | `id`      | integer/string | Yes      | The ID or [URL-encoded path of the project](rest/_index.md#namespaced-paths). |
@@ -40,6 +39,11 @@ GET /projects/:id/merge_trains?scope=complete
 ```shell
 curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/projects/1/merge_trains"
 ```
+
+Returns:
+
+- `403: Forbidden` if Merge Trains are not available for the project
+- `404: Not Found` if the user is not a member of a private project
 
 Example response:
 
@@ -93,6 +97,9 @@ Get all merge requests added to a merge train for the requested target branch.
 GET /projects/:id/merge_trains/:target_branch
 ```
 
+Use the `page` and `per_page` [pagination](rest/_index.md#offset-based-pagination) parameters to
+control the pagination of results.
+
 Supported attributes:
 
 | Attribute       | Type           | Required | Description |
@@ -107,6 +114,11 @@ Example request:
 ```shell
 curl --request GET --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/projects/597/merge_trains/main"
 ```
+
+Returns:
+
+- `403: Forbidden` if Merge Trains are not available for the project
+- `404: Not Found` if the user is not a member of a private project
 
 Example response:
 
@@ -163,6 +175,9 @@ Get merge train information for the requested merge request.
 GET /projects/:id/merge_trains/merge_requests/:merge_request_iid
 ```
 
+Use the `page` and `per_page` [pagination](rest/_index.md#offset-based-pagination) parameters to
+control the pagination of results.
+
 Supported attributes:
 
 | Attribute           | Type           | Required | Description |
@@ -175,6 +190,11 @@ Example request:
 ```shell
 curl --request GET --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/projects/597/merge_trains/merge_requests/1"
 ```
+
+Returns:
+
+- `403: Forbidden` if Merge Trains are not available for the project
+- `404: Not Found` if the user is not a member of a private project
 
 Example response:
 
@@ -235,15 +255,20 @@ Supported attributes:
 |--------------------------|----------------|----------|-------------|
 | `id`                     | integer/string | Yes      | The ID or [URL-encoded path of the project](rest/_index.md#namespaced-paths). |
 | `merge_request_iid`      | integer        | Yes      | The internal ID of the merge request. |
+| `auto_merge`             | boolean        | No       | If true, the merge request is added to the merge train when the checks pass. When false or unspecified, the merge request is added directly to the merge train. |
 | `sha`                    | string         | No       | If present, the SHA must match the `HEAD` of the source branch, otherwise the merge fails. |
 | `squash`                 | boolean        | No       | If true, the commits are squashed into a single commit on merge. |
-| `when_pipeline_succeeds` | boolean        | No       | If true, the merge request is added to the merge train when the pipeline succeeds. When false or unspecified, the merge request is added directly to the merge train. |
+| `when_pipeline_succeeds` | boolean        | No       | [Deprecated](https://gitlab.com/gitlab-org/gitlab/-/issues/521290) in GitLab 17.11. Use `auto_merge` instead. |
 
 Example request:
 
 ```shell
 curl --request POST --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/projects/597/merge_trains/merge_requests/1"
 ```
+
+Returns:
+
+- `403: Forbidden` if Merge Trains are not available for the project
 
 Example response:
 

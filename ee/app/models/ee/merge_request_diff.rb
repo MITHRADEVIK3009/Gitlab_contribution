@@ -6,18 +6,13 @@ module EE
 
     prepended do
       include ::Geo::ReplicableModel
-      include ObjectStorable
       include ::Geo::VerifiableModel
 
       delegate(*::Geo::VerificationState::VERIFICATION_METHODS, to: :merge_request_diff_detail)
 
-      STORE_COLUMN = :external_diff_store
-
       with_replicator ::Geo::MergeRequestDiffReplicator
 
       has_one :merge_request_diff_detail, autosave: false, inverse_of: :merge_request_diff
-
-      after_save :save_verification_details
 
       scope :has_external_diffs, -> { with_files.where(stored_externally: true) }
       scope :project_id_in, ->(ids) { where(merge_request_id: ::MergeRequest.where(target_project_id: ids)) }

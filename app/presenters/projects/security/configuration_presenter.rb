@@ -15,7 +15,7 @@ module Projects
           auto_devops_path: auto_devops_settings_path(project),
           can_enable_auto_devops: can_enable_auto_devops?,
           features: features,
-          help_page_path: help_page_path('user/application_security/index.md'),
+          help_page_path: help_page_path('user/application_security/_index.md'),
           latest_pipeline_path: latest_pipeline_path,
           gitlab_ci_present: project.has_ci_config_file?,
           gitlab_ci_history_path: gitlab_ci_history_path,
@@ -24,6 +24,8 @@ module Projects
           secret_push_protection_available:
             Gitlab::CurrentSettings.current_application_settings.secret_push_protection_available,
           secret_push_protection_enabled: secret_push_protection_enabled,
+          validity_checks_available: validity_checks_available,
+          validity_checks_enabled: validity_checks_enabled,
           user_is_project_admin: user_is_project_admin?,
           secret_detection_configuration_path: secret_detection_configuration_path
         }
@@ -102,6 +104,8 @@ module Projects
         project.security_setting
       end
 
+      def validity_checks_available; end
+      def validity_checks_enabled; end
       def container_scanning_for_registry_enabled; end
       def secret_push_protection_enabled; end
       def secret_detection_configuration_path; end

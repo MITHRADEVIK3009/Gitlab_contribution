@@ -1,7 +1,7 @@
 import { GlDisclosureDropdownItem } from '@gitlab/ui';
 import { RouterLinkStub } from '@vue/test-utils';
 import { mountExtended } from 'helpers/vue_test_utils_helper';
-import { DETAILS_ROUTE_NAME } from 'ee/ci/secrets/constants';
+import { EDIT_ROUTE_NAME } from 'ee/ci/secrets/constants';
 import SecretActionsCell from 'ee/ci/secrets/components/secrets_table/secret_actions_cell.vue';
 
 describe('SecretActionsCell component', () => {
@@ -12,7 +12,8 @@ describe('SecretActionsCell component', () => {
   const createComponent = () => {
     wrapper = mountExtended(SecretActionsCell, {
       propsData: {
-        detailsRoute: { name: DETAILS_ROUTE_NAME, params: { key: 'secret_key' } },
+        editRoute: { name: EDIT_ROUTE_NAME, params: { secretName: 'SECRET_KEY' } },
+        secretName: 'SECRET_KEY',
       },
       stubs: {
         RouterLink: RouterLinkStub,
@@ -25,16 +26,16 @@ describe('SecretActionsCell component', () => {
   });
 
   it('shows the actions dropdown for the secret', () => {
-    expect(findSecretActionItems().length).toBe(3);
+    expect(findSecretActionItems().length).toBe(2);
   });
 
   it('shows the "Edit secret" action', () => {
     const action = findSecretActionItems().at(0);
 
-    expect(action.text()).toBe('Edit secret');
+    expect(action.text()).toBe('Edit');
     expect(action.findComponent(RouterLinkStub).props('to')).toMatchObject({
-      name: DETAILS_ROUTE_NAME,
-      params: { key: 'secret_key' },
+      name: EDIT_ROUTE_NAME,
+      params: { secretName: 'SECRET_KEY' },
     });
   });
 
@@ -42,11 +43,9 @@ describe('SecretActionsCell component', () => {
     const action = findSecretActionItems().at(1);
 
     expect(action.text()).toBe('Delete');
-  });
 
-  it('shows the "Revoke" action', () => {
-    const action = findSecretActionItems().at(2);
+    action.vm.$emit('action');
 
-    expect(action.text()).toBe('Revoke');
+    expect(wrapper.emitted('delete-secret')).toEqual([['SECRET_KEY']]);
   });
 });

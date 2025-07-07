@@ -8,7 +8,7 @@ import ModelVersionList from '~/ml/model_registry/components/model_version_list.
 import SearchableTable from '~/ml/model_registry/components/searchable_table.vue';
 import getModelVersionsQuery from '~/ml/model_registry/graphql/queries/get_model_versions.query.graphql';
 import EmptyState from '~/ml/model_registry/components/model_list_empty_state.vue';
-import { describeSkipVue3, SkipReason } from 'helpers/vue3_conditional';
+import ModelVersionsTable from '~/ml/model_registry/components/model_versions_table.vue';
 
 import {
   emptyModelVersionsQuery,
@@ -18,13 +18,7 @@ import {
 
 Vue.use(VueApollo);
 
-const skipReason = new SkipReason({
-  name: 'ModelVersionList',
-  reason: 'OOM on the worker',
-  issue: 'https://gitlab.com/gitlab-org/gitlab/-/issues/458413',
-});
-
-describeSkipVue3(skipReason, () => {
+describe('ModelVersionList', () => {
   let wrapper;
   let apolloProvider;
 
@@ -124,16 +118,20 @@ describeSkipVue3(skipReason, () => {
       await waitForPromises();
     });
 
+    it('passes ModelVersionTable to table prop', () => {
+      expect(findSearchableTable().props('table')).toBe(ModelVersionsTable);
+    });
+
     it('calls query only once on setup', () => {
       expect(resolver).toHaveBeenCalledTimes(1);
     });
 
     it('Passes items to table', () => {
-      expect(findSearchableTable().props('modelVersions')).toEqual(graphqlModelVersions);
+      expect(findSearchableTable().props('items')).toEqual(graphqlModelVersions);
     });
 
     it('displays version rows', () => {
-      expect(findSearchableTable().props('modelVersions')).toHaveLength(2);
+      expect(findSearchableTable().props('items')).toHaveLength(2);
     });
 
     it('search is displayed', () => {

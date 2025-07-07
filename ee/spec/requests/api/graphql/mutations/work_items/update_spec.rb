@@ -667,9 +667,9 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
     end
   end
 
-  context 'with status widget input' do
-    let(:new_status) { 'FAILED' }
-    let(:input) { { 'statusWidget' => { 'status' => new_status } } }
+  context 'with verification status widget input' do
+    let(:new_verification_status) { 'FAILED' }
+    let(:input) { { 'verificationStatusWidget' => { 'verification_status' => new_verification_status } } }
 
     let_it_be_with_refind(:work_item) { create(:work_item, :satisfied_status, project: project) }
 
@@ -678,8 +678,8 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
         workItem {
           widgets {
             type
-            ... on WorkItemWidgetStatus {
-              status
+            ... on WorkItemWidgetVerificationStatus {
+              verificationStatus
             }
           }
         }
@@ -687,9 +687,9 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
       FIELDS
     end
 
-    def work_item_status
+    def work_item_verification_status
       state = work_item.requirement&.last_test_report_state
-      ::WorkItems::Widgets::Status::STATUS_MAP[state]
+      ::WorkItems::Widgets::VerificationStatus::STATUS_MAP[state]
     end
 
     context 'when requirements is unlicensed' do
@@ -700,7 +700,7 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
       end
 
       it_behaves_like 'work item is not updated' do
-        let(:work_item_change) { -> { work_item_status } }
+        let(:work_item_change) { -> { work_item_verification_status } }
       end
     end
 
@@ -712,13 +712,13 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
       context 'when user has permissions to admin a work item' do
         let(:current_user) { reporter }
 
-        it_behaves_like 'update work item status widget'
+        it_behaves_like 'update work item verification status widget'
 
         context 'when the work item has synced epic' do
           let_it_be(:work_item) { synced_epic.work_item }
 
           it_behaves_like 'work item is not updated' do
-            let(:work_item_change) { -> { work_item_status } }
+            let(:work_item_change) { -> { work_item_verification_status } }
           end
         end
 
@@ -727,33 +727,33 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
           # it can't be directly set that way
 
           let(:input) do
-            { 'statusWidget' => { 'status' => 'UNVERIFIED' } }
+            { 'verificationStatusWidget' => { 'verificationStatus' => 'UNVERIFIED' } }
           end
 
           it "does not update the work item's status" do
             # due to 'passed' internally and 'satisfied' externally, map it here
-            expect(work_item_status).to eq("satisfied")
+            expect(work_item_verification_status).to eq("satisfied")
 
             expect do
               post_graphql_mutation(mutation, current_user: current_user)
               work_item.reload
-            end.not_to change { work_item_status }
+            end.not_to change { work_item_verification_status }
 
-            expect(work_item_status).to eq("satisfied")
+            expect(work_item_verification_status).to eq("satisfied")
           end
         end
       end
 
       it_behaves_like 'work item is not updated' do
         let(:current_user) { guest }
-        let(:work_item_change) { -> { work_item_status } }
+        let(:work_item_change) { -> { work_item_verification_status } }
       end
 
       context 'when the user does not have permission to update the work item' do
         let(:current_user) { guest }
 
         it_behaves_like 'work item is not updated' do
-          let(:work_item_change) { -> { work_item_status } }
+          let(:work_item_change) { -> { work_item_verification_status } }
         end
 
         context 'when a base attribute is present' do
@@ -1007,7 +1007,7 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
 
     context 'when updating parent' do
       let_it_be(:work_item_epic, reload: true) { create(:work_item, :epic_with_legacy_epic, namespace: group) }
-      let_it_be(:work_item_issue, reload: true) do
+      let_it_be_with_refind(:work_item_issue) do
         create(:work_item, :issue, project: project, due_date: 2.days.from_now, start_date: 2.days.ago)
       end
 
@@ -1066,13 +1066,13 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
           create(:parent_link, work_item: work_item_epic, work_item_parent: existing_parent, relative_position: 10)
         end
 
-        let_it_be(:work_item_issue_link) do
-          create(:parent_link, work_item: work_item_issue, work_item_parent: existing_parent, relative_position: 20)
+        let_it_be_with_refind(:work_item_issue_link) do
+          create(:parent_link, :with_epic_issue, work_item: work_item_issue, work_item_parent: existing_parent,
+            relative_position: 20)
         end
 
         before do
           work_item_epic.synced_epic.update!(parent: existing_parent.synced_epic)
-          create(:epic_issue, epic: existing_parent.synced_epic, issue: work_item_issue)
         end
 
         it 'syncs with legacy epic if child is epic' do
@@ -1205,6 +1205,100 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
           end
         end
       end
+    end
+  end
+
+  context 'with custom fields widget input' do
+    include_context 'with group configured with custom fields'
+
+    let_it_be(:project) { create(:project, group: group, reporters: [reporter]) }
+    let_it_be(:work_item) { create(:work_item, work_item_type: issue_type, project: project) }
+
+    let(:fields) { 'workItem { id }' }
+    let(:input) do
+      {
+        'customFieldsWidget' => [
+          { 'customFieldId' => global_id_of(text_field), 'textValue' => 'some text' },
+          { 'customFieldId' => global_id_of(select_field), 'selectedOptionIds' => [
+            global_id_of(select_option_1)
+          ] }
+        ]
+      }
+    end
+
+    before do
+      stub_licensed_features(custom_fields: true)
+    end
+
+    it 'updates the custom fields' do
+      existing_text_value = create(
+        :work_item_text_field_value, work_item: work_item, custom_field: text_field, value: 'old text'
+      )
+
+      post_graphql_mutation(mutation, current_user: reporter)
+
+      expect(response).to have_gitlab_http_status(:success)
+
+      expect(existing_text_value.reload.value).to eq('some text')
+      expect(WorkItems::SelectFieldValue.last).to have_attributes(
+        work_item_id: work_item.id,
+        custom_field_id: select_field.id,
+        custom_field_select_option_id: select_option_1.id
+      )
+    end
+  end
+
+  context 'with status widget input' do
+    let_it_be(:task_type) { create(:work_item_type, :task) }
+    let_it_be(:work_item) { create(:work_item, work_item_type: task_type, project: project) }
+
+    let(:status) { build(:work_item_system_defined_status, :in_progress) }
+    let(:status_gid) { status.to_gid.to_s }
+    let(:expected_error_message) { 'Following widget keys are not supported by Task type: [:status_widget]' }
+
+    let(:current_user) { reporter }
+    let(:fields) { 'workItem { id }' }
+    let(:input) do
+      {
+        'statusWidget' => {
+          'status' => status_gid
+        }
+      }
+    end
+
+    it_behaves_like 'work item mutation with status widget with error'
+
+    context 'when work_item_status feature is licensed' do
+      before do
+        stub_licensed_features(work_item_status: true)
+      end
+
+      it_behaves_like 'successful work item mutation with status widget'
+
+      context 'when current_status exists' do
+        let_it_be(:current_status) { create(:work_item_current_status, work_item: work_item) }
+
+        it_behaves_like 'successful work item mutation with status widget'
+
+        context 'when input is nil' do
+          let(:status_gid) { nil }
+          let(:status) { current_status.status } # status is unchanged because we cannot set status to nil
+
+          it_behaves_like 'successful work item mutation with status widget'
+        end
+      end
+
+      context 'with custom status' do
+        let!(:lifecycle) do
+          create(:work_item_custom_lifecycle, namespace: group, work_item_types: [work_item.work_item_type])
+        end
+
+        let(:status) { create(:work_item_custom_status, name: 'In review', lifecycles: [lifecycle]) }
+
+        it_behaves_like 'successful work item mutation with status widget'
+      end
+
+      it_behaves_like 'work item status widget mutation rejects invalid inputs'
     end
   end
 

@@ -1,5 +1,4 @@
 import {
-  addIdsToPolicy,
   assignSecurityPolicyProjectAsync,
   doesFileExist,
   getPolicyLimitDetails,
@@ -28,10 +27,10 @@ import {
   policyToYaml,
   parseAllowDenyLicenseList,
   findItemsIntersection,
-  mapYamlApproversActionsFormatToEditorFormat,
   mapComponentLicenseFormatToYaml,
   parseExceptionsStringToItems,
   splitItemsByCommaOrSpace,
+  getHostname,
 } from 'ee/security_orchestration/components/policy_editor/utils';
 import { DEFAULT_ASSIGNED_POLICY_PROJECT } from 'ee/security_orchestration/constants';
 import createPolicyProjectAsync from 'ee/security_orchestration/graphql/mutations/create_policy_project_async.mutation.graphql';
@@ -40,7 +39,7 @@ import { gqClient } from 'ee/security_orchestration/utils';
 import createMergeRequestMutation from '~/graphql_shared/mutations/create_merge_request.mutation.graphql';
 import { visitUrl } from '~/lib/utils/url_utility';
 import {
-  mockDastScanExecutionManifest,
+  mockDastScanExecutionManifestWithoutType,
   mockDastScanExecutionObject,
 } from 'ee_jest/security_orchestration/mocks/mock_scan_execution_policy_data';
 import { POLICY_TYPE_COMPONENT_OPTIONS } from 'ee/security_orchestration/components/constants';
@@ -115,19 +114,6 @@ const mockApolloQueryResponse = (nodes = []) => {
     });
   };
 };
-
-describe('addIdsToPolicy', () => {
-  it('adds ids to a policy with actions and rules', () => {
-    expect(addIdsToPolicy({ actions: [{}], rules: [{}] })).toStrictEqual({
-      actions: [{ id: 'action_0' }],
-      rules: [{ id: 'rule_0' }],
-    });
-  });
-
-  it('does not add ids to a policy with no actions and no rules', () => {
-    expect(addIdsToPolicy({ name: 'the best' })).toStrictEqual({ name: 'the best' });
-  });
-});
 
 describe('removeIdsFromPolicy', () => {
   it('removes ids from a policy with actions and rules', () => {
@@ -581,15 +567,11 @@ describe('mapBranchesToExceptions', () => {
     const { urlParameter } = policyType;
     it('returns policy object as yaml', () => {
       expect(policyToYaml(mockDastScanExecutionObject, urlParameter)).toBe(
-        mockDastScanExecutionManifest,
+        mockDastScanExecutionManifestWithoutType(urlParameter),
       );
     });
 
     it('returns policy object as yaml with type wrapper', () => {
-      window.gon.features = {
-        securityPoliciesNewYamlFormat: true,
-      };
-
       expect(policyToYaml(mockDastScanExecutionObject, urlParameter)).toBe(`${urlParameter}:
   - name: Scheduled Dast/SAST scan
     description: This policy enforces pipeline configuration to have a job with DAST scan
@@ -626,7 +608,7 @@ describe('mapBranchesToExceptions', () => {
       licenses                                                                       | output
       ${undefined}                                                                   | ${[]}
       ${null}                                                                        | ${[]}
-      ${[{ license: { text: 'value', value: 'value' } }]}                            | ${[{ name: 'value', packages: { excluding: { purls: [] } } }]}
+      ${[{ license: { text: 'value', value: 'value' } }]}                            | ${[{ name: 'value' }]}
       ${[{ license: { text: 'value', value: 'value' }, exceptions: ['test@test'] }]} | ${[{ name: 'value', packages: { excluding: { purls: ['test@test'] } } }]}
     `('parse licenses to yaml format', ({ licenses, output }) => {
       expect(mapComponentLicenseFormatToYaml(licenses)).toEqual(output);
@@ -650,22 +632,6 @@ describe('mapBranchesToExceptions', () => {
         );
       },
     );
-  });
-
-  describe('mapYamlApproversActionsFormatToEditorFormat', () => {
-    it.each`
-      actions                                                                    | output
-      ${undefined}                                                               | ${[]}
-      ${[{ group_approvers_ids: [1, 2] }]}                                       | ${[{ group: [1, 2] }]}
-      ${[{ group_approvers: [1, 2] }]}                                           | ${[{ group: [1, 2] }]}
-      ${[{ user_approvers_ids: [1, 2] }]}                                        | ${[{ user: [1, 2] }]}
-      ${[{ user_approvers: [1, 2] }]}                                            | ${[{ user: [1, 2] }]}
-      ${[{ role_approvers: [1, 2] }]}                                            | ${[{ role: [1, 2] }]}
-      ${[{ user_approvers_ids: [1, 2], user_approvers: [1, 2] }]}                | ${[{ user: [1, 2] }]}
-      ${[{ user_approvers: [1, 2], role_approvers: [1], group_approvers: [1] }]} | ${[{ user: [1, 2], group: [1], role: [1] }]}
-    `('maps yaml format actions to component format', ({ actions, output }) => {
-      expect(mapYamlApproversActionsFormatToEditorFormat(actions)).toEqual(output);
-    });
   });
 
   describe('splitItemsByCommaOrSpace', () => {
@@ -692,5 +658,33 @@ describe('mapBranchesToExceptions', () => {
     `('parses array of strings into objects', ({ items, output }) => {
       expect(parseExceptionsStringToItems(items)).toEqual(output);
     });
+  });
+});
+
+describe('getHostname', () => {
+  const mockHostname = 'gitlab.example.com';
+  const originalHostname = window.location.host;
+
+  afterEach(() => {
+    Object.defineProperty(window, 'location', {
+      writable: true,
+      value: { host: originalHostname },
+    });
+  });
+
+  it('returns the host name', () => {
+    Object.defineProperty(window, 'location', {
+      writable: true,
+      value: { host: mockHostname },
+    });
+    expect(getHostname()).toBe(mockHostname);
+  });
+
+  it('returns the fallback value', () => {
+    Object.defineProperty(window, 'location', {
+      writable: true,
+      value: undefined,
+    });
+    expect(getHostname()).toBe('your GitLab instance');
   });
 });

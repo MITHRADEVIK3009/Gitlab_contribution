@@ -23,6 +23,7 @@ RSpec.describe Ci::RunnerManager, feature_category: :fleet_visibility, type: :mo
     it { is_expected.to validate_length_of(:system_xid).is_at_most(64) }
     it { is_expected.to validate_presence_of(:runner_type).on(:create) }
     it { is_expected.to validate_presence_of(:sharding_key_id).on(:create) }
+    it { is_expected.to validate_presence_of(:organization_id).on([:create, :update]) }
     it { is_expected.to validate_length_of(:version).is_at_most(2048) }
     it { is_expected.to validate_length_of(:revision).is_at_most(255) }
     it { is_expected.to validate_length_of(:platform).is_at_most(255) }
@@ -43,6 +44,18 @@ RSpec.describe Ci::RunnerManager, feature_category: :fleet_visibility, type: :mo
           expect(runner_manager).to be_invalid
           expect(runner_manager.errors.full_messages).to contain_exactly(
             'Runner manager cannot have sharding_key_id assigned')
+        end
+      end
+
+      context 'when organization_id is present' do
+        let(:runner_manager) do
+          build(:ci_runner_machine, runner: build(:ci_runner, organization_id: non_existing_record_id))
+        end
+
+        it 'is invalid' do
+          expect(runner_manager).to be_invalid
+          expect(runner_manager.errors.full_messages).to contain_exactly(
+            'Runner manager cannot have organization_id assigned')
         end
       end
     end
@@ -116,6 +129,22 @@ RSpec.describe Ci::RunnerManager, feature_category: :fleet_visibility, type: :mo
         end
       end
     end
+
+    context 'when runner has runtime features' do
+      it 'is valid' do
+        runner_manager = build(:ci_runner_machine, runtime_features: { cancelable: true })
+
+        expect(runner_manager).to be_valid
+      end
+    end
+
+    context 'when runner has an runtime features' do
+      it 'is invalid' do
+        runner_manager = build(:ci_runner_machine, runtime_features: { cancelable: 1 })
+
+        expect(runner_manager).not_to be_valid
+      end
+    end
   end
 
   describe 'status scopes', :freeze_time do
@@ -183,6 +212,27 @@ RSpec.describe Ci::RunnerManager, feature_category: :fleet_visibility, type: :mo
     end
 
     include_examples 'runner with status scope'
+  end
+
+  describe '.ip_address_exists?' do
+    let(:existing_ip_address) { '127.0.0.1' }
+    let(:ip_address_to_find) { existing_ip_address }
+
+    subject { described_class.ip_address_exists?(ip_address_to_find) }
+
+    before do
+      create(:ci_runner_machine, ip_address: existing_ip_address)
+    end
+
+    context 'when the ip address exists' do
+      it { is_expected.to be(true) }
+    end
+
+    context 'when the ip address does not exist' do
+      let(:ip_address_to_find) { '10.0.0.1' }
+
+      it { is_expected.to be(false) }
+    end
   end
 
   describe '.available_statuses' do
@@ -441,41 +491,60 @@ RSpec.describe Ci::RunnerManager, feature_category: :fleet_visibility, type: :mo
     end
   end
 
-  describe '#status', :freeze_time do
-    subject { runner_manager.status }
+  describe '#status', :freeze_time, :clean_gitlab_redis_cache do
+    let(:runner_manager) { build(:ci_runner_machine, *Array.wrap(traits)) }
 
-    context 'if never connected' do
-      let(:runner_manager) { build(:ci_runner_machine, :unregistered, :stale) }
+    subject(:status) { runner_manager.status }
 
-      it { is_expected.to eq(:stale) }
+    context 'if unregistered' do
+      let(:traits) { :unregistered }
+
+      it { is_expected.to eq(:never_contacted) }
+
+      context 'if stale' do
+        let(:traits) { %i[unregistered stale] }
+
+        it { is_expected.to eq(:stale) }
+      end
 
       context 'if created recently' do
-        let(:runner_manager) { build(:ci_runner_machine, :unregistered, :created_within_stale_deadline) }
+        let(:traits) { %i[unregistered online] }
 
-        it { is_expected.to eq(:never_contacted) }
+        it { is_expected.to eq(:offline) }
+
+        context "when cache contains 'finished' creation_state" do
+          before do
+            Gitlab::Redis::Cache.with do |redis|
+              cache_key = runner_manager.send(:cache_attribute_key)
+              redis.set(cache_key, Gitlab::Json.dump(creation_state: :finished))
+            end
+          end
+
+          it { is_expected.to eq(:online) }
+        end
       end
     end
 
     context 'if contacted just now' do
-      let(:runner_manager) { build(:ci_runner_machine, :online) }
+      let(:traits) { :online }
 
       it { is_expected.to eq(:online) }
     end
 
     context 'if almost offline' do
-      let(:runner_manager) { build(:ci_runner_machine, :almost_offline) }
+      let(:traits) { :almost_offline }
 
       it { is_expected.to eq(:online) }
     end
 
     context 'if contacted recently' do
-      let(:runner_manager) { build(:ci_runner_machine, :offline) }
+      let(:traits) { :offline }
 
       it { is_expected.to eq(:offline) }
     end
 
-    context 'if contacted long time ago' do
-      let(:runner_manager) { build(:ci_runner_machine, :stale) }
+    context 'if stale' do
+      let(:traits) { :stale }
 
       it { is_expected.to eq(:stale) }
     end
@@ -489,6 +558,7 @@ RSpec.describe Ci::RunnerManager, feature_category: :fleet_visibility, type: :mo
         ip_address: '8.8.8.8',
         architecture: '18-bit',
         config: { gpus: "all" },
+        runtime_features: { cancelable: true },
         executor: executor,
         version: version
       }
@@ -498,7 +568,7 @@ RSpec.describe Ci::RunnerManager, feature_category: :fleet_visibility, type: :mo
       runner_manager.heartbeat(values)
     end
 
-    context 'when database was updated recently' do
+    context 'when database was updated recently', :clean_gitlab_redis_cache do
       before do
         runner_manager.contacted_at = Time.current
       end
@@ -652,6 +722,7 @@ RSpec.describe Ci::RunnerManager, feature_category: :fleet_visibility, type: :mo
                           .and change { runner_manager.reload.read_attribute(:architecture) }
                           .and change { runner_manager.reload.read_attribute(:config) }
                           .and change { runner_manager.reload.read_attribute(:executor_type) }
+                          .and change { runner_manager.reload.read_attribute(:runtime_features) }
     end
   end
 
@@ -669,6 +740,60 @@ RSpec.describe Ci::RunnerManager, feature_category: :fleet_visibility, type: :mo
       end
 
       it { is_expected.to contain_exactly existing_build }
+    end
+  end
+
+  describe '#supports_after_script_on_cancel?' do
+    let(:runner_manager) { build_stubbed(:ci_runner_machine) }
+
+    subject { runner_manager.supports_after_script_on_cancel? }
+
+    it { is_expected.to be false }
+
+    context 'when the feature is available' do
+      let(:runner_manager) { build_stubbed(:ci_runner_machine, :cancel_gracefully_feature) }
+
+      it { is_expected.to be true }
+    end
+  end
+
+  describe '#ensure_organization_id' do
+    context 'with group runner' do
+      let(:runner) { build(:ci_runner, :group, groups: [group]) }
+      let(:runner_machine) { build(:ci_runner_machine, runner: runner) }
+
+      context 'when organization_id is not present' do
+        before do
+          runner_machine.save!
+
+          # Simulate a pre-existing record with a NULL organization_id value
+          runner_machine.update_columns(organization_id: nil)
+        end
+
+        it 'populates organization_id from runner on save', :aggregate_failures do
+          expect { runner_machine.save! }
+            .to change { runner_machine.organization_id }.from(nil).to(runner.organization_id)
+        end
+      end
+    end
+
+    context 'with project runner' do
+      let(:runner) { build(:ci_runner, :project, projects: [project]) }
+      let(:runner_machine) { build(:ci_runner_machine, runner: runner) }
+
+      context 'when organization_id is not present' do
+        before do
+          runner_machine.save!
+
+          # Simulate a pre-existing record with a NULL organization_id value
+          runner_machine.update_columns(organization_id: nil)
+        end
+
+        it 'populates organization_id from runner on save', :aggregate_failures do
+          expect { runner_machine.save! }
+            .to change { runner_machine.organization_id }.from(nil).to(runner.organization_id)
+        end
+      end
     end
   end
 end

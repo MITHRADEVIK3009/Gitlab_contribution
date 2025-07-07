@@ -18,11 +18,56 @@ RSpec.describe ::Search::Zoekt::Node, feature_category: :global_search do
     create(:zoekt_index, :ready, node: node, zoekt_enabled_namespace: enabled_namespace2)
   end
 
+  describe 'validations' do
+    it { is_expected.to validate_presence_of(:index_base_url) }
+    it { is_expected.to validate_presence_of(:search_base_url) }
+    it { is_expected.to validate_presence_of(:uuid) }
+    it { is_expected.to validate_presence_of(:last_seen_at) }
+    it { is_expected.to validate_presence_of(:indexed_bytes) }
+    it { is_expected.to validate_presence_of(:used_bytes) }
+    it { is_expected.to validate_presence_of(:total_bytes) }
+    it { is_expected.to validate_presence_of(:usable_storage_bytes) }
+    it { is_expected.to validate_presence_of(:schema_version) }
+    it { is_expected.to validate_uniqueness_of(:uuid).case_insensitive }
+
+    describe 'metadata JSON schema validation' do
+      it 'allows null values in version field' do
+        node = build(:zoekt_node)
+        node.metadata['version'] = nil
+
+        expect(node).to be_valid
+      end
+    end
+
+    describe 'valid_services' do
+      using RSpec::Parameterized::TableSyntax
+
+      where(:services, :is_valid) do
+        []        | false
+        nil       | false
+        [:foo]    | false
+        [0, :foo] | false
+        [0, 10]   | false
+        [0]       | true
+        [0, 1]    | true
+      end
+
+      with_them do
+        it 'validates services array' do
+          node = build(:zoekt_node, services: services)
+
+          expect(node.valid?).to eq(is_valid)
+        end
+      end
+    end
+  end
+
   describe 'relations' do
     it { is_expected.to have_many(:indices).inverse_of(:node) }
     it { is_expected.to have_many(:tasks).inverse_of(:node) }
     it { is_expected.to have_many(:enabled_namespaces).through(:indices) }
     it { is_expected.to have_many(:zoekt_repositories).through(:indices) }
+    it { is_expected.to have_many(:knowledge_graph_replicas) }
   end
 
   describe 'scopes' do
@@ -30,8 +75,44 @@ RSpec.describe ::Search::Zoekt::Node, feature_category: :global_search do
       let_it_be(:offline_node) { create(:zoekt_node, last_seen_at: 10.minutes.ago) }
       let_it_be(:lost_node) { create(:zoekt_node, :lost) }
 
-      it 'returns all the lost nodes' do
-        expect(described_class.lost).to contain_exactly(lost_node)
+      context 'when there is lost node threshold' do
+        before do
+          allow(::Search::Zoekt::Settings).to receive(:lost_node_threshold).and_return(30.minutes)
+        end
+
+        it 'returns all the lost nodes' do
+          expect(described_class.lost).to contain_exactly(lost_node)
+        end
+      end
+
+      context 'when there is no node threshold' do
+        before do
+          allow(::Search::Zoekt::Settings).to receive(:lost_node_threshold).and_return(nil)
+        end
+
+        it 'returns all the lost nodes' do
+          expect(described_class.lost).to be_empty
+        end
+      end
+    end
+
+    describe '.with_pending_indices' do
+      let_it_be(:node_with_pending_indices) { create(:zoekt_node) }
+      let_it_be(:node_without_pending_indices) { create(:zoekt_node) }
+      let_it_be(:node_with_ready_indices) { create(:zoekt_node) }
+
+      before do
+        create(:zoekt_index, state: :pending, node: node_with_pending_indices)
+        create(:zoekt_index, state: :ready, node: node_with_ready_indices)
+      end
+
+      it 'returns only nodes that have pending indices' do
+        expect(described_class.with_pending_indices).to contain_exactly(node_with_pending_indices)
+      end
+
+      it 'does not include nodes without pending indices' do
+        expect(described_class.with_pending_indices).not_to include(node_without_pending_indices)
+        expect(described_class.with_pending_indices).not_to include(node_with_ready_indices)
       end
     end
 
@@ -107,23 +188,38 @@ RSpec.describe ::Search::Zoekt::Node, feature_category: :global_search do
           end
         end
       end
+
+      describe '.available_for_knowledge_graph_namespace' do
+        let_it_be(:node_no_kg) { create(:zoekt_node) }
+        let_it_be(:node_kg1) { create(:zoekt_node, :knowledge_graph) }
+        let_it_be(:node_kg2) { create(:zoekt_node, :knowledge_graph) }
+        let_it_be(:replica) { create(:knowledge_graph_replica, zoekt_node: node_kg1) }
+
+        it 'returns only nodes with knowledge graph service which are not used for the namespace' do
+          expect(described_class.available_for_knowledge_graph_namespace(replica.knowledge_graph_enabled_namespace))
+            .to contain_exactly(node_kg2)
+        end
+      end
     end
 
     describe '.negative_unclaimed_storage_bytes' do
-      let_it_be(:negative_node) { create(:zoekt_node, :enough_free_space) }
-      let_it_be(:_negative_index) do
-        create(:zoekt_index, reserved_storage_bytes: negative_node.total_bytes * 2, node: negative_node)
-      end
+      let_it_be(:node_with_negative_storage) { create(:zoekt_node) }
+      let_it_be(:node_with_positive_storage) { create(:zoekt_node) }
 
-      let_it_be(:positive_node) { create(:zoekt_node, :enough_free_space) }
-      let_it_be(:_positive_index) { create(:zoekt_index, node: positive_node) }
+      before do
+        node_with_negative_storage.update!(total_bytes: 1000, used_bytes: 0, indexed_bytes: 0)
+        node_with_positive_storage.update!(total_bytes: 2000, used_bytes: 0, indexed_bytes: 0)
+
+        node_with_negative_storage.update!(usable_storage_bytes: 1000)
+        node_with_positive_storage.update!(usable_storage_bytes: 2000)
+
+        create(:zoekt_index, node: node_with_negative_storage, reserved_storage_bytes: 2000)
+        create(:zoekt_index, node: node_with_positive_storage, reserved_storage_bytes: 500)
+      end
 
       it 'includes only nodes with negative unclaimed storage' do
-        expect(described_class.negative_unclaimed_storage_bytes).to contain_exactly(node, negative_node)
-      end
-
-      it 'does not include nodes with positive unclaimed storage' do
-        expect(described_class.negative_unclaimed_storage_bytes).not_to include(positive_node)
+        expect(described_class.negative_unclaimed_storage_bytes.to_a).to include(node_with_negative_storage)
+        expect(described_class.negative_unclaimed_storage_bytes.to_a).not_to include(node_with_positive_storage)
       end
     end
 
@@ -150,7 +246,7 @@ RSpec.describe ::Search::Zoekt::Node, feature_category: :global_search do
         positive_nodes = described_class.with_positive_unclaimed_storage_bytes
 
         expect(positive_nodes).to include(node_with_positive_storage)
-        expect(positive_nodes).to include(node_with_zero_storage)
+        expect(positive_nodes).not_to include(node_with_zero_storage)
         expect(positive_nodes).not_to include(node_with_negative_storage)
       end
 
@@ -158,16 +254,15 @@ RSpec.describe ::Search::Zoekt::Node, feature_category: :global_search do
         result = described_class.with_positive_unclaimed_storage_bytes.find(node_with_positive_storage.id)
 
         expect(result).to respond_to(:unclaimed_storage_bytes)
-        expect(result.unclaimed_storage_bytes).to be >= 0
+        expect(result.unclaimed_storage_bytes).to be > 0
       end
 
-      it 'calculates unclaimed_storage_bytes correctly' do
+      it 'calculates unclaimed_storage_bytes correctly using SQL formula' do
         result = described_class.with_positive_unclaimed_storage_bytes.find(node_with_positive_storage.id)
 
-        # Manual calculation to verify the scope's calculation
-        expected_unclaimed_bytes = node_with_positive_storage.total_bytes -
-          node_with_positive_storage.used_bytes +
-          node_with_positive_storage.indexed_bytes -
+        # The SQL unclaimed_storage_bytes formula should match:
+        # usable_storage_bytes - COALESCE(sum(zoekt_indices.reserved_storage_bytes), 0)
+        expected_unclaimed_bytes = node_with_positive_storage.usable_storage_bytes -
           node_with_positive_storage.indices.sum(:reserved_storage_bytes)
 
         expect(result.unclaimed_storage_bytes).to eq(expected_unclaimed_bytes)
@@ -195,11 +290,27 @@ RSpec.describe ::Search::Zoekt::Node, feature_category: :global_search do
         end
       end
     end
-  end
 
-  describe 'validations' do
-    describe 'metadata' do
-      it { expect(described_class).to validate_jsonb_schema(['zoekt_node_metadata']) }
+    describe '.order_by_unclaimed_space_desc' do
+      let_it_be(:node2) { create(:zoekt_node, :not_enough_free_space) }
+      let_it_be(:node3) { create(:zoekt_node, :enough_free_space) }
+
+      it 'returns nodes with positive unclaimed storage_bytes in descending order' do
+        expect(described_class.order_by_unclaimed_space_desc.to_a).to eq([node3, node2])
+      end
+    end
+
+    describe '.with_service' do
+      let_it_be(:node1) { create(:zoekt_node, services: [described_class::SERVICES[:zoekt]]) }
+      let_it_be(:node2) { create(:zoekt_node, services: [described_class::SERVICES[:knowledge_graph]]) }
+      let_it_be(:node3) do
+        create(:zoekt_node, services: [described_class::SERVICES[:zoekt], described_class::SERVICES[:knowledge_graph]])
+      end
+
+      it "returns nodes which contain the service in the list of services" do
+        expect(described_class.with_service(:zoekt).to_a).to match_array([node, node1, node3])
+        expect(described_class.with_service(:knowledge_graph).to_a).to match_array([node2, node3])
+      end
     end
   end
 
@@ -245,6 +356,7 @@ RSpec.describe ::Search::Zoekt::Node, feature_category: :global_search do
           expect(tasked_node.metadata['name']).to eq(params['node.name'])
           expect(tasked_node.metadata['task_count']).to eq(params['node.task_count'])
           expect(tasked_node.metadata['concurrency']).to eq(params['node.concurrency'])
+          expect(tasked_node.metadata['version']).to be_nil
         end
       end
 
@@ -267,7 +379,7 @@ RSpec.describe ::Search::Zoekt::Node, feature_category: :global_search do
         it 'allows creation of another node with the same URL' do
           node.update!(index_base_url: params['node.url'], search_base_url: params['node.url'])
 
-          expect(tasked_node.save).to eq(true)
+          expect(tasked_node.save).to be(true)
         end
       end
     end
@@ -279,21 +391,31 @@ RSpec.describe ::Search::Zoekt::Node, feature_category: :global_search do
         expect(tasked_node.indexed_bytes).to eq(params['disk.indexed'])
       end
     end
+
+    context 'when node.version is present' do
+      let(:params) { base_params.merge('node.version' => '1.2.3') }
+
+      it 'sets version in metadata' do
+        expect(tasked_node.metadata['version']).to eq('1.2.3')
+      end
+    end
+
+    context 'when node.schema_version is present' do
+      let(:params) { base_params.merge('node.schema_version' => 2525) }
+
+      it 'sets schema_version' do
+        expect(tasked_node.schema_version).to eq(2525)
+      end
+    end
   end
 
   describe '.marking_lost_enabled?', :zoekt_settings_enabled do
-    it 'returns true' do
-      expect(described_class.marking_lost_enabled?).to eq true
+    before do
+      allow(::Search::Zoekt::Settings).to receive(:lost_node_threshold).and_return(12.hours)
     end
 
-    context 'when FF zoekt_internal_api_register_nodes is disabled' do
-      before do
-        stub_feature_flags(zoekt_internal_api_register_nodes: false)
-      end
-
-      it 'returns false' do
-        expect(described_class.marking_lost_enabled?).to eq false
-      end
+    it 'returns true' do
+      expect(described_class.marking_lost_enabled?).to be true
     end
 
     context 'when application setting zoekt_indexing_paused? is enabled' do
@@ -302,7 +424,7 @@ RSpec.describe ::Search::Zoekt::Node, feature_category: :global_search do
       end
 
       it 'returns false' do
-        expect(described_class.marking_lost_enabled?).to eq false
+        expect(described_class.marking_lost_enabled?).to be false
       end
     end
 
@@ -312,31 +434,24 @@ RSpec.describe ::Search::Zoekt::Node, feature_category: :global_search do
       end
 
       it 'returns false' do
-        expect(described_class.marking_lost_enabled?).to eq false
+        expect(described_class.marking_lost_enabled?).to be false
       end
     end
 
-    context 'when application setting zoekt_auto_delete_lost_nodes? is disabled' do
+    context 'when application setting zoekt_lost_node_threshold is disabled' do
       before do
-        stub_ee_application_setting(zoekt_auto_delete_lost_nodes: false)
+        allow(::Search::Zoekt::Settings).to receive(:lost_node_threshold).and_return(nil)
       end
 
       it 'returns false' do
-        expect(described_class.marking_lost_enabled?).to eq false
+        expect(described_class.marking_lost_enabled?).to be false
       end
-    end
-  end
-
-  describe '#backoff' do
-    it 'returns a NodeBackoff' do
-      expect(::Search::Zoekt::NodeBackoff).to receive(:new).with(node).and_return(:backoff)
-      expect(node.backoff).to eq(:backoff)
     end
   end
 
   describe '#metadata_json' do
     it 'returns a json with metadata' do
-      node.update!(metadata: { name: 'test_name', task_count: 100, concurrency: 10 })
+      node.update!(metadata: { name: 'test_name', task_count: 100, concurrency: 10, version: '2.0.0' })
       expected_json = {
         'zoekt.node_name' => 'test_name',
         'zoekt.node_id' => node.id,
@@ -346,7 +461,8 @@ RSpec.describe ::Search::Zoekt::Node, feature_category: :global_search do
         'zoekt.total_bytes' => node.total_bytes,
         'zoekt.task_count' => 100,
         'zoekt.concurrency' => 10,
-        'zoekt.concurrency_limit' => 10
+        'zoekt.concurrency_limit' => 10,
+        'zoekt.version' => '2.0.0'
       }
 
       expect(node.metadata_json).to eq(expected_json)
@@ -440,14 +556,28 @@ RSpec.describe ::Search::Zoekt::Node, feature_category: :global_search do
   end
 
   describe '#unclaimed_storage_bytes' do
-    it 'returns reservable storage' do
-      allow(node).to receive(:reserved_storage_bytes).and_return(500)
+    let(:test_node) { create(:zoekt_node) }
 
-      node.total_bytes = 1000
-      node.used_bytes = 100
-      node.indexed_bytes = 200
+    it 'returns the difference between usable and reserved storage' do
+      test_node.update!(total_bytes: 1000, used_bytes: 300, indexed_bytes: 200)
+      test_node.save! # This triggers update_usable_storage_bytes
 
-      expect(node.unclaimed_storage_bytes).to eq(600)
+      allow(test_node).to receive(:reserved_storage_bytes).and_return(300)
+
+      # usable_storage_bytes should be free_bytes + indexed_bytes = (1000 - 300) + 200 = 900
+      # unclaimed_storage_bytes should be usable_storage_bytes - reserved_storage_bytes = 900 - 300 = 600
+      expect(test_node.unclaimed_storage_bytes).to eq(600)
+    end
+
+    it 'returns usable_storage_bytes when there are no reserved bytes' do
+      test_node.update!(total_bytes: 1000, used_bytes: 300, indexed_bytes: 200)
+      test_node.save! # This triggers update_usable_storage_bytes
+
+      allow(test_node).to receive(:reserved_storage_bytes).and_return(0)
+
+      # usable_storage_bytes should be free_bytes + indexed_bytes = (1000 - 300) + 200 = 900
+      # unclaimed_storage_bytes should be usable_storage_bytes - reserved_storage_bytes = 900 - 0 = 900
+      expect(test_node.unclaimed_storage_bytes).to eq(900)
     end
   end
 
@@ -467,17 +597,6 @@ RSpec.describe ::Search::Zoekt::Node, feature_category: :global_search do
     before do
       node.metadata['concurrency_override'] = 1
       node.save!
-    end
-
-    context 'when feature flag zoekt_reduced_pull_frequency is disabled' do
-      before do
-        stub_feature_flags(zoekt_reduced_pull_frequency: false)
-        create_list(:zoekt_task, 2, node: node)
-      end
-
-      it 'returns default pull frequency' do
-        expect(node.task_pull_frequency).to eq described_class::TASK_PULL_FREQUENCY_DEFAULT
-      end
     end
 
     context 'when pending tasks is more than the concurrency_limit of a node' do
@@ -538,6 +657,100 @@ RSpec.describe ::Search::Zoekt::Node, feature_category: :global_search do
       it 'calls save' do
         expect(new_node).to receive(:save)
         new_node.save_debounce
+      end
+    end
+  end
+
+  describe '#usable_storage_bytes' do
+    let_it_be_with_reload(:test_node) { create(:zoekt_node) }
+
+    before do
+      test_node.update!(total_bytes: 1000, used_bytes: 300, indexed_bytes: 200)
+    end
+
+    it 'must be a numerical value' do
+      expect(test_node).to be_valid
+
+      test_node.usable_storage_bytes = 'foo'
+      expect(test_node).not_to be_valid
+    end
+
+    it 'must not be nil' do
+      expect(test_node).to be_valid
+      test_node.usable_storage_bytes = nil
+      test_node.total_bytes = nil
+      test_node.used_bytes = nil
+      test_node.indexed_bytes = nil
+      expect(test_node).not_to be_valid
+    end
+
+    it 'is set to free_bytes plus indexed_bytes on save' do
+      test_node.save!
+      expect(test_node.usable_storage_bytes).to eq(900) # (1000 - 300) + 200
+    end
+
+    context 'when usable_storage_bytes_locked_until is in the future' do
+      it 'does not change whenever a node is saved' do
+        node.usable_storage_bytes = 123
+        node.usable_storage_bytes_locked_until = 1.hour.from_now
+        node.save!
+        expect(node.usable_storage_bytes).to eq(123)
+      end
+    end
+  end
+
+  describe '#usable_storage_bytes_locked_until' do
+    context 'when in the future' do
+      it 'does not change whenever the node is saved' do
+        ttl = 1.hour.from_now
+        node.usable_storage_bytes_locked_until = ttl
+        node.save!
+        expect(node.usable_storage_bytes_locked_until).to eq(ttl)
+      end
+    end
+
+    context 'when in the past' do
+      it 'changes whenever the node is saved' do
+        node.usable_storage_bytes_locked_until = 1.hour.ago
+        node.save!
+        expect(node.usable_storage_bytes_locked_until).to be_nil
+      end
+    end
+  end
+
+  describe '#update_usable_storage_bytes' do
+    it 'sets usable_storage_bytes to free_bytes plus indexed_bytes' do
+      node.total_bytes = 1000
+      node.used_bytes = 300
+      node.indexed_bytes = 200
+
+      node.save!
+
+      expect(node.usable_storage_bytes).to eq(900) # (1000 - 300) + 200
+    end
+
+    context 'when usable_storage_bytes_locked_until is set' do
+      it 'does not update when lock is in the future' do
+        original_value = 500
+        node.usable_storage_bytes = original_value
+        node.usable_storage_bytes_locked_until = 1.hour.from_now
+
+        node.save!
+
+        expect(node.usable_storage_bytes).to eq(original_value)
+      end
+
+      it 'updates when lock is in the past' do
+        node.usable_storage_bytes = 500
+        node.usable_storage_bytes_locked_until = 1.hour.ago
+        node.total_bytes = 1000
+        node.used_bytes = 300
+        node.indexed_bytes = 200
+
+        node.save!
+
+        expect(node.usable_storage_bytes).to eq(900)
+        expect(node.usable_storage_bytes_locked_until).to be_nil
       end
     end
   end

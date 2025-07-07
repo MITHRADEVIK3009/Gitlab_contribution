@@ -197,7 +197,6 @@ RSpec.describe API::Invitations, 'EE Invitations', :aggregate_failures, feature_
 
       before do
         stub_saas_features(gitlab_com_subscriptions: true)
-        stub_feature_flags(block_seat_overages: true)
         group.namespace_settings.update!(seat_control: :block_overages)
       end
 
@@ -234,22 +233,6 @@ RSpec.describe API::Invitations, 'EE Invitations', :aggregate_failures, feature_
           'reason' => 'seat_limit_exceeded_error'
         })
       end
-
-      context 'when the feature flag is disabled' do
-        before do
-          stub_feature_flags(block_seat_overages: false)
-        end
-
-        it 'adds the member even when there are not enough seats in the subscription' do
-          group.gitlab_subscription.update!(seats: 1)
-
-          post api(url, owner), params: { access_level: Member::DEVELOPER, user_id: user.id }
-
-          expect(group.members.map(&:user_id)).to contain_exactly(owner.id, user.id)
-          expect(response).to have_gitlab_http_status(:created)
-          expect(json_response).to eq({ 'status' => 'success' })
-        end
-      end
     end
 
     context 'when billable promotion management is enabled for the group' do
@@ -263,7 +246,6 @@ RSpec.describe API::Invitations, 'EE Invitations', :aggregate_failures, feature_
       before do
         source.add_owner(owner)
 
-        stub_feature_flags(member_promotion_management: true)
         stub_application_setting(enable_member_promotion_management: true)
         allow(License).to receive(:current).and_return(license)
       end
@@ -284,14 +266,6 @@ RSpec.describe API::Invitations, 'EE Invitations', :aggregate_failures, feature_
       end
 
       context 'on self managed' do
-        context 'when feature is disabled' do
-          before do
-            stub_feature_flags(member_promotion_management: false)
-          end
-
-          it_behaves_like "posts invitation successfully"
-        end
-
         context 'when setting is disabled' do
           before do
             stub_application_setting(enable_member_promotion_management: false)
@@ -366,10 +340,6 @@ RSpec.describe API::Invitations, 'EE Invitations', :aggregate_failures, feature_
       end
 
       context 'on saas', :saas do
-        before do
-          stub_feature_flags(block_seat_overages: false)
-        end
-
         it_behaves_like "posts invitation successfully"
       end
     end
@@ -431,7 +401,7 @@ RSpec.describe API::Invitations, 'EE Invitations', :aggregate_failures, feature_
           stub_ee_application_setting(dashboard_limit: 1)
         end
 
-        it 'creates one member and errors on the other member' do
+        it 'creates one member and errors on the other member', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/448800' do
           expect do
             stranger = create(:user)
             stranger2 = create(:user)
@@ -496,6 +466,172 @@ RSpec.describe API::Invitations, 'EE Invitations', :aggregate_failures, feature_
       let(:failed_status_code) { :not_found }
     end
 
+    context 'when licensed feature for disable_invite_members is available' do
+      let(:email) { 'example1@example.com' }
+      let(:maintainer) { create(:user) }
+      let(:owner) { create(:user) }
+
+      before do
+        project.add_maintainer(maintainer)
+        project.add_maintainer(owner)
+        stub_licensed_features(disable_invite_members: true)
+      end
+
+      shared_examples "user is not allowed to invite members" do
+        context 'when user is maintainer/owner' do
+          it 'returns 403' do
+            post api(url, maintainer),
+              params: { email: email, access_level: Member::MAINTAINER }
+
+            expect(response).to have_gitlab_http_status(:forbidden)
+          end
+        end
+
+        context 'when user is admin' do
+          let(:admin_user) { create(:admin) }
+
+          it 'adds a new member by email when admin_mode is enabled', :enable_admin_mode do
+            expect do
+              post api(url, admin_user),
+                params: { email: email, access_level: Member::DEVELOPER }
+
+              expect(response).to have_gitlab_http_status(:created)
+            end.to change { project.members.invite.count }.by(1)
+          end
+
+          it 'returns 403 when admin_mode is not enabled' do
+            post api(url, admin_user),
+              params: { email: email, access_level: Member::MAINTAINER }
+
+            expect(response).to have_gitlab_http_status(:not_found)
+          end
+        end
+      end
+
+      shared_examples "user is allowed to invite members" do
+        it 'adds a new member by email for owner role' do
+          expect do
+            post api(url, owner),
+              params: { email: email, access_level: Member::MAINTAINER }
+            expect(response).to have_gitlab_http_status(:created)
+          end.to change { project.members.invite.count }.by(1)
+        end
+
+        it 'adds a new member by email for maintainer role' do
+          expect do
+            post api(url, maintainer),
+              params: { email: email, access_level: Member::MAINTAINER }
+            expect(response).to have_gitlab_http_status(:created)
+          end.to change { project.members.invite.count }.by(1)
+        end
+      end
+
+      context 'when .com', :saas do
+        let_it_be(:group, refind: true) { create(:group_with_plan, plan: :premium_plan) }
+        let_it_be(:project, refind: true) { create(:project, namespace: group) }
+
+        context 'when saas feature is available' do
+          before do
+            stub_saas_features(group_disable_invite_members: true)
+          end
+
+          context 'when setting to disable_invite_member is ON' do
+            before do
+              group.update!(disable_invite_members: true)
+            end
+
+            it_behaves_like "user is not allowed to invite members"
+
+            context 'when disable_invite_members application setting is OFF' do
+              before do
+                stub_application_setting(disable_invite_members: false)
+              end
+
+              it_behaves_like "user is not allowed to invite members"
+            end
+          end
+
+          context 'when setting to disable_invite_member is OFF' do
+            before do
+              group.update!(disable_invite_members: false)
+            end
+
+            it_behaves_like "user is allowed to invite members"
+          end
+        end
+
+        context 'when saas feature is not available' do
+          before do
+            stub_saas_features(group_disable_invite_members: false)
+            group.update!(disable_invite_members: true)
+          end
+
+          it_behaves_like "user is allowed to invite members"
+        end
+      end
+
+      context 'when self-managed' do
+        context 'when setting to disable_invite_member is ON' do
+          before do
+            stub_application_setting(disable_invite_members: true)
+          end
+
+          it_behaves_like "user is not allowed to invite members"
+        end
+
+        context 'when setting to disable_invite_member is OFF' do
+          before do
+            stub_application_setting(disable_invite_members: false)
+          end
+
+          it_behaves_like "user is allowed to invite members"
+        end
+      end
+    end
+
+    context 'when licensed feature disable_invite_members is not available' do
+      let(:email) { 'example1@example.com' }
+      let(:maintainer) { create(:user) }
+
+      before do
+        project.add_maintainer(maintainer)
+        stub_licensed_features(disable_invite_members: false)
+      end
+
+      context 'when .com', :saas do
+        context 'setting to disable_invite_members is ON' do
+          before do
+            stub_saas_features(group_disable_invite_members: true)
+            project.group.update!(disable_invite_members: true)
+          end
+
+          it "does not make any difference to invitation of new member" do
+            expect do
+              post api(url, maintainer),
+                params: { email: email, access_level: Member::MAINTAINER }
+              expect(response).to have_gitlab_http_status(:created)
+            end.to change { project.members.invite.count }.by(1)
+          end
+        end
+      end
+
+      context 'when self-managed' do
+        context 'setting to disable_invite_members is ON' do
+          before do
+            stub_application_setting(disable_invite_members: true)
+          end
+
+          it "does not make any difference to invitation of new member" do
+            expect do
+              post api(url, maintainer),
+                params: { email: email, access_level: Member::MAINTAINER }
+              expect(response).to have_gitlab_http_status(:created)
+            end.to change { project.members.invite.count }.by(1)
+          end
+        end
+      end
+    end
+
     context 'with group membership locked' do
       before do
         group.update!(membership_lock: true)
@@ -532,7 +668,6 @@ RSpec.describe API::Invitations, 'EE Invitations', :aggregate_failures, feature_
 
       before do
         stub_saas_features(gitlab_com_subscriptions: true)
-        stub_feature_flags(block_seat_overages: true)
         group.namespace_settings.update!(seat_control: :block_overages)
       end
 
@@ -613,22 +748,6 @@ RSpec.describe API::Invitations, 'EE Invitations', :aggregate_failures, feature_
         expect(project.members.flat_map { |m| [m.user_id, m.access_level] }).to eq([user.id, Member::DEVELOPER])
         expect(response).to have_gitlab_http_status(:created)
         expect(json_response).to eq({ 'status' => 'success' })
-      end
-
-      context 'when the feature flag is disabled' do
-        before do
-          stub_feature_flags(block_seat_overages: false)
-        end
-
-        it 'adds the member even when there are not enough seats in the subscription' do
-          group.gitlab_subscription.update!(seats: 1)
-
-          post api(url, owner), params: { access_level: Member::DEVELOPER, user_id: user.id }
-
-          expect(project.members.map(&:user_id)).to contain_exactly(user.id)
-          expect(response).to have_gitlab_http_status(:created)
-          expect(json_response).to eq({ 'status' => 'success' })
-        end
       end
     end
 

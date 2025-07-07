@@ -7,7 +7,6 @@ RSpec.describe Gitlab::Elastic::SearchResults, 'projects', feature_category: :gl
 
   before do
     stub_ee_application_setting(elasticsearch_search: true, elasticsearch_indexing: true)
-    stub_feature_flags(search_uses_match_queries: false)
   end
 
   describe 'projects', :elastic_delete_by_query do
@@ -43,6 +42,22 @@ RSpec.describe Gitlab::Elastic::SearchResults, 'projects', feature_category: :gl
       expect(result.merge_requests_count).to eq(2)
       expect(result.milestones_count).to eq(2)
       expect(result.projects_count).to eq(1)
+    end
+
+    describe 'archived filtering' do
+      let_it_be(:group) { create(:group) }
+      let_it_be(:unarchived_result) { create(:project, :public, group: group) }
+      let_it_be(:archived_result) { create(:project, :archived, :public, group: group) }
+
+      let(:scope) { 'projects' }
+      let(:results) { described_class.new(user, '*', [unarchived_result.id, archived_result.id], filters: filters) }
+
+      it_behaves_like 'search results filtered by archived' do
+        before do
+          ::Elastic::ProcessBookkeepingService.track!(unarchived_result, archived_result)
+          ensure_elasticsearch_index!
+        end
+      end
     end
   end
 end

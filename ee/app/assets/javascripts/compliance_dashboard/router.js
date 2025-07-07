@@ -10,22 +10,30 @@ import {
   ROUTE_NEW_FRAMEWORK,
   ROUTE_EDIT_FRAMEWORK,
   ROUTE_NEW_FRAMEWORK_SUCCESS,
+  ROUTE_BLANK_FRAMEWORK,
+  ROUTE_EXPORT_FRAMEWORK,
+  ROUTE_DASHBOARD,
 } from './constants';
 
 import MainLayout from './components/main_layout.vue';
 
-import ViolationsReport from './components/violations_report/report.vue';
+import ComplianceDashboard from './components/dashboard/compliance_dashboard.vue';
+import ViolationsReport from './components/violations_report/violations_report.vue';
 import FrameworksReport from './components/frameworks_report/report.vue';
 import EditFramework from './components/frameworks_report/edit_framework/edit_framework.vue';
 import ProjectsReport from './components/projects_report/report.vue';
+import NewFramework from './components/frameworks_report/new_framework/new_framework.vue';
 import StandardsReport from './components/standards_adherence_report/report.vue';
 import NewFrameworkSuccess from './components/frameworks_report/edit_framework/new_framework_success.vue';
 
 export function createRouter(basePath, props) {
   const {
-    mergeCommitsCsvExportPath,
     groupPath,
+    groupName,
+    groupComplianceCenterPath,
+    projectId,
     projectPath,
+    projectName,
     rootAncestorPath,
     rootAncestorName,
     rootAncestorComplianceCenterPath,
@@ -34,7 +42,16 @@ export function createRouter(basePath, props) {
 
   const availableTabRoutes = [
     {
-      path: 'standards_adherence',
+      path: ROUTE_DASHBOARD,
+      name: ROUTE_DASHBOARD,
+      component: ComplianceDashboard,
+      props: {
+        groupPath,
+        rootAncestorPath,
+      },
+    },
+    {
+      path: ROUTE_STANDARDS_ADHERENCE,
       name: ROUTE_STANDARDS_ADHERENCE,
       component: StandardsReport,
       props: {
@@ -44,17 +61,16 @@ export function createRouter(basePath, props) {
       },
     },
     {
-      path: 'violations',
+      path: ROUTE_VIOLATIONS,
       name: ROUTE_VIOLATIONS,
       component: ViolationsReport,
       props: {
-        mergeCommitsCsvExportPath,
         groupPath,
         projectPath,
       },
     },
     {
-      path: 'frameworks',
+      path: ROUTE_FRAMEWORKS,
       name: ROUTE_FRAMEWORKS,
       component: FrameworksReport,
       props: {
@@ -68,11 +84,16 @@ export function createRouter(basePath, props) {
       },
     },
     {
-      path: '/projects',
+      path: ROUTE_PROJECTS,
       name: ROUTE_PROJECTS,
       component: ProjectsReport,
       props: {
         groupPath,
+        groupName,
+        groupComplianceCenterPath,
+        projectId,
+        projectPath,
+        projectName,
         rootAncestor: {
           path: rootAncestorPath,
           name: rootAncestorName,
@@ -86,17 +107,22 @@ export function createRouter(basePath, props) {
 
   const routes = [
     {
-      path: '/frameworks/new',
+      path: `/${ROUTE_FRAMEWORKS}/new`,
       name: ROUTE_NEW_FRAMEWORK,
+      component: NewFramework,
+    },
+    {
+      path: '/frameworks/blank',
+      name: ROUTE_BLANK_FRAMEWORK,
       component: EditFramework,
     },
     {
-      path: '/frameworks/new/success',
+      path: `/${ROUTE_FRAMEWORKS}/new/success`,
       name: ROUTE_NEW_FRAMEWORK_SUCCESS,
       component: NewFrameworkSuccess,
     },
     {
-      path: '/frameworks/:id',
+      path: `/${ROUTE_FRAMEWORKS}/:id`,
       name: ROUTE_EDIT_FRAMEWORK,
       component: EditFramework,
     },
@@ -105,6 +131,7 @@ export function createRouter(basePath, props) {
       component: MainLayout,
       props: {
         availableTabs: availableRoutes,
+        projectPath,
         groupPath,
         rootAncestor: {
           path: rootAncestorPath,
@@ -113,6 +140,10 @@ export function createRouter(basePath, props) {
         },
       },
       children: [...availableTabRoutes, { path: '*', redirect: { name: defaultRoute } }],
+    },
+    {
+      name: ROUTE_EXPORT_FRAMEWORK,
+      path: '/frameworks/:id.json',
     },
   ];
 

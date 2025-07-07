@@ -1,3 +1,5 @@
+$right-sidebar-policies-width: 350px;
+
 .security-policies-alert {
   top: $calc-application-header-height;
   z-index: 1;
@@ -12,6 +14,10 @@
 }
 
 .security-policies-license-modal-min-height {
+  min-height: 700px;
+}
+
+.security-policies-variables-modal-min-height {
   min-height: 500px;
 }
 
@@ -19,23 +25,18 @@
   max-width: 330px;
 }
 
+.security-policies-exceptions-modal-height {
+  min-height: 380px;
+}
+
+
 .security-policies-bg-subtle {
   @apply gl-bg-subtle;
 }
 
 .security-policies {
   grid-template-areas: 'content sidebar';
-  grid-template-columns: 1fr $right-sidebar-width;
-  grid-gap: $gl-spacing-scale-5;
-
-  @include media-breakpoint-up(lg) {
-    grid-gap: 0 $gl-spacing-scale-7;
-  }
-}
-
-.security-policies-new-yaml-format {
-  grid-template-areas: 'content sidebar';
-  grid-template-columns: 1fr 350px;
+  grid-template-columns: 1fr $right-sidebar-policies-width;
   grid-gap: $gl-spacing-scale-5;
 
   @include media-breakpoint-up(lg) {
@@ -68,11 +69,11 @@
 }
 
 .security-policies-drag-handle:hover {
-  background-color: var(--gray-50, #ececef);
+  @apply gl-bg-strong;
 }
 
 .security-policies-drag-handle.is-dragging {
-  background-color: var(--gray-50, #ececef);
+  @apply gl-bg-strong;
 }
 
 .security-policies-drag-thumbnail {

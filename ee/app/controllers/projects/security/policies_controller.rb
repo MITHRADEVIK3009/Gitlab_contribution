@@ -3,21 +3,22 @@
 module Projects
   module Security
     class PoliciesController < Projects::ApplicationController
-      include SecurityAndCompliancePermissions
       include GovernUsageProjectTracking
+      include SecurityPoliciesPermissions
 
       before_action :authorize_read_security_orchestration_policies!, except: :edit
+      before_action :ensure_security_policy_project_is_available!, only: :edit
       before_action :authorize_modify_security_policy!, only: :edit
       before_action :validate_policy_configuration, only: :edit
 
       before_action do
-        push_frontend_feature_flag(:scan_execution_policy_action_limit, project)
-        push_frontend_feature_flag(:security_policies_new_yaml_format, project.group)
-        push_frontend_feature_flag(:exclude_license_packages, project.group)
-        push_frontend_feature_flag(:security_policy_custom_roles, project.group)
+        push_frontend_feature_flag(:scheduled_pipeline_execution_policies, project)
+        push_frontend_feature_flag(:security_policies_optional_variables_control, project)
+        push_frontend_feature_flag(:security_policies_bypass_options, project)
         push_frontend_feature_flag(:security_policies_split_view, project.group)
-        push_frontend_feature_flag(:security_policies_skip_ci, project.group)
         push_frontend_feature_flag(:security_policy_approval_warn_mode, project.group)
+        push_frontend_feature_flag(:flexible_scan_execution_policy, project.group)
+        push_frontend_feature_flag(:security_policies_combined_list, project)
       end
 
       feature_category :security_policy_management
@@ -36,7 +37,6 @@ module Projects
       def edit
         @policy_name = URI.decode_www_form_component(policy_params[:id])
         @policy = policy
-        @approvers = approvers
 
         render_404 if @policy.nil?
       end
@@ -47,8 +47,16 @@ module Projects
 
       private
 
+      def container
+        project
+      end
+
       def policy_params
         params.permit(:type, :id)
+      end
+
+      def ensure_security_policy_project_is_available!
+        render_404 if policy_configuration.blank?
       end
 
       def validate_policy_configuration
@@ -87,20 +95,6 @@ module Projects
 
       def policy_configuration
         @policy_configuration ||= project.security_orchestration_policy_configuration
-      end
-
-      def approvers
-        return unless ::Security::ScanResultPolicy::SCAN_RESULT_POLICY_TYPES.include?(@policy_type)
-
-        result = ::Security::SecurityOrchestrationPolicies::FetchPolicyApproversService.new(
-          policy: @policy,
-          container: project,
-          current_user: @current_user
-        ).execute
-
-        return unless result[:status] == :success
-
-        API::Entities::PolicyApprovers.represent(result[:approvers])
       end
     end
   end

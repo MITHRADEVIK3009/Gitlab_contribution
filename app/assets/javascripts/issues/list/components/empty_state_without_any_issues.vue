@@ -14,7 +14,7 @@ export default {
     ),
   },
   emptyStateSvg,
-  issuesHelpPagePath: helpPagePath('user/project/issues/index'),
+  issuesHelpPagePath: helpPagePath('user/project/issues/_index'),
   jiraIntegrationPath: helpPagePath('integration/jira/configure', { anchor: 'view-jira-issues' }),
   components: {
     CsvImportExportButtons,
@@ -53,11 +53,6 @@ export default {
       default: false,
     },
     showNewIssueDropdown: {
-      type: Boolean,
-      required: false,
-      default: false,
-    },
-    showIssuableByEmail: {
       type: Boolean,
       required: false,
       default: false,
@@ -142,7 +137,6 @@ export default {
             <csv-import-export-buttons
               :export-csv-path="exportCsvPathWithQuery"
               :issuable-count="currentTabCount"
-              track-import-click
             />
           </gl-disclosure-dropdown>
         </template>

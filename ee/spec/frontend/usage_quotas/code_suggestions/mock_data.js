@@ -1,16 +1,13 @@
 import { subscriptionTypes } from 'ee/admin/subscriptions/show/constants';
 
-import {
-  ADD_ON_CODE_SUGGESTIONS,
-  ADD_ON_DUO_ENTERPRISE,
-} from 'ee/usage_quotas/code_suggestions/constants';
+import { DUO_CORE, DUO_PRO, DUO_ENTERPRISE, DUO_AMAZON_Q } from 'ee/constants/duo';
 
-export const noAssignedDuoProAddonData = {
+export const noAssignedDuoCoreAddOnData = {
   data: {
     addOnPurchases: [
       {
         id: 'gid://gitlab/GitlabSubscriptions::AddOnPurchase/3',
-        name: ADD_ON_CODE_SUGGESTIONS,
+        name: DUO_CORE,
         assignedQuantity: 0,
         purchasedQuantity: 20,
         __typename: 'AddOnPurchase',
@@ -19,12 +16,12 @@ export const noAssignedDuoProAddonData = {
   },
 };
 
-export const noAssignedDuoEnterpriseAddonData = {
+export const noAssignedDuoProAddOnData = {
   data: {
     addOnPurchases: [
       {
         id: 'gid://gitlab/GitlabSubscriptions::AddOnPurchase/3',
-        name: ADD_ON_DUO_ENTERPRISE,
+        name: DUO_PRO,
         assignedQuantity: 0,
         purchasedQuantity: 20,
         __typename: 'AddOnPurchase',
@@ -33,39 +30,109 @@ export const noAssignedDuoEnterpriseAddonData = {
   },
 };
 
-export const noAssignedDuoAddonsData = {
+export const noAssignedDuoEnterpriseAddOnData = {
   data: {
     addOnPurchases: [
       {
         id: 'gid://gitlab/GitlabSubscriptions::AddOnPurchase/3',
-        name: ADD_ON_CODE_SUGGESTIONS,
+        name: DUO_ENTERPRISE,
+        assignedQuantity: 0,
+        purchasedQuantity: 20,
+        __typename: 'AddOnPurchase',
+      },
+    ],
+  },
+};
+
+export const noAssignedDuoAmazonQAddOnData = {
+  data: {
+    addOnPurchases: [
+      {
+        id: 'gid://gitlab/GitlabSubscriptions::AddOnPurchase/3',
+        name: DUO_AMAZON_Q,
+        assignedQuantity: 0,
+        purchasedQuantity: 20,
+        __typename: 'AddOnPurchase',
+      },
+    ],
+  },
+};
+
+export const noAssignedDuoAddOnsData = {
+  data: {
+    addOnPurchases: [
+      {
+        id: 'gid://gitlab/GitlabSubscriptions::AddOnPurchase/8',
+        name: DUO_CORE,
+        assignedQuantity: 0,
+        purchasedQuantity: 20,
+        __typename: 'AddOnPurchase',
+      },
+      {
+        id: 'gid://gitlab/GitlabSubscriptions::AddOnPurchase/3',
+        name: DUO_PRO,
         assignedQuantity: 0,
         purchasedQuantity: 15,
         __typename: 'AddOnPurchase',
       },
       {
         id: 'gid://gitlab/GitlabSubscriptions::AddOnPurchase/4',
-        name: ADD_ON_DUO_ENTERPRISE,
+        name: DUO_ENTERPRISE,
         assignedQuantity: 0,
         purchasedQuantity: 20,
+        __typename: 'AddOnPurchase',
+      },
+      {
+        id: 'gid://gitlab/GitlabSubscriptions::AddOnPurchase/5',
+        name: DUO_AMAZON_Q,
+        assignedQuantity: 0,
+        purchasedQuantity: 20,
+        __typename: 'AddOnPurchase',
+      },
+      {
+        id: 'gid://gitlab/GitlabSubscriptions::AddOnPurchase/7',
+        name: DUO_ENTERPRISE,
+        assignedQuantity: 0,
+        purchasedQuantity: 20,
+        __typename: 'AddOnPurchase',
+      },
+      {
+        id: 'gid://gitlab/GitlabSubscriptions::AddOnPurchase/6',
+        name: DUO_PRO,
+        assignedQuantity: 0,
+        purchasedQuantity: 15,
+        __typename: 'AddOnPurchase',
+      },
+      {
+        id: 'gid://gitlab/GitlabSubscriptions::AddOnPurchase/8',
+        name: DUO_CORE,
+        assignedQuantity: 0,
+        purchasedQuantity: 20,
+        __typename: 'AddOnPurchase',
+      },
+      {
+        id: 'gid://gitlab/GitlabSubscriptions::AddOnPurchase/6',
+        name: DUO_PRO,
+        assignedQuantity: 0,
+        purchasedQuantity: 15,
         __typename: 'AddOnPurchase',
       },
     ],
   },
 };
 
-export const noPurchasedAddonData = {
+export const noPurchasedAddOnData = {
   data: {
     addOnPurchases: [],
   },
 };
 
-export const purchasedAddonFuzzyData = {
+export const purchasedAddOnFuzzyData = {
   data: {
     addOnPurchases: [
       {
         id: 'gid://gitlab/GitlabSubscriptions::AddOnPurchase/3',
-        name: ADD_ON_CODE_SUGGESTIONS,
+        name: DUO_PRO,
         assignedQuantity: 0,
         purchasedQuantity: null,
         __typename: 'AddOnPurchase',
@@ -105,9 +172,10 @@ export const mockSMUserWithAddOnAssignment = {
   avatarUrl: 'path/to/img_userone',
   webUrl: 'path/to/userone',
   lastActivityOn: '2023-08-25',
+  lastDuoActivityOn: '2023-08-25',
   maxRole: null,
   addOnAssignments: {
-    nodes: [{ addOnPurchase: { name: ADD_ON_CODE_SUGGESTIONS } }],
+    nodes: [{ addOnPurchase: { name: DUO_PRO } }],
     __typename: 'UserAddOnAssignmentConnection',
   },
   __typename: 'AddOnUser',
@@ -121,6 +189,7 @@ export const mockSMUserWithNoAddOnAssignment = {
   avatarUrl: 'path/to/img_usertwo',
   webUrl: 'path/to/usertwo',
   lastActivityOn: '2023-08-22',
+  lastDuoActivityOn: null,
   maxRole: null,
   addOnAssignments: { nodes: [], __typename: 'UserAddOnAssignmentConnection' },
   __typename: 'AddOnUser',
@@ -134,6 +203,7 @@ export const mockAnotherSMUserWithNoAddOnAssignment = {
   avatarUrl: 'path/to/img_userthree',
   webUrl: 'path/to/userthree',
   lastActivityOn: '2023-03-19',
+  lastDuoActivityOn: '2023-01-20',
   maxRole: null,
   addOnAssignments: { nodes: [], __typename: 'UserAddOnAssignmentConnection' },
   __typename: 'AddOnUser',
@@ -409,14 +479,14 @@ export const MOCK_AI_GATEWAY_PROBES = {
     {
       name: 'ai_gateway_url_presence_probe',
       success: true,
-      message: 'Environment variable AI_GATEWAY_URL is set to http://aigw.example.com.',
+      message: 'Ai::Setting.instance.ai_gateway_url is set to http://aigw.example.com.',
     },
   ],
   error: [
     {
       name: 'ai_gateway_url_presence_probe',
       success: false,
-      message: 'Environment variable AI_GATEWAY_URL is not set',
+      message: 'AI::Setting.instance.ai_gateway_url is not set',
     },
   ],
 };

@@ -9,7 +9,7 @@ module Issuables
     MAX_ACTIVE_FIELDS_PER_TYPE = 10
     MAX_SELECT_OPTIONS = 50
 
-    enum field_type: { single_select: 0, multi_select: 1, number: 2, text: 3 }, _prefix: true
+    enum :field_type, { single_select: 0, multi_select: 1, number: 2, text: 3 }, prefix: true
 
     belongs_to :namespace
     belongs_to :created_by, class_name: 'User', optional: true
@@ -40,6 +40,7 @@ module Issuables
     scope :active, -> { where(archived_at: nil) }
     scope :archived, -> { where.not(archived_at: nil) }
     scope :ordered_by_status_and_name, -> { order(Arel.sql('archived_at IS NULL').desc, name: :asc) }
+    scope :of_field_type, ->(field_type) { where(field_type: field_type) }
 
     class << self
       def without_any_work_item_types
@@ -49,9 +50,7 @@ module Issuables
       def with_work_item_types(work_item_types)
         return without_any_work_item_types if work_item_types.empty?
 
-        work_item_types.inject(self) do |relation, work_item_type|
-          relation.where_exists(associated_work_item_type_relation(work_item_type: work_item_type))
-        end
+        where_exists(associated_work_item_type_relation(work_item_type: work_item_types))
       end
 
       private
@@ -63,12 +62,7 @@ module Issuables
           .where(work_item_type_custom_field_table[:namespace_id].eq(arel_table[:namespace_id]))
           .where(work_item_type_custom_field_table[:custom_field_id].eq(arel_table[:id]))
 
-        if work_item_type
-          # This can be removed when we move away from the correct_id column
-          # TODO: https://gitlab.com/gitlab-org/gitlab/-/issues/499911
-          type_id = work_item_type.try(:correct_id) || work_item_type
-          relation = relation.where(work_item_type_id: type_id)
-        end
+        relation = relation.where(work_item_type_id: work_item_type) if work_item_type
 
         relation
       end
@@ -76,6 +70,10 @@ module Issuables
 
     def active?
       archived_at.nil?
+    end
+
+    def field_type_select?
+      field_type_single_select? || field_type_multi_select?
     end
 
     # These associations have ordering scopes. We need to reset these when mutated

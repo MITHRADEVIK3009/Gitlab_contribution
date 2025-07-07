@@ -22,7 +22,7 @@ update-static-analysis-cache:
     # Silence cop offenses for rules with "grace period".
     # This will notify Slack if offenses were silenced.
     # For the moment we only cache `tmp/rubocop_cache` so we don't need to run all the tasks.
-    - run_timed_command "fail_on_warnings bundle exec rake rubocop:check:graceful"
+    - fail_on_warnings bundle exec rake rubocop:check:graceful
 
 static-analysis:
   extends:
@@ -31,15 +31,21 @@ static-analysis:
     - .static-analysis:rules:static-analysis
   parallel: 2
   script:
-    - yarn_install_script
-    - fail_on_warnings scripts/static-analysis
+    - |
+      function static_analysis() {
+        yarn_install_script
+        fail_on_warnings scripts/static-analysis
+      }
+
+      run_with_custom_exit_code static_analysis
+
 
 static-verification-with-database:
   extends:
     - .static-analysis-base
     - .rubocop-job-cache
     - .static-analysis:rules:static-verification-with-database
-    - .use-pg14
+    - .use-pg16
   script:
     - bundle exec rake lint:static_verification_with_database
   variables:
@@ -63,18 +69,40 @@ generate-apollo-graphql-schema:
     paths:
       - "${GRAPHQL_SCHEMA_APOLLO_FILE}"
 
-eslint:
+.eslint-base:
   extends:
     - .static-analysis-base
     - .yarn-cache
-    - .frontend:rules:default-frontend-jobs
   needs: ['generate-apollo-graphql-schema']
   variables:
     USE_BUNDLE_INSTALL: "false"
     ESLINT_CODE_QUALITY_REPORT: "gl-code-quality-report.json"
+
+eslint-changed-files:
+  extends:
+    - .eslint-base
+    - .frontend:rules:eslint-changed-files
   script:
-    - yarn_install_script
-    - run_timed_command "yarn run lint:eslint:all --format gitlab"
+    - |
+      function eslint_script() {
+        yarn_install_script
+        ./tooling/ci/changed_files.rb eslint
+      }
+
+      run_with_custom_exit_code eslint_script
+
+eslint:
+  extends:
+    - .eslint-base
+    - .frontend:rules:eslint-default
+  script:
+    - |
+      function eslint_script() {
+        yarn_install_script
+        yarn run lint:eslint:all --format gitlab
+      }
+
+      run_with_custom_exit_code eslint_script
   artifacts:
     reports:
       codequality: gl-code-quality-report.json
@@ -87,8 +115,13 @@ eslint-docs:
   variables:
     USE_BUNDLE_INSTALL: "false"
   script:
-    - yarn_install_script
-    - run_timed_command "scripts/frontend/lint_docs_links.mjs"
+    - |
+      function eslint_docs_script() {
+        yarn_install_script
+        scripts/frontend/lint_docs_links.mjs
+      }
+
+      run_with_custom_exit_code eslint_docs_script
 
 haml-lint:
   extends:
@@ -96,19 +129,12 @@ haml-lint:
     - .ruby-cache
     - .static-analysis:rules:haml-lint
   script:
-    - run_timed_command "bundle exec haml-lint --parallel app/views"
+    - bundle exec haml-lint --parallel
   artifacts:
     expire_in: 31d
     when: always
     paths:
       - tmp/feature_flags/
-
-haml-lint ee:
-  extends:
-    - "haml-lint"
-    - .static-analysis:rules:haml-lint-ee
-  script:
-    - run_timed_command "bundle exec haml-lint --parallel ee/app/views"
 
 rubocop:
   extends:
@@ -128,12 +154,12 @@ rubocop:
         # We won't notify Slack if offenses were silenced to avoid frequent messages.
         # Job `update-static-analysis-cache` takes care of Slack notifications every 2 hours.
         unset CI_SLACK_WEBHOOK_URL
-        run_timed_command "fail_on_warnings bundle exec rake rubocop:check:graceful"
+        fail_on_warnings bundle exec rake rubocop:check:graceful
       else
         select_existing_files < "${RSPEC_CHANGED_FILES_PATH}" > "${RUBOCOP_TARGET_FILES}"
         # Skip running RuboCop if there's no target files
         if [ -s "${RUBOCOP_TARGET_FILES}" ]; then
-          run_timed_command "fail_on_warnings bundle exec rubocop --parallel --force-exclusion $(cat ${RUBOCOP_TARGET_FILES})"
+          fail_on_warnings bundle exec rubocop --parallel --force-exclusion $(cat ${RUBOCOP_TARGET_FILES})
         else
           echoinfo "Nothing interesting changed for RuboCop. Skipping."
         fi
@@ -146,6 +172,25 @@ rubocop-docs:
     - .docs:rules:docs-lint
   script:
     - bundle exec rubocop --only Gitlab/DocumentationLinks/Link
+
+rubocop:docs-site:
+  extends:
+    - .static-analysis-base
+    - .rubocop-job-cache
+    - .docs:rules:rubocop-docs-site
+  allow_failure: true
+  script:
+    - apt-get update && apt-get -y install hugo
+    - bundle exec rake rubocop:docs
+    - cd rubocop/docs-hugo
+    - hugo --minify
+    - cd ../../
+  artifacts:
+    name: rubocop-docs-site
+    expire_in: 31d
+    when: always
+    paths:
+      - rubocop/docs-hugo/public
 
 rails-next-dependency-check:
   stage: lint
@@ -175,7 +220,7 @@ feature-flags-usage:
   script:
     # We need to disable the cache for this cop since it creates files under tmp/feature_flags/*.used,
     # the cache would prevent these files from being created.
-    - run_timed_command "fail_on_warnings bundle exec rubocop --only Gitlab/MarkUsedFeatureFlags --cache false"
+    - fail_on_warnings bundle exec rubocop --only Gitlab/MarkUsedFeatureFlags --cache false
   artifacts:
     expire_in: 31d
     when: always
@@ -183,28 +228,26 @@ feature-flags-usage:
       - tmp/feature_flags/
 
 ensure-application-settings-have-definition-file:
-  image: ruby:${RUBY_VERSION}-alpine
+  image: ${GITLAB_DEPENDENCY_PROXY_ADDRESS}ruby:${RUBY_VERSION}-alpine
   extends:
     - .static-analysis-base
     - .static-analysis:rules:ensure-application-settings-have-definition-file
   variables:
     USE_BUNDLE_INSTALL: "false"
   script:
-    - run_timed_command "scripts/cells/ci-ensure-application-settings-have-definition-file.rb"
+    - scripts/cells/ci-ensure-application-settings-have-definition-file.rb
 
 semgrep-appsec-custom-rules:
   stage: lint
   extends:
     - .semgrep-appsec-custom-rules:rules
-  image: returntocorp/semgrep
+  image: ${GITLAB_DEPENDENCY_PROXY_ADDRESS}returntocorp/semgrep:1.99.0
   needs: []
   script:
-    - git fetch origin master
-    - git clone $CUSTOM_RULES_REPOSITORY "${CI_BUILDS_DIR}/sast-custom-rules"
-    # Include/exclude list isn't ideal https://github.com/returntocorp/semgrep/issues/5399
+    - git clone $CUSTOM_RULES_REPOSITORY sast-custom-rules
     - |
-      rm "${CI_BUILDS_DIR}/sast-custom-rules/.gitlab-ci.yml" # semgrep fails when there are yaml files that are not rules
-      semgrep ci --metrics off --config "${CI_BUILDS_DIR}/sast-custom-rules" \
+      rm "sast-custom-rules/.gitlab-ci.yml" # semgrep fails when there are yaml files that are not rules
+      semgrep ci --metrics off --config "sast-custom-rules" \
         --include app --include lib --include workhorse \
         --exclude '*_test.go' --exclude spec --exclude qa --exclude tooling --json --verbose > gl-sast-report.json || true
 
@@ -261,7 +304,7 @@ templates-shellcheck:
     - .default-before_script
     - .default-retry
     - .ruby-cache
-    - .use-pg16
+    - .use-pg17
   stage: lint
   needs:
     - setup-test-env
@@ -270,7 +313,7 @@ templates-shellcheck:
 
 ping-appsec-for-sast-findings:
   stage: lint
-  image: alpine:latest
+  image: ${GITLAB_DEPENDENCY_PROXY_ADDRESS}alpine:latest
   extends:
     - .ping-appsec-for-sast-findings:rules
   variables:
@@ -289,7 +332,7 @@ ping-appsec-for-dependency-review:
   variables:
     GIT_CHECKOUT: "false"
     DISABLE_MENTIONS: "false"
-    DISABLE_SCORING: "true"
+    DISABLE_SCORING: "false"
     DISABLE_COMMENTING: "false"
     DEPENDENCY_REVIEW_BOT_CI_REG: "${CI_REGISTRY}/gitlab-com/gl-security/product-security/appsec/tooling/depscore/master"
   extends: [".ping-appsec-for-dependency-review:rules", ".use-docker-in-docker"]

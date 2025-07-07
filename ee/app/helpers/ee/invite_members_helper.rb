@@ -13,7 +13,8 @@ module EE
         free_users_limit: ::Namespaces::FreeUserCap.dashboard_limit,
         overage_members_modal_available: overage_members_modal_available.to_s,
         has_gitlab_subscription: gitlab_com_subscription?.to_s,
-        invite_with_custom_role_enabled: custom_roles_enabled?(source).to_s
+        invite_with_custom_role_enabled: custom_roles_enabled?(source).to_s,
+        root_group_path: source.root_ancestor.full_path
       )
     end
 
@@ -38,7 +39,7 @@ module EE
           dataset[:has_bso_feature_enabled] = true.to_s
           dataset[:add_seats_href] = help_page_url(
             "subscriptions/self_managed/_index.md",
-            anchor: "add-seats-to-a-subscription"
+            anchor: "buy-seats-for-a-subscription"
           )
         else
           dataset[:add_seats_href] = add_seats_url(source.root_ancestor)
@@ -48,6 +49,7 @@ module EE
       dataset[:manage_member_roles_path] = manage_member_roles_path(source)
       dataset[:overage_members_modal_available] = overage_members_modal_available.to_s
       dataset[:has_gitlab_subscription] = gitlab_com_subscription?.to_s
+      dataset[:root_group_path] = source.root_ancestor.full_path
 
       dataset
     end
@@ -77,15 +79,6 @@ module EE
         remaining_seats: free_user_cap.remaining_seats,
         free_users_limit: ::Namespaces::FreeUserCap.dashboard_limit
       }
-    end
-
-    override :users_filter_data
-    def users_filter_data(group)
-      root_group = group&.root_ancestor
-
-      return {} unless root_group&.enforced_sso? && root_group.saml_provider&.id
-
-      { users_filter: 'saml_provider_id', filter_id: root_group.saml_provider.id }
     end
 
     def overage_members_modal_available

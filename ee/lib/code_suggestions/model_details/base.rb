@@ -5,13 +5,16 @@ module CodeSuggestions
     class Base
       include Gitlab::Utils::StrongMemoize
 
-      def initialize(current_user:, feature_setting_name:)
+      def initialize(current_user:, feature_setting_name:, root_namespace: nil)
         @current_user = current_user
         @feature_setting_name = feature_setting_name
+        @root_namespace = root_namespace
       end
 
       def feature_setting
-        ::Ai::FeatureSetting.find_by_feature(feature_setting_name)
+        ::Ai::FeatureSetting.find_by_feature(feature_setting_name) ||
+          ::Ai::ModelSelection::NamespaceFeatureSetting.find_or_initialize_by_feature(root_namespace,
+            feature_setting_name)
       end
       strong_memoize_attr :feature_setting
 
@@ -20,17 +23,14 @@ module CodeSuggestions
       end
 
       def feature_name
-        return :amazon_q_integration if Feature.enabled?(:amazon_q_chat_and_code_suggestions,
-          current_user) && ::Ai::AmazonQ.connected?
-
+        return :amazon_q_integration if ::Ai::AmazonQ.connected?
         return :self_hosted_models if self_hosted?
 
         :code_suggestions
       end
 
       def licensed_feature
-        return :amazon_q if Feature.enabled?(:amazon_q_chat_and_code_suggestions,
-          current_user) && ::Ai::AmazonQ.connected?
+        return :amazon_q if ::Ai::AmazonQ.connected?
 
         :ai_features
       end
@@ -46,9 +46,13 @@ module CodeSuggestions
         !!feature_setting&.self_hosted?
       end
 
+      def namespace_feature_setting?
+        feature_setting.is_a?(::Ai::ModelSelection::NamespaceFeatureSetting)
+      end
+
       private
 
-      attr_reader :current_user, :feature_setting_name
+      attr_reader :current_user, :feature_setting_name, :root_namespace
     end
   end
 end

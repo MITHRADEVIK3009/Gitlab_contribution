@@ -37,10 +37,6 @@ export default {
       required: false,
       default: 0,
     },
-    initRule: {
-      type: Object,
-      required: true,
-    },
   },
   data() {
     return {
@@ -50,9 +46,6 @@ export default {
     };
   },
   computed: {
-    branchExceptions() {
-      return this.initRule.branch_exceptions;
-    },
     ruleWithSelectedBranchesOnly() {
       return { branches: this.selectedBranches };
     },
@@ -108,7 +101,7 @@ export default {
       @changed="$emit('changed', $event)"
     >
       <template #content>
-        <section-layout class="!gl-bg-white" :show-remove-button="false">
+        <section-layout class="!gl-bg-default" :show-remove-button="false">
           <template #content>
             <gl-sprintf :message="$options.emptyRuleCopy">
               <template #scanners>
@@ -150,7 +143,7 @@ export default {
         <scan-filter-selector
           :disabled="true"
           :tooltip-title="$options.i18n.tooltipFilterDisabledTitle"
-          class="gl-w-full !gl-bg-white"
+          class="gl-w-full !gl-bg-default"
         />
       </template>
     </section-layout>

@@ -10,7 +10,6 @@ module SamlGroupLinksHelper
 
   # For SaaS only. Self-managed configures add-on groups in the configuration file.
   def duo_seat_assignment_available?(group)
-    return false unless Feature.enabled?(:saml_groups_duo_add_on_assignment, group)
     return false unless ::Gitlab::Saas.feature_available?(:gitlab_duo_saas_only)
     return false if group.has_parent?
 
@@ -18,5 +17,13 @@ module SamlGroupLinksHelper
     return false unless add_on_purchase.present?
 
     add_on_purchase.active?
+  end
+
+  def multiple_saml_providers?
+    saml_providers.count > 1
+  end
+
+  def saml_providers_for_dropdown
+    saml_providers.map { |provider| [Gitlab::Auth::OAuth::Provider.label_for(provider), provider.to_s] }
   end
 end

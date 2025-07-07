@@ -331,6 +331,17 @@ module ApplicationHelper
     class_names
   end
 
+  def disable_fixed_body_scroll
+    content_for :disable_fixed_body_scroll, true
+  end
+
+  def body_scroll_classes
+    return '' if content_for(:disable_fixed_body_scroll).present?
+
+    # Custom class is used instead of Tailwind so people can discover this, do not replace this with Tailwind analog
+    'body-fixed-scrollbar'
+  end
+
   def system_message_class
     class_names = []
 
@@ -385,6 +396,12 @@ module ApplicationHelper
     external_redirect_path(url: "https://bsky.app/profile/#{user.bluesky}")
   end
 
+  def orcid_url(user)
+    return '' if user.orcid.blank?
+
+    external_redirect_path(url: "https://orcid.org/#{user.orcid}")
+  end
+
   def mastodon_url(user)
     return '' if user.mastodon.blank?
 
@@ -395,6 +412,12 @@ module ApplicationHelper
     else
       external_redirect_path(url: "https://#{url[2]}/@#{url[1]}")
     end
+  end
+
+  def github_url(user)
+    return '' if user.github.blank?
+
+    "https://github.com/#{user.github}"
   end
 
   def collapsed_super_sidebar?
@@ -500,7 +523,7 @@ module ApplicationHelper
     form_with(**args.merge({ builder: ::Gitlab::FormBuilders::GitlabUiFormBuilder }), &block)
   end
 
-  def hidden_resource_icon(resource, css_class: nil)
+  def hidden_resource_icon(resource, css_class: nil, variant: nil)
     issuable_title = _('This %{issuable} is hidden because its author has been banned.')
 
     case resource
@@ -508,14 +531,12 @@ module ApplicationHelper
       title = format(issuable_title, issuable: _('issue'))
     when MergeRequest
       title = format(issuable_title, issuable: _('merge request'))
-    when Project
-      title = _('This project is hidden because its creator has been banned')
     end
 
     return unless title
 
     content_tag(:span, class: 'has-tooltip', title: title) do
-      sprite_icon('spam', css_class: ['gl-align-text-bottom', css_class].compact_blank.join(' '))
+      sprite_icon('spam', css_class: ['gl-align-text-bottom', css_class].compact_blank.join(' '), variant: variant)
     end
   end
 

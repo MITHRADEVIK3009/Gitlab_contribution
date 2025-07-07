@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe DashboardHelper, type: :helper do
+RSpec.describe DashboardHelper, type: :helper, feature_category: :shared do
   let(:user) { build(:user) }
 
   describe '.has_start_trial?', :do_not_mock_admin_mode_setting do
@@ -26,6 +26,24 @@ RSpec.describe DashboardHelper, type: :helper do
       end
 
       it { is_expected.to eq(output) }
+    end
+  end
+
+  describe '#feature_entry' do
+    context 'when user is assigned a custom admin role' do
+      let_it_be(:user) { create(:user) }
+      let_it_be(:role) { create(:admin_member_role, :read_admin_users, user: user) }
+
+      subject(:feature_entry) { helper.feature_entry('Demo', href: 'demo.link') }
+
+      before do
+        stub_licensed_features(custom_roles: true)
+        allow(helper).to receive(:current_user).and_return(user)
+      end
+
+      it 'does not have configuration link' do
+        is_expected.not_to have_link('Configure')
+      end
     end
   end
 

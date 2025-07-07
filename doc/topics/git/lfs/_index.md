@@ -1,8 +1,8 @@
 ---
 stage: Create
 group: Source Code
-info: "To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments"
-description: "Use Git LFS to manage binary assets, like images and video, without bloating your Git repository's size."
+info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
+description: Use Git LFS to manage binary assets, like images and video, without bloating your Git repository's size.
 title: Git Large File Storage (LFS)
 ---
 
@@ -28,9 +28,9 @@ using Git LFS, GitLab:
    size 804
    ```
 
-   - **Version** - the version of the Git LFS specification in use
-   - **OID** - The hashing method used, and a unique object ID, in the form `{hash-method}:{hash}`.
-   - **Size** - The file size, in bytes.
+   - Version - the version of the Git LFS specification in use
+   - OID - The hashing method used, and a unique object ID, in the form `{hash-method}:{hash}`.
+   - Size - The file size, in bytes.
 
 1. Queues a job to recalculate your project's statistics, including storage size and
    LFS object storage. Your LFS object storage is the sum of the size of all LFS
@@ -46,8 +46,8 @@ on where to fetch (or push) the large file.
 
 Your Git repository remains smaller, which helps you adhere to repository size limits.
 For more information, see repository size limits
-[for self-managed](../../../administration/settings/account_and_limit_settings.md#repository-size-limit) and
-[for GitLab.com](../../../user/gitlab_com/_index.md#account-and-limit-settings).
+[for GitLab Self-Managed](../../../administration/settings/account_and_limit_settings.md#repository-size-limit) and
+[for GitLab SaaS](../../../user/gitlab_com/_index.md#account-and-limit-settings).
 
 ## Understand how Git LFS works with forks
 
@@ -58,15 +58,18 @@ increases only for your fork.
 
 When you create a merge request from your fork back to the upstream project, and
 your merge request contains a new Git LFS object, GitLab associates the new LFS object
-with the _upstream_ project after merge.
+with the upstream project after merge.
 
 ## Configure Git LFS for a project
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
 
-GitLab enables Git LFS by default for both self-managed instances and GitLab.com.
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
+
+GitLab enables Git LFS by default for both GitLab Self-Managed and GitLab SaaS.
 It offers both server settings and project-specific settings.
 
 - To configure Git LFS on your instance, such as setting up remote object storage, see
@@ -82,13 +85,13 @@ It offers both server settings and project-specific settings.
 
 ## Enable or disable Git LFS for a project
 
-Git LFS is enabled by default for both self-managed instances and GitLab.com.
+Git LFS is enabled by default for both GitLab Self-Managed and GitLab SaaS.
 
 Prerequisites:
 
 - You must have at least the Developer role for the project.
 
-To enable or disable Git LFS at the project level:
+To enable or disable Git LFS for your project:
 
 1. On the left sidebar, select **Search or go to** and find your project.
 1. Select **Settings > General**.
@@ -100,7 +103,12 @@ To enable or disable Git LFS at the project level:
 
 You can add large files to Git LFS. This helps you manage files in Git repositories.
 When you track files with Git LFS, they are replaced with text pointers in Git,
-and stored on a remote server. For more information, see [Git LFS](../../git/file_management.md#git-lfs).
+and stored on a remote server. For more information, see [Git LFS](../file_management.md#git-lfs).
+
+When you [configure Git LFS for a project](#configure-git-lfs-for-a-project), ensure you have a
+`.gitattributes` file in the root directory of the project. Without a root-level `.gitattributes` file,
+the UI displays a warning even if you correctly configured LFS in your project subdirectories.
+For more information, see [LFS configuration warning message](troubleshooting.md#warning-possible-lfs-configuration-issue).
 
 ## Clone a repository that uses Git LFS
 
@@ -128,17 +136,20 @@ on how to migrate an existing Git repository with Git LFS.
 
 It's important to understand the differences between untracking a file in Git LFS and deleting a file:
 
-- **Untrack**: The file remains on disk and in your repository history.
+- Untrack: The file remains on disk and in your repository history.
 If users check out historical branches or tags, they still need the LFS version of the file.
-- **Delete**: The file is removed but remains in your repository history.
+- Delete: The file is removed but remains in your repository history.
 
 To delete a tracked file with Git LFS, see [Remove a file](../undo.md#remove-a-file-from-a-repository).
 
 To completely expunge all history of a file, past and present,
 see [Handle sensitive information](../undo.md#handle-sensitive-information).
 
-WARNING:
+{{< alert type="warning" >}}
+
 Expunging file history requires rewriting Git history. This action is destructive and irreversible.
+
+{{< /alert >}}
 
 ## Reduce repository size after removing large files
 
@@ -150,8 +161,7 @@ the total size of your repository, see
 
 - Use Git LFS to set up [exclusive file locks](../file_management.md#configure-file-locks).
 - Blog post: [Getting started with Git LFS](https://about.gitlab.com/blog/2017/01/30/getting-started-with-git-lfs-tutorial/)
-- [Git LFS with Git](../../git/file_management.md#git-lfs)
-- [Git LFS developer information](../../../development/lfs.md)
-- [GitLab Git Large File Storage (LFS) Administration](../../../administration/lfs/_index.md) for self-managed instances
+- [Git LFS with Git](../file_management.md#git-lfs)
+- [GitLab Git Large File Storage (LFS) Administration](../../../administration/lfs/_index.md) for GitLab Self-Managed
 - [Troubleshooting Git LFS](troubleshooting.md)
 - [The `.gitattributes` file](../../../user/project/repository/files/git_attributes.md)

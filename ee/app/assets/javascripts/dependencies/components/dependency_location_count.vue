@@ -4,6 +4,7 @@ import { debounce } from 'lodash';
 import { n__, s__, sprintf } from '~/locale';
 import axios from '~/lib/utils/axios_utils';
 import { DEFAULT_DEBOUNCE_AND_THROTTLE_MS } from '~/lib/utils/constants';
+import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { filterPathBySearchTerm } from '../store/utils';
 import { SEARCH_MIN_THRESHOLD } from './constants';
 
@@ -22,6 +23,7 @@ export default {
     GlCollapsibleListbox,
     GlLink,
   },
+  mixins: [glFeatureFlagMixin()],
   inject: ['locationsEndpoint'],
   props: {
     locationCount: {
@@ -59,9 +61,13 @@ export default {
     searchEnabled() {
       return this.loading || this.locationCount > SEARCH_MIN_THRESHOLD;
     },
+    hasAnyDependencyPaths() {
+      return this.locations.some((item) => item.location?.has_dependency_paths);
+    },
   },
   i18n: {
     unknownPath: s__('Dependencies|Unknown path'),
+    dependencyPathButtonText: s__('Dependencies|View dependency paths'),
   },
   created() {
     this.search = debounce((searchTerm) => {
@@ -79,6 +85,9 @@ export default {
     hasLocationPath(item) {
       return item.location.blob_path && item.location.path;
     },
+    isTopLevelDependency(item) {
+      return item.location.top_level;
+    },
     async fetchData() {
       this.loading = true;
 
@@ -90,9 +99,11 @@ export default {
           component_id: this.componentId,
         },
       });
-
       this.loading = false;
       this.locations = locations.map(mapItemToListboxFormat);
+    },
+    async onDependencyPathClick() {
+      this.$emit('click-dependency-path', this.locations);
     },
   },
 };
@@ -135,7 +146,26 @@ export default {
             />
           </div>
         </div>
+        <div v-if="isTopLevelDependency(item)" class="gl-pl-6 gl-text-subtle">
+          {{ s__('Dependencies|(top level)') }}
+        </div>
         <gl-truncate :text="item.project.name" class="gl-mt-2 gl-pl-6 gl-text-subtle" />
+      </div>
+    </template>
+    <template v-if="glFeatures.dependencyPaths && hasAnyDependencyPaths" #footer>
+      <div
+        class="gl-flex gl-flex-col gl-border-t-1 gl-border-t-dropdown-divider !gl-p-2 !gl-pt-0 gl-border-t-solid"
+      >
+        <gl-button
+          category="tertiary"
+          block
+          class="!gl-mt-2 !gl-justify-center"
+          data-testid="dependency-path-button"
+          icon="file-tree"
+          @click="onDependencyPathClick"
+        >
+          {{ $options.i18n.dependencyPathButtonText }}
+        </gl-button>
       </div>
     </template>
   </gl-collapsible-listbox>

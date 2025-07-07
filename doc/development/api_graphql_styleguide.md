@@ -1,7 +1,7 @@
 ---
 stage: none
 group: unassigned
-info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/ee/development/development_processes.html#development-guidelines-review.
+info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/development/development_processes/#development-guidelines-review.
 title: Backend GraphQL API guide
 ---
 
@@ -66,6 +66,11 @@ If you are asked to review a merge request that modifies any GraphQL files or ad
 
 See the [Reading GraphQL logs](graphql_guide/monitoring.md) guide for tips on how to inspect logs
 of GraphQL requests and monitor the performance of your GraphQL queries.
+
+That page has tips like how to:
+
+- See usage of deprecated fields.
+- Identify is a query has come from our frontend or not.
 
 ## Authentication
 
@@ -371,16 +376,16 @@ Following this:
 - `Project.fullPath` should be an `ID` because there will be no other `Project` with that `fullPath` across the API, and the field is also an identifier.
 - `Issue.iid` _should not_ be an `ID` because there can be many `Issue` types that have the same `iid` across the API.
   Treating it as an `ID` would be problematic if the client has a cache of `Issue`s from different projects.
-- `Project.id` normally would qualify to be an `ID` because there can only be one `Project` with that ID value -
+- `Project.id` typically would qualify to be an `ID` because there can only be one `Project` with that ID value -
   except we use [Global ID types](#global-ids) instead of `ID` types for database ID values so we would type it as a Global ID instead.
 
 This is summarized in the following table:
 
 | Field purpose | Use `GraphQL::Types::ID`? |
 |---------------|---------------------------|
-| Full path | **{check-circle}** Yes |
-| Database ID | **{dotted-circle}** No |
-| IID | **{dotted-circle}** No |
+| Full path | {{< icon name="check-circle" >}} Yes |
+| Database ID | {{< icon name="dotted-circle" >}} No |
+| IID | {{< icon name="dotted-circle" >}} No |
 
 ### `markdown_field`
 
@@ -419,8 +424,11 @@ This can be overridden by passing a `description:` argument.
 
 ### Connection types
 
-NOTE:
+{{< alert type="note" >}}
+
 For specifics on implementation, see [Pagination implementation](#pagination-implementation).
+
+{{< /alert >}}
 
 GraphQL uses [cursor based pagination](https://graphql.org/learn/pagination/#pagination-and-edges)
 to expose collections of items. This provides the clients with a lot
@@ -530,10 +538,13 @@ returned per page if no limiting arguments (`first:` or `last:`) are provided by
 The `max_page_size` argument can be used to specify a different page size limit
 for a connection.
 
-WARNING:
+{{< alert type="warning" >}}
+
 It's better to change the frontend client, or product requirements, to not need large amounts of
 records per page than it is to raise the `max_page_size`, as the default is set to ensure
 the GraphQL API remains performant.
+
+{{< /alert >}}
 
 For example:
 
@@ -653,13 +664,16 @@ This can be done in a resolver, in the
 type, or even in a model method, depending on your preference and
 situation.
 
-NOTE:
+{{< alert type="note" >}}
+
 It's recommended that you also [mark the item as an experiment](#mark-schema-items-as-experiments) while it is behind a feature flag.
 This signals to consumers of the public GraphQL API that the field is not
 meant to be used yet.
 You can also
 [change or remove experimental items at any time](#breaking-change-exemptions) without needing to deprecate them. When the flag is removed, "release"
 the schema item by removing its `experiment` property to make it public.
+
+{{< /alert >}}
 
 ### Descriptions for feature-flagged items
 
@@ -743,7 +757,7 @@ See also:
 
 - [Aliasing and deprecating mutations](#aliasing-and-deprecating-mutations).
 - [Marking schema items as experiments](#mark-schema-items-as-experiments).
-- [How to filter Kibana for queries that used deprecated fields](graphql_guide/monitoring.md#queries-that-used-a-deprecated-field).
+- [How to filter Kibana for queries that used deprecated fields](graphql_guide/monitoring.md#see-field-usage).
 
 ### Create a deprecation issue
 
@@ -817,13 +831,16 @@ change would typically constitute a breaking change.
 To continue to support clients using the old Global ID argument, we add a deprecation
 to `Gitlab::GlobalId::Deprecations`.
 
-NOTE:
+{{< alert type="note" >}}
+
 If the Global ID is _only_ [exposed as a field](#exposing-global-ids) then we do not need to
 deprecate it. We consider the change to the way a Global ID is expressed in a field to be
 backwards-compatible. We expect that clients don't parse these values: they are meant to
 be treated as opaque tokens, and any structure in them is incidental and not to be relied on.
 
-**Example scenario:**
+{{< /alert >}}
+
+**Example scenario**:
 
 This example scenario is based on this [merge request](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/62645).
 
@@ -893,12 +910,15 @@ The API also accepts these types in the query signature for the argument:
 - `PrometheusServiceID`
 - `IntegrationsPrometheusID`
 
-NOTE:
+{{< alert type="note" >}}
+
 Although queries that use the old type (`PrometheusServiceID` in this example) are
 considered valid and executable by the API, validator tools consider them to be invalid.
 They are considered invalid because we are deprecating using a bespoke method outside of the
 [`@deprecated` directive](https://spec.graphql.org/June2018/#sec--deprecated), so validators are not
 aware of the support.
+
+{{< /alert >}}
 
 The documentation mentions that the old Global ID style is now deprecated.
 
@@ -912,9 +932,12 @@ An item marked as an experiment is
 removed at any time without notice. Mark an item as an experiment when it is subject to
 change and not ready for public use.
 
-NOTE:
+{{< alert type="note" >}}
+
 Only mark new items as an experiment. Never mark existing items
 as an experiment because they're already public.
+
+{{< /alert >}}
 
 To mark a schema item as an experiment, use the `experiment:` keyword.
 You must provide the `milestone:` that introduced the experimental item.
@@ -1831,7 +1854,7 @@ The three states a mutation response can be in are:
 
 #### Success
 
-In the happy path, errors *may* be returned, along with the anticipated payload, but
+In the happy path, errors may be returned, along with the anticipated payload, but
 if everything was successful, then `errors` should be an empty array, because
 there are no problems we need to inform the user of.
 
@@ -1876,14 +1899,14 @@ need to be told what is wrong, so they understand the reason for the failure and
 what they can do to achieve their intent. For example, they might only need to retry the
 request.
 
-It is possible to return *recoverable* errors alongside mutation data. For example, if
+It is possible to return recoverable errors alongside mutation data. For example, if
 a user uploads 10 files and 3 of them fail and the rest succeed, the errors for the
 failures can be made available to the user, alongside the information about
 the successes.
 
 #### Failure (irrelevant to the user)
 
-One or more *non-recoverable* errors can be returned at the _top level_. These
+One or more non-recoverable errors can be returned at the _top level_. These
 are things over which the **user** has little to no control, and should mainly
 be system or programming problems, that a **developer** needs to know about.
 In this case there is no `data`:
@@ -1971,8 +1994,11 @@ to deliver the messages over websockets.
 When a client subscribes to a subscription, we store their query in-memory in Puma workers. Then when the subscription is triggered,
 the Puma workers execute the stored GraphQL queries and push the results to the clients.
 
-NOTE:
+{{< alert type="note" >}}
+
 We cannot test subscriptions using GraphiQL, because they require an Action Cable client, which GraphiQL does not support at the moment.
+
+{{< /alert >}}
 
 ### Building subscriptions
 
@@ -2282,9 +2308,12 @@ resolve(described_class, obj: project, ctx: { current_user: current_user })
 
 ### Writing unit tests (deprecated)
 
-WARNING:
+{{< alert type="warning" >}}
+
 Avoid writing unit tests if the same thing can be tested with
 a full GraphQL request.
+
+{{< /alert >}}
 
 Before creating unit tests, review the following examples:
 

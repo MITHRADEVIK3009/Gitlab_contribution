@@ -1,5 +1,14 @@
 <script>
-import { GlEmptyState, GlButton, GlTooltipDirective } from '@gitlab/ui';
+import {
+  GlButton,
+  GlEmptyState,
+  GlFormRadio,
+  GlIcon,
+  GlLink,
+  GlSprintf,
+  GlTooltipDirective,
+} from '@gitlab/ui';
+import { helpPagePath } from '~/helpers/help_page_helper';
 import { setUrlFragment } from '~/lib/utils/url_utility';
 import { __, s__, sprintf, n__ } from '~/locale';
 import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
@@ -12,42 +21,44 @@ import {
 } from 'ee/security_orchestration/components/utils';
 import OverloadWarningModal from 'ee/security_orchestration/components/overload_warning_modal.vue';
 import {
-  DEFAULT_SKIP_SI_CONFIGURATION,
-  POLICY_TYPE_COMPONENT_OPTIONS,
-} from 'ee/security_orchestration/components/constants';
-import {
   policyBodyToYaml,
   policyToYaml,
 } from 'ee/security_orchestration/components/policy_editor/utils';
 import SkipCiSelector from 'ee/security_orchestration/components/policy_editor/skip_ci_selector.vue';
 import {
+  ACTION_SECTION_DISABLE_ERROR,
+  ACTIONS_LABEL,
+  ADD_ACTION_LABEL,
+  CONDITION_SECTION_DISABLE_ERROR,
   EDITOR_MODE_RULE,
   EDITOR_MODE_YAML,
   PARSING_ERROR_MESSAGE,
   SECURITY_POLICY_ACTIONS,
-  ACTIONS_LABEL,
-  ADD_ACTION_LABEL,
-  ACTION_SECTION_DISABLE_ERROR,
-  CONDITION_SECTION_DISABLE_ERROR,
 } from '../constants';
 import EditorLayout from '../editor_layout.vue';
 import DisabledSection from '../disabled_section.vue';
+import SectionLayout from '../section_layout.vue';
+import RuleStrategySelector from './rule/strategy_selector.vue';
 import RuleSection from './rule/rule_section.vue';
+import OptimizedScanSelector from './action/optimized_scan_selector.vue';
 import ScanAction from './action/scan_action.vue';
 import {
+  addDefaultVariablesToPolicy,
+  addDefaultVariablesToManifest,
   buildScannerAction,
   buildDefaultPipeLineRule,
   createPolicyObject,
-  DEFAULT_SCAN_EXECUTION_POLICY,
-  DEFAULT_SCAN_EXECUTION_POLICY_WITH_SCOPE,
-  DEFAULT_SCAN_EXECUTION_POLICY_NEW_FORMAT,
-  DEFAULT_SCAN_EXECUTION_POLICY_WITH_SCOPE_NEW_FORMAT,
+  getConfiguration,
+  getPolicyYaml,
 } from './lib';
 import {
-  DEFAULT_SCANNER,
   ADD_CONDITION_LABEL,
   CONDITIONS_LABEL,
+  DEFAULT_CONDITION_STRATEGY,
+  DEFAULT_SCANNER,
   ERROR_MESSAGE_MAP,
+  SELECTION_CONFIG_CUSTOM,
+  SELECTION_CONFIG_DEFAULT,
 } from './constants';
 
 export default {
@@ -56,6 +67,8 @@ export default {
   EDITOR_MODE_RULE,
   EDITOR_MODE_YAML,
   SECURITY_POLICY_ACTIONS,
+  SELECTION_CONFIG_CUSTOM,
+  SELECTION_CONFIG_DEFAULT,
   i18n: {
     ACTIONS_LABEL,
     ACTION_SECTION_DISABLE_ERROR,
@@ -64,7 +77,7 @@ export default {
     CONDITIONS_LABEL,
     CONDITION_SECTION_DISABLE_ERROR,
     PARSING_ERROR_MESSAGE,
-    createMergeRequest: __('Configure with a merge request'),
+    securityScanTitle: s__('SecurityOrchestration|Security scans to execute'),
     notOwnerButtonText: __('Learn more'),
     notOwnerDescription: s__(
       'SecurityOrchestration|Scan execution policies can only be created by project owners.',
@@ -73,6 +86,9 @@ export default {
       'SecurityOrchestration|Policy has reached the maximum of %{actionsCount} %{actions}',
     ),
     configurationTitle: s__('SecurityOrchestration|Additional configuration'),
+    scanExecutionPolicyHelpPage: helpPagePath(
+      'user/application_security/policies/scan_execution_policies',
+    ),
   },
   apollo: {
     projectsCount: {
@@ -94,14 +110,21 @@ export default {
     },
   },
   components: {
-    SkipCiSelector,
     DisabledSection,
+    EditorLayout,
     GlButton,
     GlEmptyState,
-    ScanAction,
-    EditorLayout,
+    GlFormRadio,
+    GlIcon,
+    GlLink,
+    GlSprintf,
+    OptimizedScanSelector,
     OverloadWarningModal,
     RuleSection,
+    RuleStrategySelector,
+    ScanAction,
+    SectionLayout,
+    SkipCiSelector,
   },
   directives: {
     GlTooltip: GlTooltipDirective,
@@ -116,10 +139,6 @@ export default {
     'maxScanExecutionPolicyActions',
   ],
   props: {
-    assignedPolicyProject: {
-      type: Object,
-      required: true,
-    },
     errorSources: {
       type: Array,
       required: true,
@@ -141,51 +160,48 @@ export default {
       type: Boolean,
       required: true,
     },
+    selectedPolicyType: {
+      type: String,
+      required: true,
+    },
   },
   data() {
-    const { securityPoliciesNewYamlFormat } = this.glFeatures;
-
-    const defaultPolicy = securityPoliciesNewYamlFormat
-      ? DEFAULT_SCAN_EXECUTION_POLICY_NEW_FORMAT
-      : DEFAULT_SCAN_EXECUTION_POLICY;
-    const defaultPolicyWithScope = securityPoliciesNewYamlFormat
-      ? DEFAULT_SCAN_EXECUTION_POLICY_WITH_SCOPE_NEW_FORMAT
-      : DEFAULT_SCAN_EXECUTION_POLICY_WITH_SCOPE;
-
-    const newPolicyYaml = isGroup(this.namespaceType) ? defaultPolicyWithScope : defaultPolicy;
-
     const yamlEditorValue = this.existingPolicy
-      ? policyToYaml(this.existingPolicy, POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter)
-      : newPolicyYaml;
+      ? policyToYaml(this.existingPolicy, this.selectedPolicyType)
+      : getPolicyYaml({ isGroup: isGroup(this.namespaceType) });
 
-    const { policy, parsingError } = createPolicyObject(yamlEditorValue);
-    const { hasParsingError } = parsingError;
-
-    const hasSkipCi = 'skip_ci' in policy;
-    if (!hasSkipCi && this.glFeatures.securityPoliciesSkipCi) {
-      policy.skip_ci = DEFAULT_SKIP_SI_CONFIGURATION;
-    }
+    const yamlEditorValueWithVariables = addDefaultVariablesToManifest({
+      manifest: yamlEditorValue,
+    });
+    const { policy, parsingError } = createPolicyObject(yamlEditorValueWithVariables);
 
     return {
+      configType: getConfiguration(policy),
       parsingError,
       projectsCount: 0,
       showPerformanceWarningModal: false,
       dismissPerformanceWarningModal: false,
       policy,
       policyModificationAction: null,
-      hasParsingError,
-      yamlEditorValue,
+      yamlEditorValue: yamlEditorValueWithVariables,
       mode: EDITOR_MODE_RULE,
       documentationPath: setUrlFragment(
         this.scanPolicyDocumentationPath,
         'scan-execution-policy-editor',
       ),
       specificActionSectionError: '',
+      conditionStrategy: DEFAULT_CONDITION_STRATEGY,
     };
   },
   computed: {
-    hasSkipCiConfiguration() {
-      return this.glFeatures.securityPoliciesSkipCi;
+    isDefaultConfig() {
+      return this.configType === SELECTION_CONFIG_DEFAULT;
+    },
+    hasFlexibleScanExecutionPolicy() {
+      return this.glFeatures.flexibleScanExecutionPolicy;
+    },
+    hasNewSplitView() {
+      return this.glFeatures.securityPoliciesSplitView;
     },
     actionSectionError() {
       return this.specificActionSectionError || this.$options.i18n.ACTION_SECTION_DISABLE_ERROR;
@@ -205,15 +221,12 @@ export default {
       return actions;
     },
     scanExecutionActionsLimitEnabled() {
-      return Boolean(
-        this.glFeatures.scanExecutionPolicyActionLimitGroup ||
-          this.glFeatures.scanExecutionPolicyActionLimit,
-      );
+      return this.maxScanExecutionPolicyActions !== 0;
     },
     addActionButtonDisabled() {
       return (
         this.scanExecutionActionsLimitEnabled &&
-        this.policy.actions?.length > this.maxScanExecutionPolicyActions
+        this.policy.actions?.length >= this.maxScanExecutionPolicyActions
       );
     },
     addActionButtonTitle() {
@@ -225,9 +238,16 @@ export default {
           })
         : '';
     },
+    isValidOptimizedPolicy() {
+      return getConfiguration(this.policy) === SELECTION_CONFIG_DEFAULT;
+    },
   },
   methods: {
-    addAction() {
+    areManifestsEqual(manifest) {
+      const policyManifest = policyToYaml(this.policy, this.selectedPolicyType);
+      return policyManifest === manifest && this.hasNewSplitView;
+    },
+    addAction({ scanner = DEFAULT_SCANNER, isOptimized = false } = { scanner: DEFAULT_SCANNER }) {
       if (!this.policy.actions?.length) {
         this.policy = {
           ...this.policy,
@@ -235,7 +255,9 @@ export default {
         };
       }
 
-      this.policy.actions.push(buildScannerAction({ scanner: DEFAULT_SCANNER }));
+      this.policy.actions.push(
+        buildScannerAction({ scanner, isOptimized, withDefaultVariables: true }),
+      );
       this.updateYamlEditorValue(this.policy);
     },
     addRule() {
@@ -261,14 +283,23 @@ export default {
     },
     updateActionOrRule(type, index, values) {
       this.policy[type].splice(index, 1, values);
+      if (type === 'actions') {
+        this.policy = addDefaultVariablesToPolicy({ policy: this.policy });
+      }
       this.updateYamlEditorValue(this.policy);
     },
     changeEditorMode(mode) {
       this.mode = mode;
+
+      if (mode === EDITOR_MODE_RULE) {
+        this.policy = addDefaultVariablesToPolicy({ policy: this.policy });
+        this.updateYamlEditorValue(this.policy);
+
+        this.configType = getConfiguration(this.policy);
+      }
     },
     handleActionBuilderParsingError(key) {
-      this.hasParsingError = true;
-      this.parsingError = { ...this.parsingError, hasParsingError: true, actions: true };
+      this.parsingError = { ...this.parsingError, actions: true };
       this.specificActionSectionError = ERROR_MESSAGE_MAP[key] || '';
     },
     handleRemoveProperty(property) {
@@ -299,29 +330,40 @@ export default {
        * policy body is extracted
        * and policy type is added to a policy body
        */
-      const type = POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter;
-      const policy = extractPolicyContent({ manifest: this.yamlEditorValue, type, withType: true });
+      const policy = extractPolicyContent({
+        manifest: this.yamlEditorValue,
+        type: this.selectedPolicyType,
+        withType: true,
+      });
 
-      const payload = this.glFeatures.securityPoliciesNewYamlFormat
-        ? policyBodyToYaml(policy)
-        : this.yamlEditorValue;
-
-      this.$emit('save', { action, policy: payload });
+      this.$emit('save', { action, policy: policyBodyToYaml(policy) });
+    },
+    updateOptimizedAction({ enabled, scanner }) {
+      if (enabled) {
+        this.addAction({ scanner, isOptimized: true });
+      } else {
+        this.policy.actions = this.policy.actions?.filter((action) => action.scan !== scanner);
+        this.updateYamlEditorValue(this.policy);
+      }
+    },
+    updateRuleStrategy({ strategy, rules }) {
+      this.conditionStrategy = strategy;
+      this.policy.rules = rules;
+      this.updateYamlEditorValue(this.policy);
     },
     updateYaml(manifest) {
-      const { policy, parsingError } = createPolicyObject(manifest);
+      if (this.areManifestsEqual(manifest)) {
+        return;
+      }
 
+      const { policy, parsingError } = createPolicyObject(manifest);
       this.yamlEditorValue = manifest;
       this.policy = policy;
       this.parsingError = parsingError;
-      this.hasParsingError = parsingError.hasParsingError;
       this.specificActionSectionError = '';
     },
     updateYamlEditorValue(policy) {
-      this.yamlEditorValue = policyToYaml(
-        policy,
-        POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter,
-      );
+      this.yamlEditorValue = policyToYaml(policy, this.selectedPolicyType);
     },
   },
 };
@@ -330,14 +372,13 @@ export default {
 <template>
   <editor-layout
     v-if="!disableScanPolicyUpdate"
-    :custom-save-button-text="$options.i18n.createMergeRequest"
     :is-editing="isEditing"
     :is-removing-policy="isDeleting"
     :is-updating-policy="isCreating"
     :policy="policy"
     :yaml-editor-value="yamlEditorValue"
     @remove-policy="handleModifyPolicy($options.SECURITY_POLICY_ACTIONS.REMOVE)"
-    @save-policy="handleModifyPolicy()"
+    @save-policy="handleModifyPolicy"
     @remove-property="handleRemoveProperty"
     @update-property="handleUpdateProperty"
     @update-yaml="updateYaml"
@@ -345,6 +386,7 @@ export default {
   >
     <template #rules>
       <disabled-section
+        v-if="!hasFlexibleScanExecutionPolicy"
         :disabled="parsingError.rules"
         :error="$options.i18n.CONDITION_SECTION_DISABLE_ERROR"
         data-testid="disabled-rule"
@@ -374,6 +416,7 @@ export default {
 
     <template #actions-first>
       <disabled-section
+        v-if="!hasFlexibleScanExecutionPolicy"
         :disabled="parsingError.actions"
         :error="actionSectionError"
         data-testid="disabled-action"
@@ -410,7 +453,124 @@ export default {
       </disabled-section>
     </template>
 
-    <template v-if="hasSkipCiConfiguration" #settings>
+    <template #actions>
+      <div v-if="hasFlexibleScanExecutionPolicy" class="gl-mt-5">
+        <h4>{{ s__('SecurityOrchestration|Scan execution configuration') }}</h4>
+        <div class="gl-mb-5">
+          <gl-sprintf
+            :message="
+              s__(
+                'SecurityOrchestration|Choose optimization preset %{linkStart}Help me choose%{linkEnd}',
+              )
+            "
+          >
+            <template #link="{ content }">
+              <gl-link :href="$options.i18n.scanExecutionPolicyHelpPage" target="_blank">
+                <gl-icon name="information-o" />
+                {{ content }}
+              </gl-link>
+            </template>
+          </gl-sprintf>
+        </div>
+        <div data-testid="configuration-selection">
+          <h5>{{ s__('SecurityOrchestration|Configuration type') }}</h5>
+          <gl-form-radio
+            v-model="configType"
+            :value="$options.SELECTION_CONFIG_DEFAULT"
+            :disabled="!isValidOptimizedPolicy"
+            class="gl-mt-3"
+            data-testid="default-action-config-radio-button"
+          >
+            {{ s__('SecurityOrchestration|Template') }}
+          </gl-form-radio>
+          <gl-form-radio
+            v-model="configType"
+            :value="$options.SELECTION_CONFIG_CUSTOM"
+            class="gl-mb-0"
+            data-testid="custom-action-config-radio-button"
+          >
+            {{ s__('SecurityOrchestration|Custom') }}
+          </gl-form-radio>
+        </div>
+        <section-layout class="gl-pt-0" :show-remove-button="false">
+          <template #content>
+            <div v-if="isDefaultConfig" data-testid="default-action-config">
+              <rule-strategy-selector :strategy="conditionStrategy" @changed="updateRuleStrategy" />
+              <optimized-scan-selector
+                :actions="actions"
+                :disabled="addActionButtonDisabled"
+                @change="updateOptimizedAction"
+              />
+            </div>
+            <div v-if="!isDefaultConfig" data-testid="custom-action-config">
+              <disabled-section
+                :disabled="parsingError.actions"
+                :error="actionSectionError"
+                data-testid="disabled-action"
+              >
+                <template #title>
+                  <h4>{{ $options.i18n.ACTIONS_LABEL }}</h4>
+                </template>
+
+                <scan-action
+                  v-for="(action, index) in actions"
+                  :key="action.id"
+                  :data-testid="`action-${index}`"
+                  class="gl-mb-4"
+                  :init-action="action"
+                  :action-index="index"
+                  :error-sources="errorSources"
+                  @changed="updateActionOrRule($options.ACTION, index, $event)"
+                  @remove="removeActionOrRule($options.ACTION, index)"
+                  @parsing-error="handleActionBuilderParsingError"
+                />
+
+                <div class="gl-mb-5 gl-rounded-base gl-bg-subtle gl-p-5">
+                  <span v-gl-tooltip :title="addActionButtonTitle" data-testid="add-action-wrapper">
+                    <gl-button
+                      :disabled="addActionButtonDisabled"
+                      variant="link"
+                      data-testid="add-action"
+                      @click="addAction"
+                    >
+                      {{ $options.i18n.ADD_ACTION_LABEL }}
+                    </gl-button>
+                  </span>
+                </div>
+              </disabled-section>
+              <disabled-section
+                :disabled="parsingError.rules"
+                :error="$options.i18n.CONDITION_SECTION_DISABLE_ERROR"
+                data-testid="disabled-rule"
+              >
+                <template #title>
+                  <h4>{{ $options.i18n.CONDITIONS_LABEL }}</h4>
+                </template>
+
+                <rule-section
+                  v-for="(rule, index) in policy.rules"
+                  :key="rule.id"
+                  :data-testid="`rule-${index}`"
+                  class="gl-mb-4"
+                  :init-rule="rule"
+                  :rule-index="index"
+                  @changed="updateActionOrRule($options.RULE, index, $event)"
+                  @remove="removeActionOrRule($options.RULE, index)"
+                />
+
+                <div class="gl-mb-5 gl-rounded-base gl-bg-subtle gl-p-5">
+                  <gl-button variant="link" data-testid="add-rule" @click="addRule">
+                    {{ $options.i18n.ADD_CONDITION_LABEL }}
+                  </gl-button>
+                </div>
+              </disabled-section>
+            </div>
+          </template>
+        </section-layout>
+      </div>
+    </template>
+
+    <template #settings>
       <disabled-section :disabled="false">
         <template #title>
           <h4>{{ $options.i18n.configurationTitle }}</h4>

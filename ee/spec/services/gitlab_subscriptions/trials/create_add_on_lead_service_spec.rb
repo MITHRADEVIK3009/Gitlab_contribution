@@ -9,14 +9,13 @@ RSpec.describe GitlabSubscriptions::Trials::CreateAddOnLeadService, feature_cate
     let(:expected_params) do
       {
         company_name: 'Gitlab',
-        company_size: '1-99',
         first_name: user.first_name,
         last_name: user.last_name,
         phone_number: '1111111111',
         country: 'US',
         work_email: user.email,
         uid: user.id,
-        setup_for_company: user.setup_for_company,
+        setup_for_company: user.onboarding_status_setup_for_company,
         skip_email_confirmation: true,
         gitlab_com_trial: true,
         provider: 'gitlab',

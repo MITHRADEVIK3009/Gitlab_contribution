@@ -27,8 +27,8 @@ export default {
     listDescription: s__('ScanResultPolicy|The product %{verb} use the selected licenses'),
     denyTableHeader: s__('ScanResultPolicy|Denied license'),
     allowTableHeader: s__('ScanResultPolicy|Allowed license'),
-    denySecondTableHeader: s__('ScanResultPolicy|Deny except on'),
-    allowSecondTableHeader: s__('ScanResultPolicy|Allow except on'),
+    exceptionsHeader: s__('ScanResultPolicy|Exceptions that require approval'),
+    exceptionsDenyHeader: s__('ScanResultPolicy|Exceptions that do not require approval'),
     addLicenseButton: s__('ScanResultPolicy|Add new license'),
     disabledTooltip: s__('ScanResultPolicy|All licenses have been selected'),
   },
@@ -57,7 +57,6 @@ export default {
   data() {
     return {
       items: this.mapLicenses(this.licenses),
-      selectedExceptionType: NO_EXCEPTION_KEY,
     };
   },
   computed: {
@@ -113,8 +112,8 @@ export default {
         {
           key: 'exceptions',
           label: this.isDeniedList
-            ? this.$options.i18n.denySecondTableHeader
-            : this.$options.i18n.allowSecondTableHeader,
+            ? this.$options.i18n.exceptionsDenyHeader
+            : this.$options.i18n.exceptionsHeader,
           thAttr: { 'data-testid': 'exception-th' },
           thClass: '!gl-pl-0',
           tdClass: '!gl-pl-0 !gl-border-none !gl-pb-3',
@@ -160,6 +159,7 @@ export default {
     mapLicenses(licenses) {
       return licenses.length > 0 ? licenses.map(createLicenseObject) : [createLicenseObject()];
     },
+    // eslint-disable-next-line vue/no-unused-properties -- called via $refs from DenyAllowList.vue
     showModalWindow() {
       this.$refs.modal.show();
     },
@@ -197,6 +197,7 @@ export default {
     :action-primary="primaryAction"
     :title="modalTitle"
     scrollable
+    size="lg"
     content-class="security-policies-license-modal-min-height"
     modal-id="deny-allow-list-modal"
     @canceled="hideModalWindow"

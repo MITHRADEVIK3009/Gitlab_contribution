@@ -5,9 +5,12 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 title: Migrating from Bamboo
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 This migration guide looks at how you can migrate from Atlassian Bamboo to GitLab CI/CD.
 The focus is on [Bamboo Specs YAML](https://docs.atlassian.com/bamboo-specs-docs/8.1.12/specs.html?yaml)
@@ -46,7 +49,7 @@ GitLab uses a similar concept to agents called [runners](https://docs.gitlab.com
 which use [executors](https://docs.gitlab.com/runner/executors/) to run builds.
 
 Examples of executors are shell, Docker, or Kubernetes. You can choose to use [GitLab.com runners](../runners/_index.md)
-or deploy your own [self-managed runners](https://docs.gitlab.com/runner/install/index.html).
+or deploy your own [self-managed runners](https://docs.gitlab.com/runner/install/).
 
 ### Workflow
 
@@ -479,8 +482,8 @@ job:
 
 Bamboo has a number of options for [triggering builds](https://confluence.atlassian.com/bamboo/triggering-builds-289276897.html),
 which can be based on code changes, a schedule, the outcomes of other plans, or on demand.
-A plan can be configured to periodically poll a project for new changes,
-as shown below.
+
+A plan can be configured to periodically poll a project for new changes.
 
 For example, in a Bamboo build plan:
 
@@ -518,15 +521,15 @@ For example, in a Bamboo build plan:
 ```yaml
 version: 2
 # ...
+Build:
+  # ...
   artifacts:
-    -
-      name: Test Reports
+    - name: Test Reports
       location: target/reports
       pattern: '*.xml'
       required: false
       shared: false
-    -
-      name: Special Reports
+    - name: Special Reports
       location: target/reports
       pattern: 'special/*.xml'
       shared: true
@@ -540,8 +543,7 @@ for example:
 ```yaml
 Test app:
   artifact-subscriptions:
-    -
-      artifact: Test Reports
+    - artifact: Test Reports
       destination: deploy
 ```
 
@@ -550,6 +552,8 @@ Test app:
 ```yaml
 version: 2
 # ...
+Build:
+  # ...
   tasks:
     - artifact-download:
         source-plan: PROJECTKEY-PLANKEY
@@ -644,7 +648,7 @@ Production:
 ```
 
 In GitLab CI/CD, You can create a [deployment job](../jobs/_index.md#deployment-jobs)
-that deploys to an [environment](../environments/_index.md) or creates a [release](../../user/project/releases/index.md).
+that deploys to an [environment](../environments/_index.md) or creates a [release](../../user/project/releases/_index.md).
 
 For example, in a GitLab CI/CD `.gitlab-ci.yml` file:
 
@@ -660,7 +664,7 @@ deploy-to-production:
 
 To create release instead, use the [`release`](../yaml/_index.md#release)
 keyword with the [release-cli](https://gitlab.com/gitlab-org/release-cli/-/tree/master/docs)
-tool to create releases for [Git tags](../../user/project/repository/tags/index.md).
+tool to create releases for [Git tags](../../user/project/repository/tags/_index.md).
 
 For example, in a GitLab CI/CD `.gitlab-ci.yml` file:
 
@@ -681,7 +685,7 @@ release_job:
 ### Security Scanning features
 
 Bamboo relies on third-party tasks provided in the Atlassian Marketplace to run security scans.
-GitLab provides [security scanners](../../user/application_security/index.md) out-of-the-box to detect
+GitLab provides [security scanners](../../user/application_security/_index.md) out-of-the-box to detect
 vulnerabilities in all parts of the SDLC. You can add these plugins in GitLab using templates, for example to add
 SAST scanning to your pipeline, add the following to your `.gitlab-ci.yml`:
 
@@ -691,7 +695,7 @@ include:
 ```
 
 You can customize the behavior of security scanners by using CI/CD variables, for example
-with the [SAST scanners](../../user/application_security/sast/index.md#available-cicd-variables).
+with the [SAST scanners](../../user/application_security/sast/_index.md#available-cicd-variables).
 
 ### Secrets Management
 
@@ -764,7 +768,7 @@ Before doing any migration work, you should first:
 #### Migration Steps
 
 1. Migrate projects from your SCM solution to GitLab.
-   - (Recommended) You can use the available [importers](../../user/project/import/index.md)
+   - (Recommended) You can use the available [importers](../../user/project/import/_index.md)
      to automate mass imports from external SCM providers.
    - You can [import repositories by URL](../../user/project/import/repo_by_url.md).
 1. Create a `.gitlab-ci.yml` file in each project.

@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module Dast
-  class ScannerProfilesBuild < ::Gitlab::Database::SecApplicationRecord
+  class ScannerProfilesBuild < ::SecApplicationRecord
     include AppSec::Dast::Buildable
 
     self.table_name = 'dast_scanner_profiles_builds'
@@ -11,6 +11,6 @@ module Dast
 
     validates :ci_build_id, :dast_scanner_profile_id, presence: true
 
-    alias_attribute :profile, :dast_scanner_profile
+    alias_method :profile, :dast_scanner_profile
   end
 end

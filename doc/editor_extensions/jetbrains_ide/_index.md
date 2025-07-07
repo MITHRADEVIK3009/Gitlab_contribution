@@ -2,7 +2,7 @@
 stage: Create
 group: Editor Extensions
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
-description: "Connect and use GitLab Duo in JetBrains IDEs."
+description: Connect and use GitLab Duo in JetBrains IDEs.
 title: GitLab plugin for JetBrains IDEs
 ---
 
@@ -22,13 +22,28 @@ Some features in the plugin are in experiment or beta status. To use them, you m
 1. Select **Enable Experiment or BETA features**.
 1. To apply the changes, restart your IDE.
 
+## Update the extension
+
+To update your extension to the latest version:
+
+1. In your JetBrains IDE, go to **Settings > Plugins**.
+1. From **Marketplace**, select **GitLab Duo** published by **GitLab, Inc.**.
+1. Select **Update** to update to the latest plugin version.
+
 ## Integrate with 1Password CLI
 
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
 
-> - [Introduced](https://gitlab.com/gitlab-org/editor-extensions/gitlab-jetbrains-plugin/-/issues/291) in GitLab Duo 2.1 for GitLab 16.11 and later.
+- Tier: Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
+
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/editor-extensions/gitlab-jetbrains-plugin/-/issues/291) in GitLab Duo 2.1 for GitLab 16.11 and later.
+
+{{< /history >}}
 
 You can configure the plugin to use 1Password secret references for authentication, instead of hard-coding personal access tokens.
 
@@ -62,7 +77,7 @@ From the IDE:
 ## Report issues with the plugin
 
 You can report any issues, bugs, or feature requests in the
-[`gitlab-jetbrains-plugin` issue queue](https://gitlab.com/gitlab-org/editor-extensions/gitlab-jetbrains-plugin/-/issues).
+[`gitlab-jetbrains-plugin` issue tracker](https://gitlab.com/gitlab-org/editor-extensions/gitlab-jetbrains-plugin/-/issues).
 Use the `Bug` or `Feature Proposal` template.
 
 If you encounter an error while using GitLab Duo, you can also report it with your IDE's
@@ -83,7 +98,6 @@ built-in error reporting tool:
 - [Code Suggestions](../../user/project/repository/code_suggestions/_index.md)
 - [JetBrains troubleshooting](jetbrains_troubleshooting.md)
 - [GitLab Language Server documentation](../language_server/_index.md)
-- [About the Create:Editor Extensions Group](https://handbook.gitlab.com/handbook/engineering/development/dev/create/editor-extensions/)
 - [Open issues for this plugin](https://gitlab.com/gitlab-org/editor-extensions/gitlab-jetbrains-plugin/-/issues/)
 - [Plugin documentation](https://gitlab.com/gitlab-org/editor-extensions/gitlab-jetbrains-plugin/-/blob/main/README.md)
 - [View source code](https://gitlab.com/gitlab-org/editor-extensions/gitlab-jetbrains-plugin)

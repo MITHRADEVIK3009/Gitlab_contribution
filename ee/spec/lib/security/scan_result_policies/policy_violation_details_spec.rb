@@ -535,54 +535,54 @@ RSpec.describe Security::ScanResultPolicies::PolicyViolationDetails, feature_cat
   describe '#license_scanning_violations' do
     subject(:violations) { details.license_scanning_violations }
 
-    before do
-      build_violation_details(policy1, violations: { license_scanning: { 'MIT License' => %w[B C D] } })
-    end
+    context 'when a violation exists' do
+      context 'when software license matching the name does not exists' do
+        before do
+          build_violation_details(policy1, violations: { license_scanning: { 'License' => %w[B C D] } })
+        end
 
-    it 'returns list of licenses with dependencies' do
-      expect(violations.size).to eq 1
-      violation = violations.first
-      expect(violation.license).to eq 'MIT License'
-      expect(violation.dependencies).to contain_exactly('B', 'C', 'D')
-      expect(violation.url).to be_nil
-    end
-
-    context 'when software license matching the name exists' do
-      before do
-        create(:software_license, name: 'MIT License', spdx_identifier: 'MIT')
+        it 'returns list of licenses with dependencies' do
+          expect(violations.size).to eq 1
+          violation = violations.first
+          expect(violation.license).to eq 'License'
+          expect(violation.dependencies).to contain_exactly('B', 'C', 'D')
+          expect(violation.url).to be_nil
+        end
       end
 
-      it 'includes license URL' do
-        violation = violations.first
-        expect(violation.url).to eq 'https://spdx.org/licenses/MIT.html'
-      end
-    end
+      context 'when software license matching the name exists' do
+        before do
+          build_violation_details(policy1, violations: { license_scanning: { 'MIT License' => %w[B C D] } })
+        end
 
-    context 'when multiple violations exist' do
-      before do
-        build_violation_details(policy2,
-          violations: { license_scanning: { 'MIT License' => %w[A B], 'GPL 3' => %w[A] } }
-        )
-      end
+        it 'includes license URL' do
+          violation = violations.first
+          expect(violation.url).to eq 'https://spdx.org/licenses/MIT.html'
+        end
 
-      it 'merges the licenses and dependencies' do
-        expect(violations.size).to eq 2
-        expect(violations).to contain_exactly(
-          Security::ScanResultPolicies::PolicyViolationDetails::LicenseScanningViolation.new(license: 'GPL 3',
-            dependencies: %w[A]),
-          Security::ScanResultPolicies::PolicyViolationDetails::LicenseScanningViolation.new(license: 'MIT License',
-            dependencies: %w[A B C D])
-        )
+        context 'when multiple violations exist' do
+          before do
+            build_violation_details(policy2,
+              violations: { license_scanning: { 'MIT License' => %w[A B], 'w3m License' => %w[A] } }
+            )
+          end
+
+          it 'merges the licenses and dependencies' do
+            expect(violations.size).to eq 2
+            expect(violations).to contain_exactly(
+              Security::ScanResultPolicies::PolicyViolationDetails::LicenseScanningViolation.new(license: 'w3m License',
+                dependencies: %w[A], url: 'https://spdx.org/licenses/w3m.html'),
+              Security::ScanResultPolicies::PolicyViolationDetails::LicenseScanningViolation.new(license: 'MIT License',
+                dependencies: %w[A B C D], url: 'https://spdx.org/licenses/MIT.html')
+            )
+          end
+        end
       end
     end
   end
 
   describe '#errors' do
     subject(:errors) { details.errors }
-
-    def build_violation_with_error(policy, error, **extra_data)
-      build_violation_details(policy, 'errors' => [{ 'error' => error, **extra_data }])
-    end
 
     context 'with SCAN_REMOVED error' do
       let_it_be(:violation1) do
@@ -650,6 +650,34 @@ RSpec.describe Security::ScanResultPolicies::PolicyViolationDetails, feature_cat
       end
     end
 
+    context 'with EVALUATION_SKIPPED error' do
+      let_it_be(:violation1) do
+        build_violation_with_error(policy1,
+          Security::ScanResultPolicyViolation::ERRORS[:evaluation_skipped])
+      end
+
+      it 'returns associated error messages' do
+        expect(errors.pluck(:message)).to contain_exactly(
+          'Policy `Policy` could not be evaluated within the specified timeframe and, as a result, ' \
+          'approvals are required for the policy. Ensure that scanners are present in the latest pipeline.'
+        )
+      end
+    end
+
+    context 'with PIPELINE_FAILED error' do
+      let_it_be(:violation1) do
+        build_violation_with_error(policy1,
+          Security::ScanResultPolicyViolation::ERRORS[:pipeline_failed])
+      end
+
+      it 'returns associated error messages' do
+        expect(errors.pluck(:message)).to contain_exactly(
+          'Policy `Policy` could not be evaluated because the latest pipeline failed. ' \
+            'Ensure that the pipeline is configured properly and the scanners are present.'
+        )
+      end
+    end
+
     context 'with unsupported error' do
       let_it_be(:violation1) { build_violation_with_error(policy2, 'unsupported') }
 
@@ -662,10 +690,6 @@ RSpec.describe Security::ScanResultPolicies::PolicyViolationDetails, feature_cat
 
   describe '#fail_open_messages' do
     subject(:fail_open_messages) { details.fail_open_messages }
-
-    def build_violation_with_error(policy, error, status)
-      build_violation_details(policy, { 'errors' => [{ 'error' => error }] }, status)
-    end
 
     context 'with a supported error' do
       context 'when violation is warn' do
@@ -745,5 +769,11 @@ RSpec.describe Security::ScanResultPolicies::PolicyViolationDetails, feature_cat
     it 'counts all violations' do
       expect(details.violations_count).to eq(2)
     end
+  end
+
+  private
+
+  def build_violation_with_error(policy, error, status = :failed, **extra_data)
+    build_violation_details(policy, { 'errors' => [{ 'error' => error, **extra_data }] }, status)
   end
 end

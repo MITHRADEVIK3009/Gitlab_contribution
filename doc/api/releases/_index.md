@@ -2,16 +2,25 @@
 stage: Deploy
 group: Environments
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
-title: Releases API
+title: Project release API
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
 
-Use this API to manipulate [release entries](../../user/project/releases/index.md).
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
 
-To manipulate links as a release asset, see [Release Links API](links.md).
+{{< /details >}}
+
+Use this API to interact with [releases](../../user/project/releases/_index.md) for projects.
+
+{{< alert type="note" >}}
+
+To interact with releases for a group, see the [group release API](../group_releases.md).
+
+To interact with links as a release asset, see [release links API](links.md).
+
+{{< /alert >}}
 
 ## Authentication
 
@@ -403,7 +412,11 @@ Example response:
 
 ## Download a release asset
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/358188) in GitLab 15.4.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/358188) in GitLab 15.4.
+
+{{< /history >}}
 
 Download a release asset file by making a request with the following format:
 
@@ -425,7 +438,11 @@ curl --location --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.ex
 
 ### Get the latest release
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/358188) in GitLab 15.4.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/358188) in GitLab 15.4.
+
+{{< /history >}}
 
 Latest release information is accessible through a permanent API URL.
 
@@ -476,7 +493,7 @@ POST /projects/:id/releases
 | `assets:links:url` | string          | required by: `assets:links` | The URL of the link. Link URLs must be unique within the release.                                                                |
 | `assets:links:direct_asset_path` | string     | no | Optional path for a [direct asset link](../../user/project/releases/release_fields.md#permanent-links-to-release-assets). |
 | `assets:links:link_type` | string     | no | The type of the link: `other`, `runbook`, `image`, `package`. Defaults to `other`. |
-| `released_at`      | datetime        | no                          | Date and time for the release. Defaults to the current time. Expected in ISO 8601 format (`2019-03-15T08:00:00Z`). Only provide this field if creating an [upcoming](../../user/project/releases/index.md#upcoming-releases) or [historical](../../user/project/releases/index.md#historical-releases) release.  |
+| `released_at`      | datetime        | no                          | Date and time for the release. Defaults to the current time. Expected in ISO 8601 format (`2019-03-15T08:00:00Z`). Only provide this field if creating an [upcoming](../../user/project/releases/_index.md#upcoming-releases) or [historical](../../user/project/releases/_index.md#historical-releases) release.  |
 
 Example request:
 
@@ -593,9 +610,12 @@ Example response:
 
 ### Group milestones
 
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Premium, Ultimate
+- Offering: GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 Group milestones associated with the project may be specified in the `milestones`
 array for [Create a release](#create-a-release) and [Update a release](#update-a-release)
@@ -604,9 +624,12 @@ adding milestones for ancestor groups raises an error.
 
 ## Collect release evidence
 
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Premium, Ultimate
+- Offering: GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 Creates an evidence for an existing release.
 
@@ -633,7 +656,11 @@ Example response:
 
 ## Update a release
 
-> - [Changed](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/72448) to allow for `JOB-TOKEN` in GitLab 14.5.
+{{< history >}}
+
+- [Changed](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/72448) to allow for `JOB-TOKEN` in GitLab 14.5.
+
+{{< /history >}}
 
 Updates a release. Developer level access to the project is required to update a release.
 
@@ -826,16 +853,20 @@ Example response:
 ## Upcoming Releases
 
 A release with a `released_at` attribute set to a future date is labeled
-as an **Upcoming Release** [in the UI](../../user/project/releases/index.md#upcoming-releases).
+as an **Upcoming Release** [in the UI](../../user/project/releases/_index.md#upcoming-releases).
 
 Additionally, if a [release is requested from the API](#list-releases), for each release with a `release_at` attribute set to a future date, an additional attribute `upcoming_release` (set to true) is returned as part of the response.
 
 ## Historical releases
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/199429) in GitLab 15.2.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/199429) in GitLab 15.2.
+
+{{< /history >}}
 
 A release with a `released_at` attribute set to a past date is labeled
-as an **Historical release** [in the UI](../../user/project/releases/index.md#historical-releases).
+as an **Historical release** [in the UI](../../user/project/releases/_index.md#historical-releases).
 
 Additionally, if a [release is requested from the API](#list-releases), for each
 release with a `release_at` attribute set to a past date, an additional

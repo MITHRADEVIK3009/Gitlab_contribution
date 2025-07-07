@@ -102,7 +102,7 @@ module EE
       end
 
       def reset_approvals?(merge_request, newrev)
-        merge_request.rebase_commit_is_different?(newrev) && !merge_request.merge_train_car && super
+        !merge_request.merge_train_car && super
       end
 
       override :abort_auto_merges?
@@ -141,6 +141,19 @@ module EE
             merge_request.destroy_requested_changes(current_user)
             update_reviewer_service.execute(merge_request, 'unreviewed')
           end
+      end
+
+      override :schedule_duo_code_review
+      def schedule_duo_code_review(merge_request)
+        return unless merge_request.project.auto_duo_code_review_enabled
+        return if merge_request.draft?
+
+        previous_diff = merge_request.previous_diff
+
+        return unless previous_diff && previous_diff.empty?
+        return unless merge_request.reviewers.duo_code_review_bot.any?
+
+        request_duo_code_review(merge_request)
       end
     end
   end

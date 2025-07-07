@@ -8,18 +8,24 @@ module Search
 
       DEFAULT_CONCURRENCY_LIMIT = 20
       MAX_CONCURRENCY_LIMIT = 200
-      LOST_DURATION_THRESHOLD = 12.hours
       ONLINE_DURATION_THRESHOLD = 1.minute
       WATERMARK_LIMIT_LOW = 0.6
-      WATERMARK_LIMIT_HIGH = 0.7
-      WATERMARK_LIMIT_CRITICAL = Rails.env.development? ? 0.99 : 0.8
+      WATERMARK_LIMIT_HIGH = 0.75
+      WATERMARK_LIMIT_CRITICAL = Rails.env.development? ? 0.99 : 0.85
       TASK_PULL_FREQUENCY_DEFAULT = '10s'
       TASK_PULL_FREQUENCY_INCREASED = '500ms'
       DEBOUNCE_DELAY = 5.seconds
 
+      before_save :set_usable_storage_bytes, unless: -> { usable_storage_bytes_locked_until&.future? }
+
       UNCLAIMED_STORAGE_BYTES_FORMULA = <<~SQL
-        (zoekt_nodes.total_bytes - zoekt_nodes.used_bytes + zoekt_nodes.indexed_bytes - COALESCE(sum(zoekt_indices.reserved_storage_bytes), 0))
+        (zoekt_nodes.usable_storage_bytes - COALESCE(sum(zoekt_indices.reserved_storage_bytes), 0))
       SQL
+
+      SERVICES = {
+        zoekt: 0,
+        knowledge_graph: 1
+      }.freeze
 
       has_many :indices,
         foreign_key: :zoekt_node_id, inverse_of: :node, class_name: '::Search::Zoekt::Index'
@@ -27,21 +33,38 @@ module Search
         through: :indices, source: :zoekt_enabled_namespace, class_name: '::Search::Zoekt::EnabledNamespace'
       has_many :tasks,
         foreign_key: :zoekt_node_id, inverse_of: :node, class_name: '::Search::Zoekt::Task'
+      has_many :knowledge_graph_tasks,
+        foreign_key: :zoekt_node_id, inverse_of: :node, class_name: '::Ai::KnowledgeGraph::Task'
       has_many :zoekt_repositories,
         through: :indices, source: :zoekt_repositories, class_name: '::Search::Zoekt::Repository'
+
+      has_many :knowledge_graph_replicas,
+        foreign_key: :zoekt_node_id, inverse_of: :zoekt_node, class_name: '::Ai::KnowledgeGraph::Replica'
 
       validates :index_base_url, presence: true
       validates :search_base_url, presence: true
       validates :uuid, presence: true, uniqueness: true
       validates :last_seen_at, presence: true
+      validates :indexed_bytes, presence: true
       validates :used_bytes, presence: true
       validates :total_bytes, presence: true
       validates :metadata, json_schema: { filename: 'zoekt_node_metadata' }
+      validates :usable_storage_bytes, presence: true, numericality: { only_integer: true }
+      validates :schema_version, presence: true
+      validate :valid_services
 
       attribute :metadata, ::Gitlab::Database::Type::IndifferentJsonb.new # for indifferent access
 
       scope :by_name, ->(*names) { where("metadata->>'name' IN (?)", names) }
-      scope :lost, -> { where(last_seen_at: ..LOST_DURATION_THRESHOLD.ago) }
+      scope :lost, -> {
+        threshold = ::Search::Zoekt::Settings.lost_node_threshold
+
+        if threshold
+          where(last_seen_at: ...threshold.ago)
+        else
+          none
+        end
+      }
       scope :online, -> { where(last_seen_at: ONLINE_DURATION_THRESHOLD.ago..) }
       scope :searchable, -> { online }
       scope :searchable_for_project, ->(project) do
@@ -49,17 +72,25 @@ module Search
                   .merge(Repository.searchable)
                   .where(zoekt_repositories: { project: project })
       end
+      scope :with_pending_indices, -> do
+        where_exists(::Search::Zoekt::Index.pending.where('zoekt_indices.zoekt_node_id = zoekt_nodes.id'))
+      end
       scope :with_positive_unclaimed_storage_bytes, -> do
         sql = <<~SQL
           zoekt_nodes.*, #{UNCLAIMED_STORAGE_BYTES_FORMULA} AS unclaimed_storage_bytes
         SQL
-        left_joins(:indices).group(:id).having("#{UNCLAIMED_STORAGE_BYTES_FORMULA} >= 0").select(sql)
+        left_joins(:indices).group(:id).having("#{UNCLAIMED_STORAGE_BYTES_FORMULA} > 0").select(sql)
       end
-      scope :order_by_unclaimed_space, -> do
-        with_positive_unclaimed_storage_bytes.order('unclaimed_storage_bytes')
+      scope :order_by_unclaimed_space_desc, -> do
+        with_positive_unclaimed_storage_bytes.order('unclaimed_storage_bytes DESC')
       end
       scope :negative_unclaimed_storage_bytes, -> do
         left_joins(:indices).group(:id).having("#{UNCLAIMED_STORAGE_BYTES_FORMULA} < 0")
+      end
+      scope :with_service, ->(service) { where("? = ANY(services)", SERVICES.fetch(service)) }
+
+      scope :available_for_knowledge_graph_namespace, ->(namespace) do
+        with_service(:knowledge_graph).where.not(id: namespace.replicas.select(:zoekt_node_id))
       end
 
       def self.find_or_initialize_by_task_request(params)
@@ -78,14 +109,15 @@ module Search
           s.metadata['name'] = params.fetch('node.name')
           s.metadata['task_count'] = params['node.task_count'].to_i if params['node.task_count'].present?
           s.metadata['concurrency'] = params['node.concurrency'].to_i if params['node.concurrency'].present?
+          s.schema_version = params['node.schema_version'] if params['node.schema_version'].present?
+          s.metadata['version'] = params['node.version'] if params['node.version'].present?
         end
       end
 
       def self.marking_lost_enabled?
-        return false if Feature.disabled?(:zoekt_internal_api_register_nodes, Feature.current_request)
         return false if Gitlab::CurrentSettings.zoekt_indexing_paused?
         return false unless Gitlab::CurrentSettings.zoekt_indexing_enabled?
-        return false unless Gitlab::CurrentSettings.zoekt_auto_delete_lost_nodes?
+        return false unless ::Search::Zoekt::Settings.lost_node_threshold.present?
 
         true
       end
@@ -100,10 +132,6 @@ module Search
         [calculated_limit, MAX_CONCURRENCY_LIMIT].min
       end
 
-      def backoff
-        @backoff ||= ::Search::Zoekt::NodeBackoff.new(self)
-      end
-
       def metadata_json
         {
           'zoekt.node_name' => metadata['name'],
@@ -114,7 +142,8 @@ module Search
           'zoekt.total_bytes' => total_bytes,
           'zoekt.task_count' => metadata['task_count'],
           'zoekt.concurrency' => metadata['concurrency'],
-          'zoekt.concurrency_limit' => concurrency_limit
+          'zoekt.concurrency_limit' => concurrency_limit,
+          'zoekt.version' => metadata['version']
         }.compact
       end
 
@@ -137,7 +166,7 @@ module Search
       end
 
       def unclaimed_storage_bytes
-        free_bytes - (reserved_storage_bytes - indexed_bytes)
+        usable_storage_bytes - reserved_storage_bytes
       end
 
       def free_bytes
@@ -145,11 +174,13 @@ module Search
       end
 
       def lost?
-        last_seen_at <= LOST_DURATION_THRESHOLD.ago
+        threshold = ::Search::Zoekt::Settings.lost_node_threshold
+        return false unless threshold
+
+        last_seen_at <= threshold.ago
       end
 
       def task_pull_frequency
-        return TASK_PULL_FREQUENCY_DEFAULT if Feature.disabled?(:zoekt_reduced_pull_frequency, Feature.current_request)
         return TASK_PULL_FREQUENCY_DEFAULT if tasks.pending.limit(concurrency_limit).count < concurrency_limit
 
         TASK_PULL_FREQUENCY_INCREASED
@@ -165,6 +196,24 @@ module Search
 
       def reserved_storage_bytes
         indices.sum(:reserved_storage_bytes)
+      end
+
+      def set_usable_storage_bytes
+        self.usable_storage_bytes = free_bytes + indexed_bytes
+        self.usable_storage_bytes_locked_until = nil
+      end
+
+      def valid_services
+        if services.blank?
+          errors.add(:services, :blank)
+          return
+        end
+
+        services.each do |service_num|
+          unless SERVICES.has_value?(service_num)
+            errors.add(:services, format(_("service %{service_num} doesn't exist"), service_num: service_num))
+          end
+        end
       end
     end
   end

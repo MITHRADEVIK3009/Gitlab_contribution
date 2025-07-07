@@ -24,7 +24,7 @@ RSpec.describe 'Standard flow for user picking company and creating a project', 
         ensure_onboarding { expect_to_see_company_form }
 
         fill_in_company_form
-        click_on s_('Trial|Start free Ultimate + GitLab Duo Enterprise trial')
+        click_on s_('Trial|Continue with trial')
 
         ensure_onboarding { expect_to_see_group_and_project_creation_form }
 
@@ -32,7 +32,7 @@ RSpec.describe 'Standard flow for user picking company and creating a project', 
         expect_to_apply_trial
         click_on 'Create project'
 
-        expect_to_be_in_learn_gitlab
+        expect_to_be_in_get_started
       end
     end
   end
@@ -50,20 +50,20 @@ RSpec.describe 'Standard flow for user picking company and creating a project', 
 
       # failure
       fill_company_form_fields
-      click_on s_('Trial|Start free Ultimate + GitLab Duo Enterprise trial')
+      click_on s_('Trial|Continue with trial')
 
       expect(page).to have_native_text_validation_message('last_name')
 
       # success
       fill_in_company_form(with_last_name: true)
-      click_on s_('Trial|Start free Ultimate + GitLab Duo Enterprise trial')
+      click_on s_('Trial|Continue with trial')
 
       ensure_onboarding { expect_to_see_group_and_project_creation_form }
 
       fills_in_group_and_project_creation_form
       click_on 'Create project'
 
-      expect_to_be_in_learn_gitlab
+      expect_to_be_in_get_started
     end
   end
 
@@ -82,7 +82,7 @@ RSpec.describe 'Standard flow for user picking company and creating a project', 
     page.within(welcome_form_selector) do
       expect(page).to have_content('Role')
       expect(page).to have_field('user_onboarding_status_role', valid: false)
-      expect(page).to have_field('user_setup_for_company_true', valid: false)
+      expect(page).to have_field('user_onboarding_status_setup_for_company_true', valid: false)
       expect(page).to have_content('I\'m signing up for GitLab because:')
       expect(page).to have_content('Who will be using GitLab?')
       expect(page)

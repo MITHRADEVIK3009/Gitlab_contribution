@@ -6,9 +6,15 @@ module SecretsManagement
 
     SERVER_VERSION_FILE = 'GITLAB_OPENBAO_VERSION'
     KV_VALUE_FIELD = 'value'
+    TOKEN_HEADER = 'X-Vault-Token'
+    DEFAULT_JWT_ROLE = 'app'
+    GITLAB_JWT_AUTH_PATH = 'gitlab_rails_jwt'
+    OPENBAO_TOKEN_TTL = '15m'
+    OPENBAO_TOKEN_MAX_TTL = '15m'
 
     ApiError = Class.new(StandardError)
     ConnectionError = Class.new(StandardError)
+    AuthenticationError = Class.new(StandardError)
     Configuration = Struct.new(:host, :base_path)
 
     def self.configuration
@@ -24,6 +30,26 @@ module SecretsManagement
       path.read.chomp
     end
 
+    def initialize(jwt:, role: DEFAULT_JWT_ROLE, auth_mount: GITLAB_JWT_AUTH_PATH)
+      @jwt = jwt
+      @role = role
+      @auth_mount = auth_mount
+      authenticate!
+    end
+
+    def enable_auth_engine(mount_path, type, allow_existing: false)
+      make_request(:post, "sys/auth/#{mount_path}", { type: type })
+    rescue ApiError => e
+      raise e unless allow_existing
+      raise e unless e.message.include? "path is already in use"
+
+      true
+    end
+
+    def disable_auth_engine(mount_path)
+      make_request(:delete, "sys/auth/#{mount_path}")
+    end
+
     def enable_secrets_engine(mount_path, type)
       make_request(:post, "sys/mounts/#{mount_path}", { type: type })
     end
@@ -33,12 +59,11 @@ module SecretsManagement
     end
 
     def list_secrets(mount_path, secret_path)
-      result = make_request(:list, "#{mount_path}/metadata/#{secret_path}", {}, optional: true)
+      result = make_request(:list, "#{mount_path}/detailed-metadata/#{secret_path}", {}, optional: true)
       return [] unless result
 
-      # This N+1 query is temporary until https://github.com/openbao/openbao/pull/766 is merged.
       result["data"]["keys"].filter_map do |key|
-        metadata = read_secret_metadata(mount_path, "#{secret_path}/#{key}")
+        metadata = result["data"]["key_info"][key]
         next unless metadata
 
         secret_data = { "key" => key, "metadata" => metadata }
@@ -51,6 +76,24 @@ module SecretsManagement
       end
     end
 
+    def list_project_policies(project_id: nil)
+      result = make_request(:list, "sys/policies/acl/project_#{project_id}/users", {}, optional: true)
+      return [] unless result
+
+      result["data"]["keys"].filter_map do |key|
+        metadata = get_policy(key)
+        next unless metadata
+
+        policy_data = { "key" => key, "metadata" => metadata }
+
+        if block_given?
+          yield(policy_data)
+        else
+          policy_data
+        end
+      end
+    end
+
     def read_secret_metadata(mount_path, secret_path)
       result = make_request(:get, "#{mount_path}/metadata/#{secret_path}", {}, optional: true)
       return unless result
@@ -58,34 +101,65 @@ module SecretsManagement
       result["data"]
     end
 
-    def create_kv_secret(mount_path, secret_path, value, custom_metadata = {})
-      result = make_request(
+    def update_kv_secret_metadata(mount_path, secret_path, custom_metadata, metadata_cas: nil)
+      payload = { custom_metadata: custom_metadata }
+      payload[:metadata_cas] = metadata_cas if metadata_cas
+
+      make_request(
+        :post,
+        "#{mount_path}/metadata/#{secret_path}",
+        payload
+      )
+    end
+
+    def update_kv_secret(mount_path, secret_path, value, cas: nil)
+      options = { cas: cas } if cas
+
+      make_request(
         :post,
         "#{mount_path}/data/#{secret_path}",
         {
           data: { KV_VALUE_FIELD => value },
-          options: {
-            cas: 0
-          }
-        }
-      )
-
-      return result unless custom_metadata&.any?
-
-      # NOTE: This is only temporary. Once OpenBao has the endpoint for
-      # creating a secret and its metadata in one transaction, we will
-      # use that instead.
-      make_request(
-        :post,
-        "#{mount_path}/metadata/#{secret_path}",
-        {
-          custom_metadata: custom_metadata
+          options: options
         }
       )
     end
 
     def delete_kv_secret(mount_path, secret_path)
       make_request(:delete, "#{mount_path}/metadata/#{secret_path}")
+    end
+
+    def configure_jwt(mount_path, server_url, jwk_signer)
+      config = {
+        bound_issuer: server_url
+      }
+
+      if Rails.env.test?
+        jwk_key = OpenSSL::PKey::RSA.new(jwk_signer)
+        jwk_verifier = jwk_key.public_key.to_s
+        config[:jwt_validation_pubkeys] = jwk_verifier
+      else
+        config[:oidc_discovery_url] = server_url
+      end
+
+      make_request(:post, "auth/#{mount_path}/config", config)
+    end
+
+    def update_jwt_role(mount_path, role_name, **role_data)
+      ttl_values = {
+        token_ttl: OPENBAO_TOKEN_TTL,
+        token_max_ttl: OPENBAO_TOKEN_MAX_TTL
+      }
+
+      update_jwt_role_payload = ttl_values.merge(role_data)
+      url = "auth/#{mount_path}/role/#{role_name}"
+      make_request(:post, url, update_jwt_role_payload)
+    end
+
+    def read_jwt_role(mount_path, role_name)
+      url = "auth/#{mount_path}/role/#{role_name}"
+      body = make_request(:get, url)
+      body["data"] if body
     end
 
     def get_policy(name)
@@ -111,6 +185,29 @@ module SecretsManagement
 
     private
 
+    attr_reader :jwt, :auth_token, :role, :auth_mount
+
+    def authenticate!
+      result = jwt_login
+
+      @auth_token = result.dig('auth', 'client_token')
+
+      raise AuthenticationError, 'No token received from OpenBao' unless auth_token
+    rescue ConnectionError, ApiError => e
+      raise AuthenticationError, "Failed to authenticate with OpenBao: #{e}"
+    end
+
+    def jwt_login
+      params = { jwt: jwt }
+      params[:role] = role if role.present?
+
+      make_request(
+        :post,
+        "auth/#{auth_mount}/login",
+        params
+      )
+    end
+
     # save_raw_policy and read_raw_policy handle raw (direct API responses)
     # and the get_policy/set_policy forms should be preferred as they return
     # typed (JSON-able) policies. The risk with these endpoints is that
@@ -132,12 +229,16 @@ module SecretsManagement
     end
 
     def connection
-      Faraday.new(url: URI.join(configuration.host, configuration.base_path)) do |f|
-        f.request :json
-        f.response :json
+      # We memoize by auth_token so that we support both unauthenticated and authenticated requests
+      strong_memoize_with(:connection, auth_token) do
+        Faraday.new(url: URI.join(configuration.host, configuration.base_path)) do |f|
+          f.request :json
+          f.response :json
+
+          f.headers[TOKEN_HEADER] = auth_token if auth_token.present?
+        end
       end
     end
-    strong_memoize_attr(:connection)
 
     def make_request(method, url, params = {}, optional: false)
       response = case method

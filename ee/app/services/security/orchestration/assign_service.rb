@@ -8,6 +8,10 @@ module Security
 
         return error(_("Security policy project is already assigned.")) if policy_project_assigned?
 
+        if csp_group_with_existing_policy?
+          return error(_("You cannot modify security policy project for group designated as CSP."))
+        end
+
         if policy_project_inherited?
           return error(_("You don't need to link the security policy projects from the group. " \
                          "All policies in the security policy projects are inherited already."))
@@ -115,9 +119,7 @@ module Security
         if container.is_a?(Project)
           Security::OrchestrationConfigurationCreateBotWorker.perform_async(container.id, current_user.id)
         else
-          container.security_orchestration_policy_configuration.all_project_ids.each do |project_id|
-            Security::OrchestrationConfigurationCreateBotWorker.perform_async(project_id, current_user.id)
-          end
+          Security::OrchestrationConfigurationCreateBotForNamespaceWorker.perform_async(container.id, current_user.id)
         end
       end
 
@@ -136,6 +138,10 @@ module Security
         # rubocop:disable CodeReuse/ActiveRecord -- Not suitable for a scope
         Security::OrchestrationPolicyConfiguration.exists?(attrs)
         # rubocop:enable CodeReuse/ActiveRecord
+      end
+
+      def csp_group_with_existing_policy?
+        container.designated_as_csp? && has_existing_policy?
       end
 
       def policy_project_inherited?

@@ -9,11 +9,11 @@ RSpec.describe Gitlab::BackgroundMigration::CreateMissingExternalLinksForVulnera
   let(:projects) { table(:projects) }
   let(:project_settings) { table(:project_settings) }
   let(:users) { table(:users) }
-  let(:scanners) { table(:vulnerability_scanners) }
-  let(:vulnerability_external_issue_links) { table(:vulnerability_external_issue_links) }
-  let(:vulnerabilities) { table(:vulnerabilities) }
-  let(:vulnerability_findings) { table(:vulnerability_occurrences) }
-  let(:vulnerability_identifiers) { table(:vulnerability_identifiers) }
+  let(:scanners) { table(:vulnerability_scanners, database: :sec) }
+  let(:vulnerability_external_issue_links) { table(:vulnerability_external_issue_links, database: :sec) }
+  let(:vulnerabilities) { table(:vulnerabilities, database: :sec) }
+  let(:vulnerability_findings) { table(:vulnerability_occurrences, database: :sec) }
+  let(:vulnerability_identifiers) { table(:vulnerability_identifiers, database: :sec) }
   let(:integrations) { table(:integrations) }
   let(:jira_tracker_data_table) { table(:jira_tracker_data) }
 
@@ -23,7 +23,7 @@ RSpec.describe Gitlab::BackgroundMigration::CreateMissingExternalLinksForVulnera
   end
 
   let!(:project_setting) { project_settings.create!(project_id: project.id, has_vulnerabilities: true) }
-  let(:scanner) { scanners.create!(project_id: project.id, external_id: 'external_id', name: 'Test Scanner') }
+  let!(:scanner) { scanners.create!(project_id: project.id, external_id: 'external_id', name: 'Test Scanner') }
 
   let(:vulnerability_1) { create_vulnerability(title: 'vulnerability 1', finding_id: create_finding.id) }
   let(:vulnerability_2) { create_vulnerability(title: 'vulnerability 2', finding_id: create_finding.id) }
@@ -62,11 +62,13 @@ RSpec.describe Gitlab::BackgroundMigration::CreateMissingExternalLinksForVulnera
 
   before do
     jira_tracker_data = Class.new(ApplicationRecord) do
+      include Gitlab::EncryptedAttribute
+
       self.table_name = 'jira_tracker_data'
 
       def self.encryption_options
         {
-          key: Settings.attr_encrypted_db_key_base_32,
+          key: :db_key_base_32,
           encode: true,
           mode: :per_attribute_iv,
           algorithm: 'aes-256-gcm'
@@ -364,7 +366,6 @@ RSpec.describe Gitlab::BackgroundMigration::CreateMissingExternalLinksForVulnera
       severity: 5, # medium
       report_type: 99, # generic
       primary_identifier_id: create_identifier.id,
-      project_fingerprint: SecureRandom.hex(20),
       location_fingerprint: SecureRandom.hex(20),
       uuid: SecureRandom.uuid,
       name: "CVE-2018-1234",

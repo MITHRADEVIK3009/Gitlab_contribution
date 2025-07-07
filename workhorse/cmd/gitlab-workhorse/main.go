@@ -160,12 +160,13 @@ func buildConfig(arg0 string, args []string) (*bootConfig, *config.Config, error
 	cfg.TrustedCIDRsForXForwardedFor = cfgFromFile.TrustedCIDRsForXForwardedFor
 	cfg.TrustedCIDRsForPropagation = cfgFromFile.TrustedCIDRsForPropagation
 	cfg.Listeners = cfgFromFile.Listeners
+	cfg.CircuitBreakerConfig = cfgFromFile.CircuitBreakerConfig
 
 	return boot, cfg, nil
 }
 
 func initializePprof(listenerAddress string, errors chan error) (*http.Server, error) {
-	if listenerAddress != "" {
+	if listenerAddress == "" {
 		return nil, nil
 	}
 

@@ -6,7 +6,7 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
   include ExternalAuthorizationServiceHelpers
   include StubRequests
 
-  let(:user) { create(:user) }
+  let_it_be(:user) { create(:user) }
   let_it_be(:another_user) { create(:user) }
 
   let(:project) { create(:project, namespace: user.namespace) }
@@ -121,6 +121,28 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
             expect(json_response.map { |p| p['id'] }).not_to include(hidden.id)
           end
         end
+      end
+    end
+
+    context 'when custom roles are enabled' do
+      let_it_be(:admin) { create(:admin) }
+
+      before do
+        stub_licensed_features(custom_roles: true)
+      end
+
+      it 'avoids N+1 queries', :use_sql_query_cache do
+        create(:project, :public, namespace: create(:group))
+
+        control = ActiveRecord::QueryRecorder.new(skip_cached: false) do
+          get api('/projects', admin)
+        end
+
+        create_list(:project, 2, :public, namespace: create(:group))
+
+        expect do
+          get api('/projects', admin)
+        end.not_to exceed_all_query_limit(control)
       end
     end
   end
@@ -280,81 +302,6 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
           expect(response).to have_gitlab_http_status(:ok)
           expect(json_response).to have_key 'ci_restrict_pipeline_cancellation_role'
         end
-      end
-    end
-
-    context 'project soft-deletion' do
-      let(:project) do
-        create(:project, :public, archived: true, marked_for_deletion_at: 1.day.ago, deleting_user: user)
-      end
-
-      describe 'marked_for_deletion_at attribute' do
-        it 'exposed when the feature is available' do
-          stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
-
-          subject
-
-          expect(json_response).to have_key 'marked_for_deletion_at'
-          expect(Date.parse(json_response['marked_for_deletion_at'])).to eq(project.marked_for_deletion_at)
-        end
-
-        it 'not exposed when the feature is not available' do
-          stub_licensed_features(adjourned_deletion_for_projects_and_groups: false)
-
-          subject
-
-          expect(json_response).not_to have_key 'marked_for_deletion_at'
-        end
-      end
-
-      describe 'marked_for_deletion_on attribute' do
-        it 'exposed when the feature is available' do
-          stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
-
-          subject
-
-          expect(json_response).to have_key 'marked_for_deletion_on'
-          expect(Date.parse(json_response['marked_for_deletion_on'])).to eq(project.marked_for_deletion_at)
-        end
-
-        it 'not exposed when the feature is not available' do
-          stub_licensed_features(adjourned_deletion_for_projects_and_groups: false)
-
-          subject
-
-          expect(json_response).not_to have_key 'marked_for_deletion_on'
-        end
-      end
-    end
-
-    context 'when using the marked_for_deletion_on filter' do
-      let_it_be(:user) { create(:user) }
-      let_it_be(:project) { create(:project, owners: user) }
-      let_it_be(:marked_for_deletion_project) do
-        create(:project, marked_for_deletion_at: Date.parse('2024-01-01'), owners: user)
-      end
-
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
-      end
-
-      it 'returns groups marked for deletion on the specified date' do
-        get api("/projects", user), params: { marked_for_deletion_on: Date.parse('2024-01-01') }
-
-        expect(response).to have_gitlab_http_status(:ok)
-        expect(response).to include_pagination_headers
-        expect(json_response).to be_an Array
-        expect(json_response.map { |project| project["id"] }).to contain_exactly(marked_for_deletion_project.id)
-        expect(json_response.map { |project| project["marked_for_deletion_on"] }).to contain_exactly(Date.parse('2024-01-01').iso8601)
-      end
-
-      it 'returns all projects when marked_for_deletion_on is not specified' do
-        get api("/projects", user)
-
-        expect(response).to have_gitlab_http_status(:ok)
-        expect(response).to include_pagination_headers
-        expect(json_response).to be_an Array
-        expect(json_response.map { |project| project["id"] }).to contain_exactly(project.id, marked_for_deletion_project.id)
       end
     end
 
@@ -765,12 +712,7 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
       end
 
       before do
-        git_response = {
-          status: 200,
-          body: '001e# service=git-upload-pack',
-          headers: { 'Content-Type': 'application/x-git-upload-pack-advertisement' }
-        }
-        stub_full_request("#{import_url}/info/refs?service=git-upload-pack", method: :get).to_return(git_response)
+        allow(Gitlab::GitalyClient::RemoteService).to receive(:exists?).with(import_url).and_return(true)
         stub_application_setting(import_sources: ['git'])
       end
 
@@ -1563,7 +1505,7 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
       let(:new_role) { 'maintainer' }
       let(:project_params) { { ci_restrict_pipeline_cancellation_role: new_role } }
 
-      context 'when licence is availible' do
+      context 'when licence is available' do
         before do
           stub_licensed_features(ci_pipeline_cancellation_restrictions: true)
         end
@@ -1576,12 +1518,38 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
         end
       end
 
-      context 'when licence is not availible' do
+      context 'when licence is not available' do
         it 'does not update the value' do
           expect { subject }.not_to change { project.reload.ci_cancellation_restriction.role }
 
           expect(response).to have_gitlab_http_status(:ok)
           expect(json_response).not_to have_key 'ci_restrict_pipeline_cancellation_role'
+        end
+      end
+    end
+
+    context 'when updating ci_id_token_sub_claim_components' do
+      let(:project_params) { { ci_id_token_sub_claim_components: sub_claim_components } }
+      let(:sub_claim_components) { ['project_path'] }
+
+      it 'updates the project setting and returns its new value' do
+        subject
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response['ci_id_token_sub_claim_components']).to eq(sub_claim_components)
+        expect(project.reload.ci_id_token_sub_claim_components).to eq(sub_claim_components)
+      end
+
+      context 'when value is invalid' do
+        let(:sub_claim_components) { ['invalid-component'] }
+
+        it 'fails with errors' do
+          subject
+
+          expect(response).to have_gitlab_http_status(:bad_request)
+          expect(json_response['message']['ci_cd_settings.id_token_sub_claim_components']).to include(
+            "invalid-component is not an allowed sub claim component",
+            "project_path must be the first element of the sub claim")
         end
       end
     end
@@ -1614,17 +1582,8 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
         }
       end
 
-      let(:git_response) do
-        {
-          status: 200,
-          body: '001e# service=git-upload-pack',
-          headers: { 'Content-Type': 'application/x-git-upload-pack-advertisement' }
-        }
-      end
-
       before do
-        endpoint_url = "#{import_url}/info/refs?service=git-upload-pack"
-        stub_full_request(endpoint_url, method: :get).to_return(git_response)
+        allow(Gitlab::GitalyClient::RemoteService).to receive(:exists?).with(import_url).and_return(true)
       end
 
       context 'when pull mirroring is not available' do
@@ -1663,19 +1622,13 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
       end
 
       context 'when import_url is not a valid git endpoint' do
-        let(:git_response) do
-          {
-            status: 301,
-            body: '',
-            headers: nil
-          }
-        end
-
         it 'disallows creating a project with an import_url that is not reachable' do
+          allow(Gitlab::GitalyClient::RemoteService).to receive(:exists?).with(import_url).and_return(false)
+
           subject
 
           expect(response).to have_gitlab_http_status(:unprocessable_entity)
-          expect(json_response['message']).to eq("#{import_url} endpoint error: 301")
+          expect(json_response['message']).to eq('Unable to access repository with the URL and credentials provided')
         end
       end
 
@@ -1955,194 +1908,118 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
         expect(json_response['prevent_merge_without_jira_issue']).to eq(nil)
       end
     end
-  end
 
-  describe 'POST /projects/:id/restore' do
-    context 'feature is available' do
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
+    context 'when setting auto_duo_code_review_enabled' do
+      let(:project_params) { { auto_duo_code_review_enabled: true } }
+      let_it_be(:duo_add_on) { create(:gitlab_subscription_add_on, :duo_enterprise) }
+      let_it_be(:purchase) do
+        create(:gitlab_subscription_add_on_purchase,
+          namespace: user.namespace,
+          add_on: duo_add_on,
+          expires_on: 1.day.ago)
       end
 
-      it 'restores project' do
-        project.update!(archived: true, marked_for_deletion_at: 1.day.ago, deleting_user: user)
+      context 'when licence is available' do
+        before do
+          stub_licensed_features(review_merge_request: true)
+          purchase.update!(expires_on: 1.day.from_now)
+        end
 
-        post api("/projects/#{project.id}/restore", user)
+        it 'updates the value' do
+          expect { subject }.to change { project.reload.auto_duo_code_review_enabled }
 
-        expect(response).to have_gitlab_http_status(:created)
-        expect(json_response['archived']).to be_falsey
-        expect(json_response['marked_for_deletion_at']).to be_falsey
-        expect(json_response['marked_for_deletion_on']).to be_falsey
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response['auto_duo_code_review_enabled']).to eq true
+        end
+
+        context 'duo enterprise add on expired' do
+          it 'updates the value' do
+            expect { subject }.to change { project.reload.auto_duo_code_review_enabled }
+
+            expect(response).to have_gitlab_http_status(:ok)
+            expect(json_response['auto_duo_code_review_enabled']).to be_nil
+          end
+        end
       end
 
-      it 'returns error if project is already being deleted' do
-        message = 'Error'
-        expect(::Projects::RestoreService).to receive_message_chain(:new, :execute).and_return({ status: :error, message: message })
+      context 'when licence is not available' do
+        it 'does not update the value' do
+          expect { subject }.not_to change { project.reload.auto_duo_code_review_enabled }
 
-        post api("/projects/#{project.id}/restore", user)
-
-        expect(response).to have_gitlab_http_status(:bad_request)
-        expect(json_response["message"]).to eq(message)
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response['auto_duo_code_review_enabled']).to be_nil
+        end
       end
     end
 
-    context 'feature is not available' do
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: false)
+    context 'updating web_based_commit_signing_enabled' do
+      using RSpec::Parameterized::TableSyntax
+
+      let(:project_params) { { web_based_commit_signing_enabled: true } }
+
+      shared_examples_for 'does not update the value' do
+        it { expect { subject }.not_to change { project.reload.web_based_commit_signing_enabled }.from(false) }
       end
 
-      it 'returns error' do
-        post api("/projects/#{project.id}/restore", user)
+      context 'when authenticated as maintainer' do
+        before do
+          project.add_maintainer(user)
+        end
 
-        expect(response).to have_gitlab_http_status(:not_found)
+        context 'and the feature is not available' do
+          it 'does not render the value' do
+            subject
+
+            expect(response).to have_gitlab_http_status(:ok)
+            expect(json_response.keys).not_to include('web_based_commit_signing_enabled')
+          end
+
+          it_behaves_like 'does not update the value'
+        end
+
+        context 'and the feature is available' do
+          before do
+            stub_saas_features(repositories_web_based_commit_signing: true)
+          end
+
+          context 'and the feature is not enabled' do
+            before do
+              stub_feature_flags(use_web_based_commit_signing_enabled: false)
+            end
+
+            it_behaves_like 'does not update the value'
+          end
+
+          context 'and the feature is enabled' do
+            it 'updates the attribute as expected' do
+              expect { subject }.to change { project.reload.web_based_commit_signing_enabled }.from(false).to(true)
+              expect(response).to have_gitlab_http_status(:ok)
+              expect(json_response['web_based_commit_signing_enabled']).to eq(true)
+            end
+          end
+        end
       end
     end
   end
 
   describe 'DELETE /projects/:id' do
-    let(:group) { create(:group) }
+    let(:group) { create(:group, owners: user) }
     let(:project) { create(:project, group: group) }
     let(:params) { {} }
 
-    before do
-      group.add_member(user, Gitlab::Access::OWNER)
-    end
+    context 'when attempting to delete security policy project' do
+      before do
+        stub_licensed_features(security_orchestration_policies: true)
 
-    shared_examples 'deletes project immediately' do
-      it :aggregate_failures do
-        expect { delete api("/projects/#{project.id}", user), params: params }
-          .to change { ProjectDestroyWorker.jobs.size }.by(1)
-        expect(response).to have_gitlab_http_status(:accepted)
+        create(:security_orchestration_policy_configuration, security_policy_management_project: project)
       end
-    end
 
-    shared_examples 'immediately delete project error' do
-      it :aggregate_failures do
-        expect { delete api("/projects/#{project.id}", user), params: params }
-          .not_to change { ProjectDestroyWorker.jobs.size }
-
-        expect(response).to have_gitlab_http_status(:bad_request)
-        expect(Gitlab::Json.parse(response.body)['message']).to eq(error_message)
-      end
-    end
-
-    shared_examples 'marks project for deletion' do
-      it :aggregate_failures do
+      it 'returns error' do
         delete api("/projects/#{project.id}", user)
 
-        expect(response).to have_gitlab_http_status(:accepted)
-        expect(project.reload.marked_for_deletion?).to be_truthy
+        expect(response).to have_gitlab_http_status(:bad_request)
+        expect(json_response["message"]).to eq('Project cannot be deleted because it is linked as a security policy project')
       end
-    end
-
-    context 'when feature is available' do
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
-      end
-
-      context 'delayed project deletion is enabled for group' do
-        let(:group) { create(:group) }
-
-        it_behaves_like 'marks project for deletion'
-
-        context 'when permanently_remove param is true' do
-          before do
-            params.merge!(permanently_remove: true)
-          end
-
-          context 'when project is already marked for deletion' do
-            before do
-              project.update!(archived: true, marked_for_deletion_at: 1.day.ago, deleting_user: user)
-            end
-
-            context 'with correct project full path' do
-              before do
-                params.merge!(full_path: project.full_path)
-              end
-
-              it_behaves_like 'deletes project immediately'
-            end
-
-            context 'with incorrect project full path' do
-              let(:error_message) { '`full_path` is incorrect. You must enter the complete path for the project.' }
-
-              before do
-                params.merge!(full_path: "#{project.full_path}-wrong-path")
-              end
-
-              it_behaves_like 'immediately delete project error'
-            end
-          end
-
-          context 'when project is not marked for deletion' do
-            let(:error_message) { 'Project must be marked for deletion first.' }
-
-            it_behaves_like 'immediately delete project error'
-          end
-        end
-
-        it 'returns error if project cannot be marked for deletion' do
-          message = 'Error'
-          expect(::Projects::MarkForDeletionService).to receive_message_chain(:new, :execute).and_return({ status: :error, message: message })
-
-          delete api("/projects/#{project.id}", user)
-
-          expect(response).to have_gitlab_http_status(:bad_request)
-          expect(json_response["message"]).to eq(message)
-        end
-
-        context 'when deletion adjourned period is 0' do
-          before do
-            stub_application_setting(deletion_adjourned_period: 0)
-          end
-
-          it_behaves_like 'deletes project immediately'
-        end
-
-        context 'when attempting to delete security policy project' do
-          before do
-            stub_licensed_features(
-              adjourned_deletion_for_projects_and_groups: true,
-              security_orchestration_policies: true)
-
-            create(
-              :security_orchestration_policy_configuration,
-              security_policy_management_project: project)
-          end
-
-          it 'returns error' do
-            delete api("/projects/#{project.id}", user)
-
-            expect(response).to have_gitlab_http_status(:bad_request)
-            expect(json_response["message"]).to eq('Project cannot be deleted because it is linked as a security policy project')
-          end
-
-          context 'with feature disabled' do
-            before do
-              stub_feature_flags(reject_security_policy_project_deletion: false)
-            end
-
-            it_behaves_like 'marks project for deletion'
-          end
-        end
-      end
-
-      context 'delayed project deletion is disabled for group' do
-        it_behaves_like 'marks project for deletion'
-      end
-
-      context 'for projects in user namespace' do
-        let(:project) { create(:project, namespace: user.namespace) }
-
-        it_behaves_like 'deletes project immediately'
-      end
-    end
-
-    context 'when feature is not available' do
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: false)
-      end
-
-      it_behaves_like 'deletes project immediately'
     end
   end
 
@@ -2219,7 +2096,7 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
 
     shared_context 'same namespace' do
       let_it_be_with_reload(:target_namespace) do
-        create(:group, parent: source_group, project_creation_level: ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS)
+        create(:group, parent: source_group, project_creation_level: ::Gitlab::Access::DEVELOPER_PROJECT_ACCESS)
       end
 
       let_it_be_with_reload(:project_fork_target) { create(:project, :public, namespace: target_namespace) }
@@ -2227,7 +2104,7 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
 
     shared_context 'different namespace' do
       let_it_be_with_reload(:target_namespace) do
-        create(:group, project_creation_level: ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS)
+        create(:group, project_creation_level: ::Gitlab::Access::DEVELOPER_PROJECT_ACCESS)
       end
 
       let_it_be_with_reload(:project_fork_target) { create(:project, :public, namespace: target_namespace) }
@@ -2336,7 +2213,7 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
 
       context 'when block seat overages is disabled' do
         before do
-          stub_feature_flags(block_seat_overages: false)
+          group.namespace_settings.update!(seat_control: :off)
         end
 
         it 'accepts adding more members than there are available seats' do

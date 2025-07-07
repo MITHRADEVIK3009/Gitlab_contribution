@@ -14,8 +14,6 @@ module Resolvers
         description: 'Global ID of the custom field.'
 
       def resolve(id:)
-        return unless Feature.enabled?('custom_fields_feature', object)
-
         authorized_find!(id: id)
       end
     end

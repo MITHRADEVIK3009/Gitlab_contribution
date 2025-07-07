@@ -1,11 +1,11 @@
-import { safeLoad } from 'js-yaml';
+import { isEmpty } from 'lodash';
 import {
   DEFAULT_TEMPLATE,
   LATEST_TEMPLATE,
 } from 'ee/security_orchestration/components/policy_editor/scan_execution/action/scan_filters/constants';
-import { extractPolicyContent } from 'ee/security_orchestration/components/utils';
+import { fromYaml } from 'ee/security_orchestration/components/utils';
 import { POLICY_TYPE_COMPONENT_OPTIONS } from 'ee/security_orchestration/components/constants';
-import { addIdsToPolicy, hasConflictingKeys, hasInvalidCron } from '../../utils';
+import { hasConflictingKeys, hasInvalidCron } from '../../utils';
 import {
   BRANCH_TYPE_KEY,
   RULE_MODE_SCANNERS,
@@ -53,57 +53,47 @@ export const hasInvalidScanners = (actions = []) => {
 };
 
 /**
- * Construct a policy object expected by the policy editor from a yaml manifest.
- * @param {Object} options
- * @param {String}  options.manifest a security policy in yaml form
- * @param {Boolean} options.validateRuleMode if properties should be validated
- * @returns {Object} security policy object and any errors
+ * Validate policy actions and rules keys
+ * @param policy
+ * @returns {Object} errors object. If empty, policy is valid.
  */
-export const fromYaml = ({ manifest, validateRuleMode = false }) => {
-  const error = { hasParsingError: false };
-  const { securityPoliciesNewYamlFormat = false } = window.gon?.features || {};
-
-  try {
-    const payload = securityPoliciesNewYamlFormat
-      ? extractPolicyContent({
-          manifest,
-          type: POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter,
-          withType: true,
-        })
-      : safeLoad(manifest, { json: true });
-
-    const policy = addIdsToPolicy(payload);
-
-    if (validateRuleMode) {
-      if (
-        hasConflictingKeys(policy.rules) ||
-        hasInvalidBranchType(policy.rules) ||
-        hasInvalidCron(policy.rules)
-      ) {
-        error.hasParsingError = true;
-        error.rules = true;
-      }
-
-      if (hasInvalidTemplate(policy.actions) || hasInvalidScanners(policy.actions)) {
-        error.hasParsingError = true;
-        error.actions = true;
-      }
-    }
-
-    return { policy, parsingError: error };
-  } catch {
-    /**
-     * Catch parsing error of safeLoad
-     */
-    return { policy: {}, parsingError: { hasParsingError: true, actions: true, rules: true } };
+export const validatePolicy = (policy) => {
+  if (isEmpty(policy)) {
+    return {
+      actions: true,
+      rules: true,
+    };
   }
+
+  const error = {};
+  if (
+    hasConflictingKeys(policy.rules) ||
+    hasInvalidBranchType(policy.rules) ||
+    hasInvalidCron(policy.rules)
+  ) {
+    error.rules = true;
+  }
+
+  if (hasInvalidTemplate(policy.actions) || hasInvalidScanners(policy.actions)) {
+    error.actions = true;
+  }
+
+  return error;
 };
 
 /**
  * Converts a security policy from yaml to an object
  * @param {String} manifest a security policy in yaml form
+ * @param {Boolean} addIds
  * @returns {Object} security policy object and any errors
  */
-export const createPolicyObject = (manifest) => {
-  return fromYaml({ manifest, validateRuleMode: true });
+export const createPolicyObject = (manifest, addIds = true) => {
+  const policy = fromYaml({
+    manifest,
+    type: POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter,
+    addIds,
+  });
+  const parsingError = validatePolicy(policy);
+
+  return { policy, parsingError };
 };

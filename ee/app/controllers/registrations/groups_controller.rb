@@ -22,8 +22,9 @@ module Registrations
     helper_method :tracking_label
 
     def new
-      @group = Group.new(visibility_level: Gitlab::CurrentSettings.default_group_visibility)
-      @project = Project.new(namespace: @group)
+      @group = Group.new(visibility_level: Gitlab::CurrentSettings.default_group_visibility,
+        name: "#{current_user.username}-group")
+      @project = Project.new(namespace: @group, name: "#{current_user.username}-project")
       @initialize_with_readme = true
 
       track_event('view_new_group_action', tracking_label)
@@ -71,9 +72,17 @@ module Registrations
       else
         track_project_registration_submission(payload[:project])
 
-        cookies[:confetti_post_signup] = true
+        cookies[:confetti_post_signup] = true unless Feature.enabled?(:streamlined_first_product_experience, :instance)
 
-        redirect_to project_learn_gitlab_path(payload[:project])
+        redirect_to learn_gitlab_path(payload[:project])
+      end
+    end
+
+    def learn_gitlab_path(project)
+      if onboarding_status_presenter.learn_gitlab_redesign?
+        project_get_started_path(project)
+      else
+        project_learn_gitlab_path(project)
       end
     end
 
@@ -115,7 +124,7 @@ module Registrations
         :path,
         :visibility_level,
         :organization_id
-      ).with_defaults(organization_id: Current.organization_id)
+      ).with_defaults(organization_id: Current.organization.id)
     end
 
     def project_params

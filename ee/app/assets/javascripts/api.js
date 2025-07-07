@@ -33,6 +33,7 @@ export default {
   protectedEnvironmentsPath: '/api/:version/:entity_type/:id/protected_environments/',
   mrStatusCheckRetryPath:
     '/api/:version/projects/:id/merge_requests/:merge_request_iid/status_checks/:external_status_check_id/retry',
+  compliancePolicySettings: '/api/:version/admin/security/compliance_policy_settings',
   protectedEnvironmentPath: '/api/:version/:entity_type/:id/protected_environments/:name',
   aiCompletionsPath: '/api/:version/ai/experimentation/openai/completions',
   aiEmbeddingsPath: '/api/:version/ai/experimentation/openai/embeddings',
@@ -45,21 +46,15 @@ export default {
     return axios.get(url);
   },
 
-  ldapGroups(query, provider, callback) {
+  ldapGroups(query, provider) {
     const url = Api.buildUrl(this.ldapGroupsPath).replace(':provider', provider);
-    return axios
-      .get(url, {
-        params: {
-          search: query,
-          per_page: DEFAULT_PER_PAGE,
-          active: true,
-        },
-      })
-      .then(({ data }) => {
-        callback(data);
-
-        return data;
-      });
+    return axios.get(url, {
+      params: {
+        search: query,
+        per_page: DEFAULT_PER_PAGE,
+        active: true,
+      },
+    });
   },
 
   createChildEpic({ confidential, groupId, parentEpicId, title }) {
@@ -257,6 +252,11 @@ export default {
   },
   rejectDeployment({ id, deploymentId, representedAs, comment }) {
     return this.deploymentApproval({ id, deploymentId, approve: false, representedAs, comment });
+  },
+
+  updateCompliancePolicySettings(settings) {
+    const url = Api.buildUrl(this.compliancePolicySettings);
+    return axios.put(url, settings);
   },
 
   protectedEnvironments(id, entityType, params = {}) {

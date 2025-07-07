@@ -9,23 +9,17 @@ module RemoteDevelopment
     # Errors - message name should describe the reason for the error
     #---------------------------------------------------------------
 
-    # License error
-    LicenseCheckFailed = Class.new(Gitlab::Fp::Message)
-
     # AgentConfigOperations errors
     AgentConfigUpdateFailed = Class.new(Gitlab::Fp::Message)
 
     # Workspace create errors
     WorkspaceCreateParamsValidationFailed = Class.new(Gitlab::Fp::Message)
     WorkspaceCreateDevfileLoadFailed = Class.new(Gitlab::Fp::Message)
-    WorkspaceCreateDevfileYamlParseFailed = Class.new(Gitlab::Fp::Message)
-    WorkspaceCreatePreFlattenDevfileValidationFailed = Class.new(Gitlab::Fp::Message)
-    WorkspaceCreateDevfileFlattenFailed = Class.new(Gitlab::Fp::Message)
-    WorkspaceCreatePostFlattenDevfileValidationFailed = Class.new(Gitlab::Fp::Message)
     PersonalAccessTokenModelCreateFailed = Class.new(Gitlab::Fp::Message)
     WorkspaceModelCreateFailed = Class.new(Gitlab::Fp::Message)
     WorkspaceVariablesModelCreateFailed = Class.new(Gitlab::Fp::Message)
     WorkspaceCreateFailed = Class.new(Gitlab::Fp::Message)
+    WorkspaceAgentkStateCreateFailed = Class.new(Gitlab::Fp::Message)
 
     # Workspace update errors
     WorkspaceUpdateFailed = Class.new(Gitlab::Fp::Message)
@@ -41,6 +35,19 @@ module RemoteDevelopment
     # Namespace Cluster Agent Mapping delete errors
     NamespaceClusterAgentMappingNotFound = Class.new(Gitlab::Fp::Message)
 
+    # Organization Cluster Agent Mapping create errors
+    OrganizationClusterAgentMappingAlreadyExists = Class.new(Gitlab::Fp::Message)
+    OrganizationClusterAgentMappingCreateFailed = Class.new(Gitlab::Fp::Message)
+    OrganizationClusterAgentMappingCreateValidationFailed = Class.new(Gitlab::Fp::Message)
+
+    # Organization Cluster Agent Mapping delete errors
+    OrganizationClusterAgentMappingNotFound = Class.new(Gitlab::Fp::Message)
+
+    # Devfile errors
+    DevfileYamlParseFailed = Class.new(Gitlab::Fp::Message)
+    DevfileRestrictionsFailed = Class.new(Gitlab::Fp::Message)
+    DevfileFlattenFailed = Class.new(Gitlab::Fp::Message)
+
     #---------------------------------------------------------
     # Domain Events - message name should describe the outcome
     #---------------------------------------------------------
@@ -48,6 +55,9 @@ module RemoteDevelopment
     # AgentConfigOperations domain events
     AgentConfigUpdateSkippedBecauseNoConfigFileEntryFound = Class.new(Gitlab::Fp::Message)
     AgentConfigUpdateSuccessful = Class.new(Gitlab::Fp::Message)
+
+    # AgentPrerequisitesOperations domain events
+    AgentPrerequisitesSuccessful = Class.new(Gitlab::Fp::Message)
 
     # Workspace domain events
     WorkspaceCreateSuccessful = Class.new(Gitlab::Fp::Message)
@@ -57,5 +67,12 @@ module RemoteDevelopment
     # Namespace Cluster Agent Mapping domain events
     NamespaceClusterAgentMappingCreateSuccessful = Class.new(Gitlab::Fp::Message)
     NamespaceClusterAgentMappingDeleteSuccessful = Class.new(Gitlab::Fp::Message)
+
+    # Organization Cluster Agent Mapping domain events
+    OrganizationClusterAgentMappingCreateSuccessful = Class.new(Gitlab::Fp::Message)
+    OrganizationClusterAgentMappingDeleteSuccessful = Class.new(Gitlab::Fp::Message)
+
+    # Devfile domain events
+    DevfileValidateSuccessful = Class.new(Gitlab::Fp::Message)
   end
 end

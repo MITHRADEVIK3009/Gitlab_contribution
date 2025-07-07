@@ -2,7 +2,7 @@
 
 module Ci
   class PipelinePolicy < BasePolicy
-    delegate { @subject.project }
+    delegate(:project) { @subject.project }
 
     condition(:protected_ref) { ref_protected?(@user, @subject.project, @subject.tag?, @subject.ref) }
 
@@ -26,6 +26,10 @@ module Ci
       can?(:read_build, @subject.project)
     end
 
+    condition(:archived, scope: :subject) do
+      @subject.archived?(log: true)
+    end
+
     # Allow reading builds for external pipelines regardless of whether CI/CD is disabled
     overrides :read_build
     rule { project_allows_read_build | (external_pipeline & can?(:reporter_access)) }.policy do
@@ -42,6 +46,10 @@ module Ci
       prevent :cancel_pipeline
     end
 
+    rule { archived }.policy do
+      prevent :update_pipeline
+    end
+
     rule { can?(:public_access) & branch_allows_collaboration }.policy do
       enable :update_pipeline
       enable :cancel_pipeline
@@ -53,6 +61,10 @@ module Ci
 
     rule { can?(:update_pipeline) & triggerer_of_pipeline }.policy do
       enable :read_pipeline_variable
+    end
+
+    rule { can?(:read_pipeline) }.policy do
+      enable :read_pipeline_metadata
     end
 
     rule { project_allows_read_dependency }.policy do

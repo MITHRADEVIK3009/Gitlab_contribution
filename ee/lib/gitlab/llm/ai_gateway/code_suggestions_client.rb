@@ -10,13 +10,13 @@ module Gitlab
         COMPLETION_CHECK_TIMEOUT = 3.seconds
         DEFAULT_TIMEOUT = 30.seconds
 
+        AiGatewayError = Class.new(StandardError)
+
         def initialize(user)
           @user = user
         end
 
         def test_completion
-          return 'Cloud Connector access token is missing' unless access_token
-
           response = call_endpoint task.endpoint, task.body
 
           return "AI Gateway returned code #{response.code}: #{response.body}" unless response.code == 200
@@ -29,7 +29,6 @@ module Gitlab
         end
 
         def test_model_connection(self_hosted_model)
-          return 'Cloud Connector access token is missing' unless access_token
           return 'No self-hosted model was provided' unless self_hosted_model
 
           test_task = generate_test_task(self_hosted_model)
@@ -45,7 +44,14 @@ module Gitlab
           end
 
           unless response.code == 200
-            response_message = ::Gitlab::Json.parse(response.body).dig("detail", 0, "msg") || 'Unknown error'
+
+            response_message = begin
+              ::Gitlab::Json.parse(response.body).dig("detail", 0, "msg")
+            rescue StandardError
+              'Unknown error. Make sure your self-hosted model is running ' \
+                'and that your AI Gateway URL is configured correctly.'
+            end
+
             return "AI Gateway returned code #{response.code}: #{response_message}"
           end
 
@@ -66,9 +72,7 @@ module Gitlab
         end
 
         def direct_access_token
-          return error('Missing instance token') unless access_token
-
-          log_info(message: "Creating user access token",
+          log_info(message: 'Creating user access token',
             event_name: 'user_token_created',
             ai_component: 'code_suggestion'
           )
@@ -81,10 +85,20 @@ module Gitlab
             allow_local_requests: true,
             stream_body: false
           )
-          return error('Token creation failed') unless response.success?
-          return error('Token is missing in response') unless response['token'].present?
+
+          raise AiGatewayError, 'Token creation failed' unless response.success?
+          raise AiGatewayError, 'Token is missing in response' unless response['token'].present?
 
           success(token: response['token'], expires_at: response['expires_at'])
+        rescue AiGatewayError => err
+          error_context = {}.tap do |h|
+            next if response.nil?
+
+            h[:ai_gateway_response_code] = response.code
+            h[:ai_gateway_error_detail] = response.parsed_response["detail"] if response.parsed_response&.dig("detail")
+          end
+          Gitlab::ErrorTracking.track_exception(err, error_context)
+          error(err.message)
         end
 
         private
@@ -107,11 +121,6 @@ module Gitlab
           ::CloudConnector::AvailableServices.find_by_name(:code_suggestions)
         end
 
-        def access_token
-          service.access_token(user)
-        end
-        strong_memoize_attr :access_token
-
         def choice?(response)
           response['choices']&.first&.dig('text').present?
         end
@@ -124,7 +133,7 @@ module Gitlab
             }
           }
 
-          CodeSuggestions::Tasks::CodeCompletion.new(unsafe_passthrough_params: inputs)
+          CodeSuggestions::Tasks::CodeCompletion.new(unsafe_passthrough_params: inputs, current_user: user)
         end
         strong_memoize_attr :task
 
@@ -135,7 +144,8 @@ module Gitlab
 
           AiGateway::SelfHostedModels::Tasks::ModelConfigCheck.new(
             unsafe_passthrough_params: inputs,
-            self_hosted_model: self_hosted_model
+            self_hosted_model: self_hosted_model,
+            current_user: user
           )
         end
       end

@@ -12,6 +12,12 @@ export default {
   components: {
     GlBreadcrumb,
   },
+  props: {
+    staticBreadcrumbs: {
+      type: Array,
+      required: true,
+    },
+  },
   computed: {
     crumbs() {
       const crumbs = [
@@ -28,7 +34,7 @@ export default {
         });
       }
 
-      return crumbs;
+      return [...this.staticBreadcrumbs, ...crumbs];
     },
   },
 };

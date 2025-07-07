@@ -14,28 +14,24 @@ class Groups::EpicsController < Groups::ApplicationController
   before_action :authorize_create_epic!, only: [:create, :new]
   before_action :verify_group_bulk_edit_enabled!, only: [:bulk_update]
   before_action :set_summarize_notes_feature_flag, only: :show
-  before_action :set_work_item_epics_feature_flag, only: [:show, :new]
+  before_action :enforce_work_item_epics_feature_flags, only: [:new, :show]
   after_action :log_epic_show, only: :show
 
   before_action do
     push_frontend_feature_flag(:preserve_markdown, @group)
     push_frontend_feature_flag(:notifications_todos_buttons, current_user)
-    push_force_frontend_feature_flag(:namespace_level_work_items, epic_work_items_enabled?)
-    push_force_frontend_feature_flag(:glql_integration, @group&.glql_integration_feature_flag_enabled?)
-    push_frontend_feature_flag(:work_item_epics_list, @group)
-    push_force_frontend_feature_flag(:work_items_alpha, group.work_items_alpha_feature_flag_enabled?)
+
+    push_force_frontend_feature_flag(:glql_integration, !!@group&.glql_integration_feature_flag_enabled?)
+    push_force_frontend_feature_flag(:glql_load_on_click, !!@group&.glql_load_on_click_feature_flag_enabled?)
+    push_force_frontend_feature_flag(:continue_indented_text, !!@group&.continue_indented_text_feature_flag_enabled?)
+    push_force_frontend_feature_flag(:work_items_alpha, !!group.work_items_alpha_feature_flag_enabled?)
     push_frontend_feature_flag(:epics_list_drawer, @group)
-    push_frontend_feature_flag(:bulk_update_work_items_mutation, @group)
-    push_frontend_feature_flag(:work_item_description_templates, @group)
-    push_frontend_feature_flag(:custom_fields_feature, @group&.root_ancestor)
+    push_frontend_feature_flag(:work_item_status_feature_flag, @group&.root_ancestor)
+    push_force_frontend_feature_flag(:work_items_bulk_edit, @group&.work_items_bulk_edit_feature_flag_enabled?)
   end
 
   before_action only: :show do
     push_frontend_ability(ability: :measure_comment_temperature, resource: epic, user: current_user)
-  end
-
-  before_action only: :index do
-    push_force_frontend_feature_flag(:namespace_level_work_items, epic_work_items_enabled?)
   end
 
   feature_category :portfolio_management
@@ -44,7 +40,7 @@ class Groups::EpicsController < Groups::ApplicationController
   def show
     respond_to do |format|
       format.html do
-        next render_as_work_item if work_item_view?
+        render_as_work_item
       end
       format.json do
         render json: serializer.represent(epic)
@@ -53,23 +49,17 @@ class Groups::EpicsController < Groups::ApplicationController
   end
 
   def new
-    if work_item_view?
-      render 'groups/work_items/show'
-    else
-      @noteable = Epic.new
-    end
+    page_title _('New epic')
+    render 'groups/work_items/show'
   end
 
   def index
-    if Feature.enabled?(:work_item_epics_list, @group) && epic_work_items_enabled?
-      render 'work_items_index'
-    else
-      render 'index'
-    end
+    render 'work_items_index'
   end
 
   def create
-    @epic = ::Epics::CreateService.new(group: @group, current_user: current_user, params: epic_params).execute
+    @epic = ::WorkItems::LegacyEpics::CreateService.new(group: @group, current_user: current_user,
+      params: epic_params).execute
 
     if @epic.persisted?
       render json: {
@@ -81,10 +71,6 @@ class Groups::EpicsController < Groups::ApplicationController
   end
 
   private
-
-  def epic_work_items_enabled?
-    !!@group&.namespace_work_items_enabled?
-  end
 
   # rubocop: disable CodeReuse/ActiveRecord
   def epic
@@ -110,11 +96,7 @@ class Groups::EpicsController < Groups::ApplicationController
       .with_work_item_type
       .find_by_iid(epic.iid)
 
-    if Feature.enabled?(:work_item_epics_list, @group) && epic_work_items_enabled?
-      render 'work_items_index'
-    else
-      render 'groups/work_items/show'
-    end
+    render 'work_items_index'
   end
 
   def epic_params
@@ -151,11 +133,8 @@ class Groups::EpicsController < Groups::ApplicationController
   end
 
   def update_service
-    ::Epics::UpdateService.new(group: @group, current_user: current_user, params: epic_params.to_h)
-  end
-
-  def finder_type
-    EpicsFinder
+    ::WorkItems::LegacyEpics::UpdateService.new(group: @group, current_user: current_user,
+      params: epic_params)
   end
 
   def sorting_field
@@ -169,21 +148,16 @@ class Groups::EpicsController < Groups::ApplicationController
   end
 
   def authorize_create_epic!
-    return render_404 unless can?(current_user, :create_epic, group)
-  end
-
-  def work_item_view?
-    return false if params[:force_legacy_view].present? && params[:force_legacy_view]
-
-    epic_work_items_enabled?
+    render_404 unless can?(current_user, :create_epic, group)
   end
 
   def verify_group_bulk_edit_enabled!
     render_404 unless group.licensed_feature_available?(:group_bulk_edit)
   end
 
-  def set_work_item_epics_feature_flag
-    push_force_frontend_feature_flag(:work_item_epics, work_item_view?)
+  def enforce_work_item_epics_feature_flags
+    # We enforce the feature flag, in case that the frontend still relies on it.
+    push_force_frontend_feature_flag(:work_item_epics, !!@group.licensed_feature_available?(:epics))
   end
 
   def set_summarize_notes_feature_flag

@@ -2,7 +2,7 @@
 
 module Security
   module Configuration
-    class SetGroupSecretPushProtectionService < SetSecretPushProtectionBaseService
+    class SetGroupSecretPushProtectionService < SetProjectSecuritySettingBaseService
       private
 
       def subject_project_ids
@@ -30,6 +30,10 @@ module Security
         ::Gitlab::Audit::Auditor.audit(audit_context)
       end
 
+      def setting_key
+        :secret_push_protection_enabled
+      end
+
       def fetch_filtered_out_projects_full_path
         return [] unless @filtered_out_projects_ids.present?
 
@@ -45,6 +49,12 @@ all of its inherited groups/projects"
         end
 
         message
+      end
+
+      def post_update(project_ids)
+        return unless project_ids.present?
+
+        Security::AnalyzersStatus::ScheduleSettingChangedUpdateWorker.perform_async(project_ids, :secret_detection)
       end
     end
   end

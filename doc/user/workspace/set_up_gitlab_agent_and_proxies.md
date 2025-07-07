@@ -2,31 +2,31 @@
 stage: Create
 group: Remote Development
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
-description: "Create a GitLab workspaces proxy to authenticate and authorize workspaces in your cluster."
+description: Create a GitLab workspaces proxy to authenticate and authorize workspaces in your cluster.
 title: 'Tutorial: Set up GitLab agent and proxies'
 ---
 
 This tutorial shows you how to:
 
 - Set up the GitLab agent so users can create and manage workspaces in a project.
-- Set up the GitLab workspaces proxy to authenticate and authorize [workspaces](index.md)
+- Set up the GitLab workspaces proxy to authenticate and authorize [workspaces](_index.md)
   in your cluster.
 
-NOTE:
+{{< alert type="note" >}}
+
 You must complete the setup steps in this tutorial before you can configure a GitLab agent to support workspaces.
 After completing the tutorial, use [GitLab agent configuration](gitlab_agent_configuration.md) to configure
 your GitLab agent.
+
+{{< /alert >}}
 
 ## Before you begin
 
 Before starting this tutorial, you must have:
 
 - Administrator access to your GitLab instance or the Owner role for your group.
-- An installed Ingress controller.
 - A running Kubernetes cluster.
 - `helm` 3.11.0 or later and `kubectl` on your local machine.
-- The GitLab agent installed in your cluster.
-  For installation instructions, see [set up workspace infrastructure](configuration.md#set-up-workspace-infrastructure).
 - Access to configure a wildcard domain in your DNS provider.
   For example, `*.workspaces.example.dev` is required for workspace access.
 
@@ -52,7 +52,46 @@ graph TD;
     class workspaceProject active;
 ```
 
-## Configure the GitLab agent for workspaces
+## Install an Ingress controller
+
+Install an [Ingress controller](https://kubernetes.io/docs/concepts/services-networking/ingress-controllers/) of your choice in your Kubernetes cluster to route external traffic to your workspaces. The Ingress controller must support WebSockets. The following example uses the [Ingress NGINX controller](https://github.com/kubernetes/ingress-nginx).
+
+1. In your Kubernetes cluster, install the Ingress controller.
+
+   ```shell
+   helm repo add ingress-nginx https://kubernetes.github.io/ingress-nginx
+   helm repo update
+   helm install ingress-nginx ingress-nginx/ingress-nginx \
+     --namespace gitlab-ingress-controller \
+     --create-namespace
+   ```
+
+1. Get the External IP address of the Load Balancer. You will need this when updating the
+   [DNS records](#update-your-dns-records).
+
+   ```shell
+   kubectl get svc -n gitlab-ingress-controller ingress-nginx-controller
+   ```
+
+## Install the GitLab agent
+
+Install the [GitLab agent](../clusters/agent/_index.md#kubernetes-integration-glossary) in your
+Kubernetes cluster to connect your cluster to GitLab:
+
+1. Complete one of the installation options in [Installing the agent for Kubernetes](../clusters/agent/install/_index.md).
+1. Note the `agentName` you configured. It's required when you configure the GitLab agent
+   for workspaces.
+
+## Install the GitLab agent server on your GitLab instance
+
+The GitLab agent server (KAS) is the component that communicates with the agent in your cluster.
+
+- On GitLab.com, the agent server is available at `wss://kas.gitlab.com` by default.
+- On GitLab Self-Managed, an administrator must
+  [set up the Kubernetes agent server (KAS)](../../administration/clusters/kas.md).
+  It's then available at `wss://gitlab.example.com/-/kubernetes-agent/`.
+
+## Configure the GitLab agent
 
 To configure the `remote_development` module in the agent project:
 
@@ -67,12 +106,30 @@ To configure the `remote_development` module in the agent project:
      dns_zone: "<workspaces.example.dev>" # DNS zone of the URL where workspaces are available
    ```
 
+For a full list of configuration options, see the workspace [configuration reference](settings.md#configuration-reference).
+
+{{< alert type="note" >}}
+
+The GitLab agent is configured in one project, but you can use it in other project workspaces.
+A separate agent is not required for each project.
+
+The configured agent is not visible until you
+[allow the agent in your group](#allow-the-gitlab-agent-in-your-group).
+
+{{< /alert >}}
+
 ## Allow the GitLab agent in your group
 
-When you allow an agent in a group, the group and its subgroups can use that agent.
-Carefully consider the group where you allow the GitLab agent.
+When you allow an agent in a group, the group, its subgroups, and all projects in those groups can
+use that agent.
 
-To allow your GitLab agent in a group and its subgroups:
+{{< alert type="note" >}}
+
+Only one agent is required. You can create workspaces from all projects in a group with the same agent.
+
+{{< /alert >}}
+
+To allow your GitLab agent in a group and make it available to all projects in that group:
 
 1. On the left sidebar, select **Search or go to** and find your group.
 1. Select **Settings > Workspaces**.
@@ -85,8 +142,8 @@ To allow your GitLab agent in a group and its subgroups:
 Grant users with at least the Developer role for the workspace and agent projects
 the necessary permissions to create and manage workspaces. You can:
 
-- [Add users to a project](../project/members/index.md#add-users-to-a-project)
-- [Add users to a group](../group/index.md#add-users-to-a-group)
+- [Add users to a project](../project/members/_index.md#add-users-to-a-project)
+- [Add users to a group](../group/_index.md#add-users-to-a-group)
 
 ## Generate TLS certificates
 
@@ -157,18 +214,25 @@ To generate certificates manually:
      --work-dir ~/.certbot/work
    ```
 
-NOTE:
+{{< alert type="note" >}}
+
 You must renew your certificates when they expire.
 For example, Let's Encrypt certificates expire after three months.
 To automatically renew certificates, see [`cert-manager`](https://cert-manager.io/docs/).
 
+{{< /alert >}}
+
 ## Register a GitLab OAuth application
 
-To register an application on your GitLab instance:
+To register an OAuth application on your GitLab instance:
 
-1. [Configure GitLab as an OAuth 2.0 identity provider](../../integration/oauth_provider.md).
+1. [Create an OAuth application](../../integration/oauth_provider.md) in GitLab. You can create a:
+   - User-owned application
+   - Group-owned application
+   - Instance-wide application from the Admin area
 1. Set the redirect URI to `https://${GITLAB_WORKSPACES_PROXY_DOMAIN}/auth/callback`.
-1. Select the **Trusted** checkbox.
+1. Ensure the **Confidential** checkbox is selected. It should be selected by default.
+1. If you create an instance-wide application, also select the **Trusted** checkbox.
 1. Set the scopes to `api`, `read_user`, `openid`, and `profile`.
 1. Export your configuration values:
 
@@ -180,7 +244,7 @@ To register an application on your GitLab instance:
    export SIGNING_KEY="make_up_a_random_key_consisting_of_letters_numbers_and_special_chars"
    ```
 
-1. Store the client ID and generated secret securely. For examples, in 1Password.
+1. Store the client ID and generated secret securely, for example, in 1Password.
 
 ## Generate an SSH host key
 
@@ -220,9 +284,9 @@ kubectl create secret tls gitlab-workspace-proxy-wildcard-tls \
   --key="${WILDCARD_DOMAIN_KEY}"
 ```
 
-## Install the proxy Helm chart
+## Install the GitLab workspaces proxy Helm chart
 
-To install the Helm chart for the proxy:
+To install the Helm chart for the GitLab workspaces proxy:
 
 1. Add the `helm` repository:
 
@@ -240,12 +304,20 @@ To install the Helm chart for the proxy:
 
 1. Install the chart:
 
+   {{< alert type="note" >}}
+
+   Before chart version 0.1.16, the Helm chart installation created secrets automatically.
+   If you're upgrading from a version earlier than 0.1.16,
+   [create the required Kubernetes secrets](#create-kubernetes-secrets) before running the upgrade command.
+
+   {{< /alert >}}
+
    ```shell
    helm repo update
 
    helm upgrade --install gitlab-workspaces-proxy \
      gitlab-workspaces-proxy/gitlab-workspaces-proxy \
-     --version=0.1.16 \
+     --version=0.1.20 \
      --namespace="gitlab-workspaces" \
      --set="ingress.enabled=true" \
      --set="ingress.hosts[0].host=${GITLAB_WORKSPACES_PROXY_DOMAIN}" \
@@ -282,7 +354,7 @@ To install the Helm chart for the proxy:
 To update your DNS records:
 
 1. Point `${GITLAB_WORKSPACES_PROXY_DOMAIN}` and `${GITLAB_WORKSPACES_WILDCARD_DOMAIN}`
-   to the load balancer exposed by the Ingress controller.
+   to the load balancer external IP address exposed by the [Ingress controller](#install-an-ingress-controller).
 1. Check if `gitlab-workspaces-proxy` is accessible:
 
    ```shell

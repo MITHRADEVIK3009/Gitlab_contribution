@@ -1,36 +1,43 @@
 ---
 stage: Create
 group: Source Code
-info: "To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments"
-description: "Introduction to Git rebase and force push, methods to resolve merge conflicts through the command line."
+info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
+description: Introduction to Git rebase and force push, methods to resolve merge conflicts through the command line.
 title: Rebase and resolve merge conflicts
 ---
 
-In Git, a rebase updates your branch with the contents of another branch.
-A rebase confirms that changes in your branch don't conflict with
-changes in the target branch.
+Git rebase combines changes from one branch into another by moving your commits to the
+tip of the target branch. This action:
 
-If you have a [merge conflict](../../user/project/merge_requests/conflicts.md),
-you can rebase to fix it.
+- Updates branches with the latest code from the target branch.
+- Maintains a clean, linear commit history for easier debugging and code reviews.
+- Resolves [merge conflicts](../../user/project/merge_requests/conflicts.md) at the commit level
+  for conflict resolution.
+- Preserves the chronological order of code changes.
 
 When you rebase:
 
 1. Git imports all the commits submitted to your target branch after you initially created
    your branch from it.
-1. Git applies the commits from your branch on top of the imported commits:
+1. Git applies the commits from your branch on top of the imported commits. In this example, after
+   a branch named `feature` is created (in orange), four commits from `main` (in purple) are
+   imported into the `feature` branch:
 
-   ![Git rebase illustration](img/git_rebase_illustration.png)
+   ![Git rebase illustration](img/rebase_v17_10.drawio.svg)
 
 While most rebases are performed against `main`, you can rebase against any other
 branch. You can also specify a different remote repository.
 For example, `upstream` instead of `origin`.
 
-WARNING:
+{{< alert type="warning" >}}
+
 `git rebase` rewrites the commit history. It can cause conflicts in
 shared branches and complex merge conflicts.
 Instead of rebasing your branch against the default branch,
 consider using `git pull origin master`. Pulling has similar
 effects with less risk of compromising others' work.
+
+{{< /alert >}}
 
 ## Rebase
 
@@ -225,10 +232,13 @@ Prerequisites:
    git commit -m "Resolve merge conflicts"
    ```
 
-   WARNING:
+   {{< alert type="warning" >}}
+
    You can run `git rebase --abort` to stop the process before this point.
    Git aborts the rebase and rolls back the branch to the state
    before running `git rebase`. After you run `git rebase --continue`, you cannot abort the rebase.
+
+   {{< /alert >}}
 
 1. Continue the rebase:
 
@@ -257,7 +267,7 @@ you can't force push unless you:
 - Unprotect it.
 - Allow force pushes.
 
-For more information, see [Allow force push on a protected branch](../../user/project/repository/branches/protected.md#allow-force-push-on-a-protected-branch).
+For more information, see [Allow force push on a protected branch](../../user/project/repository/branches/protected.md#allow-force-push).
 
 ## Restore your backed up branch
 

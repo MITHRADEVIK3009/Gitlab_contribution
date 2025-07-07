@@ -3,9 +3,9 @@
 module Resolvers
   module Vulnerabilities
     class IdentifierSearchResolver < BaseResolver
+      include VulnerabilityFilterable
       include Gitlab::Graphql::Authorize::AuthorizeResource
-
-      MAX_VULNERABILITY_COUNT_GROUP_SUPPORT = 20_000
+      include ::Security::GroupIdentifierSearch
 
       authorize :read_security_resource
 
@@ -23,7 +23,9 @@ module Resolvers
 
         validate_args(args)
 
-        group_allowed_for_search?
+        return search_from_es(args) if advanced_filtering_available?
+
+        search_by_identifier_allowed_on_db!(vulnerable: object)
 
         if object.is_a?(::Project)
           ::Vulnerabilities::Identifier.search_identifier_name(
@@ -37,12 +39,6 @@ module Resolvers
       private
 
       def validate_args(args)
-        if object.is_a?(::Group) && Feature.disabled?(:vulnerability_filtering_by_identifier_group, object,
-          type: :beta)
-          raise ::Gitlab::Graphql::Errors::ArgumentError,
-            'Feature flag `vulnerability_filtering_by_identifier_group` is disabled for the group.'
-        end
-
         return unless args[:name].length < 3
 
         raise ::Gitlab::Graphql::Errors::ArgumentError,
@@ -54,13 +50,10 @@ module Resolvers
           raise_resource_not_available_error!
       end
 
-      def group_allowed_for_search?
-        return unless object.is_a?(Group)
-
-        vulnerability_count = ::Security::ProjectStatistics.sum_vulnerability_count_for_group(object)
-        allowed = vulnerability_count <= MAX_VULNERABILITY_COUNT_GROUP_SUPPORT
-
-        raise ::Gitlab::Graphql::Errors::ArgumentError, 'Group has more than 20k vulnerabilities.' unless allowed
+      def search_from_es(args)
+        ::Security::VulnerabilityElasticIdentifierNamesFinder.new(
+          object,
+          { partial_identifier_name: args[:name] }).execute
       end
     end
   end

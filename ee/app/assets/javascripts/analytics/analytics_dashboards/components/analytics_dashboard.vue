@@ -16,7 +16,10 @@ import {
 import { saveCustomDashboard } from 'ee/analytics/analytics_dashboards/api/dashboards_api';
 import { BUILT_IN_PRODUCT_ANALYTICS_DASHBOARDS } from 'ee/analytics/dashboards/constants';
 import UsageOverviewBackgroundAggregationWarning from 'ee/analytics/dashboards/components/usage_overview_background_aggregation_warning.vue';
-import UrlSync, { HISTORY_REPLACE_UPDATE_METHOD } from '~/vue_shared/components/url_sync.vue';
+import UrlSync, {
+  HISTORY_REPLACE_UPDATE_METHOD,
+  URL_SET_PARAMS_STRATEGY,
+} from '~/vue_shared/components/url_sync.vue';
 import { updateApolloCache } from '../utils';
 import {
   AI_IMPACT_DASHBOARD,
@@ -47,6 +50,8 @@ export default {
   components: {
     DateRangeFilter: () => import('./filters/date_range_filter.vue'),
     AnonUsersFilter: () => import('./filters/anon_users_filter.vue'),
+    ProjectsFilter: () => import('./filters/projects_filter.vue'),
+    FilteredSearchFilter: () => import('./filters/filtered_search_filter.vue'),
     AnalyticsDashboardPanel,
     CustomizableDashboard,
     ProductAnalyticsFeedbackBanner,
@@ -64,6 +69,9 @@ export default {
     customDashboardsProject: {
       type: Object,
       default: null,
+    },
+    customizableDashboardsAvailable: {
+      type: Boolean,
     },
     namespaceFullPath: {
       type: String,
@@ -88,6 +96,11 @@ export default {
     },
   },
   async beforeRouteLeave(to, from, next) {
+    if (!this.customizableDashboardsAvailable) {
+      next();
+      return;
+    }
+
     const confirmed = await this.$refs.dashboard.confirmDiscardIfChanged();
 
     if (!confirmed) return;
@@ -136,19 +149,33 @@ export default {
       );
     },
     showFilters() {
-      return this.showAnonUserFilter || this.showDateRangeFilter;
+      return [
+        this.showProjectsFilter,
+        this.showAnonUserFilter,
+        this.showDateRangeFilter,
+        this.showFilteredSearchFilter,
+      ].some(Boolean);
     },
     showDateRangeFilter() {
       return isDashboardFilterEnabled(this.dateRangeFilter);
     },
+    showProjectsFilter() {
+      return this.isGroup && isDashboardFilterEnabled(this.currentDashboard?.filters?.projects);
+    },
     dateRangeFilter() {
-      return this.currentDashboard?.filters?.dateRange;
+      return this.currentDashboard?.filters?.dateRange || {};
     },
     dateRangeLimit() {
       return this.dateRangeFilter.numberOfDaysLimit || 0;
     },
     showAnonUserFilter() {
       return isDashboardFilterEnabled(this.currentDashboard?.filters?.excludeAnonymousUsers);
+    },
+    filteredSearchFilter() {
+      return this.currentDashboard?.filters?.filteredSearch;
+    },
+    showFilteredSearchFilter() {
+      return isDashboardFilterEnabled(this.filteredSearchFilter);
     },
     invalidDashboardErrors() {
       return this.currentDashboard?.errors ?? [];
@@ -175,6 +202,7 @@ export default {
     },
     editingEnabled() {
       return (
+        this.customizableDashboardsAvailable &&
         this.currentDashboard.userDefined &&
         this.currentDashboard.slug !== CUSTOM_VALUE_STREAM_DASHBOARD
       );
@@ -184,6 +212,9 @@ export default {
     },
     dateRangeOptions() {
       return this.currentDashboard.filters?.dateRange?.options;
+    },
+    filteredSearchOptions() {
+      return this.currentDashboard.filters?.filteredSearch?.options;
     },
   },
   watch: {
@@ -443,6 +474,18 @@ export default {
         this.trackEvent(EVENT_LABEL_EXCLUDE_ANONYMISED_USERS);
       }
     },
+    setProjectsFilter(project) {
+      this.filters = {
+        ...this.filters,
+        projectFullPath: project?.fullPath || null,
+      };
+    },
+    setFilteredSearchFilter(searchFilters) {
+      this.filters = {
+        ...this.filters,
+        searchFilters,
+      };
+    },
   },
   troubleshootingUrl: helpPagePath('user/analytics/analytics_dashboards', {
     anchor: '#troubleshooting',
@@ -460,6 +503,7 @@ export default {
   AI_IMPACT_DOCUMENTATION_LINK: helpPagePath('user/analytics/ai_impact_analytics'),
   DUO_PRO_SUBSCRIPTION_ADD_ON_LINK: helpPagePath('subscriptions/subscription-add-ons'),
   HISTORY_REPLACE_UPDATE_METHOD,
+  URL_SET_PARAMS_STRATEGY,
 };
 </script>
 
@@ -527,6 +571,18 @@ export default {
         </template>
 
         <template v-if="showFilters" #filters>
+          <filtered-search-filter
+            v-if="showFilteredSearchFilter"
+            class="gl-basis-full"
+            :initial-filter-value="filters.searchFilters"
+            :options="filteredSearchOptions"
+            @change="setFilteredSearchFilter"
+          />
+          <projects-filter
+            v-if="showProjectsFilter"
+            :group-namespace="namespaceFullPath"
+            @projectSelected="setProjectsFilter"
+          />
           <date-range-filter
             v-if="showDateRangeFilter"
             :default-option="filters.dateRangeOption"
@@ -543,6 +599,7 @@ export default {
           />
           <url-sync
             :query="queryParams"
+            :url-params-update-strategy="$options.URL_SET_PARAMS_STRATEGY"
             :history-update-method="$options.HISTORY_REPLACE_UPDATE_METHOD"
           />
         </template>

@@ -28,6 +28,10 @@ module Mutations
         required: false,
         description: "Global ID of the project the user is acting on."
 
+      argument :root_namespace_id, ::Types::GlobalIDType[::Namespace],
+        required: false,
+        description: "Global ID of the top-level namespace the user is acting on."
+
       argument :conversation_type, Types::Ai::Conversations::Threads::ConversationTypeEnum,
         required: false,
         description: 'Conversation type of the thread.'
@@ -41,7 +45,7 @@ module Mutations
       field :errors, [GraphQL::Types::String],
         null: false,
         scopes: [:api, :ai_features],
-        description: 'Errors encountered during execution of the mutation.'
+        description: 'Errors encountered during the mutation.'
 
       field :request_id, GraphQL::Types::String,
         scopes: [:api, :ai_features],
@@ -92,10 +96,15 @@ module Mutations
 
         resource = find_resource(GlobalID.parse(resource_id), options[:project_id])
 
-        options[:referer_url] = context[:request].headers["Referer"] if method == :chat
-        options[:user_agent] = context[:request].headers["User-Agent"]
-        thread = find_thread(options.delete(:thread_id)) || create_thread(options.delete(:conversation_type))
-        options[:thread] = thread if thread
+        update_option_by_request_headers(method, options)
+
+        if Feature.enabled?(:duo_chat_early_thread_creation, current_user)
+          handle_chat_arguments(options) if method == :chat
+        else
+          thread = find_thread(options.delete(:thread_id)) || create_thread(options.delete(:conversation_type))
+          options[:thread] = thread if thread
+        end
+
         options[:started_at] = started_at
 
         response = Llm::ExecuteMethodService.new(current_user, resource, method, options).execute
@@ -113,6 +122,15 @@ module Mutations
 
       private
 
+      def update_option_by_request_headers(method, options)
+        options[:referer_url] = context[:request].headers["Referer"] if method == :chat
+        options[:user_agent] = context[:request].headers["User-Agent"]
+        options[:x_gitlab_client_type] = context[:request].headers['X-Gitlab-Client-Type']
+        options[:x_gitlab_client_version] = context[:request].headers['X-Gitlab-Client-Version']
+        options[:x_gitlab_client_name] = context[:request].headers['X-Gitlab-Client-Name']
+        options[:x_gitlab_interface] = context[:request].headers['X-Gitlab-Interface']
+      end
+
       def find_resource(resource_id, project_id)
         return unless resource_id
         return find_commit_in_project(resource_id, project_id) if resource_id.model_class == Commit
@@ -120,12 +138,24 @@ module Mutations
         resource_id.then { |id| authorized_find!(id: id) }
       end
 
+      def handle_chat_arguments(options)
+        thread_id = options.delete(:thread_id)&.model_id
+        thread = Gitlab::Llm::ThreadEnsurer.new(current_user, Current.organization).execute(
+          thread_id: thread_id,
+          conversation_type: options.delete(:conversation_type),
+          write_mode: true
+        )
+        options[:thread] = thread if thread
+      rescue RuntimeError => e
+        raise Gitlab::Graphql::Errors::ArgumentError, e.message
+      end
+
       def find_thread(thread_id)
         return unless thread_id
 
         current_user.ai_conversation_threads.find(thread_id.model_id)
       rescue ActiveRecord::RecordNotFound
-        raise Gitlab::Graphql::Errors::ArgumentError, "Thread #{thread_id.model_id} is not found."
+        raise Gitlab::Graphql::Errors::ArgumentError, "Thread not found. It may have expired."
       end
 
       def create_thread(conversation_type)
@@ -165,15 +195,13 @@ module Mutations
 
       def extract_method_params!(attributes)
         options = attributes.extract!(:client_subscription_id, :platform_origin, :project_id,
-          :conversation_type, :thread_id)
+          :conversation_type, :thread_id, :root_namespace_id)
         methods = methods(attributes.transform_values(&:to_h))
 
         # At this point, we only have one method since we filtered it in `#ready?`
         # so we can safely get the first.
         method = methods.each_key.first
         method_arguments = options.merge(methods[method])
-
-        method_arguments.delete(:additional_context) if Feature.disabled?(:duo_additional_context, current_user)
 
         [method_arguments.delete(:resource_id), method, method_arguments]
       end

@@ -18,8 +18,21 @@ module API
           documentation: { example: '2021-01-01' }
         optional :last_used_after, type: DateTime, desc: 'Filter tokens which were used after given datetime',
           documentation: { example: '2022-01-01' }
+        optional :expires_before, type: Date, desc: 'Filter tokens which expire before given datetime',
+          documentation: { example: '2022-01-01' }
+        optional :expires_after, type: Date, desc: 'Filter tokens which expire after given datetime',
+          documentation: { example: '2021-01-01' }
         optional :search, type: String, desc: 'Filters tokens by name', documentation: { example: 'token' }
         optional :sort, type: String, desc: 'Sort tokens', documentation: { example: 'created_at_desc' }
+      end
+
+      params :create_personal_access_token_params do
+        requires :name, type: String, desc: 'The name of the access token', documentation: { example: 'My token' }
+        optional :description, type: String, desc: 'The description of the access token',
+          documentation: { example: 'A token used for k8s' }
+        optional :expires_at, type: Date, desc: "Expiration date of the access token in ISO format (YYYY-MM-DD). " \
+                                            "If undefined, the date is set to the maximum allowable lifetime limit.",
+          documentation: { example: '2021-01-31' }
       end
 
       def finder_params(current_user)
@@ -57,10 +70,10 @@ module API
         PersonalAccessToken.find(id) || not_found!
       end
 
-      def revoke_token(token)
-        service = ::PersonalAccessTokens::RevokeService.new(current_user, token: token).execute
+      def revoke_token(token, group: nil)
+        service = ::PersonalAccessTokens::RevokeService.new(current_user, token: token, group: group).execute
 
-        service.success? ? no_content! : bad_request!(nil)
+        service.success? ? no_content! : bad_request!(service.message)
       end
 
       def rotate_token(token, params)
@@ -72,6 +85,24 @@ module API
           service.payload[:personal_access_token]
         else
           bad_request!(service.message)
+        end
+      end
+
+      def rotate_token_for_resource(token, resource, params)
+        response = if resource.is_a?(Project)
+                     ::ProjectAccessTokens::RotateService.new(
+                       current_user, token, resource, params).execute
+                   elsif resource.is_a?(Group)
+                     ::GroupAccessTokens::RotateService.new(
+                       current_user, token, resource, params).execute
+                   end
+
+        if response.success?
+          status :ok
+
+          response.payload[:personal_access_token]
+        else
+          bad_request!(response.message)
         end
       end
     end

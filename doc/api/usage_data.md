@@ -5,26 +5,35 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 title: Service Ping API
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
 
-The Service Ping API is associated with [Service Ping](../development/internal_analytics/service_ping/_index.md).
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
+
+Use this API to interact with the GitLab Service Ping process.
 
 ## Export Service Ping data
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/141446) in GitLab 16.9.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/141446) in GitLab 16.9.
+
+{{< /history >}}
 
 Requires a personal access token with `read_service_ping` scope.
 
 Returns the JSON payload collected in Service Ping. If no payload data is available in the application cache, it returns empty response.
 If payload data is empty, make sure the [Service Ping feature is enabled](../administration/settings/usage_statistics.md#enable-or-disable-service-ping) and
-wait for the cron job to be executed, or [generate payload data manually](../development/internal_analytics/service_ping/troubleshooting.md#generate-service-ping).
+wait for the cron job to be executed, or generate payload data manually.
 
 Example request:
 
 ```shell
-curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/usage_data/service_ping"
+curl --request GET \
+  --header "PRIVATE-TOKEN: <your_access_token>" \
+  --url "https://gitlab.example.com/api/v4/usage_data/service_ping"
 ```
 
 Example response:
@@ -64,7 +73,8 @@ GET /usage_data/metric_definitions
 Example request:
 
 ```shell
-curl "https://gitlab.example.com/api/v4/usage_data/metric_definitions"
+curl --request GET \
+  --url "https://gitlab.example.com/api/v4/usage_data/metric_definitions"
 ```
 
 Example response:
@@ -87,12 +97,16 @@ Example response:
 
 ## Export Service Ping SQL queries
 
-This action is behind the `usage_data_queries_api` feature flag and is available only for the GitLab instance [Administrator](../user/permissions.md) users.
+{{< history >}}
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/57016) in GitLab 13.11.
-> - [Deployed behind a feature flag](../user/feature_flags.md) named `usage_data_queries_api`, disabled by default.
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/57016) in GitLab 13.11.
+- [Deployed behind a feature flag](../administration/feature_flags/_index.md) named `usage_data_queries_api`, disabled by default.
 
-Return all of the raw SQL queries used to compute Service Ping.
+{{< /history >}}
+
+Return all of the raw SQL queries used to compute Service Ping. This action is behind the
+`usage_data_queries_api` feature flag and is available only for the GitLab instance
+[Administrator](../user/permissions.md) users.
 
 ```plaintext
 GET /usage_data/queries
@@ -101,7 +115,9 @@ GET /usage_data/queries
 Example request:
 
 ```shell
-curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/usage_data/queries"
+curl --request GET \
+  --header "PRIVATE-TOKEN: <your_access_token>" \
+  --url "https://gitlab.example.com/api/v4/usage_data/queries"
 ```
 
 Example response:
@@ -151,17 +167,23 @@ Example response:
 
 ## UsageDataNonSqlMetrics API
 
-This action is behind the `usage_data_non_sql_metrics` feature flag and is available only for the GitLab instance [Administrator](../user/permissions.md) users.
+{{< history >}}
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/57050) in GitLab 13.11.
-> - [Deployed behind a feature flag](../user/feature_flags.md), named `usage_data_non_sql_metrics`, disabled by default.
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/57050) in GitLab 13.11.
+- [Deployed behind a feature flag](../administration/feature_flags/_index.md), named `usage_data_non_sql_metrics`, disabled by default.
 
-Return all non-SQL metrics data used in the Service ping.
+{{< /history >}}
+
+Return all non-SQL metrics data used in the Service ping. This action is behind the
+`usage_data_non_sql_metrics` feature flag and is available only for the GitLab instance
+[Administrator](../user/permissions.md) users.
 
 Example request:
 
 ```shell
-curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/usage_data/non_sql_metrics"
+curl --request GET \
+  --header "PRIVATE-TOKEN: <your_access_token>" \
+  --url "https://gitlab.example.com/api/v4/usage_data/non_sql_metrics"
 ```
 
 Sample response:
@@ -221,7 +243,7 @@ curl --header "PRIVATE-TOKEN: <your_access_token>" \
          "lang": "eng"
        }
      }' \
-     "https://gitlab.example.com/api/v4/usage_data/track_event"
+     --url "https://gitlab.example.com/api/v4/usage_data/track_event"
 ```
 
 If multiple events tracking is required, send an array of events to the `/track_events` endpoint:
@@ -250,5 +272,5 @@ curl --header "PRIVATE-TOKEN: <your_access_token>" \
          }
        ]
      }' \
-     "https://gitlab.example.com/api/v4/usage_data/track_events"
+     --url "https://gitlab.example.com/api/v4/usage_data/track_events"
 ```

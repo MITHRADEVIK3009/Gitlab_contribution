@@ -18,6 +18,7 @@ module EE
       before_action :restrict_registration, only: [:new, :create]
       before_action :ensure_can_remove_self, only: [:destroy]
       before_action :verify_arkose_labs_challenge!, only: :create
+      before_action :check_seats, only: :create
     end
 
     override :new
@@ -60,6 +61,19 @@ module EE
       redirect_to restricted_signup_identity_verification_path
     end
 
+    def check_seats
+      return unless ::GitlabSubscriptions::MemberManagement::BlockSeatOverages.block_seat_overages_for_self_managed?
+
+      email = Array.wrap(sign_up_params[:email])
+      return if ::GitlabSubscriptions::MemberManagement::BlockSeatOverages
+        .seats_available_for_self_managed?(email, ::Gitlab::Access::GUEST, nil)
+
+      flash[:alert] =
+        s_('Registration|There are no seats left on your GitLab instance. Please contact your GitLab administrator.')
+
+      render action: 'new'
+    end
+
     def allow_invited_user?
       return false unless invite_root_namespace
 
@@ -83,6 +97,9 @@ module EE
       return unless identity_verification_enabled?
       return unless invite_root_namespace&.has_subscription?
       return unless invite_root_namespace&.actual_plan&.paid_excluding_trials?
+
+      id_check_for_oss = ::Feature.enabled?(:id_check_for_oss, user)
+      return if id_check_for_oss && invite_root_namespace.actual_plan.open_source?
 
       user.add_identity_verification_exemption('invited to paid namespace')
     end
@@ -123,7 +140,7 @@ module EE
     def onboarding_status_params
       base_params = params.permit(:invite_email, *::Onboarding::StatusPresenter::GLM_PARAMS)
 
-      return base_params.to_h.deep_symbolize_keys unless params[:user].present? # rubocop:disable Rails/StrongParams -- false positive, we are really checking here just need to detect difference on get vs post
+      return base_params.to_h.deep_symbolize_keys if request.get?
 
       params.require(:user)
             .permit(:onboarding_status_email_opt_in).merge(base_params).to_h.deep_symbolize_keys

@@ -42,6 +42,8 @@ RSpec.describe Sbom::Exporters::DependencyListService, feature_category: :depend
           'location' => {
             'blob_path' =>
               "/#{project.full_path}/-/blob/#{occurrence.commit_sha}/#{occurrence.input_file_path}",
+            'has_dependency_paths' => false,
+            'dependency_paths' => [],
             'path' => occurrence.input_file_path,
             'top_level' => false,
             'ancestors' => occurrence.ancestors
@@ -64,24 +66,12 @@ RSpec.describe Sbom::Exporters::DependencyListService, feature_category: :depend
           Gitlab::Json.dump(entity)
         end
 
-        Gitlab::Database::QueryAnalyzers::PreventCrossDatabaseModification.temporary_ignore_tables_in_transaction(
-          %w[
-            namespaces
-            project_ci_cd_settings
-            container_expiration_policies
-            project_pages_metadata
-            project_features
-            project_security_settings
-            project_statistics
-            sbom_occurrences_vulnerabilities
-          ], url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/485505'
-        ) do
-          control = ::ActiveRecord::QueryRecorder.new { render }
+        control = ::ActiveRecord::QueryRecorder.new { render }
 
-          create(:sbom_occurrence, :with_vulnerabilities, :mit, project: project)
+        create(:sbom_occurrence, :with_vulnerabilities, :mit, project: project)
 
-          expect { render }.not_to exceed_query_limit(control)
-        end
+        # Control order plus 3 as we wrap query in fast timeout
+        expect { render }.not_to exceed_query_limit(control).with_threshold(3)
       end
     end
   end

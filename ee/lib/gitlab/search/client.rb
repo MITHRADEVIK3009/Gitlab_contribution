@@ -5,12 +5,28 @@ module Gitlab
     class Client
       include ::Elastic::Latest::Routing
 
-      DELEGATED_METHODS = %i[cat count delete_by_query index indices reindex update_by_query search].freeze
+      DELEGATED_METHODS = %i[
+        cat
+        clear_scroll
+        count
+        delete
+        delete_by_query
+        index
+        indices
+        reindex
+        search
+        scroll
+        update_by_query
+      ].freeze
 
       delegate(*DELEGATED_METHODS, to: :adapter)
 
       def self.execute_search(...)
         new(adapter: search_adapter).execute_search(...)
+      end
+
+      def self.execute_count(...)
+        new(adapter: search_adapter).execute_count(...)
       end
 
       def self.search_adapter
@@ -29,6 +45,17 @@ module Gitlab
         )
 
         yield search(es_query)
+      end
+
+      def execute_count(query:, options:)
+        filtered_query = query.slice(:query) # count only accepts query field in the body
+
+        es_query = routing_options(options).merge(
+          index: options[:index_name] || options[:klass].index_name,
+          body: filtered_query
+        )
+
+        yield count(es_query)
       end
 
       private

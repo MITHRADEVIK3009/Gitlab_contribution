@@ -5,6 +5,7 @@ module EE
     module Pipeline
       extend ActiveSupport::Concern
       extend ::Gitlab::Utils::Override
+      include ::Gitlab::InternalEventsTracking
 
       prepended do
         include UsageStatistics
@@ -32,6 +33,7 @@ module EE
         end
 
         SBOM_REPORT_INGESTION_ERRORS_TTL = 15.days.to_i.freeze
+        LATEST_PIPELINES_LIMIT = 1000
 
         # This structure describes feature levels
         # to access the file types for given reports
@@ -55,6 +57,14 @@ module EE
           cyclonedx: %i[dependency_scanning container_scanning]
         }.freeze
 
+        def self.latest_limited_pipeline_ids_per_source(pipelines, sha)
+          pipelines_for_sha = pipelines.complete_or_manual.for_sha(sha).order(id: :desc).limit(LATEST_PIPELINES_LIMIT)
+
+          from("(#{pipelines_for_sha.to_sql}) AS recent_pipelines")
+            .select('DISTINCT ON (source) id')
+            .order('source, id DESC')
+        end
+
         state_machine :status do
           before_transition any => ::Ci::Pipeline.completed_with_manual_statuses do |pipeline|
             ::Ci::CompareSecurityReportsService.set_security_mr_widget_to_polling(pipeline_id: pipeline.id)
@@ -64,6 +74,7 @@ module EE
             pipeline.run_after_commit do
               if pipeline.can_store_security_reports?
                 ::Security::StoreScansWorker.perform_async(pipeline.id)
+                ::Security::ProcessScanEventsWorker.perform_async(pipeline.id)
               else
                 ::Sbom::ScheduleIngestReportsService.new(pipeline).execute
                 ::Ci::CompareSecurityReportsService.set_security_mr_widget_to_ready(pipeline_id: pipeline.id)
@@ -98,6 +109,24 @@ module EE
               ::Ci::TriggerDownstreamSubscriptionsWorker.perform_async(pipeline.id)
             end
           end
+
+          after_transition any => ::Ci::Pipeline.completed_statuses do |pipeline|
+            next unless pipeline.complete_and_has_reports?(::Ci::JobArtifact.repository_xray_reports)
+
+            pipeline.run_after_commit do
+              track_internal_event(
+                'ci_repository_xray_artifact_created',
+                project: pipeline.project,
+                user: pipeline.user
+              )
+            end
+          end
+
+          after_transition any => [:success, :failed] do |pipeline|
+            pipeline.run_after_commit do
+              Security::PipelineAnalyzersStatusUpdateWorker.perform_async(pipeline.id) if pipeline.default_branch?
+            end
+          end
         end
       end
 
@@ -111,7 +140,7 @@ module EE
       end
 
       def security_reports(report_types: [])
-        reports_scope = report_types.empty? ? ::Ci::JobArtifact.security_reports(project: project) : ::Ci::JobArtifact.security_reports(file_types: report_types, project: project)
+        reports_scope = report_types.empty? ? ::Ci::JobArtifact.security_reports : ::Ci::JobArtifact.security_reports(file_types: report_types)
         types_to_collect = report_types.empty? ? ::EE::Enums::Ci::JobArtifact.security_report_file_types : report_types
 
         ::Gitlab::Ci::Reports::Security::Reports.new(self).tap do |security_reports|
@@ -133,9 +162,17 @@ module EE
       end
 
       def metrics_report
-        ::Gitlab::Ci::Reports::Metrics::Report.new.tap do |metrics_report|
-          latest_report_builds(::Ci::JobArtifact.of_report_type(:metrics)).each do |build|
-            build.collect_metrics_reports!(metrics_report)
+        if ::Feature.enabled?(:show_child_reports_in_mr_page, project)
+          ::Gitlab::Ci::Reports::Metrics::Report.new.tap do |metrics_report|
+            latest_report_builds_in_self_and_project_descendants(::Ci::JobArtifact.of_report_type(:metrics)).each do |build|
+              build.collect_metrics_reports!(metrics_report)
+            end
+          end
+        else
+          ::Gitlab::Ci::Reports::Metrics::Report.new.tap do |metrics_report|
+            latest_report_builds(::Ci::JobArtifact.of_report_type(:metrics)).each do |build|
+              build.collect_metrics_reports!(metrics_report)
+            end
           end
         end
       end
@@ -266,11 +303,7 @@ module EE
       end
 
       def has_security_reports?
-        security_and_license_scanning_file_types = EE::Enums::Ci::JobArtifact.security_report_file_types | %w[license_scanning]
-
-        if ::Feature.enabled?(:dependency_scanning_for_pipelines_with_cyclonedx_reports, project)
-          security_and_license_scanning_file_types |= %w[cyclonedx]
-        end
+        security_and_license_scanning_file_types = EE::Enums::Ci::JobArtifact.security_report_and_cyclonedx_report_file_types | %w[license_scanning]
 
         complete_or_manual_and_has_reports?(::Ci::JobArtifact.with_file_types(security_and_license_scanning_file_types))
       end

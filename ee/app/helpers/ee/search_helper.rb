@@ -35,15 +35,6 @@ module EE
       super + recent_epics_autocomplete(term)
     end
 
-    override :search_blob_title
-    def search_blob_title(project, path)
-      if @project
-        path
-      else
-        "#{project.full_name}: #{content_tag(:i, path)}".html_safe
-      end
-    end
-
     override :search_entries_scope_label
     def search_entries_scope_label(scope, count)
       case scope
@@ -84,6 +75,9 @@ module EE
       text = search_sanitize(search_highlight.dig(issuable.id, 'description').first)
       text.gsub!(::Elastic::Latest::GitClassProxy::HIGHLIGHT_START_TAG, '<mark>')
       text.gsub!(::Elastic::Latest::GitClassProxy::HIGHLIGHT_END_TAG, '</mark>')
+
+      return text if text.blank?
+
       search_truncate(text).html_safe
     end
 
@@ -122,10 +116,13 @@ module EE
 
     override :should_show_zoekt_results?
     def should_show_zoekt_results?(scope, search_type)
-      return false if ::Feature.disabled?(:zoekt_multimatch_frontend, current_user)
       return false if scope != 'blobs' || search_type != 'zoekt'
 
-      @group.present? || (@project.present? && @project.default_branch == repository_ref(@project)) || super
+      if ::Feature.enabled?(:zoekt_cross_namespace_search, current_user)
+        @project.blank? || @project.default_branch == repository_ref(@project) || super
+      else
+        @group.present? || (@project.present? && @project.default_branch == repository_ref(@project)) || super
+      end
     end
 
     override :blob_data_oversize_message

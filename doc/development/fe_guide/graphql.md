@@ -1,7 +1,7 @@
 ---
 stage: none
 group: unassigned
-info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/ee/development/development_processes.html#development-guidelines-review.
+info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/development/development_processes/#development-guidelines-review.
 title: GraphQL
 ---
 
@@ -85,7 +85,7 @@ where needed.
 To check all existing queries and mutations, on the right side of GraphiQL, select **Documentation explorer**.
 To check the execution of the queries and mutations you've written, in the upper-left corner, select **Execute query**.
 
-![GraphiQL interface](img/graphiql_explorer_v12_4.png)
+![GraphiQL interface showing an entry in the Documentation Explorer](img/graphiql_explorer_v12_4.png)
 
 ## Apollo Client
 
@@ -755,7 +755,7 @@ Here:
 
 When we fetch data with a connection type, we can pass cursor as `after` or `before`
 parameter, indicating a starting or ending point of our pagination. They should be
-followed with `first` or `last` parameter respectively to indicate _how many_ items
+followed with `first` or `last` parameter to indicate _how many_ items
 we want to fetch after or before a given endpoint.
 
 For example, here we're fetching 10 designs after a cursor (let us call this `projectQuery`):
@@ -1315,11 +1315,14 @@ bundle exec rake gitlab:graphql:schema:dump
 You should run this task after pulling from upstream, or when rebasing your
 branch. This is run automatically as part of `gdk update`.
 
-NOTE:
+{{< alert type="note" >}}
+
 If you use the RubyMine IDE, and have marked the `tmp` directory as
 "Excluded", you should "Mark Directory As -> Not Excluded" for
 `gitlab/tmp/tests/graphql`. This will allow the **JS GraphQL** plugin to
 automatically find and index the schema.
+
+{{< /alert >}}
 
 #### Mocking Apollo Client
 

@@ -8,14 +8,11 @@ module Security
 
       LOCK_SLEEP_SEC = 0.5.seconds
 
-      attr_reader :merge_request, :project, :report_type, :violated_policy, :requires_approval
+      attr_reader :merge_request, :project
 
-      def initialize(merge_request, params = {})
+      def initialize(merge_request)
         @merge_request = merge_request
         @project = merge_request.project
-        @report_type = params['report_type']
-        @violated_policy = params['violated_policy']
-        @requires_approval = params['requires_approval']
       end
 
       def execute
@@ -69,9 +66,7 @@ module Security
       strong_memoize_attr :scan_result_policy_rules
 
       def existing_comment
-        @existing_comment ||= merge_request.notes
-                                           .authored_by(bot_user)
-                                           .note_starting_with(PolicyViolationComment::MESSAGE_HEADER).first
+        @existing_comment ||= merge_request.policy_bot_comment
       end
 
       def bot_user
@@ -81,7 +76,8 @@ module Security
       def note_params(body)
         {
           note: body,
-          noteable: merge_request
+          noteable: merge_request,
+          skip_touch_noteable: true
         }
       end
     end

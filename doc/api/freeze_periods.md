@@ -5,11 +5,14 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 title: Freeze Periods API
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
 
-You can use the Freeze Periods API to manipulate GitLab [Freeze Period](../user/project/releases/index.md#prevent-unintentional-releases-by-setting-a-deploy-freeze) entries.
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
+
+Use this API to interact with deployment [freeze periods](../user/project/releases/_index.md#prevent-unintentional-releases-by-setting-a-deploy-freeze).
 
 ## Permissions and security
 
@@ -50,9 +53,9 @@ Example response:
 ]
 ```
 
-## Get a freeze period by a `freeze_period_id`
+## Get a freeze period
 
-Get a freeze period for the given `freeze_period_id`.
+Get a freeze period for a specified `freeze_period_id`.
 
 ```plaintext
 GET /projects/:id/freeze_periods/:freeze_period_id

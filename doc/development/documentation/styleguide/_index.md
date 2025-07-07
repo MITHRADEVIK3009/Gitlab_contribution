@@ -1,8 +1,8 @@
 ---
-info: For assistance with this Style Guide page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments-to-other-projects-and-subjects.
 stage: none
 group: unassigned
-description: 'Writing styles, markup, formatting, and other standards for GitLab Documentation.'
+info: For assistance with this Style Guide page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments-to-other-projects-and-subjects.
+description: Writing styles, markup, formatting, and other standards for GitLab Documentation.
 title: Documentation Style Guide
 ---
 
@@ -12,7 +12,7 @@ For guidelines on specific words, see [the word list](word_list.md).
 ## The GitLab voice
 
 The GitLab brand guidelines define the
-[voice used by the larger organization](https://design.gitlab.com/brand-overview/introduction/#brand-personality).
+[voice used by the larger organization](https://design.gitlab.com/brand-messaging/brand-voice).
 
 Building on that guidance, the voice in the GitLab documentation strives to be concise,
 direct, and precise. The goal is to provide information that's easy to search and scan.
@@ -25,9 +25,10 @@ The GitLab documentation is the SSoT for all product information related to impl
 use, and troubleshooting. The documentation evolves continuously. It is updated with
 new products and features, and with improvements for clarity, accuracy, and completeness.
 
-This policy prevents information silos, making it easier to find information
-about GitLab products. It also informs decisions about the kinds of content
-included in the documentation.
+This policy:
+
+- Prevents information silos and makes it easier to find information about GitLab products.
+- Does not mean that content cannot be duplicated in multiple places in the documentation.
 
 ## Topic types
 
@@ -35,11 +36,11 @@ GitLab uses [topic types](../topic_types/_index.md) to organize the product docu
 
 Topic types help users digest information more quickly. They also help address these issues:
 
-- **Content is hard to find.** The GitLab docs are comprehensive and include a large amount of
+- **Content is hard to find.** The GitLab documentation is comprehensive and includes a large amount of
   useful information. Topic types create repeatable patterns that make the content easier
   to scan and parse.
-- **Content is often written from the contributor's point of view.** The GitLab docs
-  are written by a variety of contributors. Topic types (tasks, specifically) help put
+- **Content is often written from the contributor's point of view.** The GitLab documentation is
+  written by a variety of contributors. Topic types (tasks, specifically) help put
   information into a format that is geared toward helping others, rather than
   documenting how a feature was implemented.
 
@@ -96,21 +97,15 @@ Also, keep the following guidance in mind:
 - For [UI text](#ui-text), allow for up to 30% expansion and contraction in translation.
   To see how much a string expands or contracts in another language, paste the string
   into [Google Translate](https://translate.google.com/) and review the results.
-  You can ask a colleague who speaks the language to verify if the translation is clear.
+  Ask a colleague who speaks the language to verify if the translation is clear.
 
 ## Markdown
 
 All GitLab documentation is written in [Markdown](https://en.wikipedia.org/wiki/Markdown).
 
-The [documentation website](https://docs.gitlab.com) uses [GitLab Kramdown](https://gitlab.com/gitlab-org/ruby/gems/gitlab_kramdown),
-a "flavored" Kramdown engine to render pages from Markdown to HTML. The use of Kramdown
-features is limited by our linters, so, use regular Markdown and follow the rules in the
-linked style guide. You can't use Kramdown-specific markup (for example, `{:.class}`).
+The [documentation website](https://docs.gitlab.com) uses the [Hugo](https://gohugo.io/) static site generator with its default Markdown engine, [Goldmark](https://gohugo.io/content-management/formats/#markdown).
 
-For a complete Kramdown reference, see the
-[GitLab Markdown Guide](https://handbook.gitlab.com/docs/markdown-guide/).
-
-The Markdown format is tested by using [markdownlint](../testing/markdownlint.md) and [Vale](../testing/vale.md).
+Markdown formatting is tested by using [markdownlint](../testing/markdownlint.md) and [Vale](../testing/vale.md).
 
 ### HTML in Markdown
 
@@ -125,26 +120,68 @@ Hard-coded HTML is valid, although it's discouraged for a few reasons:
 
 HTML is permitted if:
 
-- There's no equivalent markup in Markdown.
+- No equivalent exists in Markdown.
 - The content is reviewed and approved by a technical writer.
-- There is an urgent need for the custom element that cannot wait for implementation by Technical Writing engineers.
+- The need for a custom element is urgent and cannot wait for implementation by Technical Writing engineers.
 
-If you have an idea or request for a new element that would be useful on the Docs site, please
-submit a [feature request](https://gitlab.com/gitlab-org/gitlab-docs/-/issues/new?issuable_template=Default).
+If you have an idea or request for a new element that would be useful on the Docs site,
+submit a [feature request](https://gitlab.com/gitlab-org/technical-writing/docs-gitlab-com/-/issues/new?issuable_template=Default).
 
 ### Heading levels in Markdown
 
-Each documentation page begins with a level 1 heading (`#`). This becomes the `h1` element when
-the page is rendered to HTML. There can be only **one** level 1 heading per page.
+Each documentation page must include a `title` attribute in its [metadata](../metadata.md).
+The `title` becomes the `H1` element when rendered to HTML.
+Do not add an `H1` heading in Markdown because there can be only one for each page.
 
 - For each subsection, increment the heading level. In other words, increment the number of `#` characters
   in front of the topic title.
 - Avoid heading levels greater than `H5` (`#####`). If you need more than five heading levels, move the topics to a new page instead.
-  Heading levels greater than `H5` do not display in the right sidebar navigation.
+  Heading levels greater than `H4` do not display in the right sidebar navigation.
 - Do not skip a level. For example: `##` > `####`.
 - Leave one blank line before and after the topic title.
 - If you use code in topic titles, ensure the code is in backticks.
 - Do not use bold text in topic titles.
+
+### Description lists in Markdown
+
+To define terms or differentiate between options, use description lists.
+
+Do not mix description lists with other styles.
+
+```markdown
+Term 1
+: Definition of Term 1
+
+Term 2
+: Definition of Term 2
+```
+
+These lists render like this:
+
+Term 1
+: Definition of Term 1
+
+Term 2
+: Definition of Term 2
+
+### Shortcodes
+
+[Shortcodes](https://gohugo.io/content-management/shortcodes/) are snippets of template code that we can include in our Markdown content to display non-standard elements on a page, such as alert boxes or tabs.
+
+GitLab documentation uses the following shortcodes:
+
+- [Alert boxes](#alert-boxes)
+  - Note
+  - Warning
+  - Flag
+  - Disclaimer
+  - Details
+- [Availability details](availability_details.md)
+- [Version history](availability_details.md#history)
+- [Icons](#gitlab-svg-icons)
+- [Tabs](#tabs)
+- [Cards](#cards)
+- [Maintained versions](#maintained-versions)
 
 ## Language
 
@@ -166,8 +203,8 @@ Instead of:
 
 - Application code is written by the developer.
 
-Sometimes, using `GitLab` as the subject can be awkward. For example, `GitLab exports the report`.
-In this case, you can use passive voice instead. For example, `The report is exported`.
+Sometimes, `GitLab` as the subject can be awkward. For example, `GitLab exports the report`.
+In this case, use passive voice instead. For example, `The report is exported`.
 
 ### Customer perspective
 
@@ -199,8 +236,25 @@ without the addition of sales or marketing text.
 Instead, focus on facts and achievable goals. Be specific. For example:
 
 - The build time can decrease when you use this feature.
-- You can use this feature to save time when you create a project. The API creates the file and you
-  do not need to manually intervene.
+- Use this feature to save time when you create a project. The API creates the file and you
+  do not have to manually intervene.
+
+### Self-referential writing
+
+Avoid writing about the document itself. For example, do not use:
+
+- This page shows...
+- This guide explains...
+
+These phrases slow the user down. Instead, get right to the point. For example, instead of:
+
+- This page explains different types of pipelines.
+
+Use:
+
+- GitLab has different types of pipelines to help address your development needs.
+
+Tested in [`SelfReferential.yml`](https://gitlab.com/gitlab-org/gitlab/-/blob/master/doc/.vale/gitlab_base/SelfReferential.yml).
 
 ### Capitalization
 
@@ -251,13 +305,12 @@ Capitalize names of:
   Continuous Deployment, Scrum, and Agile.
 
 Follow the capitalization style listed at the authoritative source
-for the entity, which may use non-standard case styles. For example: GitLab and
+for the entity, which might use non-standard case styles. For example: GitLab and
 npm.
 
 ### Fake user information
 
-You may need to include user information in entries such as a REST call or user profile.
-Do not use real user information or email addresses in GitLab documentation.
+Do not include real usernames or email addresses in the documentation.
 
 For text:
 
@@ -274,8 +327,8 @@ For screenshots:
   1. Close the dialog. All of the user data in the web page should now be replaced with the example data you entered.
   1. Take the screenshot.
 
-- Alternatively, you can create example accounts in a test environment, and take the screenshot there.
-- If you can't easily reproduce the environment, you can blur the user data by using an image editing tool like Preview on macOS.
+- Alternatively, create example accounts in a test environment, and take the screenshot there.
+- If you can't reproduce the environment, blur the user data by using an image editing tool like Preview on macOS.
 
 ### Fake URLs
 
@@ -287,23 +340,21 @@ When including sample URLs in the documentation, use:
 
 ### Fake tokens
 
-There may be times where a token is needed to demonstrate an API call using
-cURL or a variable used in CI. It is strongly advised not to use real tokens in
-documentation even if the probability of a token being exploited is low.
+Do not use real tokens in the documentation.
 
-You can use these fake tokens as examples:
+Use these fake tokens as examples:
 
-| Token type            | Token value                                                        |
-|:----------------------|:-------------------------------------------------------------------|
-| Personal access token | `<your_access_token>`                                             |
+| Token type            | Token value |
+|:----------------------|:------------|
+| Personal access token | `<your_access_token>` |
 | Application ID        | `2fcb195768c39e9a94cec2c2e32c59c0aad7a3365c10892e8116b5d83d4096b6` |
 | Application secret    | `04f294d1eaca42b8692017b426d53bbc8fe75f827734f0260710b83a556082df` |
-| CI/CD variable        | `Li8j-mLUVA3eZYjPfd_H`                                             |
-| Project runner token  | `yrnZW46BrtBFqM7xDzE7dddd`                                         |
-| Instance runner token | `6Vk7ZsosqQyfreAxXTZr`                                             |
-| Trigger token         | `be20d8dcc028677c931e04f3871a9b`                                   |
-| Webhook secret token  | `6XhDroRcYPM5by_h-HLY`                                             |
-| Health check token    | `Tu7BgjR9qeZTEyRzGG2P`                                             |
+| CI/CD variable        | `Li8j-mLUVA3eZYjPfd_H` |
+| Project runner token  | `yrnZW46BrtBFqM7xDzE7dddd` |
+| Instance runner token | `6Vk7ZsosqQyfreAxXTZr` |
+| Trigger token         | `be20d8dcc028677c931e04f3871a9b` |
+| Webhook secret token  | `6XhDroRcYPM5by_h-HLY` |
+| Health check token    | `Tu7BgjR9qeZTEyRzGG2P` |
 
 ### Contractions
 
@@ -315,18 +366,18 @@ Some contractions, however, should be avoided:
 
 <!-- vale gitlab_base.Possessive = NO -->
 
-| Do not use a contraction      | Example                                          | Use instead                                                      |
-|-------------------------------|--------------------------------------------------|------------------------------------------------------------------|
-| With a proper noun and a verb | **Terraform's** a helpful tool.                  | **Terraform** is a helpful tool.                                  |
-| To emphasize a negative       | **Don't** install X with Y.                      | **Do not** install X with Y.                                     |
-| In reference documentation    | **Don't** set a limit.                           | **Do not** set a limit.                                          |
-| In error messages             | Requests to localhost **aren't** allowed.        | Requests to localhost **are not** allowed.                       |
+| Do not use a contraction      | Example                                   | Use instead |
+|-------------------------------|-------------------------------------------|-------------|
+| With a proper noun and a verb | **Terraform's** a helpful tool.           | **Terraform** is a helpful tool. |
+| To emphasize a negative       | **Don't** install X with Y.               | **Do not** install X with Y. |
+| In reference documentation    | **Don't** set a limit.                    | **Do not** set a limit. |
+| In error messages             | Requests to localhost **aren't** allowed. | Requests to localhost **are not** allowed. |
 
 <!-- vale gitlab_base.Possessive = YES -->
 
 ### Possessives
 
-Try to avoid using possessives (`'s`) for proper nouns, like organization or product names.
+Do not use possessives (`'s`) for proper nouns, like organization or product names.
 
 For example, instead of `Docker's CLI`, use `the Docker CLI`.
 
@@ -347,11 +398,11 @@ These constructions are more casual than the alternatives:
 
 ### Acronyms
 
-If you use an acronym, spell it out on first use on a page. You do not need to spell it out more than once on a page.
+If you use an acronym, spell it out on first use on a page. Do not spell it out more than once on a page.
 
-- **Titles:** Try to avoid acronyms in topic titles, especially if the acronym is not widely used.
-- **Plurals:** Try not to make acronyms plural. For example, use `YAML files`, not `YAMLs`. If you must make an acronym plural, do not use an apostrophe. For example, use `APIs`, not `API's`.
-- **Possessives:** Use caution when making an acronym possessive. If possible,
+- **Titles**: Try to avoid acronyms in topic titles, especially if the acronym is not widely used.
+- **Plurals**: Try not to make acronyms plural. For example, use `YAML files`, not `YAMLs`. If you must make an acronym plural, do not use an apostrophe. For example, use `APIs`, not `API's`.
+- **Possessives**: Use caution when making an acronym possessive. If possible,
   write the sentence to avoid making the acronym possessive. If you must make the
   acronym possessive, consider spelling out the words.
 
@@ -364,7 +415,7 @@ For numbers in text, spell out zero through nine and use numbers for 10 and grea
 - [Write in Markdown](#markdown).
 - Insert an empty line for new paragraphs.
 - Insert an empty line between different markups (for example, after every
-  paragraph, heading, list, and so on). Example:
+  paragraph, heading, and list). Example:
 
   ```markdown
   ## Heading
@@ -377,15 +428,15 @@ For numbers in text, spell out zero through nine and use numbers for 10 and grea
 
 ### Line length
 
-To make the source content easy to read, and to more easily compare diffs,
-follow these best practices when possible.
+To make the source content easy to read, and to compare diffs,
+follow these best practices.
 
-- Split long lines at approximately 100 characters.
+- Split long lines at approximately 100 characters. (Exception: Do not split links.)
 - Start each new sentence on a new line.
 
 ### Comments
 
-To embed comments within Markdown, use standard HTML comments that are not rendered
+To embed comments in Markdown, use standard HTML comments that are not rendered
 when published. Example:
 
 ```html
@@ -407,7 +458,7 @@ When spacing content:
 
 - Use one space between sentences. (Use of more than one space is tested in [`SentenceSpacing.yml`](https://gitlab.com/gitlab-org/gitlab/-/blob/master/doc/.vale/gitlab_base/SentenceSpacing.yml).)
 - Do not use non-breaking spaces. Use standard spaces instead. (Tested in [`lint-doc.sh`](https://gitlab.com/gitlab-org/gitlab/-/blob/master/scripts/lint-doc.sh).)
-- Do not use tabs for indentation. Use spaces instead. You can configure your code editor to output spaces instead of tabs when pressing the <kbd>Tab</kbd> key.
+- Do not use tabs for indentation. Use spaces instead. Consider configuring your code editor to output spaces instead of tabs when pressing the <kbd>Tab</kbd> key.
 
 Do not use these punctuation characters:
 
@@ -438,10 +489,9 @@ Select **Grant admin consent for `<application_name>`**.
 
 ### Quotation marks
 
-Only use quotation marks when quoting direct text, and use double quotes (`"`).
-For guidance about writing UI elements and in-line code, see [Text formatting](#text-formatting).
+Follow [the Microsoft guidance for quotation marks](https://learn.microsoft.com/en-us/style-guide/punctuation/quotation-marks).
 
-Do not put punctuation inside quotation marks, unless it is part of the quoted text.
+Try to avoid quotation marks for user input and instead, use backticks.
 
 ## Text formatting
 
@@ -480,7 +530,7 @@ To make text bold, wrap it with double asterisks (`**`). For example:
 1. Select **Cancel**.
 ```
 
-When using bold format for UI elements or keywords, place any punctuation outside the bold tag.
+When you use bold format for UI elements or keywords, place any punctuation outside the bold tag.
 This rule includes periods, commas, colons, and right-angle brackets (`>`).
 
 The punctuation is part of the sentence structure rather than the UI element or keyword that you're emphasizing.
@@ -532,18 +582,23 @@ with a syntax name at the top for proper syntax highlighting. For example:
 
 ````markdown
 ```markdown
-This is a code block using Markdown to demonstrate **bold** and `backticks`.
+This is a code block that uses Markdown to demonstrate **bold** and `backticks`.
 ```
 ````
 
-When using code blocks:
+When you use code blocks:
 
 - Add a blank line above and below code blocks.
-- Use one of the [supported syntax names](https://github.com/rouge-ruby/rouge/wiki/List-of-supported-languages-and-lexers).
+- Use one of the [supported syntax names](https://github.com/alecthomas/chroma?tab=readme-ov-file#supported-languages).
   Use `plaintext` if no better option is available.
 - Use quadruple backticks (````` ```` `````) when the code block contains another (nested) code block
   which has triple backticks already. The example above uses quadruple backticks internally
   to illustrate the code block format.
+
+To represent missing information in a code block, use a comment or an [ellipsis](word_list.md#ellipsis-ellipses). For example:
+
+- `# Removed for readability`
+- `// ...`
 
 ### Keyboard commands
 
@@ -559,7 +614,7 @@ To stop the command, press <kbd>Control</kbd>+<kbd>C</kbd>.
 
 ### Italics and emphasis
 
-Avoid using [italics for emphasis](../../../user/markdown.md#emphasis) in product documentation.
+Avoid [italics for emphasis](../../../user/markdown.md#emphasis) in product documentation.
 Instead, write content that is clear enough that emphasis is not needed. GitLab and
 <https://docs.gitlab.com> use a sans-serif font, but italic text [does not stand out in a page using sans-serif](https://practicaltypography.com/bold-or-italic.html).
 
@@ -578,7 +633,7 @@ Use lists to present information in a format that is easier to scan.
   For example:
 
   ```markdown
-  You can:
+  To complete a task:
 
   - Do this thing.
   - Do this other thing.
@@ -616,8 +671,8 @@ These things are imported:
 
 ### Nesting inside a list item
 
-You can nest items under a list item, so they render with the same
-indentation as the list item. You can do this with:
+The following items can be nested under a list item, so they render with the same
+indentation as the list item:
 
 - [Code blocks](#code-blocks)
 - [Blockquotes](#blockquotes)
@@ -632,7 +687,7 @@ indentation:
 ````markdown
 - Unordered list item 1
 
-  A line nested using 2 spaces to align with the `U` above.
+  A line nested that uses 2 spaces to align with the `U` above.
 
 - Unordered list item 2
 
@@ -647,7 +702,7 @@ indentation:
 
 - Unordered list item 4
 
-  ![an image that will nest inside list item 4](image.png)
+  ![An image nested under list item 4.](image.png)
 ````
 
 For ordered lists, use three spaces for each level of indentation:
@@ -655,7 +710,7 @@ For ordered lists, use three spaces for each level of indentation:
 ````markdown
 1. Ordered list item 1
 
-   A line nested using 3 spaces to align with the `O` above.
+   A line nested that uses 3 spaces to align with the `O` above.
 ````
 
 You can nest lists in other lists.
@@ -678,24 +733,25 @@ You can nest lists in other lists.
 
 Tables should be used to describe complex information in a straightforward
 manner. In many cases, an unordered list is sufficient to describe a
-list of items with a single, simple description per item. But, if you have data
+list of items with a single description for each item. But, if you have data
 that's best described by a matrix, tables are the best choice.
 
 ### Creation guidelines
 
 To keep tables accessible and scannable, tables should not have any
-empty cells. If there is no otherwise meaningful value for a cell, consider entering
+empty cells. If no otherwise meaningful value for a cell exists, consider entering
 **N/A** for 'not applicable' or **None**.
 
-To help keep tables easier to maintain, you can:
+To make tables easier to maintain:
 
+- If the table has a `Description` column, make it the right-most column if possible.
 - Add additional spaces to make the column widths consistent. For example:
 
   ```markdown
-  | App name | Description         | Requirements |
-  |----------|---------------------|--------------|
-  | App 1    | Description text 1. | A, B, and C. |
-  | App 2    | Description text 2. | None         |
+  | Parameter | Default      | Requirements |
+  |-----------|--------------|--------------|
+  | `param1`  | `true`       | A and B.     |
+  | `param2`  | `gitlab.com` | None         |
   ```
 
 - Skip the additional spaces in the rightmost column for tables that are very wide.
@@ -709,12 +765,19 @@ To help keep tables easier to maintain, you can:
   | Setting 3 | `0`     | Another short description. |
   ```
 
+- The header (first) row and the delimiter (second) row of the table should be the same length.
+  Do not use shortened delimiter rows like `|-|-|-|` or `|--|--|`.
+- If a large table does not auto-format well, you can skip the auto-format but:
+  - Make the first two rows the same length.
+  - Put spaces between the `|` characters and cell contents.
+    For example `| Cell 1 | Cell 2 |`, not `|Cell1|Cell2|`.
+
 ### Editor extensions for table formatting
 
 To ensure consistent table formatting across all Markdown files, consider formatting your tables
 with the VS Code [Markdown Table Formatter](https://github.com/fcrespo82/vscode-markdown-table-formatter).
-To configure this extension to follow the guidelines above, enable the **Follow header row length** setting.
-To enable the setting:
+To configure this extension to follow the guidelines above, turn on the **Follow header row length** setting.
+To turn on the setting:
 
 - In the UI:
 
@@ -733,12 +796,14 @@ To enable the setting:
 To format a table with this extension, select the entire table, right-click the selection,
 and select **Format Selection With**. Select **Markdown Table Formatter** in the VS Code Command Palette.
 
-Alternatively, if you use Sublime Text you can try the [Markdown Table Formatter](https://packagecontrol.io/packages/Markdown%20Table%20Formatter)
+If you use Sublime Text, try the
+[Markdown Table Formatter](https://packagecontrol.io/packages/Markdown%20Table%20Formatter)
 plugin, but it does not have a **Follow header row length** setting.
 
 ### Updates to existing tables
 
-When you add or edit rows in an existing table, the cells in the new rows might be wider.
+When you add or edit rows in an existing table, some rows might not be aligned anymore.
+Don't realign the entire table if only changing a few rows.
 If you realign the columns to account for the width, the diff becomes difficult to read,
 because the entire table shows as modified.
 
@@ -756,12 +821,12 @@ When creating tables of lists of features (such the features
 available to each role on the [Permissions](../../../user/permissions.md#project-members-permissions)
 page), use these phrases:
 
-| Option | Markdown                 | Displayed result       |
-|--------|--------------------------|------------------------|
-| No     | `**{dotted-circle}** No` | **{dotted-circle}** No |
-| Yes    | `**{check-circle}** Yes` | **{check-circle}** Yes |
+| Option | Markdown                                          | Displayed result |
+|--------|---------------------------------------------------|------------------|
+| No     | `{{</* icon name="dash-circle" */>}} No`          | {{< icon name="dash-circle" >}} No |
+| Yes    | `{{</* icon name="check-circle-filled" */>}} Yes` | {{< icon name="check-circle-filled" >}} Yes |
 
-Don't use `**{dotted-circle}**` and `**{check-circle}**` in API documentation.
+Do not use these SVG icons in API documentation.
 Instead, follow the [API topic template](../restful_api_styleguide.md#api-topic-template).
 
 ### Footnotes
@@ -780,20 +845,20 @@ Put the tag at the end of the sentence. Leave one space between the sentence and
 For example:
 
 ```markdown
-| App name | Description                    |
-|:---------|:-------------------------------|
+| App name | Description |
+|:---------|:------------|
 | App A    | Description text. <sup>1</sup> |
 | App B    | Description text. <sup>2</sup> |
 ```
 
 When you add a footnote, do not re-sort the existing tags in the table.
 
-For the footnotes below the table, use `**Footnotes:**` followed by an ordered list.
+For the footnotes below the table, use `**Footnotes**:` followed by an ordered list.
 
 For example:
 
 ```markdown
-**Footnotes:**
+**Footnotes**:
 
 1. This is the first footnote.
 1. This is the second footnote.
@@ -801,12 +866,12 @@ For example:
 
 The table and footnotes would render as follows:
 
-| App name | Description                    |
-|:---------|:-------------------------------|
+| App name | Description |
+|:---------|:------------|
 | App A    | Description text. <sup>1</sup> |
 | App B    | Description text. <sup>2</sup> |
 
-**Footnotes:**
+**Footnotes**:
 
 1. This is the first footnote.
 1. This is the second footnote.
@@ -814,11 +879,11 @@ The table and footnotes would render as follows:
 ##### Five or more footnotes
 
 If you have five or more footnotes that you cannot include in the table itself,
-you can use consecutive numbers for the list items.
+use consecutive numbers for the list items.
 If you use consecutive numbers, you must disable Markdown rule `029`:
 
 ```markdown
-**Footnotes:**
+**Footnotes**:
 
 <!-- Disable ordered list rule https://github.com/DavidAnson/markdownlint/blob/main/doc/Rules.md#md029---ordered-list-item-prefix -->
 <!-- markdownlint-disable MD029 -->
@@ -834,31 +899,58 @@ If you use consecutive numbers, you must disable Markdown rule `029`:
 
 ## Links
 
-Links help the docs adhere to the
-[single source of truth](#documentation-is-the-single-source-of-truth-ssot) principle.
+Links are an important way to help readers find what they need.
 
-However, you should avoid putting too many links on any page. Too many links can hinder readability.
+However, most content is found by searching, and you should avoid putting too many links on any page.
+Too many links can hinder readability.
 
 - Do not duplicate links on the same page. For example, on **Page A**, do not link to **Page B** multiple times.
 - Do not use links in headings. Headings that contain links cause errors.
+- Do not use a hard line wrap between any words in a link.
 - Avoid multiple links in a single paragraph.
 - Avoid multiple links in a single task.
 - On any one page, try not to use more than 15 links to other pages.
-- Consider using [Related topics](../topic_types/_index.md#related-topics) to reduce links that interrupt the flow of a task.
+- Consider the use of [Related topics](../topic_types/_index.md#related-topics) to reduce links that interrupt the flow of a task.
 - Try to avoid anchor links to sections on the same page. Let users rely on the right navigation instead.
+
+### Inline links
+
+Use inline links instead of reference links. Inline links are easier to parse
+and edit.
+([Vale](../testing/vale.md) rule: [`ReferenceLinks.yml`](https://gitlab.com/gitlab-org/gitlab/-/blob/master/doc/.vale/gitlab_docs/ReferenceLinks.yml))
+
+- Do:
+
+  ```markdown
+  For more information, see [merge requests](path/to/merge_requests.md)
+  ```
+
+- Don't:
+
+  ```markdown
+  For more information, see [merge requests][1].
+
+  [1]: path/to/merge_requests.md
+  ```
 
 ### Links in the same repository
 
 To link to another documentation (`.md`) file in the same repository:
 
-- Use an inline link with a relative file path. For example, `[GitLab.com settings](../user/gitlab_com/index.md)`.
+- Use an inline link with a relative file path. For example, `[GitLab.com settings](../user/gitlab_com/_index.md)`.
 - Put the entire link on a single line, even if the link is very long. ([Vale](../testing/vale.md) rule: [`MultiLineLinks.yml`](https://gitlab.com/gitlab-org/gitlab/-/blob/master/doc/.vale/gitlab_base/MultiLineLinks.yml)).
 
+{{< alert type="note" >}}
+
+In the GitLab repository, do not link to the `/development` directory from any other directory.
+
+{{< /alert >}}
+
 To link to a file outside of the documentation files, for example to link from development
-documentation to a specific code file, you can:
+documentation to a specific code file:
 
 - Use a full URL. For example: ``[`app/views/help/show.html.haml`](https://gitlab.com/gitlab-org/gitlab/-/blob/master/app/views/help/show.html.haml)``
-- (Optional) Use a full URL with a specific ref. For example: ``[`app/views/help/show.html.haml`](https://gitlab.com/gitlab-org/gitlab/-/blob/6d01aa9f1cfcbdfa88edf9d003bd073f1a6fff1d/app/views/help/show.html.haml)``
+- Optional. Use a full URL with a specific ref. For example: ``[`app/views/help/show.html.haml`](https://gitlab.com/gitlab-org/gitlab/-/blob/6d01aa9f1cfcbdfa88edf9d003bd073f1a6fff1d/app/views/help/show.html.haml)``
 
 ### Links in separate repositories
 
@@ -870,12 +962,6 @@ use a URL like `[GitLab Charts documentation](https://docs.gitlab.com/charts/)`.
 
 Each topic title has an anchor link. For example, a topic with the title
 `## This is an example` has the anchor `#this-is-an-example`.
-
-The first topic title on a page (the `h1`) has an anchor link,
-but do not use it. Link to the page instead.
-
-With Kramdown, you can add a custom ID to an HTML element, but these IDs
-don't work in `/help`, so you should not use them.
 
 When you change topic title text, the anchor link changes. To avoid broken links:
 
@@ -896,7 +982,7 @@ Follow these guidelines for link text.
 
 #### Standard text
 
-As much as possible, use text that follows one of these patterns:
+Use text that follows one of these patterns:
 
 - `For more information, see [link text](link.md)`.
 - `To [DO THIS THING], see [link text](link.md)`
@@ -906,7 +992,7 @@ For example:
 - `For more information, see [merge requests](link.md).`
 - `To create a review app, see [review apps](link.md).`
 
-You can expand on this text by using phrases like
+To expand on this text, use phrases like
 `For more information about this feature, see...`
 
 Do not use the following constructions:
@@ -919,15 +1005,21 @@ Do not use the following constructions:
 #### Descriptive text rather than `here`
 
 Use descriptive text for links, rather than words like `here` or `this page.`
+For the name of a topic or page, use lowercase.
+You don't have to match the text to the topic or page name exactly.
+Edit the text to be descriptive and fit the guidelines.
 
-For example, instead of:
+Do:
+
+- `For more information, see [merge requests](link.md)`.
+- `For more information, see [roles and permissions](link.md)`.
+- `For more information, see [how to configure common settings](link.md)`.
+
+Don't:
 
 - `For more information, see [this page](link.md).`
 - `For more information, go [here](link.md).`
-
-Use:
-
-- `For more information, see [merge requests](link.md)`.
+- `For more information, see [this documentation](link.md).`
 
 #### Links to issues
 
@@ -939,7 +1031,7 @@ Do not use the pound sign (`issue #12345`).
 
 ### Links to external documentation
 
-When possible, avoid links to external documentation. These links can easily become outdated, and are difficult to maintain.
+When possible, avoid links to external documentation. These links can become outdated and are difficult to maintain.
 
 - [They lead to link rot](https://en.wikipedia.org/wiki/Link_rot).
 - [They create issues with maintenance](https://gitlab.com/gitlab-org/gitlab/-/issues/368300).
@@ -948,6 +1040,11 @@ Sometimes links are required. They might clarify troubleshooting steps or help p
 Sometimes they are more precise and will be maintained more actively.
 
 For each external link you add, weigh the customer benefit with the maintenance difficulties.
+
+### Links to handbook
+
+Limit links to the handbook. Some links are unavoidable, like licensing terms, data usage and access policies,
+testing agreements, and terms and conditions.
 
 ### Confidential or restricted access links
 
@@ -991,7 +1088,7 @@ Examples:
 When linking to specific lines in a file, link to a commit instead of to the
 branch. Lines of code change over time. Linking to a line by using
 the commit link ensures the user lands on the line you're referring to. The
-**Permalink** button, displayed when viewing a file in a project,
+**Permalink** dropdown item in the ellipsis menu, displayed when viewing a file in a project,
 provides a link to the most recent commit of that file.
 
 - Do: `[link to line 3](https://gitlab.com/gitlab-org/gitlab/-/blob/11f17c56d8b7f0b752562d78a4298a3a95b5ce66/.gitlab/issue_templates/Feature%20proposal.md#L3)`
@@ -1074,13 +1171,13 @@ To open either project or group settings:
 To create a project:
 
 ```markdown
-1. On the left sidebar, at the top, select **Create new** (**{plus}**) and **New project/repository**.
+1. On the left sidebar, at the top, select **Create new** ({{< icon name="plus" >}}) and **New project/repository**.
 ```
 
 To create a group:
 
 ```markdown
-1. On the left sidebar, at the top, select **Create new** (**{plus}**) and **New group**.
+1. On the left sidebar, at the top, select **Create new** ({{< icon name="plus" >}}) and **New group**.
 ```
 
 To open the **Admin** area:
@@ -1090,7 +1187,7 @@ To open the **Admin** area:
 1. Select **Settings > CI/CD**.
 ```
 
-You do not need to repeat `On the left sidebar` in your second step.
+You do not have to repeat `On the left sidebar` in your second step.
 
 To open the **Your work** menu item:
 
@@ -1220,25 +1317,25 @@ When you take screenshots:
   space or areas of the UI that don't help illustrate the point. The
   sidebars in GitLab can change, so don't include
   them in screenshots unless absolutely necessary.
-- **Keep it small.** If you don't need to show the full width of the screen, don't.
+- **Keep it small.** If you don't have to show the full width of the screen, don't.
   Reduce the size of your browser window as much as possible to keep elements close
   together and reduce empty space. Try to keep the screenshot dimensions as small as possible.
 - **Review how the image renders on the page.** Preview the image locally or use the
   review app in the merge request. Make sure the image isn't blurry or overwhelming.
 - **Be consistent.** Coordinate screenshots with the other screenshots already on
   a documentation page for a consistent reading experience. Ensure your navigation theme
-  is **Indigo** and the syntax highlighting theme is **Light**. These are the default preferences.
+  is set to the default preference **Indigo** and the syntax highlighting theme is also set to the default preference **Light**.
 
 #### Add callouts
 
-If you need to emphasize an area in a screenshot, use an arrow.
+To emphasize an area in a screenshot, use an arrow.
 
 - For color, use `#EE2604`. If you use the Preview application on macOS, this is the default red.
 - For the line width, use 3 pt. If you use the Preview application on macOS, this is the third line in the list.
 - Use the arrow style shown in the following image.
 - If you have multiple arrows, make them parallel when possible.
 
-![callout example](img/callouts_v14_6.png)
+![Red arrow callouts highlighting issue and merge request icons in the GitLab user interface.](img/callouts_v14_6.png)
 
 #### Image requirements
 
@@ -1258,7 +1355,8 @@ If you need to emphasize an area in a screenshot, use an arrow.
     For an MR added to 11.1's milestone, a valid name for an illustration is `devops_diagram_v11_1.png`.
 - Place images in a separate directory named `img/` in the same directory where
   the `.md` document that you're working on is located.
-- Consider using PNG images instead of JPEG.
+  - Do not link to externally-hosted images. Download a copy and store it in the appropriate `img` directory within the docs directory.
+- Consider PNG images instead of JPEG.
 - Compress GIFs with <https://ezgif.com/optimize> or similar tool.
 
 See also how to link and embed [videos](#videos) to illustrate the documentation.
@@ -1274,7 +1372,7 @@ If you use macOS and want all screenshots to be compressed automatically, read
 [One simple trick to make your screenshots 80% smaller](https://about.gitlab.com/blog/2020/01/30/simple-trick-for-smaller-screenshots/).
 
 GitLab has a [Ruby script](https://gitlab.com/gitlab-org/gitlab/-/blob/master/bin/pngquant)
-that you can use to simplify the manual process. In the root directory of your local
+to simplify the manual process. In the root directory of your local
 copy of `https://gitlab.com/gitlab-org/gitlab`, run in a terminal:
 
 - Before compressing, if you want, check that all documentation PNG images have
@@ -1284,7 +1382,7 @@ copy of `https://gitlab.com/gitlab-org/gitlab`, run in a terminal:
   bin/pngquant lint
   ```
 
-- Compress all documentation PNG images using `pngquant`:
+- Compress all documentation PNG images by using `pngquant`:
 
   ```shell
   bin/pngquant compress
@@ -1304,7 +1402,7 @@ copy of `https://gitlab.com/gitlab-org/gitlab`, run in a terminal:
 
 #### Animated images
 
-Avoid using animated images (such as animated GIFs). They can be distracting
+Avoid animated images (such as animated GIFs). They can be distracting
 and annoying for users.
 
 If you're describing a complicated interaction in the user interface and want to
@@ -1330,7 +1428,7 @@ if you were helping someone read and interact with the page and they couldn't se
 
 Do:
 
-`![A runner sending a request to the Docker API](img/document_image_title_vX_Y.png)`
+`![A runner sending a request to the Docker API.](img/document_image_title_vX_Y.png)`
 
 Do not:
 
@@ -1342,10 +1440,8 @@ When writing alt text:
   Screen readers typically stop reading after this many characters.
 - If the image has complex information like a workflow diagram, use short alt text
   to identify the image and include detailed information in the text.
-- Use punctuation.
-- Do not use a period if the text is not a full sentence.
-- Use a period after every full sentence.
-- Use sentence case and avoid using all caps.
+- Use a period at the end of the string, whether it's a sentence or not.
+- Use sentence case and avoid all caps.
   Some screen readers read capitals as individual letters.
 - Do not use phrases like **Image of** or **Graphic of**.
 - Do not use a string of keywords.
@@ -1415,22 +1511,28 @@ Use `spec/docs_screenshots/container_registry_docs.rb` as a guide to create your
 Use a diagram to illustrate a process or the relationship between entities, if the information is too
 complex to be understood from text only.
 
-To create a diagram, use [Mermaid](https://mermaid.js.org/#/), which has the following advantages:
+To create a diagram, use either [Mermaid](https://mermaid.js.org/#/) (recommended) or [Draw.io](https://draw.io).
 
-- The Mermaid format is easier to maintain because the:
-  - Diagram definition is stored as a code block in the documentation's Markdown source.
-  - Diagram is rendered dynamically at runtime.
-  - Text content in the diagram (such as feature names) can be found with text search
-    tools and edited.
-- The diagram is rendered as a scalable image, better suited to various output devices and sizes.
+Mermaid is the recommended diagramming tool, but it is not suitable for all situations. For example,
+complex diagram requirements might result in a layout that is difficult to understand.
 
-To learn how to create diagrams with the [Mermaid syntax](https://mermaid.js.org/intro/syntax-reference.html),
-see the [Mermaid user guide](https://mermaid.js.org/intro/getting-started.html)
-and the examples on the Mermaid site.
+GUI diagramming tools can help authors overcome Mermaid's complexity and layout issue. Draw.io is
+the preferred GUI tool because, when you use the editor, both the diagram and its definition are
+stored in the SVG file, so it can be edited. Draw.io is also integrated with the GitLab wiki.
+
+| Feature                                   | Mermaid                                                                 | Draw.io |
+|-------------------------------------------|-------------------------------------------------------------------------|---------|
+| **Editor required**                       | Text editor                                                             | Draw.io editor |
+| **WYSIWYG editing**                       | {{< icon name="dash-circle" >}} No                                      | {{< icon name="check-circle-filled" >}} Yes |
+| **Text content findable by `grep`**       | {{< icon name="check-circle-filled" >}} Yes                             | {{< icon name="dash-circle" >}} No |
+| **Appearance controlled by**              | Web site's CSS                                                          | Diagram's author |
+| **File format**                           | SVG                                                                     | SVG     |
+| **VS Code integration (with extensions)** | {{< icon name="check-circle-filled" >}} Yes (Preview and local editing) | {{< icon name="check-circle-filled" >}} Yes (Preview and local editing) |
+| **Generated dynamically**                 | {{< icon name="check-circle-filled" >}} Yes                             | {{< icon name="dash-circle" >}} No |
 
 #### Guidelines
 
-To create accessible and easily maintainable diagrams, follow these guidelines:
+To create accessible and maintainable diagrams, follow these guidelines:
 
 - Keep diagrams simple and focused. Include only essential elements and information.
 - Use different but consistent visual cues (such as shape, color, and font) to distinguish between categories:
@@ -1449,9 +1551,13 @@ To create accessible and easily maintainable diagrams, follow these guidelines:
 - Do not include links. Links embedded in diagrams with [`click` actions](https://mermaid.js.org/syntax/classDiagram.html#interaction) are not testable with our link checking tools.
 - Update diagrams along with documentation or code when processes change to maintain accuracy.
 
-#### Create a diagram
+#### Create a diagram with Mermaid
 
-To create a diagram for GitLab documentation:
+To learn how to create diagrams with the [Mermaid syntax](https://mermaid.js.org/intro/syntax-reference.html),
+see the [Mermaid user guide](https://mermaid.js.org/intro/getting-started.html)
+and the examples on the Mermaid site.
+
+To create a diagram for GitLab documentation with Mermaid:
 
 1. In the [Mermaid Live Editor](https://mermaid.live/), create the diagram.
 1. Copy the content of the **Code** pane and paste it in the Markdown file, wrapped in a `mermaid` code block. For more
@@ -1486,41 +1592,98 @@ flowchart TD
 ```
 ````
 
+#### Create a diagram with Draw.io
+
+Use either the [Draw.io](https://draw.io) web application or the (unofficial)
+VS Code [Draw.io Integration](https://marketplace.visualstudio.com/items?itemName=hediet.vscode-drawio)
+extension to create the diagram. Each tool provides the same diagram editing experience, but the web
+application provides editable example diagrams.
+
+##### Use the web application
+
+To create a diagram by using the Draw.io web application:
+
+1. In the [Draw.io](https://draw.io) web application, create the diagram.
+   Follow the [style guidelines](#style-guidelines).
+1. Save the diagram:
+   1. In the Draw.io web application, select **File** > **Export as** > **SVG**.
+   1. Select the **Include a copy of my diagram: All pages** checkbox, then select **Export**. Use
+      the file extension `drawio.svg` to indicate it can be edited in Draw.io.
+1. [Add the SVG to the docs as an image](#add-the-image-link-to-content).
+   These SVGs use the same Markdown as other non-SVG images.
+
+##### Use the VS Code extension
+
+To create a diagram by using the Draw.io Integration extension for VS Code:
+
+1. In the directory that will contain the diagram, create an empty file with the suffix
+   `drawio.svg`.
+1. Open the file in VS Code then create the diagram.
+   Follow the [style guidelines](#style-guidelines).
+1. Save the file.
+
+   The diagram's definition is stored in Draw.io-compatible format in the SVG file.
+1. [Add the SVG to the docs as an image](#add-the-image-link-to-content).
+   These SVGs use the same Markdown as other non-SVG images.
+
+##### Style guidelines
+
+When you create a diagram in Draw.io, it should be visually consistent with a diagram you would create with Mermaid.
+The following rules are an addition to the general [style guidelines](#guidelines).
+
+Fonts:
+
+- Use the Inter font for all text. This font is not included in the default fonts.
+  To add Inter font as a custom font:
+  1. From the font dropdown list, select **Custom**.
+  1. Select **Google fonts** and in the **Font name** text box, enter `Inter`.
+
+Shapes:
+
+- For elements, use the rectangle shape.
+- For flowcharts, use shapes from the **Flowchart** shape collection.
+- Shapes that represent the same element should have the same shape and size.
+- For elements that have text, ensure adequate white space exists between the text and the
+  shape's outline. If required, increase the size of the shape and **all** similar shapes in the diagram.
+
+Colors:
+
+- Use colors in the [GitLab Design System color range](https://design.gitlab.com/brand-design/color/) only.
+- For all elements, shapes, arrows, and text, follow the
+  [Pajamas guidelines for illustration](https://design.gitlab.com/product-foundations/illustration/).
+
 ## Emoji
 
 Don't use the Markdown emoji format, for example `:smile:`, for any purpose. Use
 [GitLab SVG icons](#gitlab-svg-icons) instead.
 
-Use of emoji in Markdown requires GitLab Flavored Markdown, which is not supported by Kramdown,
-the Markdown rendering engine used for GitLab documentation.
-
 ## GitLab SVG icons
 
 You can use icons from the [GitLab SVG library](https://gitlab-org.gitlab.io/gitlab-svgs/)
-directly in the documentation. For example, `**{tanuki}**` renders as: **{tanuki}**.
+directly in the documentation. For example, `{{</* icon name="tanuki" */>}}` renders as: {{< icon name="tanuki" >}}.
 
-In most cases, you should avoid using the icons in text.
-However, you can use an icon when hover text is the only
+In most cases, avoid icons in text.
+However, use the icon when hover text is the only
 available way to describe a UI element. For example, **Delete** or **Edit** buttons
 often have hover text only.
 
 When you do use an icon, start with the hover text and follow it with the SVG reference in parentheses.
 
-- Avoid: `Select **{pencil}** **Edit**.` This generates as: Select **{pencil}** **Edit**.
-- Use instead: `Select **Edit** (**{pencil}**).` This generates as: Select **Edit** (**{pencil}**).
+- Avoid: `Select {{</* icon name="pencil" */>}} **Edit**.` This generates as: Select {{< icon name="pencil" >}} **Edit**.
+- Use instead: `Select **Edit** ({{</* icon name="pencil" */>}}).` This generates as: Select **Edit** ({{< icon name="pencil" >}}).
 
 Do not use words to describe the icon:
 
 - Avoid: `Select **Erase job log** (the trash icon).`
-- Use instead: `Select **Erase job log** (**{remove}**).` This generates as: Select **Erase job log** (**{remove}**).
+- Use instead: `Select **Erase job log** ({{</* icon name="remove" */>}}).` This generates as: Select **Erase job log** ({{< icon name="remove" >}}).
 
-When the button doesn't have any hover text, you can describe the icon.
+When the button doesn't have any hover text, describe the icon.
 Follow up by creating a
 [UX bug issue](https://gitlab.com/gitlab-org/gitlab/-/issues/new?issuable_template=Bug)
 to add hover text to the button to improve accessibility.
 
-- Avoid: `Select **{ellipsis_v}**.`
-- Use instead: `Select the vertical ellipsis (**{ellipsis_v}**).` This generates as: Select the vertical ellipsis (**{ellipsis_v}**).
+- Avoid: `Select {{</* icon name="ellipsis_v" */>}}.`
+- Use instead: `Select the vertical ellipsis ({{</* icon name="ellipsis_v" */>}}).` This generates as: Select the vertical ellipsis ({{< icon name="ellipsis_v" >}}).
 
 ## Videos
 
@@ -1533,7 +1696,7 @@ covered in the documentation, you should:
 - Add this detail to the documentation text.
 - Create an issue to review the video and update the page.
 
-Do not upload videos to the product repositories. [Link](#link-to-video) or
+Do not upload videos to the product repositories. [Add a link](#link-to-video) or
 [embed](#embed-videos) them instead.
 
 ### Link to video
@@ -1543,7 +1706,7 @@ for videos before reading. Include the video's publication date after the link, 
 videos that might be out-of-date.
 
 ```markdown
-<i class="fa fa-youtube-play youtube" aria-hidden="true"></i>
+<i class="fa-youtube-play" aria-hidden="true"></i>
 For an overview, see [Video Title](https://link-to-video).
 <!-- Video published on YYYY-MM-DD -->
 ```
@@ -1556,7 +1719,7 @@ The [GitLab documentation site](https://docs.gitlab.com) supports embedded
 videos.
 
 You can embed videos from [the official YouTube account for GitLab](https://www.youtube.com/channel/UCnMGQ8QHMAnVIsI3xJrihhg) only.
-For videos from other sources, [link](#link-to-video) them instead.
+For videos from other sources, [link them](#link-to-video) instead.
 
 In most cases, [link to a video](#link-to-video), because
 embedded videos take up a lot of space on the page and can be distracting to readers.
@@ -1621,23 +1784,17 @@ For a click-through demo, see [Demo Title](https://link-to-demo).
 
 Use alert boxes to call attention to information. Use them sparingly, and never have an alert box immediately follow another alert box.
 
-Alert boxes are generated when one of these words is followed by a line break:
+Alert boxes are generated by using a Hugo shortcode:
 
-- `FLAG:`
-- `NOTE:`
-- `WARNING:`
-- `DISCLAIMER:`
-- `DETAILS:`
+```plaintext
+{{</* alert type="note" */>}}
 
-For example:
-
-```markdown
-NOTE:
 This is something to note.
+
+{{</* /alert */>}}
 ```
 
-To display an alert box for multiple paragraphs, lists, or headings, use
-[blockquotes](#blockquotes) instead.
+The valid alert types are `flag`, `note`, `warning`, and `disclaimer`.
 
 Alert boxes render only on the GitLab documentation site (<https://docs.gitlab.com>).
 In the GitLab product help, alert boxes appear as plain text.
@@ -1645,7 +1802,7 @@ In the GitLab product help, alert boxes appear as plain text.
 ### Flag
 
 Use this alert type to describe a feature's availability. For information about how to format
-`FLAG` alerts, see [Document features deployed behind feature flags](../feature_flags.md).
+`flag` alerts, see [Document features deployed behind feature flags](../feature_flags.md).
 
 ### Note
 
@@ -1660,14 +1817,20 @@ Instead of adding a note:
 If you must use a note, use this format:
 
 ```markdown
-NOTE:
+{{</* alert type="note" */>}}
+
 This is something to note.
+
+{{</* /alert */>}}
 ```
 
 It renders on the GitLab documentation site as:
 
-NOTE:
+{{< alert type="note" >}}
+
 This is something to note.
+
+{{< /alert >}}
 
 ### Warning
 
@@ -1675,46 +1838,43 @@ Use a warning to indicate deprecated features, or to provide a warning about
 procedures that have the potential for data loss.
 
 ```markdown
-WARNING:
+{{</* alert type="warning" */>}}
+
 This is something to be warned about.
+
+{{</* /alert */>}}
 ```
 
 It renders on the GitLab documentation site as:
 
-WARNING:
+{{< alert type="warning" >}}
+
 This is something to be warned about.
+
+{{< /alert >}}
 
 ### Disclaimer
 
-If you **must** write about features we have not yet delivered, put this exact disclaimer about forward-looking statements near the content it applies to.
+If you **must** write about features we have not yet delivered, add a disclaimer about forward-looking statements near the content it applies to.
 
-```markdown
-DISCLAIMER:
-This page contains information related to upcoming products, features, and functionality.
-It is important to note that the information presented is for informational purposes only.
-Please do not rely on this information for purchasing or planning purposes.
-The development, release, and timing of any products, features, or functionality may be subject to change or delay and remain at the
-sole discretion of GitLab Inc.
+Disclaimer alerts are populated by using a [template](https://gitlab.com/gitlab-org/technical-writing/docs-gitlab-com/-/blob/main/themes/gitlab-docs/layouts/shortcodes/alert.html) and should not include
+any other text.
+
+Add a disclaimer like this:
+
+```plaintext
+{{</* alert type="disclaimer" /*/>}}
 ```
 
 It renders on the GitLab documentation site as:
 
-DISCLAIMER:
-This page contains information related to upcoming products, features, and functionality.
-It is important to note that the information presented is for informational purposes only.
-Please do not rely on this information for purchasing or planning purposes.
-The development, release, and timing of any products, features, or functionality may be subject to change or delay and remain at the
-sole discretion of GitLab Inc.
+{{< alert type="disclaimer" />}}
 
 If all of the content on the page is not available, use the disclaimer about forward-looking statements once at the top of the page.
 
 If the content in a topic is not ready, use the disclaimer in the topic.
 
 For more information, see [Promising features in future versions](#promising-features-in-future-versions).
-
-### Details
-
-`DETAILS:` alert boxes are used for [product availability details](#product-availability-details).
 
 ## Blockquotes
 
@@ -1728,7 +1888,7 @@ It renders on the GitLab documentation site as:
 
 > This is a blockquote.
 
-If the text spans multiple lines, you can split them.
+If the text spans multiple lines, split them.
 
 For multiple paragraphs, use the symbol `>` before every line:
 
@@ -1751,43 +1911,52 @@ It renders on the GitLab documentation site as:
 > - Second item in the list
 
 ## Tabs
-<!-- markdownlint-disable tabs-blank-lines -->
 
-On the docs site, you can format text so it's displayed as tabs.
+On the documentation site, you can format text to display as tabs.
 
-WARNING:
+{{< alert type="warning" >}}
+
 Do not put version history bullets, topic headings, HTML, or tabs in tabs. Only use paragraphs, lists, alert boxes, and code blocks. Other styles might not render properly. When in doubt, keep things simple.
+
+{{< /alert >}}
 
 To create a set of tabs, follow this example:
 
 ```plaintext
-::Tabs
+{{</* tabs */>}}
 
-:::TabTitle Tab One
+{{</* tab title="Tab one" */>}}
 
 Here's some content in tab one.
 
-:::TabTitle Tab Two
+{{</* /tab */>}}
+
+{{</* tab title="Tab two" */>}}
 
 Here's some other content in tab two.
 
-::EndTabs
+{{</* /tab */>}}
+
+{{</* /tabs */>}}
 ```
-<!-- markdownlint-enable tabs-blank-lines -->
 
 This code renders on the GitLab documentation site as:
 
-::Tabs
+{{< tabs >}}
 
-:::TabTitle Tab One
+{{< tab title="Tab one" >}}
 
 Here's some content in tab one.
 
-:::TabTitle Tab Two
+{{< /tab >}}
+
+{{< tab title="Tab two" >}}
 
 Here's some other content in tab two.
 
-::EndTabs
+{{< /tab >}}
+
+{{< /tabs >}}
 
 For tab titles, be brief and consistent. Ensure they are parallel, and start each with a capital letter.
 For example:
@@ -1796,10 +1965,48 @@ For example:
   [configuration edits guide](#how-to-document-different-installation-methods))
 - `15.1 and earlier`, `15.2 and later`
 
-Until we implement automated testing for broken links to tabs ([Issue 1355](https://gitlab.com/gitlab-org/gitlab-docs/-/issues/1355)), do not link directly to a single tab, even though they do have unique URL parameters.
+Until we implement automated testing for broken links to tabs, do not link directly to a single tab.
+For more information, see [issue 225](https://gitlab.com/gitlab-org/technical-writing/docs-gitlab-com/-/issues/225).
 
 See [Pajamas](https://design.gitlab.com/components/tabs/#guidelines) for more
 details on tabs.
+
+## Cards
+
+Use cards to create landing pages with links to sub-pages.
+
+To create a set of cards, follow this example:
+
+```markdown
+{{</* cards */>}}
+
+- [The first page](first_page.md)
+- [Another page](another/page.md)
+- [One more page](one_more.md)
+
+{{</* /cards */>}}
+```
+
+Cards render only on the GitLab documentation site (`https://docs.gitlab.com`).
+In the GitLab product help, a set of cards appears as an unordered list of links.
+
+Card descriptions are populated from the `description` metadata on the Markdown page headers.
+
+Use cards on top-level pages where the cards are the only content on the page.
+
+## Maintained versions
+
+Use the maintained versions shortcode to create an unordered list of the currently
+maintained GitLab versions as specified by the
+[maintenance policy](../../../policy/maintenance.md):
+
+```markdown
+{{</* maintained-versions */>}}
+```
+
+Maintained versions render only on the pre-release version of the GitLab
+documentation site (`https://docs.gitlab.com`). In all other cases and in
+`/help`, a link to the documentation site is shown instead.
 
 ## Plagiarism
 
@@ -1858,10 +2065,6 @@ feedback: false
 The default is to leave it there. If you want to omit it from a document, you
 must check with a technical writer before doing so.
 
-The click events in the feedback section are tracked with Google Tag Manager.
-The conversions can be viewed on Google Analytics by navigating to
-**Behavior > Events > Top events > docs**.
-
 ### GitLab restart
 
 When a restart or reconfigure of GitLab is required, avoid duplication by linking
@@ -1875,7 +2078,7 @@ for the changes to take effect.
 
 If the document resides outside of the `doc/` directory, use the full path
 instead of the relative link:
-`https://docs.gitlab.com/ee/administration/restart_gitlab.html`.
+`https://docs.gitlab.com/administration/restart_gitlab`.
 
 ### How to document different installation methods
 
@@ -1889,7 +2092,7 @@ words as part of sentences and titles, use the following phrases:
 - Self-compiled
 
 It's OK to add the explanatory parentheses when
-[using tabs](#use-tabs-to-describe-a-gitlab-self-managed-configuration-procedure):
+[you use tabs](#use-tabs-to-describe-a-gitlab-self-managed-configuration-procedure):
 
 - Linux package (Omnibus)
 - Helm chart (Kubernetes)
@@ -1908,17 +2111,15 @@ GitLab, or restart GitLab. In this case:
 - Indent the code blocks to line up with the list item they belong to.
 - Use the appropriate syntax highlighting for each code block (`ruby`, `shell`, or `yaml`).
 - For the YAML files, always include the parent settings.
-- The final step to reconfigure or restart GitLab can be used verbatim since it's
+- The final step to reconfigure or restart GitLab can be used verbatim because it's
   the same every time.
 
-When describing a configuration edit, you can use and edit to your liking the
-following snippet:
+When describing a configuration edit, use this snippet, editing it as needed:
 
-<!-- markdownlint-disable tabs-blank-lines -->
 ````markdown
-::Tabs
+{{</* tabs */>}}
 
-:::TabTitle Linux package (Omnibus)
+{{</* tab title="Linux package (Omnibus)" */>}}
 
 1. Edit `/etc/gitlab/gitlab.rb`:
 
@@ -1932,7 +2133,9 @@ following snippet:
    sudo gitlab-ctl reconfigure
    ```
 
-:::TabTitle Helm chart (Kubernetes)
+{{</* /tab */>}}
+
+{{</* tab title="Helm chart (Kubernetes)" */>}}
 
 1. Export the Helm values:
 
@@ -1955,7 +2158,9 @@ following snippet:
    helm upgrade -f gitlab_values.yaml gitlab gitlab/gitlab
    ```
 
-:::TabTitle Docker
+{{</* /tab */>}}
+
+{{</* tab title="Docker" */>}}
 
 1. Edit `docker-compose.yml`:
 
@@ -1974,7 +2179,9 @@ following snippet:
    docker compose up -d
    ```
 
-:::TabTitle Self-compiled (source)
+{{</* /tab */>}}
+
+{{</* tab title="Self-compiled (source)" */>}}
 
 1. Edit `/home/git/gitlab/config/gitlab.yml`:
 
@@ -1994,15 +2201,16 @@ following snippet:
    sudo service gitlab restart
    ```
 
-::EndTabs
+{{</* /tab */>}}
+
+{{</* /tabs */>}}
 ````
-<!-- markdownlint-enable tabs-blank-lines -->
 
 It renders as:
 
-::Tabs
+{{< tabs >}}
 
-:::TabTitle Linux package (Omnibus)
+{{< tab title="Linux package (Omnibus)" >}}
 
 1. Edit `/etc/gitlab/gitlab.rb`:
 
@@ -2016,7 +2224,9 @@ It renders as:
    sudo gitlab-ctl reconfigure
    ```
 
-:::TabTitle Helm chart (Kubernetes)
+{{< /tab >}}
+
+{{< tab title="Helm chart (Kubernetes)" >}}
 
 1. Export the Helm values:
 
@@ -2039,7 +2249,9 @@ It renders as:
    helm upgrade -f gitlab_values.yaml gitlab gitlab/gitlab
    ```
 
-:::TabTitle Docker
+{{< /tab >}}
+
+{{< tab title="Docker" >}}
 
 1. Edit `docker-compose.yml`:
 
@@ -2058,7 +2270,9 @@ It renders as:
    docker compose up -d
    ```
 
-:::TabTitle Self-compiled (source)
+{{< /tab >}}
+
+{{< tab title="Self-compiled (source)" >}}
 
 1. Edit `/home/git/gitlab/config/gitlab.yml`:
 
@@ -2078,4 +2292,6 @@ It renders as:
    sudo service gitlab restart
    ```
 
-::EndTabs
+{{< /tab >}}
+
+{{< /tabs >}}

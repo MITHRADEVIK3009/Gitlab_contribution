@@ -42,7 +42,8 @@ module Gitlab
       # obtains licenses by using data from the `licenses` jsonb column in the pm_packages table to query
       # data from the pm_licenses table
       def fetch
-        use_replica_if_available do
+        sessions = [::ApplicationRecord, ::Ci::ApplicationRecord]
+        ::Gitlab::Database::LoadBalancing::SessionMap.use_replica_if_available(sessions) do
           init_all_records_to_unknown_licenses do |component|
             # build cache for faster lookups of licenses and component_version data
             build_component_data_cache(component)
@@ -72,12 +73,6 @@ module Gitlab
       private
 
       attr_reader :components, :component_data, :all_records, :project
-
-      def use_replica_if_available(&block)
-        ::Gitlab::Database::LoadBalancing::SessionMap
-          .with_sessions([::ApplicationRecord, ::Ci::ApplicationRecord])
-          .use_replicas_for_read_queries(&block)
-      end
 
       # set the default license of all components to an unknown license,
       # and increment the count of components with unknown licenses.
@@ -190,13 +185,19 @@ module Gitlab
         @pm_licenses[license_id]
       end
 
-      # there's only about 500 _valid_ licenses in the software_licenses table, and the data doesn't change often,
+      # there's only about 650 _valid_ licenses in the software_licenses table, and the data doesn't change often,
       # so we use a cache to avoid a separate sql query every time we need to convert from spdx_identifier to
       # license name.
       def license_name_for(spdx_id:)
-        @software_licenses ||= SoftwareLicense.spdx.to_h { |license| [license.spdx_identifier, license.name] }
-        @software_licenses[spdx_id] || spdx_id
+        catalogue_licenses_map[spdx_id] || spdx_id
       end
+
+      def catalogue_licenses_map
+        Gitlab::SPDX::Catalogue.latest_active_licenses.to_h do |license|
+          [license.id, license.name]
+        end
+      end
+      strong_memoize_attr :catalogue_licenses_map
 
       def add_components_with_license(components_with_licenses)
         components_with_licenses.each do |component|
@@ -229,7 +230,8 @@ module Gitlab
       end
 
       def supported_for_license_scanning?(purl_type)
-        ::Enums::Sbom.dependency_scanning_purl_type?(purl_type)
+        ::Enums::Sbom.dependency_scanning_purl_type?(purl_type) ||
+          ::Enums::Sbom.container_scanning_purl_type?(purl_type)
       end
 
       def track_events

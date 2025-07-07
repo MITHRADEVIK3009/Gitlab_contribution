@@ -58,15 +58,8 @@ export default {
       })),
     };
   },
-  computed: {
-    codeTheme() {
-      return gon.user_color_scheme || 'white';
-    },
-  },
   mounted() {
-    this.chunk.lines.forEach(async (line, index) => {
-      this.lines[index].richText = await this.codeHighlighting(line);
-    });
+    this.chunk.lines.forEach(this.processLine);
   },
   methods: {
     codeHighlighting(line) {
@@ -74,7 +67,11 @@ export default {
         line,
         fileUrl: this.fileUrl,
         language: this.language.toLowerCase(),
+        that: this,
       });
+    },
+    async processLine(line, index) {
+      this.lines[index].richText = await this.codeHighlighting(line);
     },
     trackLineClick(lineNumber) {
       this.trackEvent(EVENT_CLICK_BLOB_RESULT_LINE, {
@@ -95,8 +92,7 @@ export default {
 <template>
   <div
     id="search-blob-content"
-    class="file-content code gl-rounded-none !gl-border-0 !gl-border-transparent"
-    :class="codeTheme"
+    class="file-content code code-syntax-highlight-theme gl-rounded-none !gl-border-0 !gl-border-transparent"
   >
     <div class="blob-content">
       <div
@@ -115,8 +111,8 @@ export default {
                 class="js-navigation-open"
                 data-testid="search-blob-line-blame-link"
                 @click="trackBlameClick(line.lineNumber)"
-                ><gl-icon name="git"
-              /></gl-link>
+                ><gl-icon name="git" />
+              </gl-link>
             </span>
             <span class="diff-line-num gl-grow gl-pr-3">
               <gl-link
@@ -126,22 +122,19 @@ export default {
                 class="!gl-flex gl-items-center gl-justify-end"
                 data-testid="search-blob-line-link"
                 @click="trackLineClick(line.lineNumber)"
-                >{{ line.lineNumber }}</gl-link
-              >
+                >{{ line.lineNumber }}
+              </gl-link>
             </span>
           </div>
         </div>
         <pre
           v-if="line.richText"
-          class="code highlight gl-grow"
-          data-testid="search-blob-line-code-highlighted"
+          class="code highlight gl-flex gl-grow"
+          data-testid="search-blob-line-code"
         >
-          <code v-safe-html="line.richText" class="gl-leading-normal">
-          </code>
-        </pre>
-        <pre v-else class="code gl-grow" data-testid="search-blob-line-code-non-highlighted">
-          <code>
-            <span v-safe-html="line.text" class="line"></span>
+          <code
+            v-safe-html="line.richText"
+            class="gl-leading-normal gl-shrink">
           </code>
         </pre>
       </div>

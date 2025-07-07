@@ -14,6 +14,7 @@ RSpec.describe 'Registration group and project creation flow', :with_current_org
     # Stubbed not to break query budget. Should be safe as the query only happens on SaaS and the result is cached
     allow(Gitlab::Com).to receive(:gitlab_com_group_member?).and_return(nil)
 
+    stub_feature_flags(new_project_creation_form: false)
     stub_saas_features(onboarding: true)
     stub_application_setting(import_sources: %w[github gitlab_project])
     sign_in(user)
@@ -28,6 +29,14 @@ RSpec.describe 'Registration group and project creation flow', :with_current_org
   end
 
   it 'A user can create a group and project' do
+    stub_feature_flags(streamlined_first_product_experience: false)
+
+    expect(find_by_testid('group-name').value).to eq("#{user.username}-group")
+    expect(find_by_testid('project-name').value).to eq("#{user.username}-project")
+
+    fill_in 'group_name', with: ''
+    fill_in 'blank_project_name', with: ''
+
     within_testid('url-group-path') do
       expect(page).to have_content('{group}')
     end
@@ -65,8 +74,10 @@ RSpec.describe 'Registration group and project creation flow', :with_current_org
   it 'a user can create a group and import a project' do
     click_on 'Import'
 
+    fill_in 'import_group_name', with: ''
+
     within_testid('url-group-path') do
-      expect(page).to have_content('{group}')
+      expect(page).to have_content("{group}")
     end
 
     click_on 'GitHub'

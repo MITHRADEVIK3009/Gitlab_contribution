@@ -5,9 +5,12 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 title: Group issue boards API
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 Every API call to [group issue boards](../user/project/issue_board.md#group-issue-boards) must be authenticated.
 
@@ -37,6 +40,8 @@ Example response:
   {
     "id": 1,
     "name": "group issue board",
+    "hide_backlog_list": false,
+    "hide_closed_list": false,
     "group": {
       "id": 5,
       "name": "Documentcloud",
@@ -89,6 +94,8 @@ Example response:
   {
     "id": 1,
     "name": "group issue board",
+    "hide_backlog_list": false,
+    "hide_closed_list": false,
     "group": {
       "id": 5,
       "name": "Documentcloud",
@@ -154,6 +161,8 @@ Example response:
   {
     "id": 1,
     "name": "group issue board",
+    "hide_backlog_list": false,
+    "hide_closed_list": false,
     "group": {
       "id": 5,
       "name": "Documentcloud",
@@ -204,6 +213,8 @@ Example response:
   {
     "id": 1,
     "name": "group issue board",
+    "hide_backlog_list": false,
+    "hide_closed_list": false,
     "group": {
       "id": 5,
       "name": "Documentcloud",
@@ -247,9 +258,12 @@ Example response:
 
 ## Create a group issue board
 
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 Creates a group issue board.
 
@@ -272,6 +286,8 @@ Example response:
   {
     "id": 1,
     "name": "newboard",
+    "hide_backlog_list": false,
+    "hide_closed_list": false,
     "project": null,
     "lists" : [],
     "group": {
@@ -315,9 +331,11 @@ Example response:
 ```json
   {
     "id": 1,
+    "name": "new_name",
+    "hide_backlog_list": false,
+    "hide_closed_list": false,
     "project": null,
     "lists": [],
-    "name": "new_name",
     "group": {
       "id": 5,
       "name": "Documentcloud",
@@ -356,9 +374,12 @@ Example response:
 
 ## Delete a group issue board
 
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 Deletes a group issue board.
 
@@ -471,10 +492,13 @@ POST /groups/:id/boards/:board_id/lists
 | --------- | ---- | -------- | ----------- |
 | `id` | integer/string | yes | The ID or [URL-encoded path of the group](rest/_index.md#namespaced-paths). |
 | `board_id` | integer | yes | The ID of a board. |
-| `label_id` | integer | yes | The ID of a label. |
+| `label_id` | integer | no | The ID of a label. |
+| `assignee_id` | integer | no | The ID of a user. Premium and Ultimate only. |
+| `milestone_id` | integer | no | The ID of a milestone. Premium and Ultimate only. |
+| `iteration_id` | integer | no | The ID of a iteration. Premium and Ultimate only. |
 
 ```shell
-curl --request POST --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/groups/4/boards/12/lists?milestone_id=7"
+curl --request POST --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/groups/5/boards/12/lists?milestone_id=7"
 ```
 
 Example response:

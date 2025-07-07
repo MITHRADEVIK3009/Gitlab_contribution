@@ -25,6 +25,8 @@ RSpec.describe Search::Zoekt::Cache, :clean_gitlab_redis_cache, feature_category
   end
 
   describe '#cache_key' do
+    let(:multi_match_1) { instance_double(::Search::Zoekt::MultiMatch, max_chunks_size: 1) }
+    let(:multi_match_2) { instance_double(::Search::Zoekt::MultiMatch, max_chunks_size: 5) }
     let(:uniq_examples) do
       [
         { current_user: build(:user, id: 1), query: 'foo', project_ids: [3, 2], page: 1 },
@@ -33,7 +35,9 @@ RSpec.describe Search::Zoekt::Cache, :clean_gitlab_redis_cache, feature_category
         { current_user: build(:user, id: 1), query: 'foo', project_ids: [2], page: 1 },
         { current_user: build(:user, id: 1), query: 'foo', project_ids: [3, 2], page: 2 },
         { current_user: build(:user, id: 2), query: 'foo', project_ids: [3, 2], page: 1 },
-        { current_user: build(:user, id: nil), query: 'foo', project_ids: [3, 2], page: 1 }
+        { current_user: build(:user, id: nil), query: 'foo', project_ids: [3, 2], page: 1 },
+        { current_user: build(:user, id: 1), query: 'foo', project_ids: [3, 2], page: 1, multi_match: multi_match_1 },
+        { current_user: build(:user, id: 1), query: 'foo', project_ids: [3, 2], page: 1, multi_match: multi_match_2 }
       ]
     end
 
@@ -68,75 +72,71 @@ RSpec.describe Search::Zoekt::Cache, :clean_gitlab_redis_cache, feature_category
     end
   end
 
-  context 'when feature flag is disabled' do
-    before do
-      stub_feature_flags(zoekt_cache_search_responses: false)
+  describe '#enabled?' do
+    it 'returns true' do
+      expect(cache.enabled?).to be true
     end
 
-    describe '#enabled?' do
+    context 'when application setting zoekt_cache_response is disabled' do
+      before do
+        stub_ee_application_setting(zoekt_cache_response: false)
+      end
+
       it 'returns false' do
         expect(cache.enabled?).to be false
       end
     end
 
-    describe '#fetch' do
-      it 'does not use cache' do
-        expect(cache).not_to receive(:read_cache)
-        expect(response).to receive(:length)
+    context 'when per_page is more than max_per_page' do
+      let(:default_options) do
+        { per_page: 40, max_per_page: 20, search_mode: :regex }
+      end
 
-        data = cache.fetch do
-          response.length
-          response
-        end
+      it 'returns false' do
+        expect(cache.enabled?).to be false
+      end
+    end
 
-        expect(data).to eq(response)
+    context 'when project_ids is not array' do
+      let(:project_ids) { nil }
+
+      it 'returns false' do
+        expect(cache.enabled?).to be false
+      end
+    end
+
+    context 'when project_ids is empty' do
+      let(:project_ids) { [] }
+
+      it 'returns false' do
+        expect(cache.enabled?).to be false
       end
     end
   end
 
-  context 'when feature flag is enabled' do
-    before do
-      stub_feature_flags(zoekt_cache_search_responses: true)
-    end
+  describe '#fetch' do
+    it 'reads and updates cache' do
+      expect(cache).to receive(:read_cache)
+      expect(cache).to receive(:update_cache!)
 
-    describe '#enabled?' do
-      it 'returns true' do
-        expect(cache.enabled?).to be true
+      data = cache.fetch do |page_limit|
+        expect(page_limit).to eq(described_class::MAX_PAGES)
+        response
       end
 
-      context 'when project_ids is empty' do
-        let(:project_ids) { [] }
-
-        it 'returns false' do
-          expect(cache.enabled?).to be false
-        end
-      end
+      expect(data).to eq(response)
     end
 
-    describe '#fetch' do
-      it 'reads and updates cache' do
-        expect(cache).to receive(:read_cache)
-        expect(cache).to receive(:update_cache!)
+    context 'when page is higher than the limit' do
+      let(:page) { 3 }
 
+      it 'sets the correct page limit' do
         data = cache.fetch do |page_limit|
-          expect(page_limit).to eq(described_class::MAX_PAGES)
+          expect(page_limit).to eq(page)
           response
         end
 
         expect(data).to eq(response)
-      end
-
-      context 'when page is higher than the limit' do
-        let(:page) { 3 }
-
-        it 'sets the correct page limit' do
-          data = cache.fetch do |page_limit|
-            expect(page_limit).to eq(page)
-            response
-          end
-
-          expect(data).to eq(response)
-        end
       end
     end
   end

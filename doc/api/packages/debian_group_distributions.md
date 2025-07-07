@@ -5,32 +5,42 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 title: Debian group distributions API
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab Self-Managed
+{{< details >}}
 
-> - [Deployed behind a feature flag](../../user/feature_flags.md), disabled by default.
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab Self-Managed
+
+{{< /details >}}
+
+{{< history >}}
+
+- [Deployed behind a feature flag](../../administration/feature_flags/_index.md), disabled by default.
+
+{{< /history >}}
 
 This is the reference documentation for the Debian group distributions API. This API is behind a
 feature flag that is disabled by default. To use this API, you must [enable it](#enable-the-debian-group-api).
 
-WARNING:
+{{< alert type="warning" >}}
+
 This API is under development and is not meant for production use.
 
+{{< /alert >}}
+
 For more information about working with Debian packages, see the
-[Debian package registry documentation](../../user/packages/debian_repository/index.md).
+[Debian package registry documentation](../../user/packages/debian_repository/_index.md).
 
 ## Enable the Debian group API
 
 Debian group repository support is still a work in progress. It's gated behind a feature flag that's
 **disabled by default**.
-[GitLab administrators with access to the GitLab Rails console](../../administration/feature_flags.md)
+[GitLab administrators with access to the GitLab Rails console](../../administration/feature_flags/_index.md)
 can opt to enable it. To enable it, follow the instructions in
-[Enable the Debian group API](../../user/packages/debian_repository/index.md#enable-the-debian-group-api).
+[Enable the Debian group API](../../user/packages/debian_repository/_index.md#enable-the-debian-group-api).
 
 ## Authenticate to the Debian distributions APIs
 
-See [Authenticate to the Debian distributions APIs](../../user/packages/debian_repository/index.md#authenticate-to-the-debian-distributions-apis).
+See [Authenticate to the Debian distributions APIs](../../user/packages/debian_repository/_index.md#authenticate-to-the-debian-distributions-apis).
 
 ## List all Debian distributions in a group
 

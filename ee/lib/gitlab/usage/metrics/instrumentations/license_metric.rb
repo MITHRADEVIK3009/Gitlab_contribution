@@ -14,16 +14,16 @@ module Gitlab
           # end
 
           ALLOWED_ATTRIBUTES = %w[add_ons
-                                  daily_billable_users_count
-                                  expires_at
-                                  license_id
-                                  plan
-                                  sha256
-                                  subscription_id
-                                  starts_at
-                                  trial?
-                                  trial_ends_on
-                                  user_count].freeze
+            daily_billable_users_count
+            expires_at
+            license_id
+            plan
+            sha256
+            subscription_id
+            starts_at
+            trial?
+            trial_ends_on
+            user_count].freeze
 
           def initialize(metric_definition)
             super
@@ -35,7 +35,7 @@ module Gitlab
           def value
             return ::License.trial_ends_on if license_attribute == "trial_ends_on"
 
-            return if ::License.current.nil?
+            return unless ::License.current&.license?
 
             return ::License.current.seats if license_attribute == "user_count"
 

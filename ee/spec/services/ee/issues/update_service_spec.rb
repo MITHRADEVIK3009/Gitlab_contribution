@@ -56,6 +56,31 @@ RSpec.describe Issues::UpdateService, feature_category: :team_planning do
       end
     end
 
+    context "when handling status" do
+      let(:status) { build(:work_item_system_defined_status, :wont_do) }
+
+      before do
+        project.add_developer(user)
+        stub_licensed_features(work_item_status: true)
+      end
+
+      context "without status params" do
+        let(:params) { {} }
+
+        it 'creates current_status record' do
+          expect { update_issue(params) }.not_to change { WorkItems::Statuses::CurrentStatus.count }
+        end
+      end
+
+      context "with status params" do
+        let(:params) { { status: status } }
+
+        it 'creates current_status record' do
+          expect { update_issue(params) }.to change { WorkItems::Statuses::CurrentStatus.count }.by(1)
+        end
+      end
+    end
+
     context 'update health_status' do
       before do
         stub_licensed_features(issuable_health_status: true)
@@ -94,7 +119,7 @@ RSpec.describe Issues::UpdateService, feature_category: :team_planning do
       let_it_be(:cadence) { create(:iterations_cadence, group: group) }
 
       before do
-        issue.update!(epic: epic)
+        create(:epic_issue, epic: epic, issue: issue)
       end
 
       context 'updating milestone' do
@@ -405,7 +430,7 @@ RSpec.describe Issues::UpdateService, feature_category: :team_planning do
 
         context 'when issue belongs to the epic already' do
           before do
-            issue.update!(epic: epic)
+            create(:epic_issue, epic: epic, issue: issue)
           end
 
           it 'does not error and keeps the same epic' do
@@ -417,7 +442,7 @@ RSpec.describe Issues::UpdateService, feature_category: :team_planning do
           let_it_be(:epic2) { create(:epic, group: group) }
 
           before do
-            issue.update!(epic: epic2)
+            create(:epic_issue, epic: epic2, issue: issue)
           end
 
           it 'assigns the issue passed to the provided epic' do
@@ -536,7 +561,7 @@ RSpec.describe Issues::UpdateService, feature_category: :team_planning do
 
         context 'when issue belongs to an epic' do
           before do
-            issue.update!(epic: epic)
+            create(:epic_issue, epic: epic, issue: issue)
           end
 
           it 'unassigns the epic' do
@@ -779,7 +804,7 @@ RSpec.describe Issues::UpdateService, feature_category: :team_planning do
       before do
         stub_licensed_features(epics: true)
         group.add_maintainer(user)
-        issue.update!(epic: epic)
+        create(:epic_issue, epic: epic, issue: issue)
       end
 
       let(:epic_issue) { issue.epic_issue }
@@ -942,6 +967,106 @@ RSpec.describe Issues::UpdateService, feature_category: :team_planning do
 
           update_issue(description: "/q")
         end
+      end
+    end
+
+    context 'clone a group level Epic work item' do
+      let_it_be(:work_item_epic) { create(:work_item, :epic_with_legacy_epic, :group_level, namespace: group) }
+      let_it_be(:sub_group) { create(:group, parent: group) }
+      let_it_be(:clone_service_class) { ::WorkItems::DataSync::CloneService }
+
+      before do
+        stub_licensed_features(epics: true)
+        group.add_owner(user)
+        sub_group.add_owner(user)
+      end
+
+      shared_examples 'does not call the clone service' do
+        it do
+          expect(::WorkItems::DataSync::CloneService).not_to receive(:new)
+
+          described_class.new(
+            container: group,
+            current_user: user,
+            params: { target_clone_container: sub_group, clone_with_notes: true }
+          ).execute(work_item_epic)
+        end
+      end
+
+      it 'calls the clone service with the proper issue and group' do
+        expect_next_instance_of(clone_service_class) do |service|
+          expect(service).to receive(:execute).and_call_original
+        end
+
+        new_issue = described_class.new(container: group, current_user: user, params: { target_clone_container: sub_group }).execute(work_item_epic)
+
+        expect(new_issue.namespace).to eq(sub_group)
+        expect(new_issue.title).to eq(work_item_epic.title)
+      end
+
+      context 'when licensed feature epics is not available' do
+        before do
+          stub_licensed_features(epics: false)
+        end
+
+        it_behaves_like 'does not call the clone service'
+      end
+
+      context 'clone an epic with notes' do
+        it 'calls the move service with the proper issue and group' do
+          expect_next_instance_of(clone_service_class) do |service|
+            expect(service).to receive(:execute).and_call_original
+          end
+
+          new_issue = described_class.new(container: group, current_user: user, params: { target_clone_container: sub_group, clone_with_notes: true }).execute(work_item_epic)
+
+          expect(new_issue.namespace).to eq(sub_group)
+          expect(new_issue.title).to eq(work_item_epic.title)
+          expect(new_issue.notes.count).to eq(work_item_epic.notes.count)
+        end
+      end
+    end
+
+    context 'move a group level Epic work item' do
+      let_it_be(:work_item_epic) { create(:work_item, :epic_with_legacy_epic, :group_level, namespace: group) }
+      let_it_be(:sub_group) { create(:group, parent: group) }
+      let_it_be(:move_service_class) { ::WorkItems::DataSync::MoveService }
+
+      before do
+        stub_licensed_features(epics: true)
+        group.add_owner(user)
+        sub_group.add_owner(user)
+      end
+
+      shared_examples 'does not call the move service' do
+        it do
+          expect(::WorkItems::DataSync::MoveService).not_to receive(:new)
+
+          described_class.new(
+            container: group,
+            current_user: user,
+            params: { target_container: sub_group }
+          ).execute(work_item_epic)
+        end
+      end
+
+      it 'calls the move service with the proper issue and group' do
+        expect_next_instance_of(move_service_class) do |service|
+          expect(service).to receive(:execute).and_call_original
+        end
+
+        new_issue = described_class.new(container: group, current_user: user, params: { target_container: sub_group }).execute(work_item_epic)
+
+        expect(new_issue.namespace).to eq(sub_group)
+        expect(new_issue.title).to eq(work_item_epic.title)
+      end
+
+      context "when licensed feature epics is not available" do
+        before do
+          stub_licensed_features(epics: false)
+        end
+
+        it_behaves_like 'does not call the move service'
       end
     end
   end

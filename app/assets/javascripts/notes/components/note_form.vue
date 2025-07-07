@@ -1,12 +1,13 @@
 <script>
 import { GlButton, GlSprintf, GlLink, GlFormCheckbox } from '@gitlab/ui';
-// eslint-disable-next-line no-restricted-imports
-import { mapGetters, mapActions, mapState } from 'vuex';
+import { mapState, mapActions } from 'pinia';
 import { mergeUrlParams } from '~/lib/utils/url_utility';
 import { __ } from '~/locale';
 import glAbilitiesMixin from '~/vue_shared/mixins/gl_abilities_mixin';
 import MarkdownEditor from '~/vue_shared/components/markdown/markdown_editor.vue';
 import { trackSavedUsingEditor } from '~/vue_shared/components/markdown/tracking';
+import { useBatchComments } from '~/batch_comments/store';
+import { useNotes } from '~/notes/store/legacy_notes';
 import eventHub from '../event_hub';
 import issuableStateMixin from '../mixins/issuable_state';
 import resolvable from '../mixins/resolvable';
@@ -134,22 +135,18 @@ export default {
     };
   },
   computed: {
-    ...mapGetters([
+    ...mapState(useNotes, [
       'getDiscussionLastNote',
       'getNoteableData',
-      'getNoteableDataByProp',
       'getNotesDataByProp',
       'getUserDataByProp',
     ]),
-    ...mapState({
-      withBatchComments: (state) => state.batchComments?.withBatchComments,
-    }),
-    ...mapGetters('batchComments', ['hasDrafts']),
+    ...mapState(useBatchComments, ['hasDrafts', 'withBatchComments', 'isMergeRequest']),
     autocompleteDataSources() {
       return gl.GfmAutoComplete?.dataSources;
     },
     showBatchCommentsActions() {
-      return this.withBatchComments && this.noteId === '' && !this.discussion.for_commit;
+      return this.isMergeRequest && this.noteId === '' && !this.discussion.for_commit;
     },
     showResolveDiscussionToggle() {
       if (!this.discussion?.notes) return false;
@@ -192,7 +189,7 @@ export default {
       return null;
     },
     markdownPreviewPath() {
-      const notable = this.getNoteableDataByProp('preview_note_path');
+      const notable = this.getNoteableData.preview_note_path;
 
       const previewSuggestions = this.line && this.diffParams;
       const params = previewSuggestions
@@ -268,7 +265,7 @@ export default {
     this.updatePlaceholder();
   },
   methods: {
-    ...mapActions(['toggleResolveNote']),
+    ...mapActions(useNotes, ['toggleResolveNote']),
     shouldToggleResolved(beforeSubmitDiscussionState) {
       return (
         this.showResolveDiscussionToggle && beforeSubmitDiscussionState !== this.newResolvedState()
@@ -411,7 +408,6 @@ export default {
           :render-markdown-path="markdownPreviewPath"
           :markdown-docs-path="markdownDocsPath"
           :code-suggestions-config="codeSuggestionsConfig"
-          :add-spacing-classes="false"
           :help-page-path="helpPagePath"
           :note="discussionNote"
           :noteable-type="noteableType"
@@ -446,7 +442,7 @@ export default {
           <label>
             <template v-if="discussionResolved">
               <gl-form-checkbox v-model="isUnresolving" class="js-unresolve-checkbox">
-                {{ __('Unresolve thread') }}
+                {{ __('Reopen thread') }}
               </gl-form-checkbox>
             </template>
             <template v-else>

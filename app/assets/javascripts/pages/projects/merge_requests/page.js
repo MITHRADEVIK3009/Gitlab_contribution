@@ -1,7 +1,6 @@
 import Vue from 'vue';
 import VueApollo from 'vue-apollo';
 import initMrNotes from 'ee_else_ce/mr_notes';
-import StickyHeader from '~/merge_requests/components/sticky_header.vue';
 import { start as startCodeReviewMessaging } from '~/code_review/signals';
 import diffsEventHub from '~/diffs/event_hub';
 import { EVT_MR_DIFF_GENERATED } from '~/diffs/constants';
@@ -11,6 +10,7 @@ import { apolloProvider } from '~/graphql_shared/issuable_client';
 import { parseBoolean } from '~/lib/utils/common_utils';
 import { initMrMoreDropdown } from '~/mr_more_dropdown';
 import { pinia } from '~/pinia/instance';
+import ReviewDrawer from '~/batch_comments/components/review_drawer.vue';
 import initShow from './init_merge_request_show';
 import getStateQuery from './queries/get_state.query.graphql';
 
@@ -20,36 +20,10 @@ const tabData = Vue.observable({
   tabs: [],
 });
 
-export function initMrPage() {
-  initMrNotes();
-  initShow(store, pinia);
-  initMrMoreDropdown();
-  startCodeReviewMessaging({ signalBus: diffsEventHub });
-
-  const changesCountBadge = document.querySelector('.js-changes-tab-count');
-  diffsEventHub.$on(EVT_MR_DIFF_GENERATED, (mergeRequestDiffGenerated) => {
-    const { fileCount } = mergeRequestDiffGenerated.diffStatsSummary;
-
-    if (changesCountBadge.textContent === '-') {
-      changesCountBadge.textContent = fileCount;
-
-      const DIFF_TAB_INDEX = 3;
-      const diffTab = tabData.tabs ? tabData.tabs[tabData.tabs.length - 1] : [];
-
-      const hasDiffTab = diffTab?.length >= DIFF_TAB_INDEX + 1;
-      if (hasDiffTab) {
-        diffTab[DIFF_TAB_INDEX] = fileCount;
-      }
-    }
-  });
-}
-
-requestIdleCallback(() => {
-  initSidebarBundle(store, pinia);
-
+const initMrStickyHeader = () => {
   const el = document.getElementById('js-merge-sticky-header');
 
-  if (el) {
+  if (el && !CSS.supports('container-type: scroll-state')) {
     const { data } = el.dataset;
 
     let parsedData;
@@ -81,6 +55,9 @@ requestIdleCallback(() => {
       store,
       pinia,
       apolloProvider,
+      components: {
+        StickyHeader: () => import('~/merge_requests/components/sticky_header.vue'),
+      },
       provide: {
         query: getStateQuery,
         iid,
@@ -92,7 +69,7 @@ requestIdleCallback(() => {
         sourceProjectPath,
       },
       render(h) {
-        return h(StickyHeader, {
+        return h('sticky-header', {
           props: {
             tabs: tabData.tabs,
             isImported: parseBoolean(imported),
@@ -101,4 +78,55 @@ requestIdleCallback(() => {
       },
     });
   }
-});
+};
+
+const initReviewDrawer = () => {
+  // Review drawer has to be located outside the MR sticky/non-sticky header
+  // Otherwise it will disappear when header switches between sticky/non-sticky components
+  const el = document.querySelector('#js-review-drawer');
+
+  // eslint-disable-next-line no-new
+  new Vue({
+    el,
+    pinia,
+    store,
+    apolloProvider,
+    provide: {
+      newCommentTemplatePaths: JSON.parse(el.dataset.newCommentTemplatePaths),
+      canSummarize: parseBoolean(el.dataset.canSummarize),
+    },
+    render(h) {
+      return h(ReviewDrawer);
+    },
+  });
+};
+
+export function initMrPage(createRapidDiffsApp) {
+  initMrNotes(createRapidDiffsApp);
+  initShow(store, pinia);
+  initMrMoreDropdown();
+  startCodeReviewMessaging({ signalBus: diffsEventHub });
+
+  const changesCountBadge = document.querySelector('.js-changes-tab-count');
+  diffsEventHub.$on(EVT_MR_DIFF_GENERATED, (mergeRequestDiffGenerated) => {
+    const { fileCount } = mergeRequestDiffGenerated.diffStatsSummary;
+
+    if (changesCountBadge.textContent === '-') {
+      changesCountBadge.textContent = fileCount;
+
+      const DIFF_TAB_INDEX = 3;
+      const diffTab = tabData.tabs ? tabData.tabs[tabData.tabs.length - 1] : [];
+
+      const hasDiffTab = diffTab?.length >= DIFF_TAB_INDEX + 1;
+      if (hasDiffTab) {
+        diffTab[DIFF_TAB_INDEX] = fileCount;
+      }
+    }
+  });
+
+  requestIdleCallback(() => {
+    initSidebarBundle(store, pinia);
+    initMrStickyHeader();
+    initReviewDrawer();
+  });
+}

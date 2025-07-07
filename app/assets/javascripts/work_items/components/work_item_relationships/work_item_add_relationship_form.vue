@@ -10,8 +10,6 @@ import {
   LINK_ITEM_FORM_HEADER_LABEL,
   LINKED_ITEM_TYPE_VALUE,
   MAX_WORK_ITEMS,
-  I18N_MAX_WORK_ITEMS_ERROR_MESSAGE,
-  I18N_MAX_WORK_ITEMS_NOTE_LABEL,
 } from '../../constants';
 
 export default {
@@ -53,6 +51,11 @@ export default {
       type: Array,
       required: false,
       default: () => [],
+    },
+    hasBlockedWorkItemsFeature: {
+      type: Boolean,
+      required: true,
+      default: false,
     },
   },
   data() {
@@ -175,8 +178,6 @@ export default {
     addLinkedItemErrorMessage: s__(
       'WorkItem|Something went wrong when trying to link a item. Please try again.',
     ),
-    maxItemsNoteLabel: I18N_MAX_WORK_ITEMS_NOTE_LABEL,
-    maxItemsErrorMessage: I18N_MAX_WORK_ITEMS_ERROR_MESSAGE,
   },
 };
 </script>
@@ -186,22 +187,24 @@ export default {
     <gl-alert v-if="error" variant="danger" class="gl-mb-3" @dismiss="unsetError">
       {{ error }}
     </gl-alert>
-    <gl-form-group
-      :label="linkItemFormHeaderLabel"
-      label-for="linked-item-type-radio"
-      label-class="label-bold"
-      class="gl-mb-3"
-    >
-      <gl-form-radio-group
-        id="linked-item-type-radio"
-        v-model="linkedItemType"
-        :options="linkedItemTypes"
-        :checked="linkedItemType"
-      />
-    </gl-form-group>
-    <p class="gl-mb-2 gl-font-bold">
-      {{ $options.i18n.linkItemInputLabel }}
-    </p>
+    <template v-if="hasBlockedWorkItemsFeature">
+      <gl-form-group
+        :label="linkItemFormHeaderLabel"
+        label-for="linked-item-type-radio"
+        label-class="label-bold"
+        class="gl-mb-3"
+      >
+        <gl-form-radio-group
+          id="linked-item-type-radio"
+          v-model="linkedItemType"
+          :options="linkedItemTypes"
+          :checked="linkedItemType"
+        />
+      </gl-form-group>
+      <p class="gl-mb-2 gl-font-bold">
+        {{ $options.i18n.linkItemInputLabel }}
+      </p>
+    </template>
     <div class="gl-mb-5">
       <work-item-token-input
         v-model="workItemsToAdd"
@@ -215,10 +218,10 @@ export default {
         @searching="searchInProgress = $event"
       />
       <div v-if="errorMessage" class="gl-mb-2 gl-text-danger">
-        {{ $options.i18n.maxItemsErrorMessage }}
+        {{ s__('WorkItem|Only 10 items can be added at a time.') }}
       </div>
       <div v-if="!errorMessage" data-testid="max-work-item-note" class="gl-text-subtle">
-        {{ $options.i18n.maxItemsNoteLabel }}
+        {{ s__('WorkItem|Add up to 10 items at a time.') }}
       </div>
       <div
         v-if="showWorkItemsToAddInvalidMessage"

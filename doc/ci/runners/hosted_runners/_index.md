@@ -5,9 +5,12 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 title: GitLab-hosted runners
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Dedicated
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Dedicated
+
+{{< /details >}}
 
 Use GitLab-hosted runners to run your CI/CD jobs on GitLab.com and GitLab Dedicated.
 These runners can build, test, and deploy applications on different environments.
@@ -16,8 +19,11 @@ To create and register your own runners, see [self-managed runners](https://docs
 
 ## Hosted runners for GitLab.com
 
-DETAILS:
-**Offering:** GitLab.com
+{{< details >}}
+
+- Offering: GitLab.com
+
+{{< /details >}}
 
 These runners are fully integrated with GitLab.com and are enabled by default for all projects, with no configuration required.
 Your jobs can run on:
@@ -37,8 +43,11 @@ When you use hosted runners:
   This means that the available free disk space for your jobs to use is reduced.
 - [Untagged](../../yaml/_index.md#tags) jobs run on the `small` Linux x86-64 runner.
 
-NOTE:
+{{< alert type="note" >}}
+
 Jobs handled by hosted runners on GitLab.com time out after 3 hours, regardless of the timeout configured in a project.
+
+{{< /alert >}}
 
 ### Security of hosted runners for GitLab.com
 
@@ -56,7 +65,7 @@ Hosted runners for GitLab.com are configured as such:
 
 The following graphic shows the architecture diagram of hosted runners for GitLab.com
 
-![Hosted runners for GitLab.com architecture](../img/gitlab-hosted_runners_architecture_v17_0.png)
+![Hosted runners for GitLab.com architecture](img/gitlab-hosted_runners_architecture_v17_0.png)
 
 For more information on how runners are authenticating and executing the job payload, see [Runner Execution Flow](https://docs.gitlab.com/runner#runner-execution-flow).
 
@@ -65,7 +74,7 @@ For more information on how runners are authenticating and executing the job pay
 In addition to isolating runners on the network, each ephemeral runner VM only serves a single job and is deleted straight after the job execution.
 In the following example, three jobs are executed in a project's pipeline. Each of these jobs runs in a dedicated ephemeral VM.
 
-![Job isolation](../img/build_isolation_v17_9.png)
+![Job isolation](img/build_isolation_v17_9.png)
 
 The build job ran on `runner-ns46nmmj-project-43717858`, test job on `f131a6a2runner-new2m-od-project-43717858` and deploy job on `runner-tmand5m-project-43717858`.
 
@@ -76,7 +85,7 @@ For more information about the security of hosted runners for GitLab.com, see:
 
 - [Google Cloud Infrastructure Security Design Overview whitepaper](https://cloud.google.com/docs/security/infrastructure/design/resources/google_infrastructure_whitepaper_fa.pdf)
 - [GitLab Trust Center](https://about.gitlab.com/security/)
-- [GitLab Security Compliance Controls](https://handbook.gitlab.com/handbook/security/security-assurance/security-compliance/sec-controls/)
+- GitLab Security Compliance Controls
 
 ### Caching on hosted runners for GitLab.com
 
@@ -92,7 +101,7 @@ For more information about how caching works, see [Architecture diagram of hoste
 Jobs that run on hosted runners for GitLab.com consume [compute minutes](../../pipelines/compute_minutes.md) allocated to your namespace.
 The number of minutes you can use on these runners depends on the included compute minutes in your [subscription plan](https://about.gitlab.com/pricing/) or [additionally purchased compute minutes](../../../subscriptions/gitlab_com/compute_minutes.md).
 
-For more information about the cost factor applied to the machine type based on size, see [cost factor](../../pipelines/compute_minutes.md#gitlab-hosted-runner-cost-factors).
+For more information about the cost factor applied to the machine type based on size, see [cost factor](../../pipelines/compute_minutes.md#cost-factors-of-hosted-runners-for-gitlabcom).
 
 ### SLO & Release cycle for hosted runners for GitLab.com
 
@@ -103,8 +112,11 @@ You can find all GitLab Runner breaking changes under [Deprecations and removals
 
 ## Hosted runners for GitLab community contributions
 
-DETAILS:
-**Offering:** GitLab.com
+{{< details >}}
+
+- Offering: GitLab.com
+
+{{< /details >}}
 
 If you want to [contribute to GitLab](https://about.gitlab.com/community/contribute/), jobs are picked up by the
 `gitlab-shared-runners-manager-X.gitlab.com` fleet of runners, dedicated for GitLab projects and related community forks.
@@ -116,8 +128,11 @@ As we want to encourage people to contribute, these runners are free of charge.
 
 ## Hosted runners for GitLab Dedicated
 
-DETAILS:
-**Offering:** GitLab Dedicated
+{{< details >}}
+
+- Offering: GitLab Dedicated
+
+{{< /details >}}
 
 Hosted runners for GitLab Dedicated are created on demand and are fully integrated with your GitLab Dedicated instance.
 For more information, see [hosted runners for GitLab Dedicated](../../../administration/dedicated/hosted_runners.md).
@@ -146,5 +161,9 @@ Jobs that run on generally available images are covered by the defined service-l
 ### Deprecated
 
 A maximum of two generally available images are supported at a time. After a new generally available image is released,
-the oldest generally available image becomes deprecated. A deprecated image is no longer updated and is deleted after 3 months
-in accordance with the [deprecation guidelines](../../../development/deprecation_guidelines/_index.md).
+the oldest generally available image becomes deprecated. A deprecated image is no longer updated and is deleted after 3 months.
+
+## Usage data
+
+You can [view an estimate](../../pipelines/dedicated_hosted_runner_compute_minutes.md) of
+GitLab-hosted Runner usage of Compute minutes on GitLab Dedicated.

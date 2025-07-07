@@ -5,23 +5,31 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 title: MLflow client compatibility
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
 
-> - [Introduced](https://gitlab.com/groups/gitlab-org/-/epics/8560) in GitLab 15.11.
-> - [Generally available](https://gitlab.com/groups/gitlab-org/-/epics/9341) in GitLab 17.8.
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
+
+{{< history >}}
+
+- [Introduced](https://gitlab.com/groups/gitlab-org/-/epics/8560) in GitLab 15.11.
+- [Generally available](https://gitlab.com/groups/gitlab-org/-/epics/9341) in GitLab 17.8.
+
+{{< /history >}}
 
 [MLflow](https://mlflow.org/) is a popular open source tool for Machine Learning experiment tracking.
-GitLab [Model experiment tracking](index.md) and GitLab
-[Model registry](../model_registry/index.md) are compatible with the MLflow client. The setup requires minimal changes to existing code.
-
-GitLab plays the role of a MLflow server. Running `mlflow server` is not necessary.
+GitLab [Model experiment tracking](_index.md) and GitLab
+[Model registry](../model_registry/_index.md) are compatible with the MLflow client. The setup requires minimal changes to existing code.
 
 ## Enable MLflow client integration
 
 Prerequisites:
 
+- A GitLab-compatible Python client:
+  - Recommended: The [GitLab MLOps Python client](https://gitlab.com/gitlab-org/modelops/mlops/gitlab-mlops).
+  - Another option is the MLflow client version. The MLflow client is [compatible with GitLab](https://gitlab.com/gitlab-org/modelops/mlops/mlflow-compatibility-qa).
 - A [personal](../../../profile/personal_access_tokens.md), [project](../../settings/project_access_tokens.md), or [group](../../../group/settings/group_access_tokens.md) access token with at least the Developer role and the `api` scope.
 - The project ID. To find the project ID:
   1. On the left sidebar, select **Search or go to** and find your project.
@@ -40,7 +48,7 @@ To use MLflow client compatibility from a local environment:
 1. If the training code contains the call to `mlflow.set_tracking_uri()`, remove it.
 
 In the model registry, you can copy the tracking URI from the overflow menu in the top right
-by selecting the vertical ellipsis (**{ellipsis_v}**).
+by selecting the vertical ellipsis ({{< icon name="ellipsis_v" >}}).
 
 ## Model experiments
 
@@ -130,13 +138,40 @@ with mlflow.start_run():
     model.fit(X_train, y_train)
 
     # Log the model using MLflow sklearn mode flavour
-    mlflow.sklearn.log_model(model, artifact_path="model")
+    mlflow.sklearn.log_model(model, artifact_path="")
+```
+
+### Loading a run
+
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/509595) in GitLab 17.9.
+
+{{< /history >}}
+
+You can load a run from the GitLab model registry to, for example, make predictions.
+
+```python
+import mlflow
+import mlflow.pyfunc
+
+run_id = "<your_run_id>"
+download_path = "models"  # Local folder to download to
+
+mlflow.pyfunc.load_model(f"runs:/{run_id}/", dst_path=download_path)
+
+sample_input = [[1,0,3,4],[2,0,1,2]]
+model.predict(data=sample_input)
 ```
 
 ### Associating a run to a CI/CD job
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/119454) in GitLab 16.1.
-> - [Changed](https://gitlab.com/groups/gitlab-org/-/epics/9423) to beta in GitLab 17.1.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/119454) in GitLab 16.1.
+- [Changed](https://gitlab.com/groups/gitlab-org/-/epics/9423) to beta in GitLab 17.1.
+
+{{< /history >}}
 
 If your training code is being run from a CI/CD job, GitLab can use that information to enhance
 run metadata. To associate a run to a CI/CD job:
@@ -308,7 +343,7 @@ from mlflow import MlflowClient
 
 client = MlflowClient()
 model_name = '<your_model_name>'
-version = '<your_version'  # e.g. '1.0.0'
+version = '<your_version'  # for example: '1.0.0'
 
 # Alternatively search the version
 version = mlflow.search_registered_models(filter_string="name='{model_name}'")[0].latest_versions[0].version
@@ -340,6 +375,8 @@ client.log_metric(run_id, '<metric_name>', '<metric_value>')
 client.log_param(run_id, '<param_name>', '<param_value>')
 client.log_batch(run_id, metric_list, param_list, tag_list)
 ```
+
+Because each file has a size limit of 5 GB, you must partition larger models.
 
 #### Logging artifacts to a model version
 
@@ -386,8 +423,7 @@ if os.getenv('GITLAB_CI'):
 
 ## Supported MLflow client methods and caveats
 
-GitLab supports these methods from the MLflow client. Other methods might be supported but were not
-tested. More information can be found in the [MLflow Documentation](https://www.mlflow.org/docs/1.28.0/python_api/mlflow.html). The MlflowClient counterparts
+GitLab supports the following methods from the MLflow client. More information can be found in the [MLflow Documentation](https://mlflow.org/docs/latest/index.html). The MlflowClient counterparts
 of the methods below are also supported with the same caveats.
 
 | Method                   | Supported       | Version Added | Comments                                                                                     |
@@ -419,6 +455,8 @@ of the methods below are also supported with the same caveats.
 | `update_run`             | Yes             | 15.11         |                                                                                              |
 | `log_model`              | Partial         | 15.11         | (15.11) Saves the artifacts, but not the model data. `artifact_path` must be empty.          |
 | `load_model`             | Yes             | 17.5          |                                                                                              |
+| `download_artifacts`     | Yes             | 17.9          |                                                                                              |
+| `list_artifacts`         | Yes             | 17.9          |                                                                                              |
 
 Other MLflowClient methods:
 
@@ -437,6 +475,5 @@ Other MLflowClient methods:
 
 ## Known issues
 
-- The API GitLab supports is the one defined at MLflow version 2.7.1.
-- MLflow client methods not listed above are not supported.
+- MLflow client methods not listed in [supported methods](#supported-mlflow-client-methods-and-caveats) might still work but have not been tested.
 - During creation of experiments and runs, ExperimentTags are stored, even though they are not displayed.

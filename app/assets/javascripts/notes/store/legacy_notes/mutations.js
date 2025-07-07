@@ -1,7 +1,7 @@
 import { isEqual } from 'lodash';
 import { STATUS_CLOSED, STATUS_REOPENED } from '~/issues/constants';
 import { isInMRPage } from '~/lib/utils/common_utils';
-import { uuids } from '~/lib/utils/uuids';
+import createState from '~/notes/stores/state';
 import * as constants from '../../constants';
 import * as types from '../../stores/mutation_types';
 import * as utils from '../../stores/utils';
@@ -38,11 +38,10 @@ export default {
         discussion.truncated_diff_lines = utils.prepareDiffLines(discussion.truncated_diff_lines);
       }
 
-      // note.base_discussion = undefined; // No point keeping a reference to this
-      delete note.base_discussion;
-      discussion.notes = [note];
+      const notes = [{ ...note }];
+      delete notes[0].base_discussion;
 
-      this.discussions.push(discussion);
+      this.discussions.push({ ...discussion, notes });
     }
   },
 
@@ -182,15 +181,8 @@ export default {
   },
 
   [types.SHOW_PLACEHOLDER_NOTE](data) {
-    let notesArr = this.discussions;
-
-    const existingDiscussion = utils.findNoteObjectById(notesArr, data.replyId);
-    if (existingDiscussion) {
-      notesArr = existingDiscussion.notes;
-    }
-
-    notesArr.push({
-      id: uuids()[0],
+    const placeholder = {
+      id: data.id,
       individual_note: true,
       isPlaceholderNote: true,
       placeholderType: data.isSystemNote ? constants.SYSTEM_NOTE : constants.NOTE,
@@ -199,7 +191,14 @@ export default {
           body: data.noteBody,
         },
       ],
-    });
+    };
+
+    const existingDiscussion = utils.findNoteObjectById(this.discussions, data.replyId);
+    if (existingDiscussion) {
+      existingDiscussion.notes = [...existingDiscussion.notes, placeholder];
+    } else {
+      this.discussions.push(placeholder);
+    }
   },
 
   [types.TOGGLE_AWARD](data) {
@@ -451,5 +450,8 @@ export default {
   },
   [types.SET_MERGE_REQUEST_FILTERS](value) {
     this.mergeRequestFilters = value;
+  },
+  reset() {
+    Object.assign(this, createState());
   },
 };

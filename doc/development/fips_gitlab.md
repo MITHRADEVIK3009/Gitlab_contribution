@@ -1,7 +1,7 @@
 ---
 stage: Create
 group: Source Code
-info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/ee/development/development_processes.html#development-guidelines-review.
+info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/development/development_processes/#development-guidelines-review.
 title: FIPS 140-2 and 140-3
 ---
 
@@ -9,8 +9,8 @@ FIPS is short for "Federal Information Processing Standard", which defines certa
 module is set of hardware, software, and/or firmware that implements approved security functions (including cryptographic algorithms and key generation)
 and is contained within a cryptographic boundary.
 
-At GitLab, a cryptographic module almost always referrs to an embedded software component of another product or package release and is specific to a particular
-version of a binary. For example, a particular version of Ubuntu Kernel Crypto API cryptographic module or the OpenSSL project's FIPS Provider. 
+At GitLab, a cryptographic module almost always refers to an embedded software component of another product or package release and is specific to a particular
+version of a binary. For example, a particular version of Ubuntu Kernel Crypto API cryptographic module or the OpenSSL project's FIPS Provider.
 
 A module is validated after it completes testing by a NIST-certified laboratory and has an active certificate listed in the
 [Cryptographic Module Validation Program](https://csrc.nist.gov/projects/cryptographic-module-validation-program). A cryptographic module must be compiled,
@@ -35,7 +35,7 @@ with obtaining validation for a new version means it is impractical to consisten
 
 - Use of validated modules.
 - The timely mitigation of vulnerabilities.
- 
+
 The regulatory environment and policymaking in this area is dynamic and requires close monitoring by GitLab.
 
 ## Terms to avoid
@@ -54,7 +54,7 @@ These phases are used extensively at GitLab and among software providers. Howeve
 The following [official terms and phrases](https://csrc.nist.gov/Projects/cryptographic-module-validation-program/use-of-fips-140-2-logo-and-phrases) are approved for use by the CMVP.
 
 - "FIPS 140-2 Validated" or "FIPS-validated" when referring to cryptographic modules that have a CMVP certificate and number.
-- "FIPS 140-2 Inside" or "FIPS inside" when referring to a product that embeds FIPS-validated modules, such as GitLab, a GitLab software component, or GitLab-distributed software. If a product has a FIPS 140-2 module internal to the product and uses a FIPS official logo, "FIPS 140-2 Inside" and the certificate number must also accompany the logo. 
+- "FIPS 140-2 Inside" or "FIPS inside" when referring to a product that embeds FIPS-validated modules, such as GitLab, a GitLab software component, or GitLab-distributed software. If a product has a FIPS 140-2 module internal to the product and uses a FIPS official logo, "FIPS 140-2 Inside" and the certificate number must also accompany the logo.
 - "CMVP-approved security functions" or "FIPS-approved algorithms": While technically the latter is not an official phrase, it communicates the same thing and provides additional context to those who are unfamiliar with NIST terminology. This is referring to [NIST SP 800-140C](https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-140Cr2.pdf) which specifies the CMVP-approved cryptographic algorithms and their authorized use cases.
 
 ## GitLab implementation of FIPS 140
@@ -91,7 +91,7 @@ module selection per CSP10 is as follows:
 Third party assessment organizations (3PAOs) validate the use of a FIPS-validated CM by:
 
 1. Checking the certificate number.
-1. Validating that the CM is configured in an approved mode and only uses algorithms listed as approved in the CM’s security policy.
+1. Validating that the CM is configured in an approved mode and only uses algorithms listed as approved in the CM's security policy.
 
 GitLab also does internal continuous monitoring and, in the past, has contracted independent auditors to audit our software against the FIPS 140 standard.
 Results are available in the Trust Center.
@@ -109,24 +109,25 @@ Some GitLab features may not work when FIPS mode is enabled. The following featu
 are known to not work in FIPS mode. However, there may be additional features not
 listed here that also do not work properly in FIPS mode:
 
-- [Container Scanning](../user/application_security/container_scanning/index.md) support for scanning images in repositories that require authentication.
+- [Container Scanning](../user/application_security/container_scanning/_index.md) support for scanning images in repositories that require authentication.
 - [Code Quality](../ci/testing/code_quality.md) does not support operating in FIPS-compliant mode.
-- [Dependency scanning](../user/application_security/dependency_scanning/index.md) support for Gradle.
-- [Solutions for vulnerabilities](../user/application_security/vulnerabilities/index.md#resolve-a-vulnerability)
+- [Dependency scanning](../user/application_security/dependency_scanning/_index.md) support for Gradle.
+- [Solutions for vulnerabilities](../user/application_security/vulnerabilities/_index.md#resolve-a-vulnerability)
   for yarn projects.
-- [Static Application Security Testing (SAST)](../user/application_security/sast/index.md)
-  supports a reduced set of [analyzers](../user/application_security/sast/index.md#fips-enabled-images)
+- [Static Application Security Testing (SAST)](../user/application_security/sast/_index.md)
+  supports a reduced set of [analyzers](../user/application_security/sast/_index.md#fips-enabled-images)
   when operating in FIPS-compliant mode.
 - [Operational Container Scanning](../user/clusters/agent/vulnerabilities.md).
 
 Additionally, these package repositories are disabled in FIPS mode:
 
-- [Conan package repository](../user/packages/conan_repository/index.md).
-- [Debian package repository](../user/packages/debian_repository/index.md).
+- [Conan 1 package repository](../user/packages/conan_1_repository/_index.md).
+- [Conan 2 package repository](../user/packages/conan_2_repository/_index.md).
+- [Debian package repository](../user/packages/debian_repository/_index.md).
 
 ### Development guidelines
 
-Please refer to the information above and the GitLab [Cryptography Standard](https://handbook.gitlab.com/handbook/security/cryptographic-standard/). Reach out
+For more information, refer to the information above and see the [GitLab Cryptography Standard](https://handbook.gitlab.com/handbook/security/cryptographic-standard/). Reach out
 to `#sec-assurance` with questions or open an MR if something needs to be clarified.
 
 Here are some guidelines for developing GitLab FIPS-approved software:
@@ -268,13 +269,13 @@ Charts variables:
 ```yaml
 all:
   vars:
-    ...
+    # ...
     gitlab_charts_custom_config_file: '/path/to/gitlab-environment-toolkit/ansible/environments/gitlab-10k/inventory/charts.yml'
 ```
 
 Now create `charts.yml` in the location specified above and specify tags with a `-fips` suffix.
 
-See our [Charts documentation on FIPS](https://docs.gitlab.com/charts/advanced/fips/index.html) for more details, including
+See our [Charts documentation on FIPS](https://docs.gitlab.com/charts/advanced/fips/) for more details, including
 an [example values file](https://gitlab.com/gitlab-org/charts/gitlab/blob/master/examples/fips/values.yaml) as a reference.
 
 You can also use release tags, but the versioning is tricky because each
@@ -336,7 +337,7 @@ You can find more information on FIPS performance benchmarking in the following 
 ## Setting up a FIPS-enabled development environment
 
 The simplest approach is to set up a virtual machine running
-[Red Hat Enterprise Linux 8](https://access.redhat.com/documentation/en-us/red_hat_enterprise_linux/8/html/security_hardening/using-the-system-wide-cryptographic-policies_security-hardening#switching-the-system-to-fips-mode_using-the-system-wide-cryptographic-policies).
+[Red Hat Enterprise Linux 8](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/8/html/security_hardening/using-the-system-wide-cryptographic-policies_security-hardening#switching-the-system-to-fips-mode_using-the-system-wide-cryptographic-policies).
 
 Red Hat provide free licenses to developers, and permit the CD image to be
 downloaded from the [Red Hat developer's portal](https://developers.redhat.com).
@@ -398,9 +399,9 @@ for builds of the Omnibus GitLab which are built with FIPS compliance.
 These GitLab builds are compiled to use the system OpenSSL, instead of
 the Omnibus-embedded version of OpenSSL. These packages are built for:
 
-- RHEL 8 (and compatible)
-- AmazonLinux 2
-- Ubuntu
+- RHEL 8 and 9 (and compatible)
+- AmazonLinux 2 and 2023
+- Ubuntu 20.04
 
 These are [consumed by the GitLab Environment Toolkit](#install-gitlab-with-fips-compliance) (GET).
 
@@ -426,7 +427,7 @@ system for which FIPS Linux packages are available.
 ### Nightly Omnibus FIPS builds
 
 The Distribution team has created [nightly FIPS Omnibus builds](https://packages.gitlab.com/gitlab/nightly-fips-builds),
-which can be used for *testing* purposes. These should never be used for production environments.
+which can be used for testing purposes. These should never be used for production environments.
 
 ## Runner
 
@@ -547,7 +548,7 @@ The Cloud Native GitLab CI pipeline generates images using several base images:
 
 UBI images ship with the same OpenSSL package as those used by
 RHEL. This makes it possible to build FIPS-compliant binaries without
-needing RHEL. RHEL 8.2 ships a [FIPS-validated OpenSSL](https://access.redhat.com/articles/compliance_activities_and_gov_standards), but 8.5 is in
+needing RHEL. RHEL 8.2 ships a [FIPS-validated OpenSSL](https://access.redhat.com/compliance/fips), but 8.5 is in
 review for FIPS validation.
 
 [This merge request](https://gitlab.com/gitlab-org/build/CNG/-/merge_requests/981)
@@ -560,7 +561,7 @@ the `webservice` container has the following tags:
 
 #### Base images for FIPS Builds
 
-- Current: [UBI 9.5 Micro](https://gitlab.com/gitlab-org/build/CNG/-/blob/master/ci_files/variables.yml?ref_type=heads#L4)
+- Current: [UBI 9.6 Micro](https://gitlab.com/gitlab-org/build/CNG/-/blob/master/ci_files/variables.yml?ref_type=heads#L4)
 
 ### Testing merge requests with a FIPS pipeline
 
@@ -568,6 +569,6 @@ Merge requests that can trigger Package and QA, can trigger a FIPS package and a
 Reference Architecture test pipeline. The base image used for the trigger is
 Ubuntu 20.04 FIPS:
 
-1. Trigger `e2e:test-on-omnibus` job, if not already triggered.
+1. Trigger `e2e:test-on-omnibus-ee` job, if not already triggered.
 1. On the `gitlab-omnibus-mirror` child pipeline, manually trigger `Trigger:package:fips`.
 1. When the package job is complete, manually trigger the `RAT:FIPS` job.

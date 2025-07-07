@@ -25,7 +25,7 @@ module QA
         # @return [Hash]
         RUNTIME_COEFFICIENT = {
           test_on_cng: 0.7, # cng supports parallel_tests, so less jobs are needed to retain target runtime
-          test_on_gdk: 1.0,
+          test_on_gdk: 0.8, # gdk supports parallel_tests but is in general slower than other environments
           test_on_omnibus: 1.0,
           test_on_omnibus_nightly: 1.0
         }.freeze
@@ -154,11 +154,10 @@ module QA
         # @return [String]
         def variables_section
           @pipeline_variables ||= "variables:\n".then do |variables|
-            qa_cache_digest = Digest::MD5.file("Gemfile.lock").hexdigest # rubocop:disable Fips/MD5 -- CI specific digest does not require FIPS compliance
             ruby_version = File.read(File.join(project_root, ".ruby-version")).strip
             vars = {
+              "RUBY_VERSION" => ENV["RUBY_VERSION"] || ruby_version,
               "GITLAB_SEMVER_VERSION" => File.read(File.join(project_root, "VERSION")),
-              "GITLAB_QA_CACHE_KEY" => "qa-e2e-ruby-#{ENV['RUBY_VERSION'] || ruby_version}-#{qa_cache_digest}",
               "FEATURE_FLAGS" => env["QA_FEATURE_FLAGS"],
               # QA_SUITES is only used by test-on-omnibus due to pipeline being reusable in external projects
               "QA_SUITES" => executable_qa_suites,

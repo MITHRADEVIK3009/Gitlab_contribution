@@ -9,7 +9,9 @@ RSpec.describe ComplianceManagement::ComplianceFramework::ComplianceRequirements
     create(:compliance_requirement, framework: create(:compliance_framework, namespace: namespace))
   end
 
-  let_it_be(:control) { create(:compliance_requirements_control, compliance_requirement: requirement) }
+  let_it_be(:control) do
+    create(:compliance_requirements_control, :minimum_approvals_required_2, compliance_requirement: requirement)
+  end
 
   let_it_be(:owner) { create(:user, owner_of: namespace) }
   let_it_be(:maintainer) { create(:user) }
@@ -17,14 +19,14 @@ RSpec.describe ComplianceManagement::ComplianceFramework::ComplianceRequirements
   let_it_be(:control_expression) do
     {
       operator: "=",
-      field: "project_visibility",
-      value: 'private'
+      field: "project_visibility_not_internal",
+      value: true
     }.to_json
   end
 
   let_it_be(:old_control_expression) do
     {
-      operator: "=",
+      operator: ">=",
       field: "minimum_approvals_required",
       value: 2
     }.to_json
@@ -97,20 +99,17 @@ RSpec.describe ComplianceManagement::ComplianceFramework::ComplianceRequirements
             expression: control_expression
           }
 
-          result = service.execute
+          service.execute
 
           old_values.each do |attribute, old_value|
-            expected_event_hash = {
-              name: 'updated_compliance_requirement_control',
-              author: owner,
-              scope: control.namespace,
-              target: result.payload[:control],
-              message: "Changed compliance requirement control's #{attribute} " \
-                "from '#{old_value}' to '#{new_values[attribute]}'"
-            }
-
             expect(::Gitlab::Audit::Auditor).to have_received(:audit).with(
-              expected_event_hash
+              hash_including(
+                name: 'updated_compliance_requirement_control',
+                author: owner,
+                scope: control.namespace,
+                message: "Changed compliance requirement control's #{attribute} " \
+                  "from '#{old_value}' to '#{new_values[attribute]}'"
+              )
             )
           end
         end
@@ -140,6 +139,38 @@ RSpec.describe ComplianceManagement::ComplianceFramework::ComplianceRequirements
       let(:current_user) { maintainer }
 
       it_behaves_like 'unsuccessful update', 'Not permitted to update requirement control'
+    end
+
+    context 'when updating secret_token' do
+      let(:old_token) { 'old_secret_token' }
+      let(:new_token) { 'new_secret_token' }
+
+      before do
+        control.update!(secret_token: old_token)
+      end
+
+      it 'does not include token values in audit log' do
+        expect(::Gitlab::Audit::Auditor).to receive(:audit).with(
+          hash_including(message: "Changed compliance requirement control's secret token")
+        )
+
+        described_class::SENSITIVE_ATTRIBUTES.each do |attribute|
+          sensitive_value = control.public_send(attribute)
+          next if sensitive_value.nil?
+
+          expect(::Gitlab::Audit::Auditor).not_to receive(:audit).with(
+            hash_including(
+              message: include(sensitive_value)
+            )
+          )
+        end
+
+        described_class.new(
+          control: control,
+          params: { secret_token: new_token },
+          current_user: owner
+        ).execute
+      end
     end
   end
 end

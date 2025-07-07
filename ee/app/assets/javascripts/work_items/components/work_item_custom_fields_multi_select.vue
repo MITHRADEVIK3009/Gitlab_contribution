@@ -1,21 +1,33 @@
 <script>
-import { GlTruncate, GlTooltipDirective } from '@gitlab/ui';
+import { GlTooltipDirective, GlLink } from '@gitlab/ui';
 import fuzzaldrinPlus from 'fuzzaldrin-plus';
-import { difference } from 'lodash';
-import { __, sprintf } from '~/locale';
-import { formatSelectOptionForCustomField } from '~/work_items/utils';
-import { CUSTOM_FIELDS_TYPE_MULTI_SELECT } from '~/work_items/constants';
+import { s__, __, sprintf } from '~/locale';
+import { getIdFromGraphQLId } from '~/graphql_shared/utils';
+import { formatSelectOptionForCustomField, newWorkItemId } from '~/work_items/utils';
+import * as Sentry from '~/sentry/sentry_browser_wrapper';
+import {
+  CUSTOM_FIELDS_TYPE_MULTI_SELECT,
+  I18N_WORK_ITEM_ERROR_UPDATING,
+  NAME_TO_TEXT_LOWERCASE_MAP,
+} from '~/work_items/constants';
+import updateWorkItemCustomFieldsMutation from 'ee/work_items/graphql/update_work_item_custom_fields.mutation.graphql';
+import customFieldSelectOptionsQuery from 'ee/work_items/graphql/work_item_custom_field_select_options.query.graphql';
 import WorkItemSidebarDropdownWidget from '~/work_items/components/shared/work_item_sidebar_dropdown_widget.vue';
 
 export default {
   components: {
-    GlTruncate,
     WorkItemSidebarDropdownWidget,
+    GlLink,
   },
   directives: {
     GlTooltip: GlTooltipDirective,
   },
+  inject: ['issuesListPath'],
   props: {
+    workItemId: {
+      type: String,
+      required: true,
+    },
     workItemType: {
       type: String,
       required: false,
@@ -29,43 +41,39 @@ export default {
     customField: {
       type: Object,
       required: true,
-      validator: (customField) => {
-        return (
-          customField.customField?.fieldType === CUSTOM_FIELDS_TYPE_MULTI_SELECT &&
-          (customField.selectedOptions === null || Array.isArray(customField.selectedOptions))
-        );
-      },
+    },
+    fullPath: {
+      type: String,
+      required: true,
     },
   },
   data() {
     return {
+      selectOptions: [],
       searchTerm: '',
       searchStarted: false,
       isUpdating: false,
-      addOptionsValues: [],
-      removeOptionsValues: [],
-      selectedOptionCache: [],
-      optionsToShowAtTopOfTheListbox: [],
+      selectedOptions: [],
+      currentlySelectedIds: [],
     };
   },
   computed: {
     customFieldId() {
       return this.customField.customField?.id;
     },
-    dropdownLabel() {
+    customFieldName() {
       return this.customField.customField?.name;
     },
-    headerText() {
-      return sprintf(__('Select %{name}'), { name: this.dropdownLabel });
-    },
-    selectedOptionsCount() {
-      return this.selectedOptions?.length ?? 0;
+    currentlySelectedText() {
+      return this.defaultOptions
+        .filter(({ value }) => this.currentlySelectedIds.includes(value))
+        .map((option) => option.text);
     },
     hasSelectedOptions() {
-      return this.selectedOptionsCount > 0;
+      return this.currentlySelectedIds.length > 0;
     },
     dropDownLabelText() {
-      return this.selectedOptions?.map(({ text }) => text).join(', ');
+      return this.currentlySelectedText.join(', ');
     },
     dropdownText() {
       return this.hasSelectedOptions ? this.dropDownLabelText : __('None');
@@ -82,30 +90,24 @@ export default {
     optionsList() {
       const visibleOptions = this.visibleOptions || [];
 
-      if (this.searchTerm || this.optionsValues.length === 0) {
+      if (this.searchTerm || this.currentlySelectedIds.length === 0) {
         return visibleOptions;
       }
 
-      const selectedOptions = this.optionsToShowAtTopOfTheListbox || [];
       const unselectedOptions = visibleOptions.filter(
-        ({ value }) => !this.optionsToShowAtTopOfTheListbox.find((l) => l.value === value),
+        ({ value }) => !this.selectedOptions.find((l) => l.value === value),
       );
 
       return [
-        { options: selectedOptions, text: __('Selected') },
+        { options: this.selectedOptions, text: __('Selected') },
         { options: unselectedOptions, text: __('All'), textSrOnly: true },
       ];
     },
     optionsValues() {
-      return this.optionsToShowAtTopOfTheListbox?.map(({ value }) => value) || [];
-    },
-    selectedOptions() {
-      return this.optionsToShowAtTopOfTheListbox;
+      return this.selectedOptions.map(({ value }) => value);
     },
     defaultOptions() {
-      return (
-        this.customField.customField?.selectOptions?.map(formatSelectOptionForCustomField) || []
-      );
+      return this.selectOptions.map(formatSelectOptionForCustomField);
     },
     displayWidget() {
       return this.customField.customField?.fieldType === CUSTOM_FIELDS_TYPE_MULTI_SELECT;
@@ -115,26 +117,50 @@ export default {
         this.customField.selectedOptions === null || Array.isArray(this.customField.selectedOptions)
       );
     },
-  },
-  watch: {
-    searchTerm(newVal, oldVal) {
-      if (newVal === '' && oldVal !== '') {
-        const selectedValues = [...this.optionsValues, ...this.addOptionsValues].filter(
-          (x) => !this.removeOptionsValues.includes(x),
-        );
-
-        this.optionsToShowAtTopOfTheListbox = this.selectedOptionCache.filter(({ value }) =>
-          selectedValues.includes(value),
-        );
-      }
+    isLoadingOptionsList() {
+      return this.$apollo.queries.selectOptions.loading;
     },
   },
-  beforeMount() {
-    if (this.isValueValid) {
-      this.optionsToShowAtTopOfTheListbox = this.customField.selectedOptions?.map(
-        formatSelectOptionForCustomField,
-      );
-    }
+  watch: {
+    customField: {
+      immediate: true,
+      handler(customField) {
+        if (this.isValueValid) {
+          this.selectedOptions =
+            customField.selectedOptions?.map(formatSelectOptionForCustomField) || [];
+          this.currentlySelectedIds = this.selectedOptions.map(({ value }) => value);
+        }
+      },
+    },
+  },
+  apollo: {
+    selectOptions: {
+      query: customFieldSelectOptionsQuery,
+      variables() {
+        return {
+          fieldId: this.customFieldId,
+        };
+      },
+      skip() {
+        return !this.searchStarted || !this.customFieldId;
+      },
+      update(data) {
+        return data?.customField?.selectOptions || [];
+      },
+      error(e) {
+        const msg = sprintf(
+          s__(
+            'WorkItemCustomFields|Options could not be loaded for field: %{customFieldName}. Please try again.',
+          ),
+          {
+            customFieldName: this.customFieldName,
+          },
+        );
+
+        this.$emit('error', msg);
+        Sentry.captureException(e);
+      },
+    },
   },
   methods: {
     onDropdownShown() {
@@ -145,23 +171,70 @@ export default {
       this.searchTerm = searchTerm;
       this.searchStarted = true;
     },
-    updateSelection(labels) {
-      this.removeOptionsValues = difference(this.itemValues, labels);
-      this.addOptionsValues = difference(labels, this.itemValues);
+    updateSelection(options) {
+      this.currentlySelectedIds = options;
     },
     async updateSelectedOptions(selectedOptionsValues) {
+      if (!this.canUpdate) return;
+
       this.isUpdating = true;
 
-      if (selectedOptionsValues?.length === 0) {
-        this.removeOptionsValues = this.itemValues;
-        this.addOptionsValues = [];
-      }
-      // @todo add mutation logic
+      // Create work item flow
+      if (this.workItemId === newWorkItemId(this.workItemType)) {
+        const selectedOptions = selectedOptionsValues
+          ? this.selectOptions.filter(({ id }) => selectedOptionsValues.includes(id))
+          : [];
 
-      this.searchTerm = '';
-      this.addOptionsValues = [];
-      this.removeOptionsValues = [];
-      this.isUpdating = false;
+        this.$emit('updateWidgetDraft', {
+          workItemType: this.workItemType,
+          fullPath: this.fullPath,
+          customField: {
+            id: this.customFieldId,
+            selectedOptions,
+          },
+        });
+        this.isUpdating = false;
+        return;
+      }
+
+      await this.$apollo
+        .mutate({
+          mutation: updateWorkItemCustomFieldsMutation,
+          variables: {
+            input: {
+              id: this.workItemId,
+              customFieldsWidget: [
+                {
+                  customFieldId: this.customFieldId,
+                  selectedOptionIds: selectedOptionsValues,
+                },
+              ],
+            },
+          },
+        })
+        .then(({ data }) => {
+          if (data.workItemUpdate.errors.length) {
+            throw new Error(data.workItemUpdate.errors.join('\n'));
+          }
+        })
+        .catch((error) => {
+          const msg = sprintf(I18N_WORK_ITEM_ERROR_UPDATING, {
+            workItemType: NAME_TO_TEXT_LOWERCASE_MAP[this.workItemType],
+          });
+          this.$emit('error', msg);
+          Sentry.captureException(error);
+        })
+        .finally(() => {
+          this.searchTerm = '';
+          this.isUpdating = false;
+        });
+    },
+    searchPath(optionId) {
+      const customFieldId = getIdFromGraphQLId(this.customFieldId);
+      const customFieldOptionId = getIdFromGraphQLId(optionId);
+
+      const query = `?custom-field[${customFieldId}]=${customFieldOptionId}`;
+      return `${this.issuesListPath}/${query}`;
     },
   },
 };
@@ -172,14 +245,14 @@ export default {
     v-if="displayWidget"
     :key="customFieldId"
     dropdown-name="select"
-    :dropdown-label="dropdownLabel"
+    :dropdown-label="customFieldName"
     :can-update="canUpdate"
+    :loading="isLoadingOptionsList"
     :list-items="optionsList"
     :item-value="optionsValues"
     :toggle-dropdown-text="dropdownText"
-    :header-text="headerText"
+    :header-text="s__('WorkItemCustomFields|Select one or more')"
     :update-in-progress="isUpdating"
-    show-footer
     multi-select
     clear-search-on-item-select
     @dropdownShown="onDropdownShown"
@@ -191,12 +264,16 @@ export default {
       <span class="gl-break-words">{{ item.text }}</span>
     </template>
     <template #readonly>
-      <p
-        v-for="option in optionsToShowAtTopOfTheListbox"
-        :key="option.value"
-        class="gl-fit-content gl-mb-2"
-      >
-        <gl-truncate v-gl-tooltip :title="option.text" :text="option.text" />
+      <p v-for="option in selectedOptions" :key="option.value" class="gl-fit-content gl-mb-2">
+        <gl-link
+          v-gl-tooltip
+          class="gl-truncate"
+          :href="searchPath(option.value)"
+          :title="option.text"
+          data-testid="option-text"
+        >
+          {{ option.text }}
+        </gl-link>
       </p>
     </template>
   </work-item-sidebar-dropdown-widget>

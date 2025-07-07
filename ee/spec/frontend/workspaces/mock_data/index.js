@@ -19,7 +19,6 @@ export const WORKSPACE = {
   devfilePath: '.devfile.yaml',
   devfileWebUrl: 'http://gdk.test:3000/gitlab-org/gitlab-shell/-/blob/main/.devfile.yaml',
   createdAt: '2023-05-01T18:24:34Z',
-  maxHoursBeforeTermination: 120,
 };
 
 export const PROJECT_ID = 1;
@@ -50,7 +49,6 @@ export const USER_WORKSPACES_LIST_QUERY_RESULT = {
             devfileWebUrl: 'http://gdk.test:3000/gitlab-org/gitlab-shell/-/blob/main/.devfile.yaml',
             projectId: 'gid://gitlab/Project/1',
             createdAt: '2023-04-29T18:24:34Z',
-            maxHoursBeforeTermination: 120,
           },
           {
             __typename: 'Workspace',
@@ -65,7 +63,6 @@ export const USER_WORKSPACES_LIST_QUERY_RESULT = {
             devfileWebUrl: 'http://gdk.test:3000/gitlab-org/gitlab-shell/-/blob/main/.devfile.yaml',
             projectId: 'gid://gitlab/Project/1',
             createdAt: '2023-05-01T18:24:34Z',
-            maxHoursBeforeTermination: 120,
           },
         ],
         pageInfo: {
@@ -98,7 +95,6 @@ export const USER_WORKSPACES_TAB_LIST_QUERY_RESULT = {
             devfileWebUrl: 'http://gdk.test:3000/gitlab-org/gitlab-shell/-/blob/main/.devfile.yaml',
             projectId: 'gid://gitlab/Project/1',
             createdAt: '2023-04-29T18:24:34Z',
-            maxHoursBeforeTermination: 120,
           },
           {
             __typename: 'Workspace',
@@ -113,7 +109,6 @@ export const USER_WORKSPACES_TAB_LIST_QUERY_RESULT = {
             devfileWebUrl: 'http://gdk.test:3000/gitlab-org/gitlab-shell/-/blob/main/.devfile.yaml',
             projectId: 'gid://gitlab/Project/1',
             createdAt: '2023-05-01T18:24:34Z',
-            maxHoursBeforeTermination: 120,
           },
         ],
         pageInfo: {
@@ -138,7 +133,6 @@ export const USER_WORKSPACES_TAB_LIST_QUERY_RESULT = {
             devfileWebUrl: 'http://gdk.test:3000/gitlab-org/gitlab-shell/-/blob/main/.devfile.yaml',
             projectId: 'gid://gitlab/Project/1',
             createdAt: '2023-04-29T18:24:34Z',
-            maxHoursBeforeTermination: 120,
           },
           {
             __typename: 'Workspace',
@@ -153,7 +147,6 @@ export const USER_WORKSPACES_TAB_LIST_QUERY_RESULT = {
             devfileWebUrl: 'http://gdk.test:3000/gitlab-org/gitlab-shell/-/blob/main/.devfile.yaml',
             projectId: 'gid://gitlab/Project/1',
             createdAt: '2023-05-01T18:24:34Z',
-            maxHoursBeforeTermination: 120,
           },
         ],
         pageInfo: {
@@ -242,7 +235,6 @@ export const AGENT_WORKSPACES_LIST_QUERY_RESULT = {
                 'http://gdk.test:3000/gitlab-org/gitlab-shell/-/blob/main/.devfile.yaml',
               projectId: 'gid://gitlab/Project/1',
               createdAt: '2023-04-29T18:24:34Z',
-              maxHoursBeforeTermination: 120,
             },
             {
               __typename: 'Workspace',
@@ -258,7 +250,6 @@ export const AGENT_WORKSPACES_LIST_QUERY_RESULT = {
                 'http://gdk.test:3000/gitlab-org/gitlab-shell/-/blob/main/.devfile.yaml',
               projectId: 'gid://gitlab/Project/1',
               createdAt: '2023-05-01T18:24:34Z',
-              maxHoursBeforeTermination: 120,
             },
           ],
           pageInfo: {
@@ -421,6 +412,38 @@ export const GET_DOT_DEVFILE_FOLDER_RESULT = {
   },
 };
 
+export const GET_DOT_DEVFILE_FOLDER_RESULT_SECOND_CALL = {
+  data: {
+    project: {
+      id: 'gid://gitlab/Project/1',
+      __typename: 'Project',
+      repository: {
+        __typename: 'Repository',
+        tree: {
+          __typename: 'Tree',
+          blobs: {
+            __typename: 'BlobConnection',
+            edges: [
+              {
+                __typename: 'BlobEdge',
+                node: {
+                  id: 4,
+                  __typename: 'Blob',
+                  path: '.devfile/.devfile.aa.yaml',
+                },
+              },
+            ],
+            pageInfo: {
+              hasNextPage: true,
+              endCursor: 'MTc',
+            },
+          },
+        },
+      },
+    },
+  },
+};
+
 export const GET_DOT_DEVFILE_FOLDER_WITH_NO_RETURN_RESULT = {
   data: {
     project: {
@@ -455,49 +478,57 @@ export const GET_PROJECTS_DETAILS_QUERY_RESULT = {
   },
 };
 
-export const GET_REMOTE_DEVELOPMENT_CLUSTER_AGENTS_QUERY_RESULT_NO_AGENTS = {
+export const GET_WORKSPACES_NAMESPACE_CLUSTER_AGENTS_QUERY_RESULT_NO_AGENTS = {
   data: {
-    namespace: {
+    namespaceAgents: {
       id: 'gid://gitlab/Group/81',
       fullPath: 'gitlab-org/subgroup',
-      remoteDevelopmentClusterAgents: {
+      workspacesClusterAgents: {
         nodes: [],
       },
     },
   },
 };
 
-export const GET_REMOTE_DEVELOPMENT_CLUSTER_AGENTS_QUERY_RESULT_TWO_AGENTS = {
+export const GET_WORKSPACES_ORGANIZATION_CLUSTER_AGENTS_QUERY_RESULT_NO_AGENTS = {
   data: {
-    namespace: {
+    organizationAgents: {
       id: 'gid://gitlab/Group/81',
       fullPath: 'gitlab-org/subgroup',
-      remoteDevelopmentClusterAgents: {
+      workspacesClusterAgents: {
+        nodes: [],
+      },
+    },
+  },
+};
+
+export const GET_WORKSPACES_NAMESPACE_CLUSTER_AGENTS_QUERY_RESULT_TWO_AGENTS = {
+  data: {
+    namespaceAgents: {
+      id: 'gid://gitlab/Group/81',
+      fullPath: 'gitlab-org/subgroup',
+      workspacesClusterAgents: {
         nodes: [
           {
             id: 'gid://gitlab/Clusters::Agent/1',
-            name: 'rootgroup-agent',
+            name: 'root-group-agent',
             project: {
               id: 'gid://gitlab/Project/101',
               nameWithNamespace: 'GitLab Org / GitLab Agent One',
             },
             workspacesAgentConfig: {
               id: 'gid://gitlab/RemoteDevelopment::WorkspacesAgentConfig/999',
-              defaultMaxHoursBeforeTermination: 99,
-              maxHoursBeforeTerminationLimit: 999,
             },
           },
           {
             id: 'gid://gitlab/Clusters::Agent/2',
-            name: 'rootgroup-agent-2',
+            name: 'root-group-agent-2',
             project: {
               id: 'gid://gitlab/Project/102',
               nameWithNamespace: 'GitLab Org / GitLab Agent Two',
             },
             workspacesAgentConfig: {
               id: 'gid://gitlab/RemoteDevelopment::WorkspacesAgentConfig/998',
-              defaultMaxHoursBeforeTermination: 98,
-              maxHoursBeforeTerminationLimit: 998,
             },
           },
         ],
@@ -506,9 +537,69 @@ export const GET_REMOTE_DEVELOPMENT_CLUSTER_AGENTS_QUERY_RESULT_TWO_AGENTS = {
   },
 };
 
+export const TRANSFORMED_GET_WORKSPACES_NAMESPACE_CLUSTER_AGENTS_QUERY_RESULT_TWO_AGENTS = [
+  {
+    text: 'GitLab Org / GitLab Agent One / root-group-agent',
+    value: 'gid://gitlab/Clusters::Agent/1',
+  },
+  {
+    text: 'GitLab Org / GitLab Agent Two / root-group-agent-2',
+    value: 'gid://gitlab/Clusters::Agent/2',
+  },
+];
+
+export const GET_WORKSPACES_ORGANIZATION_CLUSTER_AGENTS_QUERY_RESULT_TWO_AGENTS = {
+  data: {
+    organizationAgents: {
+      id: 'gid://gitlab/Organizations::Organization/1',
+      workspacesClusterAgents: {
+        nodes: [
+          {
+            id: 'gid://gitlab/Clusters::Agent/2',
+            name: 'root-group-agent-2',
+            project: {
+              id: 'gid://gitlab/Project/102',
+              nameWithNamespace: 'GitLab Org / GitLab Agent Two',
+            },
+            workspacesAgentConfig: {
+              id: 'gid://gitlab/RemoteDevelopment::WorkspacesAgentConfig/998',
+            },
+          },
+          {
+            id: 'gid://gitlab/Clusters::Agent/3',
+            name: 'org-agent-1',
+            project: {
+              id: 'gid://gitlab/Project/103',
+              nameWithNamespace: 'GitLab Org / GitLab Agent Three',
+            },
+            workspacesAgentConfig: {
+              id: 'gid://gitlab/RemoteDevelopment::WorkspacesAgentConfig/999',
+            },
+          },
+        ],
+      },
+    },
+  },
+};
+
+export const TRANSFORMED_GET_WORKSPACES_CLUSTER_AGENTS_QUERY_RESULT_ORG_AND_NAMESPACE_AGENTS = [
+  {
+    text: 'GitLab Org / GitLab Agent Two / root-group-agent-2',
+    value: 'gid://gitlab/Clusters::Agent/2',
+  },
+  {
+    text: 'GitLab Org / GitLab Agent Three / org-agent-1',
+    value: 'gid://gitlab/Clusters::Agent/3',
+  },
+  {
+    text: 'GitLab Org / GitLab Agent One / root-group-agent',
+    value: 'gid://gitlab/Clusters::Agent/1',
+  },
+];
+
 export const MAPPED_CLUSTER_AGENT = {
   id: 'gid://gitlab/Clusters::Agent/1',
-  name: 'rootgroup-agent',
+  name: 'root-group-agent',
   project: {
     id: 'gid://gitlab/Project/101',
     name: 'GitLab Agent One',
@@ -523,14 +614,12 @@ export const MAPPED_CLUSTER_AGENT = {
   mappingStatus: AGENT_MAPPING_STATUS_MAPPED,
   workspacesAgentConfig: {
     id: 'gid://gitlab/RemoteDevelopment::WorkspacesAgentConfig/999',
-    defaultMaxHoursBeforeTermination: 99,
-    maxHoursBeforeTerminationLimit: 999,
   },
 };
 
 export const UNMAPPED_CLUSTER_AGENT = {
   id: 'gid://gitlab/Clusters::Agent/2',
-  name: 'rootgroup-agent-2',
+  name: 'root-group-agent-2',
   project: {
     id: 'gid://gitlab/Project/102',
     name: 'GitLab Agent Two',
@@ -545,8 +634,6 @@ export const UNMAPPED_CLUSTER_AGENT = {
   mappingStatus: AGENT_MAPPING_STATUS_UNMAPPED,
   workspacesAgentConfig: {
     id: 'gid://gitlab/RemoteDevelopment::WorkspacesAgentConfig/999',
-    defaultMaxHoursBeforeTermination: 99,
-    maxHoursBeforeTerminationLimit: 999,
   },
 };
 
@@ -595,6 +682,14 @@ export const CREATE_CLUSTER_AGENT_MAPPING_MUTATION_RESULT = {
     namespaceCreateRemoteDevelopmentClusterAgentMapping: {
       clientMutationId: null,
       errors: [],
+      namespaceClusterAgentMapping: {
+        id: '321',
+        namespaceId: 'gid://gitlab/Namespace/2',
+        clusterAgentId: 'gid://gitlab/Clusters::Agent/2',
+        creatorId: 'gid://gitlab/User/1',
+        createdAt: '2025-03-24T12:16:48Z',
+        updatedAt: '2025-03-26T20:15:04Z',
+      },
     },
   },
 };
@@ -604,6 +699,7 @@ export const CREATE_CLUSTER_AGENT_MAPPING_MUTATION_WITH_ERROR_RESULT = {
     namespaceCreateRemoteDevelopmentClusterAgentMapping: {
       clientMutationId: null,
       errors: ['Namespace cluster agent mapping already exists'],
+      namespaceClusterAgentMapping: null,
     },
   },
 };
@@ -613,6 +709,14 @@ export const DELETE_CLUSTER_AGENT_MAPPING_MUTATION_RESULT = {
     namespaceDeleteRemoteDevelopmentClusterAgentMapping: {
       clientMutationId: null,
       errors: [],
+      namespaceClusterAgentMapping: {
+        id: '321',
+        namespaceId: 'gid://gitlab/Namespace/2',
+        clusterAgentId: 'gid://gitlab/Clusters::Agent/2',
+        creatorId: 'gid://gitlab/User/1',
+        createdAt: '2025-03-24T12:16:48Z',
+        updatedAt: '2025-03-26T20:15:04Z',
+      },
     },
   },
 };
@@ -622,8 +726,288 @@ export const DELETE_CLUSTER_AGENT_MAPPING_MUTATION_WITH_ERROR_RESULT = {
     namespaceDeleteRemoteDevelopmentClusterAgentMapping: {
       clientMutationId: null,
       errors: ['Namespace cluster agent mapping not found'],
+      namespaceClusterAgentMapping: null,
     },
   },
 };
 
 export const NAMESPACE_ID = 'gid://gitlab/Group/81';
+
+// these values correspond to ORGANIZATION_WORKSPACES_CLUSTER_AGENTS_QUERY_RESULT
+export const ORGANIZATION_MAPPED_AGENTS_QUERY_RESULT = {
+  data: {
+    organization: {
+      id: 'gid://gitlab/Organizations::Organization/1',
+      mappedAgents: {
+        nodes: [
+          {
+            id: 'gid://gitlab/Clusters::Agent/14',
+          },
+          {
+            id: 'gid://gitlab/Clusters::Agent/12',
+          },
+          {
+            id: 'gid://gitlab/Clusters::Agent/10',
+          },
+          {
+            id: 'gid://gitlab/Clusters::Agent/17',
+          },
+        ],
+      },
+    },
+  },
+};
+
+export const ORGANIZATION_WORKSPACES_CLUSTER_AGENTS_QUERY_RESULT = {
+  data: {
+    organization: {
+      id: 'gid://gitlab/Organizations::Organization/1',
+      organizationWorkspacesClusterAgents: {
+        nodes: [
+          /**
+           * Connection status: Not connected
+           * Workspaces agent config: enabled
+           * Availability: available
+           */
+          {
+            id: 'gid://gitlab/Clusters::Agent/14',
+            name: 'midnightowlgarden',
+            webPath: '/gitlab-org/gitlab-agent-configurations/-/cluster_agents/midnightowlgarden',
+            project: {
+              id: 'gid://gitlab/Project/19',
+              name: 'gitlab-agent-configurations',
+              group: {
+                id: 'gid://gitlab/Group/24',
+                name: 'Gitlab Org',
+              },
+            },
+            workspacesAgentConfig: {
+              id: '',
+              enabled: true,
+            },
+            connections: {
+              nodes: [],
+            },
+          },
+          /**
+           * Connection status: Not connected
+           * Workspaces agent config: enabled
+           * Availability: blocked
+           */
+          {
+            id: 'gid://gitlab/Clusters::Agent/13',
+            name: 'coastalechovalley',
+            webPath: '/gitlab-org/gitlab-agent-configurations/-/cluster_agents/coastalechovalley',
+            project: {
+              id: 'gid://gitlab/Project/19',
+              name: 'gitlab-agent-configurations',
+              group: {
+                id: 'gid://gitlab/Group/24',
+                name: 'Gitlab Org',
+              },
+            },
+            workspacesAgentConfig: {
+              id: '',
+              enabled: true,
+            },
+            connections: {
+              nodes: [],
+            },
+          },
+          /**
+           * Connection status: Not connected
+           * Workspaces agent config: not enabled
+           * Availability: available
+           */
+          {
+            id: 'gid://gitlab/Clusters::Agent/12',
+            name: 'wandingbreezetale',
+            webPath: '/gitlab-org/gitlab-agent-configurations/-/cluster_agents/wandingbreezetale',
+            project: {
+              id: 'gid://gitlab/Project/19',
+              name: 'gitlab-agent-configurations',
+              group: {
+                id: 'gid://gitlab/Group/24',
+                name: 'Gitlab Org',
+              },
+            },
+            workspacesAgentConfig: null,
+            connections: {
+              nodes: [],
+            },
+          },
+          /**
+           * Connection status: Not connected
+           * Workspaces agent config: not enabled
+           * Availability: blocked
+           */
+          {
+            id: 'gid://gitlab/Clusters::Agent/11',
+            name: 'crimsonmapleshadow',
+            webPath: '/gitlab-org/gitlab-agent-configurations/-/cluster_agents/crimsonmapleshadow',
+            project: {
+              id: 'gid://gitlab/Project/19',
+              name: 'gitlab-agent-configurations',
+              group: {
+                id: 'gid://gitlab/Group/24',
+                name: 'Gitlab Org',
+              },
+            },
+            workspacesAgentConfig: null,
+            connections: {
+              nodes: [],
+            },
+          },
+          /**
+           * Connection status: Connected
+           * Workspaces agent config: enabled
+           * Availability: available
+           */
+          {
+            id: 'gid://gitlab/Clusters::Agent/10',
+            name: 'meadowsageharbor',
+            webPath: '/gitlab-org/gitlab-agent-configurations/-/cluster_agents/meadowsageharbor',
+            project: {
+              id: 'gid://gitlab/Project/19',
+              name: 'gitlab-agent-configurations',
+              group: {
+                id: 'gid://gitlab/Group/24',
+                name: 'Gitlab Org',
+              },
+            },
+            workspacesAgentConfig: {
+              id: '',
+              enabled: true,
+            },
+            connections: {
+              nodes: [
+                {
+                  connectedAt: '2023-04-29T18:24:34Z',
+                },
+              ],
+            },
+          },
+          /**
+           * Connection status: Connected
+           * Workspaces agent config: enabled
+           * Availability: blocked
+           */
+          {
+            id: 'gid://gitlab/Clusters::Agent/16',
+            name: 'silvermoonharbor',
+            webPath: '/gitlab-org/gitlab-agent-configurations/-/cluster_agents/silvermoonharbor',
+            project: {
+              id: 'gid://gitlab/Project/19',
+              name: 'gitlab-agent-configurations',
+              group: {
+                id: 'gid://gitlab/Group/24',
+                name: 'Gitlab Org',
+              },
+            },
+            workspacesAgentConfig: {
+              id: '',
+              enabled: true,
+            },
+            connections: {
+              nodes: [
+                {
+                  connectedAt: '2023-04-29T18:24:34Z',
+                },
+              ],
+            },
+          },
+          /**
+           * Connection status: Connected
+           * Workspaces agent config: not enabled
+           * Availability: available
+           */
+          {
+            id: 'gid://gitlab/Clusters::Agent/17',
+            name: 'silvermoonharbor',
+            webPath: '/gitlab-org/gitlab-agent-configurations/-/cluster_agents/silvermoonharbor',
+            project: {
+              id: 'gid://gitlab/Project/19',
+              name: 'gitlab-agent-configurations',
+              group: {
+                id: 'gid://gitlab/Group/24',
+                name: 'Gitlab Org',
+              },
+            },
+            workspacesAgentConfig: null,
+            connections: {
+              nodes: [
+                {
+                  connectedAt: '2023-04-29T18:24:34Z',
+                },
+              ],
+            },
+          },
+          /**
+           * Connection status: Connected
+           * Workspaces agent config: not enabled
+           * Availability: blocked
+           */
+          {
+            id: 'gid://gitlab/Clusters::Agent/18',
+            name: 'oceanbreezecliff',
+            webPath: '/gitlab-org/gitlab-agent-configurations/-/cluster_agents/oceanbreezecliff',
+            project: {
+              id: 'gid://gitlab/Project/19',
+              name: 'gitlab-agent-configurations',
+              group: {
+                id: 'gid://gitlab/Group/24',
+                name: 'Gitlab Org',
+              },
+            },
+            workspacesAgentConfig: null,
+            connections: {
+              nodes: [
+                {
+                  connectedAt: '2023-04-29T18:24:34Z',
+                },
+              ],
+            },
+          },
+        ],
+        pageInfo: {
+          hasNextPage: true,
+          hasPreviousPage: false,
+          startCursor: 'eyJpZCI6IjE0In0',
+          endCursor: 'eyJpZCI6IjEwIn0',
+        },
+      },
+    },
+  },
+};
+
+export const CREATE_ORG_CLUSTER_AGENT_MAPPING_MUTATION_RESULT = {
+  data: {
+    organizationCreateClusterAgentMapping: {
+      errors: [],
+    },
+  },
+};
+
+export const CREATE_ORG_CLUSTER_AGENT_MAPPING_MUTATION_RESULT_WITH_ERROR = {
+  data: {
+    organizationCreateClusterAgentMapping: {
+      errors: ['Cluster agent mapping already exists'],
+    },
+  },
+};
+
+export const DELETE_ORG_CLUSTER_AGENT_MAPPING_MUTATION_RESULT = {
+  data: {
+    organizationDeleteClusterAgentMapping: {
+      errors: [],
+    },
+  },
+};
+
+export const DELETE_ORG_CLUSTER_AGENT_MAPPING_MUTATION_RESULT_WITH_ERROR = {
+  data: {
+    organizationDeleteClusterAgentMapping: {
+      errors: ['Organization cluster agent mapping not found'],
+    },
+  },
+};

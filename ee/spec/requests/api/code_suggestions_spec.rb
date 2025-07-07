@@ -45,14 +45,18 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
     allow(Gitlab::GlobalAnonymousId).to receive(:instance_id).and_return(global_instance_id)
 
     allow(::CloudConnector::AvailableServices).to receive(:find_by_name).with(service_name).and_return(service)
-    allow(service).to receive_messages(access_token: token, name: service_name)
-    allow(service).to receive_message_chain(:add_on_purchases, :assigned_to_user, :any?).and_return(true)
-    allow(service).to receive_message_chain(:add_on_purchases, :assigned_to_user, :uniq_namespace_ids)
-      .and_return(enabled_by_namespace_ids)
+    allow(service).to receive_messages(access_token: token, name: service_name, add_on_names: ['code_suggestions'])
+
+    purchases = class_double(GitlabSubscriptions::AddOnPurchase)
+    mock_purchase = instance_double(GitlabSubscriptions::AddOnPurchase, normalized_add_on_name: 'duo_pro')
+    allow(GitlabSubscriptions::AddOnPurchase).to(
+      receive_message_chain(:for_active_add_ons, :assigned_to_user).and_return(purchases)
+    )
+    allow(purchases).to receive_messages(any?: true, uniq_namespace_ids: enabled_by_namespace_ids, last: mock_purchase)
 
     stub_feature_flags(incident_fail_over_completion_provider: false)
-    stub_feature_flags(fireworks_qwen_code_completion: false)
-    stub_feature_flags(code_completion_model_opt_out_from_fireworks_qwen: false)
+    stub_feature_flags(use_claude_code_completion: false)
+    stub_feature_flags(code_completion_opt_out_fireworks: false)
   end
 
   shared_examples 'a response' do |case_name|
@@ -190,6 +194,8 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
           content_below_cursor: ''
         },
         stream: false,
+        model_name: 'codestral-2501',
+        model_provider: 'fireworks_ai',
         **additional_params
       }
     end
@@ -291,12 +297,12 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
           )
           expect(params['Header']).to include(
             'X-Gitlab-Authentication-Type' => ['oidc'],
-            'X-Gitlab-Instance-Id' => [global_instance_id],
-            'X-Gitlab-Global-User-Id' => [global_user_id],
-            'X-Gitlab-Host-Name' => [Gitlab.config.gitlab.host],
-            'X-Gitlab-Realm' => [gitlab_realm],
+            'x-gitlab-instance-id' => [global_instance_id],
+            'x-gitlab-global-user-id' => [global_user_id],
+            'x-gitlab-host-name' => [Gitlab.config.gitlab.host],
+            'x-gitlab-realm' => [gitlab_realm],
             'Authorization' => ["Bearer #{token}"],
-            'X-Gitlab-Feature-Enabled-By-Namespace-Ids' => [""],
+            'x-gitlab-feature-enabled-by-namespace-ids' => [""],
             'Content-Type' => ['application/json'],
             'User-Agent' => ['Super Awesome Browser 43.144.12'],
             "x-gitlab-enabled-feature-flags" => ["expanded_ai_logging"]
@@ -368,12 +374,12 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
             )
             expect(params['Header']).to include(
               'X-Gitlab-Authentication-Type' => ['oidc'],
-              'X-Gitlab-Instance-Id' => [global_instance_id],
-              'X-Gitlab-Global-User-Id' => [global_user_id],
-              'X-Gitlab-Host-Name' => [Gitlab.config.gitlab.host],
-              'X-Gitlab-Realm' => [gitlab_realm],
+              'x-gitlab-instance-id' => [global_instance_id],
+              'x-gitlab-global-user-id' => [global_user_id],
+              'x-gitlab-host-name' => [Gitlab.config.gitlab.host],
+              'x-gitlab-realm' => [gitlab_realm],
               'Authorization' => ["Bearer #{token}"],
-              'X-Gitlab-Feature-Enabled-By-Namespace-Ids' => [""],
+              'x-gitlab-feature-enabled-by-namespace-ids' => [""],
               'Content-Type' => ['application/json'],
               'User-Agent' => ['Super Awesome Browser 43.144.12'],
               "x-gitlab-enabled-feature-flags" => ["expanded_ai_logging"]
@@ -381,24 +387,20 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
           end
         end
 
-        context 'when Fireworks/Qwen beta FF is enabled' do
-          before do
-            stub_feature_flags(fireworks_qwen_code_completion: true)
-          end
-
-          let(:fireworks_qwen_model_details) do
+        context 'when using Fireworks/Codestral' do
+          let(:fireworks_codestral_model_details) do
             {
               'model_provider' => 'fireworks_ai',
-              'model_name' => 'qwen2p5-coder-7b'
+              'model_name' => 'codestral-2501'
             }
           end
 
-          it 'sends a code completion request with the fireworks/qwen model details' do
+          it 'sends a code completion request with the fireworks/codestral model details' do
             post_api
 
             _command, params = workhorse_send_data
             code_completion_params = Gitlab::Json.parse(params['Body'])
-            expect(code_completion_params).to include(**fireworks_qwen_model_details)
+            expect(code_completion_params).to include(**fireworks_codestral_model_details)
           end
         end
 
@@ -421,12 +423,12 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
             expect(params['Header']).to include({
               'X-Gitlab-Authentication-Type' => ['oidc'],
               'Authorization' => ["Bearer #{token}"],
-              'X-Gitlab-Feature-Enabled-By-Namespace-Ids' => [""],
+              'x-gitlab-feature-enabled-by-namespace-ids' => [""],
               'Content-Type' => ['application/json'],
-              'X-Gitlab-Instance-Id' => [global_instance_id],
-              'X-Gitlab-Global-User-Id' => [global_user_id],
-              'X-Gitlab-Host-Name' => [Gitlab.config.gitlab.host],
-              'X-Gitlab-Realm' => [gitlab_realm],
+              'x-gitlab-instance-id' => [global_instance_id],
+              'x-gitlab-global-user-id' => [global_user_id],
+              'x-gitlab-host-name' => [Gitlab.config.gitlab.host],
+              'x-gitlab-realm' => [gitlab_realm],
               'X-Gitlab-Language-Server-Version' => ['4.21.0'],
               'User-Agent' => ['Super Cool Browser 14.5.2'],
               "x-gitlab-enabled-feature-flags" => ["expanded_ai_logging"]
@@ -826,22 +828,22 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
 
           it_behaves_like 'an endpoint authenticated with token', :ok
 
-          describe 'Fireworks/Qwen opt out by ops FF' do
+          describe 'Fireworks/Codestral opt out by ops FF' do
             before do
-              stub_feature_flags(fireworks_qwen_code_completion: true)
-              stub_feature_flags(code_completion_model_opt_out_from_fireworks_qwen: user_duo_group)
+              stub_feature_flags(code_completion_opt_out_fireworks: user_duo_group)
             end
 
             let(:user_duo_group) do
               Group.by_id(current_user.duo_available_namespace_ids).first
             end
 
-            it 'does not send code completion model details' do
+            it 'does send code completion model details for vertex codestral' do
               post_api
 
               _command, params = workhorse_send_data
               code_completion_params = Gitlab::Json.parse(params['Body'])
-              expect(code_completion_params.keys).not_to include('model_provider', 'model_name')
+              expect(code_completion_params['model_provider']).to eq('vertex-ai')
+              expect(code_completion_params['model_name']).to eq('codestral-2501')
             end
           end
         end
@@ -902,27 +904,13 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
 
           before do
             stub_licensed_features(amazon_q: true)
-            Ai::Setting.instance.update!(amazon_q_ready: true)
+            allow(::Ai::AmazonQ).to receive(:connected?).and_return(true)
           end
 
           it 'is authorized' do
             post_api
 
             expect(response).to have_gitlab_http_status(:ok)
-          end
-
-          context 'when amazon_q_chat_and_code_suggestions is disabled' do
-            let(:service_name) { :code_suggestions }
-
-            before do
-              stub_feature_flags(amazon_q_chat_and_code_suggestions: false)
-            end
-
-            it 'is unauthorized' do
-              post_api
-
-              expect(response).to have_gitlab_http_status(:ok)
-            end
           end
         end
       end
@@ -946,7 +934,9 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
   end
 
   describe 'POST /code_suggestions/direct_access', :freeze_time do
-    subject(:post_api) { post api('/code_suggestions/direct_access', current_user) }
+    subject(:post_api) { post api('/code_suggestions/direct_access', current_user), params: params }
+
+    let(:params) { {} }
 
     context 'when unauthorized' do
       let(:current_user) { unauthorized_user }
@@ -962,6 +952,8 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
               allow(client).to receive(:direct_access_token)
                 .and_return({ status: :success, token: token, expires_at: expected_expiration })
             end
+
+            ::Ai::Setting.instance.update!(enabled_instance_verbose_ai_logs: false)
           end
 
           let(:expected_response) do
@@ -969,7 +961,8 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
               'base_url' => ::Gitlab::AiGateway.url,
               'expires_at' => expected_expiration,
               'token' => token,
-              'headers' => expected_headers
+              'headers' => expected_headers,
+              'model_details' => { 'model_name' => 'codestral-2501', 'model_provider' => 'fireworks_ai' }
             }
           end
 
@@ -980,17 +973,13 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
             expect(json_response).to match(expected_response)
           end
 
-          context 'when Fireworks/Qwen beta FF is enabled' do
-            before do
-              stub_feature_flags(fireworks_qwen_code_completion: true)
-            end
-
-            it 'includes the fireworks/qwen model metadata in the direct access details' do
+          context 'when using Fireworks/Codestral' do
+            it 'includes the fireworks/codestral model metadata in the direct access details' do
               post_api
 
               expect(json_response['model_details']).to eq({
                 'model_provider' => 'fireworks_ai',
-                'model_name' => 'qwen2p5-coder-7b'
+                'model_name' => 'codestral-2501'
               })
             end
           end
@@ -1033,21 +1022,21 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
 
       let(:current_user) { authorized_user }
       let(:expected_expiration) { Time.now.to_i + 3600 }
-      let(:duo_seat_count) { '0' }
-      let(:enablement_type) { 'add_on' }
+      let(:enablement_type) { 'duo_pro' }
 
       let(:base_headers) do
         {
-          'X-Gitlab-Global-User-Id' => global_user_id,
-          'X-Gitlab-Instance-Id' => global_instance_id,
-          'X-Gitlab-Host-Name' => Gitlab.config.gitlab.host,
-          'X-Gitlab-Realm' => gitlab_realm,
-          'X-Gitlab-Version' => Gitlab.version_info.to_s,
+          'x-gitlab-global-user-id' => global_user_id,
+          'x-gitlab-instance-id' => global_instance_id,
+          'x-gitlab-host-name' => Gitlab.config.gitlab.host,
+          'x-gitlab-realm' => gitlab_realm,
+          'x-gitlab-version' => Gitlab.version_info.to_s,
           'X-Gitlab-Authentication-Type' => 'oidc',
-          'X-Gitlab-Duo-Seat-Count' => duo_seat_count,
-          'X-Gitlab-Feature-Enabled-By-Namespace-Ids' => enabled_by_namespace_ids.join(','),
-          "X-Gitlab-Feature-Enablement-Type" => enablement_type,
-          'x-gitlab-enabled-feature-flags' => ''
+          'x-gitlab-feature-enabled-by-namespace-ids' => enabled_by_namespace_ids.join(','),
+          "x-gitlab-feature-enablement-type" => enablement_type,
+          'x-gitlab-enabled-feature-flags' => '',
+          "x-gitlab-enabled-instance-verbose-ai-logs" => 'false',
+          "X-Gitlab-Model-Prompt-Cache-Enabled" => "true"
         }
       end
 
@@ -1074,7 +1063,6 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
       context 'when user belongs to a namespace with an active code suggestions purchase' do
         let_it_be(:add_on_purchase) { create(:gitlab_subscription_add_on_purchase) }
         let_it_be(:enabled_by_namespace_ids) { [add_on_purchase.namespace_id] }
-        let(:duo_seat_count) { '1' }
 
         let(:headers) do
           {
@@ -1094,15 +1082,14 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
 
         it_behaves_like 'user request with code suggestions allowed'
 
-        describe 'Fireworks/Qwen opt out by ops FF' do
+        describe 'Fireworks/Codestral opt out by ops FF' do
           before do
             allow_next_instance_of(Gitlab::Llm::AiGateway::CodeSuggestionsClient) do |client|
               allow(client).to receive(:direct_access_token)
                 .and_return({ status: :success, token: token, expires_at: expected_expiration })
             end
 
-            stub_feature_flags(fireworks_qwen_code_completion: true)
-            stub_feature_flags(code_completion_model_opt_out_from_fireworks_qwen: user_duo_group)
+            stub_feature_flags(code_completion_opt_out_fireworks: user_duo_group)
           end
 
           let(:user_duo_group) do
@@ -1112,7 +1099,89 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
           it 'does not include the model metadata in the direct access details' do
             post_api
 
-            expect(json_response['model_details']).to be_nil
+            expect(json_response['model_details']).to eq({
+              'model_provider' => 'vertex-ai',
+              'model_name' => 'codestral-2501'
+            })
+          end
+        end
+
+        context 'when use_claude_code_completion FF is true' do
+          let(:user_duo_group) do
+            Group.by_id(current_user.duo_available_namespace_ids).first
+          end
+
+          before do
+            stub_feature_flags(use_claude_code_completion: user_duo_group)
+          end
+
+          include_examples 'a response', 'unauthorized' do
+            let(:result) { :forbidden }
+            let(:response_body) do
+              { 'message' => '403 Forbidden - Direct connections are disabled' }
+            end
+          end
+        end
+
+        context 'when user has a namespace with a pinned model' do
+          before do
+            group = Group.by_id(current_user.duo_available_namespace_ids).first
+
+            create(:ai_namespace_feature_setting, feature: :code_completions, namespace: group)
+          end
+
+          include_examples 'a response', 'unauthorized' do
+            let(:result) { :forbidden }
+            let(:response_body) do
+              { 'message' => '403 Forbidden - Direct connections are disabled' }
+            end
+          end
+        end
+
+        # First, define the shared example outside the contexts
+        shared_examples 'model prompt cache enabled setting' do |setting_level, cache_value|
+          let(:cache) { cache_value }
+
+          it "returns direct access details with model_prompt_cache_enabled from #{setting_level}" do
+            post_api
+            expect(json_response["headers"]["X-Gitlab-Model-Prompt-Cache-Enabled"]).to eq(cache)
+          end
+        end
+
+        describe 'model_prompt_cache_enabled' do
+          # by default: enabled_application_setting.model_prompt_cache_enabled==true
+          let_it_be(:enabled_application_setting) { create(:application_setting) }
+          let_it_be(:current_user) { authorized_user }
+          let(:top_level_namespace) { create(:group) }
+          let(:group) { create(:group, parent: top_level_namespace) }
+          let(:project) { create(:project, group: group) }
+          let(:params) { { 'project_path' => project.full_path } }
+
+          before do
+            allow_next_instance_of(Gitlab::Llm::AiGateway::CodeSuggestionsClient) do |client|
+              allow(client).to receive(:direct_access_token)
+                                 .and_return({ status: :success, token: token, expires_at: expected_expiration })
+            end
+            project.add_developer(current_user)
+          end
+
+          context 'when model_prompt_cache_enabled is disabled on project setting' do
+            let(:project_setting) { create(:project_setting, model_prompt_cache_enabled: false) }
+            let(:project) { create(:project, group: group, project_setting: project_setting) }
+
+            include_examples 'model prompt cache enabled setting', 'project setting', "false"
+          end
+
+          context 'when model_prompt_cache_enabled is disabled on namespace setting' do
+            let(:top_level_namespace) { create(:group, :model_prompt_cache_disabled) }
+
+            include_examples 'model prompt cache enabled setting', 'top level namespace setting', "false"
+          end
+
+          context 'when model_prompt_cache_enabled is enabled on application setting' do
+            let(:top_level_namespace) { create(:group) }
+
+            include_examples 'model prompt cache enabled setting', 'application setting', "true"
           end
         end
       end
@@ -1142,6 +1211,19 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
       context 'when incident_fail_over_completion_provider setting is true' do
         before do
           stub_feature_flags(incident_fail_over_completion_provider: true)
+        end
+
+        include_examples 'a response', 'unauthorized' do
+          let(:result) { :forbidden }
+          let(:response_body) do
+            { 'message' => '403 Forbidden - Direct connections are disabled' }
+          end
+        end
+      end
+
+      context 'when amazon q is connected' do
+        before do
+          allow(::Ai::AmazonQ).to receive(:connected?).and_return(true)
         end
 
         include_examples 'a response', 'unauthorized' do

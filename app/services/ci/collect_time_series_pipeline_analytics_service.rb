@@ -173,13 +173,15 @@ module Ci
     end
 
     def execute_select_query(query)
-      ::ClickHouse::Client.select(query.to_sql, :main).map(&:symbolize_keys)
+      ::ClickHouse::Client.select(query, :main).map(&:symbolize_keys)
     end
 
     def collect_metrics
+      return unless container.is_a?(Project)
+
       track_internal_event(
         'collect_time_series_pipeline_analytics',
-        project: project,
+        project: container,
         user: current_user,
         additional_properties: { property: time_series_period.to_s }
       )

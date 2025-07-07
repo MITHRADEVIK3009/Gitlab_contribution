@@ -3,20 +3,22 @@
 require 'spec_helper'
 
 RSpec.describe Ai::AmazonQ::AmazonQTriggerService, feature_category: :ai_agents do
-  let_it_be(:default_organization) { create(:organization, :default) }
   let_it_be_with_reload(:service_account) { create(:user, :service_account, composite_identity_enforced: true) }
   let_it_be(:user) { create(:user) }
   let_it_be(:project) { create(:project, :repository) }
   let_it_be(:issue) { create(:issue, project: project) }
   let_it_be(:merge_request) { create(:merge_request_with_diffs, source_project: project) }
   let_it_be(:oauth_app) { create(:doorkeeper_application) }
+
   let(:response) { instance_double(HTTParty::Response, success?: true, parsed_response: nil) }
   let(:source) { issue }
+  let(:role_arn) { 'role-arn' }
 
   before do
-    Ai::Setting.instance.update!(
+    ::Ai::Setting.instance.update!(
       amazon_q_service_account_user_id: service_account.id,
-      amazon_q_oauth_application_id: oauth_app.id
+      amazon_q_oauth_application_id: oauth_app.id,
+      amazon_q_role_arn: role_arn
     )
   end
 
@@ -25,13 +27,7 @@ RSpec.describe Ai::AmazonQ::AmazonQTriggerService, feature_category: :ai_agents 
     let(:source) { 'issue' }
     let!(:note) { create(:note_on_issue, noteable: issue, project: project) }
     let(:service) { described_class.new(user: user, command: command, source: source, note: note) }
-    let(:service_name) { :amazon_q_integration }
-    let(:service_data) do
-      instance_double(CloudConnector::BaseAvailableServiceData,
-        name: service_name,
-        access_token: SecureRandom.hex)
-    end
-
+    let(:unit_primitive) { :amazon_q_integration }
     let(:expected_payload) { anything }
     let(:client) { instance_double(Gitlab::Llm::QAi::Client, create_event: response) }
 
@@ -39,7 +35,6 @@ RSpec.describe Ai::AmazonQ::AmazonQTriggerService, feature_category: :ai_agents 
 
     before do
       allow(Gitlab::Llm::QAi::Client).to receive(:new).with(user).and_return(client)
-      allow(::CloudConnector::AvailableServices).to receive(:find_by_name).with(service_name).and_return(service_data)
       allow(SystemNoteService).to receive(:amazon_q_called).and_call_original
     end
 
@@ -48,9 +43,10 @@ RSpec.describe Ai::AmazonQ::AmazonQTriggerService, feature_category: :ai_agents 
 
       shared_examples 'successful dev execution' do
         it 'creates an auth grant with the correct scopes', :aggregate_failures do
-          expect { execution }.to change { OauthAccessGrant.count }.by(1)
-          grant = OauthAccessGrant.find_by(resource_owner: service_account, application: oauth_app)
-          expect(grant.scopes.to_s).to eq("api read_repository write_repository user:#{user.id}")
+          expect(client).to receive(:create_event).with(payload: a_hash_including(command: command),
+            role_arn: role_arn, event_id: "Quick Action")
+
+          execution
         end
 
         it 'executes successfully' do
@@ -72,9 +68,8 @@ RSpec.describe Ai::AmazonQ::AmazonQTriggerService, feature_category: :ai_agents 
 
         it_behaves_like 'successful dev execution'
 
-        context 'when server returns a 500 error' do
+        context 'when server returns a 500 error without an error message' do
           let(:response) { instance_double(HTTParty::Response, success?: false, parsed_response: nil) }
-          let(:client) { instance_double(Gitlab::Llm::QAi::Client, create_event: response) }
 
           before do
             allow(Gitlab::Llm::QAi::Client).to receive(:new).with(user).and_return(client)
@@ -87,56 +82,47 @@ RSpec.describe Ai::AmazonQ::AmazonQTriggerService, feature_category: :ai_agents 
             expect(Note.last.note).to include("Request ID:")
           end
         end
+
+        context 'when server returns a 500 error with an error message' do
+          let_it_be(:error_message) do
+            "An error occurred (AccessDeniedException) when calling the SendEvent operation: Identity Expired"
+          end
+
+          let(:response) do
+            instance_double(
+              HTTParty::Response, success?: false,
+              parsed_response: error_message
+            )
+          end
+
+          before do
+            allow(Gitlab::Llm::QAi::Client).to receive(:new).with(user).and_return(client)
+          end
+
+          it 'updates a new note with an error detail' do
+            expect { execution }.to change { Note.system.count }.by(1).and change { Note.user.count }.by(1)
+            request_id = Labkit::Correlation::CorrelationId.current_id
+            message = s_("AmazonQ|Sorry, I'm not able to complete the request at this moment. Please try again later.")
+            request_id_message = format(s_("AmazonQ|Request ID: %{request_id}"), request_id: request_id)
+            formatted_error_message = format(_('Error: %{error_message}'), error_message: error_message)
+
+            expect(Note.last.note).to eq(<<~ERROR.chomp)
+              > [!warning]
+              >
+              > #{message}
+              >
+              > #{request_id_message}
+              >
+              > #{formatted_error_message}
+            ERROR
+          end
+        end
       end
 
       context 'with merge request' do
         let(:source) { merge_request }
 
         it_behaves_like 'successful dev execution'
-      end
-    end
-
-    context 'with fix command' do
-      let_it_be(:diff_note) { create(:diff_note_on_merge_request, noteable: merge_request, project: project) }
-      let(:command) { 'fix' }
-      let(:service) do
-        described_class.new(user: user, command: command, source: source, note: diff_note,
-          discussion_id: diff_note.discussion_id)
-      end
-
-      let(:source) { merge_request }
-
-      context 'when executes fix command after validation' do
-        before do
-          allow(service).to receive(:validate_command!)
-        end
-
-        it 'creates an auth grant' do
-          expect { execution }.to change { OauthAccessGrant.count }.by(1)
-        end
-
-        it 'executes successfully' do
-          expect { execution }.to change { Note.system.count }.by(1).and not_change { Note.user.count }
-          expect(execution.parsed_response).to be_nil
-          expect(SystemNoteService).to have_received(:amazon_q_called).with(source, user, command)
-        end
-      end
-
-      context 'when executes fix command with review findings' do
-        let(:command) { 'fix' }
-        let!(:diff_note) do
-          create(:diff_note_on_merge_request, noteable: merge_request, project: project, author: service_account,
-            note: 'We recommend to fix this security finding')
-        end
-
-        let!(:service) do
-          described_class.new(user: user, command: command, source: source, note: diff_note,
-            discussion_id: diff_note.discussion_id)
-        end
-
-        it 'executes successfully' do
-          expect { service.execute }.not_to raise_error
-        end
       end
     end
 
@@ -151,32 +137,32 @@ RSpec.describe Ai::AmazonQ::AmazonQTriggerService, feature_category: :ai_agents 
       let(:source) { merge_request }
 
       let(:expected_payload) do
-        hash_including(
-          'command' => 'test',
-          'source' => 'merge_request',
-          'merge_request_id' => merge_request.id.to_s,
-          'merge_request_iid' => merge_request.iid.to_s,
-          'note_id' => anything,
-          'discussion_id' => diff_note.discussion_id,
-          'source_branch' => merge_request.source_branch,
-          'target_branch' => merge_request.target_branch,
-          'last_commit_id' => merge_request.recent_commits.first.id,
-          'comment_start_line' => diff_note.position.new_line.to_s,
-          'comment_end_line' => diff_note.position.new_line.to_s,
-          'start_sha' => diff_note.position.start_sha,
-          'head_sha' => diff_note.position.head_sha,
-          'file_path' => diff_note.position.new_path,
-          'user_message' => anything
-        )
-      end
-
-      it 'creates an auth grant' do
-        expect { execution }.to change { OauthAccessGrant.count }.by(1)
+        {
+          command: 'test',
+          source: 'merge_request',
+          merge_request_id: merge_request.id.to_s,
+          merge_request_iid: merge_request.iid.to_s,
+          note_id: "",
+          project_id: project.id.to_s,
+          project_path: project.full_path,
+          role_arn: role_arn,
+          discussion_id: diff_note.discussion_id,
+          source_branch: merge_request.source_branch,
+          target_branch: merge_request.target_branch,
+          last_commit_id: merge_request.recent_commits.first.id,
+          comment_start_line: diff_note.position.new_line.to_s,
+          comment_end_line: diff_note.position.new_line.to_s,
+          start_sha: diff_note.position.start_sha,
+          head_sha: diff_note.position.head_sha,
+          file_path: diff_note.position.new_path,
+          user_message: nil
+        }
       end
 
       it 'executes successfully with the right payload' do
         expect { execution }.to change { Note.system.count }.by(1).and change { Note.user.count }.by(1)
         expect(execution.parsed_response).to be_nil
+        expect(service.send(:payload)).to eq(expected_payload)
       end
     end
 
@@ -212,22 +198,6 @@ RSpec.describe Ai::AmazonQ::AmazonQTriggerService, feature_category: :ai_agents 
       end
     end
 
-    context 'when unable to generate a cloud connector access token' do
-      let(:service_data) do
-        instance_double(CloudConnector::BaseAvailableServiceData,
-          name: service_name,
-          access_token: nil)
-      end
-
-      it 'raises CloudConnectorTokenError wth expected message' do
-        expect do
-          service.send(:validate_cloud_connector_token!)
-        end.to raise_error(described_class::CloudConnectorTokenError).with_message(
-          'Unable to generate valid cloud connector token for amazon_q_integration'
-        )
-      end
-    end
-
     describe '#payload' do
       let(:note) { create(:note_on_issue, noteable: issue, project: project) }
       let(:service) { described_class.new(user: user, command: 'dev', source: issue, note: note) }
@@ -246,6 +216,27 @@ RSpec.describe Ai::AmazonQ::AmazonQTriggerService, feature_category: :ai_agents 
         expect(payload[:project_id]).to eq(project.id.to_s)
         expect(payload[:issue_id]).to eq(issue.id.to_s)
         expect(payload[:issue_iid]).to eq(issue.iid.to_s)
+      end
+
+      context 'when the source is a work item' do
+        let(:noteable) { create(:work_item, :issue, project: project) }
+        let(:note) { create(:note_on_issue, noteable: noteable, project: project) }
+
+        it 'generates the correct payload for an issue' do
+          service.execute
+
+          payload = service.send(:payload)
+
+          expect(payload.keys).to match_array(
+            %i[command source project_path project_id issue_id issue_iid discussion_id note_id role_arn])
+
+          expect(payload[:command]).to eq('dev')
+          expect(payload[:source]).to eq('issue')
+          expect(payload[:project_path]).to eq(project.full_path)
+          expect(payload[:project_id]).to eq(project.id.to_s)
+          expect(payload[:issue_id]).to eq(issue.id.to_s)
+          expect(payload[:issue_iid]).to eq(issue.iid.to_s)
+        end
       end
     end
   end
@@ -303,45 +294,6 @@ RSpec.describe Ai::AmazonQ::AmazonQTriggerService, feature_category: :ai_agents 
           Ai::AmazonQ::AmazonQTriggerService::CompositeIdentityEnforcedError,
           "Cannot find the service account with composite identity enabled"
         )
-      end
-    end
-  end
-
-  describe '#validate_command!' do
-    let(:note) { create(:note_on_issue, noteable: issue, project: project) }
-    let(:discussion) { create(:discussion_note_on_issue, noteable: issue, project: issue.project).discussion }
-    let(:service) { described_class.new(user: user, command: 'dev', source: issue, note: discussion.notes.first) }
-
-    context 'when not using an existing thread' do
-      it 'returns true' do
-        expect(service.send(:validate_command!)).to be_truthy
-      end
-    end
-
-    context 'when using an existing thread' do
-      let!(:service) { described_class.new(user: user, command: 'fix', source: issue, note: discussion.notes.first) }
-
-      context 'when there are no comments from the service account' do
-        before do
-          allow(service).to receive(:search_comments_by_service_account).and_return(nil)
-        end
-
-        it 'raises a MissingPrerequisiteError' do
-          expect { service.send(:validate_command!) }.to raise_error(
-            Ai::AmazonQ::AmazonQTriggerService::MissingPrerequisiteError,
-            "fix can only be executed as a response to the review command"
-          )
-        end
-      end
-
-      context 'when there are comments from the service account' do
-        before do
-          allow(service).to receive(:search_comments_by_service_account).and_return(note)
-        end
-
-        it 'returns true' do
-          expect(service.send(:validate_command!)).to be_truthy
-        end
       end
     end
   end

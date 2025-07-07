@@ -26,6 +26,10 @@ constraints(::Constraints::ProjectUrlConstrainer.new) do
           end
         end
 
+        scope :agents do
+          get '/(*vueroute)' => 'duo_agents_platform#show', as: :duo_agents_platform, format: false
+        end
+
         namespace :quality do
           resources :test_cases, only: [:index, :new, :show]
         end
@@ -46,6 +50,10 @@ constraints(::Constraints::ProjectUrlConstrainer.new) do
 
         resources :subscriptions, only: [:create, :destroy]
 
+        resource :get_started, only: :show, controller: :get_started, param: :project_id do
+          get :end_tutorial, on: :member
+        end
+
         resource :learn_gitlab, only: :show, controller: :learn_gitlab, param: :project_id do
           get :end_tutorial, on: :member
         end
@@ -62,6 +70,7 @@ constraints(::Constraints::ProjectUrlConstrainer.new) do
           resources :dashboard, only: [:index], controller: :dashboard
           resources :vulnerability_report, only: [:index], controller: :vulnerability_report
           resource :compliance_dashboard, path: 'compliance_dashboard(/*vueroute)', only: [:show]
+          resources :compliance_violations, only: [:show], constraints: { id: /\d+/ }
           resources :policies, only: [:index, :new, :edit], constraints: { id: %r{[^/]+} } do
             collection do
               get :schema
@@ -176,8 +185,6 @@ constraints(::Constraints::ProjectUrlConstrainer.new) do
           post :toggle
         end
       end
-
-      post '/restore' => '/projects#restore', as: :restore
 
       resource :insights, only: [:show], defaults: { trailing_slash: true } do
         collection do

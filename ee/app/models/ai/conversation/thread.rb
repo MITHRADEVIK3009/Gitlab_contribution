@@ -5,6 +5,9 @@ module Ai
     class Thread < ApplicationRecord
       include EachBatch
 
+      MAX_EXPIRATION_PERIOD = 30.days
+      EXPIRATION_COLUMNS = %w[last_updated_at created_at].freeze
+
       self.table_name = :ai_conversation_threads
 
       has_many :messages, class_name: 'Ai::Conversation::Message', inverse_of: :thread
@@ -13,17 +16,24 @@ module Ai
 
       validates :conversation_type, :user_id, presence: true
 
-      scope :expired, -> { where(last_updated_at: ...30.days.ago) }
       scope :for_conversation_type, ->(conversation_type) { where(conversation_type: conversation_type) }
       scope :ordered, -> { order(last_updated_at: :desc) }
+      scope :for_organization, ->(organization) { where(organization: organization) }
 
-      enum conversation_type: {
-        duo_chat: 1,
+      enum :conversation_type, {
+        duo_chat_legacy: 1,
         duo_code_review: 2,
-        duo_quick_chat: 3
+        duo_quick_chat: 3,
+        duo_chat: 4
       }
 
       before_create :populate_organization
+
+      def self.expired(column, days)
+        raise ArgumentError unless EXPIRATION_COLUMNS.include?(column.to_s)
+
+        where(column => ...days.days.ago)
+      end
 
       def to_new_thread!
         self.class.create!(

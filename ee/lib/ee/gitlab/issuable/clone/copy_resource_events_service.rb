@@ -29,7 +29,9 @@ module EE
             return unless both_respond_to?(:resource_weight_events)
 
             copy_events(ResourceWeightEvent.table_name, original_entity.resource_weight_events) do |event|
-              event.attributes.except('id').merge('issue_id' => new_entity.id)
+              event.attributes
+                   .except('id')
+                   .merge('issue_id' => new_entity.id, 'namespace_id' => new_entity.namespace_id)
             end
           end
 
@@ -40,7 +42,9 @@ module EE
               event.attributes.except('id').merge(
                 'issue_id' => new_entity.id,
                 'action' => ResourceIterationEvent.actions[event.action]
-              )
+              ).tap do |attrs|
+                attrs['namespace_id'] = event.iteration.group_id unless attrs['namespace_id'].to_i > 0
+              end
             end
           end
         end

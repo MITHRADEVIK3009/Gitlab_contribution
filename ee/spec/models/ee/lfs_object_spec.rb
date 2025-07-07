@@ -63,14 +63,6 @@ RSpec.describe ::LfsObject, feature_category: :geo_replication do
     end
   end
 
-  describe '.with_files_stored_locally' do
-    let_it_be(:lfs_object) { create(:lfs_object, :with_file) }
-
-    it 'includes states with local storage' do
-      expect(described_class.with_files_stored_locally).to have_attributes(count: 1)
-    end
-  end
-
   describe '.replicables_for_current_secondary' do
     using RSpec::Parameterized::TableSyntax
 

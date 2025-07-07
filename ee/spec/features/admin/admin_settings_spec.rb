@@ -2,21 +2,21 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Admin updates EE-only settings' do
-  include StubENV
+RSpec.describe 'Admin updates EE-only settings', :with_current_organization, feature_category: :shared do
   include Spec::Support::Helpers::ModalHelpers
   include ListboxHelpers
 
+  let_it_be(:admin) { create(:admin) }
+
   before do
     stub_env('IN_MEMORY_APPLICATION_SETTINGS', 'false')
-    admin = create(:admin)
     sign_in(admin)
     enable_admin_mode!(admin)
     allow(License).to receive(:feature_available?).and_return(true)
     allow(Gitlab::Elastic::Helper.default).to receive(:index_exists?).and_return(true)
   end
 
-  context 'Geo settings', feature_category: :geo_replication do
+  describe 'Geo settings', feature_category: :geo_replication do
     context 'when the license has Geo feature' do
       before do
         visit admin_geo_settings_path
@@ -43,53 +43,35 @@ RSpec.describe 'Admin updates EE-only settings' do
     end
   end
 
-  it 'enables external authentication', feature_category: :system_access do
-    visit general_admin_application_settings_path
-    within_testid('external-auth-settings') do
-      check 'Enable classification control using an external service'
-      fill_in 'Default classification label', with: 'default'
-      click_button 'Save changes'
-    end
+  describe 'external authentication', feature_category: :system_access do
+    it 'enables external authentication' do
+      visit general_admin_application_settings_path
+      within_testid('external-auth-settings') do
+        check 'Enable classification control using an external service'
+        fill_in 'Default classification label', with: 'default'
+        click_button 'Save changes'
+      end
 
-    expect(page).to have_content 'Application settings saved successfully'
+      expect(page).to have_content 'Application settings saved successfully'
+    end
   end
 
-  context 'Elasticsearch settings', :elastic_delete_by_query, feature_category: :global_search do
+  describe 'Search settings', :elastic_delete_by_query, feature_category: :global_search do
     let(:elastic_search_license) { true }
-    let(:admin) { create(:admin) }
 
     let(:task) do
-      create(:elastic_reindexing_task).tap do |t|
-        allow(t).to receive_messages(
-          in_progress?: false,
-          error_message: nil,
-          state: :in_progress
-        )
+      create(:elastic_reindexing_task).tap do |task|
+        allow(task).to receive_messages(in_progress?: false, error_message: nil, state: "indexing_paused")
       end
     end
 
     let(:subtask) do
-      create(:elastic_reindexing_subtask,
-        documents_count: 0,
-        documents_count_target: 0,
-        reindexing_task: task
-      )
+      create(:elastic_reindexing_subtask, documents_count: 0, documents_count_target: 0, reindexing_task: task)
     end
 
     before do
       stub_licensed_features(elastic_search: elastic_search_license)
-
-      allow(::Search::Elastic::ReindexingTask)
-        .to receive(:last)
-        .and_return(task)
-
-      sign_in(admin)
-      enable_admin_mode!(admin)
-
-      allow(task).to receive_messages(
-        human_state_name: "Reindexing",
-        human_state_color: "gl-text-blue-400"
-      )
+      allow(::Search::Elastic::ReindexingTask).to receive(:last).and_return(task)
     end
 
     it 'changes elasticsearch settings' do
@@ -231,7 +213,7 @@ RSpec.describe 'Admin updates EE-only settings' do
     end
   end
 
-  context 'Templates page', feature_category: :importers do
+  describe 'Templates page', feature_category: :importers do
     before do
       visit templates_admin_application_settings_path
     end
@@ -279,7 +261,7 @@ RSpec.describe 'Admin updates EE-only settings' do
     end
   end
 
-  context 'Disable personal access tokens', feature_category: :system_access do
+  describe 'Disable personal access tokens', feature_category: :system_access do
     it 'does not show the setting when the feature is not licensed' do
       stub_licensed_features(disable_personal_access_tokens: false)
 
@@ -291,18 +273,40 @@ RSpec.describe 'Admin updates EE-only settings' do
 
       visit general_admin_application_settings_path
 
-      within_testid('admin-visibility-access-settings') do
-        uncheck _('Disable personal access tokens')
+      within_testid('account-and-limit-settings-content') do
+        uncheck s_('AccessTokens|Disable access tokens')
         click_button _('Save changes')
       end
 
       expect(page).to have_content _('Application settings saved successfully')
       expect(find('#application_setting_disable_personal_access_tokens')).not_to be_checked
-      expect(current_settings.disable_personal_access_tokens).to eq(false)
+      expect(current_settings.disable_personal_access_tokens).to be(false)
     end
   end
 
-  context 'package registry settings', feature_category: :package_registry do
+  describe 'Disable group invite members', feature_category: :system_access do
+    it 'does not show the setting when the feature is not licensed' do
+      stub_licensed_features(disable_invite_members: false)
+
+      expect(page).not_to have_css('#application_setting_disable_invite_members')
+    end
+
+    it 'enables personal access tokens' do
+      current_settings.update_attribute(:disable_invite_members, true)
+
+      visit general_admin_application_settings_path
+
+      within_testid('admin-visibility-access-settings') do
+        uncheck _('Disable inviting new members to group or project by group/project owners or project maintainers')
+        click_button _('Save changes')
+      end
+
+      expect(page).to have_content _('Application settings saved successfully')
+      expect(current_settings.disable_personal_access_tokens).to be(false)
+    end
+  end
+
+  describe 'package registry settings', feature_category: :package_registry do
     before do
       visit ci_cd_admin_application_settings_path
     end
@@ -362,7 +366,33 @@ RSpec.describe 'Admin updates EE-only settings' do
     end
   end
 
-  context 'sign up settings', :js, feature_category: :user_profile do
+  context 'with virtual registries settings', feature_category: :virtual_registry do
+    let(:dependency_proxy_feature_enabled) { true }
+
+    before do
+      stub_config(dependency_proxy: { enabled: dependency_proxy_feature_enabled })
+      visit ci_cd_admin_application_settings_path
+    end
+
+    it 'allows you to change the virtual_registries_endpoints_api_limit setting' do
+      within_testid('virtual-registries-form') do
+        fill_in 'application_setting[virtual_registries_endpoints_api_limit]', with: 500
+        click_button 'Save'
+      end
+
+      expect(current_settings.virtual_registries_endpoints_api_limit).to be 500
+    end
+
+    context 'when dependency_proxy feature is disabled' do
+      let(:dependency_proxy_feature_enabled) { false }
+
+      it 'does not display the virtual registry settings' do
+        expect(page).not_to have_selector('[data-testid="virtual-registries-form"]')
+      end
+    end
+  end
+
+  describe 'sign up settings', :js, feature_category: :user_profile do
     before do
       visit general_admin_application_settings_path
     end
@@ -421,38 +451,91 @@ RSpec.describe 'Admin updates EE-only settings' do
           expect(current_settings.new_user_signups_cap).to be_nil
         end
       end
+
+      context 'with form submit button confirmation modal for side-effect of possibly having overages' do
+        active_user_count = 9
+
+        let_it_be(:license) do
+          create(:license, plan: License::ULTIMATE_PLAN, restrictions: { active_user_count: active_user_count })
+        end
+
+        before do
+          current_user_cap_value = 5
+
+          allow(License).to receive(:current).and_return(license)
+
+          current_settings.update!(new_user_signups_cap: current_user_cap_value, seat_control: seat_control_user_cap)
+
+          page.refresh
+        end
+
+        describe 'when user cap is higher than licensed users' do
+          hihger_than_user_cap_value = 13
+
+          it 'shows a modal' do
+            within_testid('sign-up-restrictions-settings-content') do
+              fill_in 'application_setting[new_user_signups_cap]', with: hihger_than_user_cap_value
+
+              click_button 'Save changes'
+            end
+
+            within_modal do
+              expect(page).to have_content "Changing the user cap to 13 would exceed the licensed user " \
+                "count of 9, which may result in seat overages"
+            end
+          end
+        end
+
+        describe 'when user cap is higher lower licensed users' do
+          lower_than_user_cap_value = 3
+
+          it 'submits the form' do
+            within_testid('sign-up-restrictions-settings-content') do
+              fill_in 'application_setting[new_user_signups_cap]', with: lower_than_user_cap_value
+
+              click_button 'Save changes'
+            end
+
+            expect(page).to have_content 'Application settings saved successfully'
+          end
+        end
+      end
     end
 
-    context 'form submit button confirmation modal for side-effect of possibly adding unwanted new users' do
-      [
-        [:unchanged_true, :unchanged, false, :submits_form],
-        [:unchanged_false, :unchanged, false, :submits_form],
-        [:toggled_off, :unchanged, true, :shows_confirmation_modal],
-        [:toggled_off, :unchanged, false, :submits_form],
-        [:toggled_on, :unchanged, false, :submits_form],
-        [:unchanged_false, :increased, true, :shows_confirmation_modal],
-        [:unchanged_true, :increased, false, :submits_form],
-        [:toggled_off, :increased, true, :shows_confirmation_modal],
-        [:toggled_off, :increased, false, :submits_form],
-        [:toggled_on, :increased, true, :shows_confirmation_modal],
-        [:toggled_on, :increased, false, :submits_form],
-        [:toggled_on, :decreased, false, :submits_form],
-        [:toggled_on, :decreased, true, :submits_form],
-        [:unchanged_false, :changed_from_limited_to_unlimited, true, :shows_confirmation_modal],
-        [:unchanged_false, :changed_from_limited_to_unlimited, false, :submits_form],
-        [:unchanged_false, :changed_from_unlimited_to_limited, false, :submits_form],
-        [:unchanged_false, :unchanged_unlimited, false, :submits_form]
-      ].each do |(require_admin_approval_action, user_cap_action, add_pending_user, button_effect)|
-        it "#{button_effect} if 'require admin approval for new sign-ups' is #{require_admin_approval_action} and the user cap is #{user_cap_action} and #{add_pending_user ? 'has' : "doesn't have"} pending user count" do
+    context 'for form submit button confirmation modal for side-effect of possibly adding unwanted new users' do
+      using RSpec::Parameterized::TableSyntax
+
+      where(:require_admin_approval_action, :user_cap_action, :add_pending_user, :button_effect) do
+        :unchanged_true  | :unchanged                         | false | :submits_form
+        :unchanged_false | :unchanged                         | false | :submits_form
+        :toggled_off     | :unchanged                         | true  | :shows_confirmation_modal
+        :toggled_off     | :unchanged                         | false | :submits_form
+        :toggled_on      | :unchanged                         | false | :submits_form
+        :unchanged_false | :increased                         | true  | :shows_confirmation_modal
+        :unchanged_true  | :increased                         | false | :submits_form
+        :toggled_off     | :increased                         | true  | :shows_confirmation_modal
+        :toggled_off     | :increased                         | false | :submits_form
+        :toggled_on      | :increased                         | true  | :shows_confirmation_modal
+        :toggled_on      | :increased                         | false | :submits_form
+        :toggled_on      | :decreased                         | false | :submits_form
+        :toggled_on      | :decreased                         | true  | :submits_form
+        :unchanged_false | :changed_from_limited_to_unlimited | true  | :shows_confirmation_modal
+        :unchanged_false | :changed_from_limited_to_unlimited | false | :submits_form
+        :unchanged_false | :changed_from_unlimited_to_limited | false | :submits_form
+        :unchanged_false | :unchanged_unlimited               | false | :submits_form
+      end
+
+      with_them do
+        it "handles form submission appropriately based on settings configuration" do
           user_cap_default = 5
           seat_control_user_cap = 1
           require_admin_approval_value = [:unchanged_true, :toggled_off].include?(require_admin_approval_action)
 
           current_settings.update_attribute(:require_admin_approval_after_user_signup, require_admin_approval_value)
 
+          # rubocop:disable RSpec/AvoidConditionalStatements -- keeping the logic for readability
           unless [:changed_from_unlimited_to_limited, :unchanged_unlimited].include?(user_cap_action)
             current_settings.update!(new_user_signups_cap: user_cap_default, seat_control: seat_control_user_cap)
-
             page.refresh
           end
 
@@ -460,6 +543,7 @@ RSpec.describe 'Admin updates EE-only settings' do
             create(:user, :blocked_pending_approval)
             visit general_admin_application_settings_path
           end
+          # rubocop:enable RSpec/AvoidConditionalStatements
 
           page.within('#js-signup-settings') do
             case require_admin_approval_action
@@ -488,7 +572,8 @@ RSpec.describe 'Admin updates EE-only settings' do
           case button_effect
           when :shows_confirmation_modal
             expect(page).to have_selector('.modal')
-            expect(page).to have_css('.modal .modal-body', text: 'By changing this setting, you can also automatically approve 1 user who is pending approval.')
+            expect(page).to have_css('.modal .modal-body',
+              text: 'By changing this setting, you can also automatically approve 1 user who is pending approval.')
           when :submits_form
             expect(page).to have_content 'Application settings saved successfully'
           end
@@ -499,7 +584,7 @@ RSpec.describe 'Admin updates EE-only settings' do
 
   describe 'git abuse rate limit settings', :js, feature_category: :instance_resiliency do
     let(:license_allows) { true }
-    let(:user) { create(:user, name: 'John Doe') }
+    let_it_be(:user) { create(:user) }
 
     before do
       stub_licensed_features(git_abuse_rate_limit: license_allows)
@@ -575,13 +660,13 @@ RSpec.describe 'Admin updates EE-only settings' do
         end
 
         expect(page).to have_content(
-          s_('GitAbuse|Number of repositories should be between %{minNumRepos}-%{maxNumRepos}.') %
-            { minNumRepos: 0, maxNumRepos: 10000 }
+          format(s_('GitAbuse|Number of repositories should be between %{minNumRepos}-%{maxNumRepos}.'),
+            minNumRepos: 0, maxNumRepos: 10000)
         )
 
         expect(page).to have_content(
-          s_('GitAbuse|Reporting time period should be between %{minTimePeriod}-%{maxTimePeriod} seconds.') %
-            { minTimePeriod: 0, maxTimePeriod: 864000 }
+          format(s_('GitAbuse|Reporting time period should be between %{minTimePeriod}-%{maxTimePeriod} seconds.'),
+            minTimePeriod: 0, maxTimePeriod: 864000)
         )
         expect(page).to have_button _('Save changes'), disabled: true
       end
@@ -629,7 +714,7 @@ RSpec.describe 'Admin updates EE-only settings' do
   describe 'Namespace storage cost factor for forks setting', feature_category: :consumables_cost_management do
     context 'when checking namespace plans' do
       before do
-        stub_ee_application_setting(check_namespace_plan: true)
+        stub_saas_features(gitlab_com_subscriptions: true)
       end
 
       it 'saves the cost factor for forks' do
@@ -652,37 +737,6 @@ RSpec.describe 'Admin updates EE-only settings' do
 
         expect(page).to have_content 'Application settings update failed'
         expect(page).to have_content 'Namespace storage forks cost factor must be less than or equal to 1'
-      end
-    end
-  end
-
-  describe 'Analytics reports settings', feature_category: :value_stream_management do
-    before do
-      allow(Gitlab::ClickHouse).to receive(:configured?).and_return(true)
-    end
-
-    it 'enables clickhouse settings' do
-      visit general_admin_application_settings_path
-
-      page.within('#js-analytics-settings') do
-        check 'Enable ClickHouse'
-
-        click_button 'Save changes'
-      end
-
-      expect(page).to have_content 'Application settings saved successfully'
-      expect(current_settings.use_clickhouse_for_analytics).to be_truthy
-    end
-
-    context 'when ClickHouse is not configured' do
-      it 'disables checkbox to enable ClickHouse' do
-        allow(Gitlab::ClickHouse).to receive(:configured?).and_return(false)
-
-        visit general_admin_application_settings_path
-
-        page.within('#js-analytics-settings') do |page|
-          expect(page).to have_field('application_setting_use_clickhouse_for_analytics', disabled: true)
-        end
       end
     end
   end

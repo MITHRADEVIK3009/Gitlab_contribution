@@ -1,6 +1,7 @@
 query getGroupMergeRequestsCountEE(
   $fullPath: ID!
   $search: String
+  $in: [IssuableSearchableField!]
   $approvedBy: [String!]
   $approver: [String!]
   $assigneeUsernames: String
@@ -20,6 +21,7 @@ query getGroupMergeRequestsCountEE(
   $deployedBefore: Time
   $deployedAfter: Time
   $environmentName: String
+  $subscribed: SubscriptionStatus
   $not: MergeRequestsResolverNegatedParams
 ) {
   namespace: group(fullPath: $fullPath) {
@@ -27,6 +29,7 @@ query getGroupMergeRequestsCountEE(
     openedMergeRequests: mergeRequests(
       state: opened
       search: $search
+      in: $in
       approvedBy: $approvedBy
       approver: $approver
       assigneeUsername: $assigneeUsernames
@@ -46,6 +49,7 @@ query getGroupMergeRequestsCountEE(
       deployedBefore: $deployedBefore
       deployedAfter: $deployedAfter
       environmentName: $environmentName
+      subscribed: $subscribed
       not: $not
       includeSubgroups: true
     ) {
@@ -54,6 +58,7 @@ query getGroupMergeRequestsCountEE(
     mergedMergeRequests: mergeRequests(
       state: merged
       search: $search
+      in: $in
       approvedBy: $approvedBy
       approver: $approver
       assigneeUsername: $assigneeUsernames
@@ -73,6 +78,7 @@ query getGroupMergeRequestsCountEE(
       deployedBefore: $deployedBefore
       deployedAfter: $deployedAfter
       environmentName: $environmentName
+      subscribed: $subscribed
       not: $not
       includeSubgroups: true
     ) {
@@ -81,6 +87,7 @@ query getGroupMergeRequestsCountEE(
     closedMergeRequests: mergeRequests(
       state: closed
       search: $search
+      in: $in
       approvedBy: $approvedBy
       approver: $approver
       assigneeUsername: $assigneeUsernames
@@ -100,6 +107,7 @@ query getGroupMergeRequestsCountEE(
       deployedBefore: $deployedBefore
       deployedAfter: $deployedAfter
       environmentName: $environmentName
+      subscribed: $subscribed
       not: $not
       includeSubgroups: true
     ) {
@@ -108,6 +116,7 @@ query getGroupMergeRequestsCountEE(
     allMergeRequests: mergeRequests(
       state: all
       search: $search
+      in: $in
       approvedBy: $approvedBy
       approver: $approver
       assigneeUsername: $assigneeUsernames
@@ -127,6 +136,7 @@ query getGroupMergeRequestsCountEE(
       deployedBefore: $deployedBefore
       deployedAfter: $deployedAfter
       environmentName: $environmentName
+      subscribed: $subscribed
       not: $not
       includeSubgroups: true
     ) {

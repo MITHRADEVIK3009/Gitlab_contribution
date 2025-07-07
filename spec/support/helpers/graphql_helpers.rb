@@ -211,6 +211,10 @@ module GraphqlHelpers
       prepared_args = kwarg_arguments
     end
 
+    if prepared_args.respond_to?(:merge_extras)
+      prepared_args = prepared_args.merge_extras(extras.reject { |k, v| v == :not_given })
+    end
+
     prepared_args.respond_to?(:keyword_arguments) ? prepared_args.keyword_arguments : prepared_args
   end
 
@@ -893,6 +897,7 @@ module GraphqlHelpers
       allow(selection).to receive(:selection).and_return(selection)
       allow(selection).to receive(:selections).and_return(selection)
       allow(selection).to receive(:map).and_return(double(include?: true))
+      allow(selection).to receive_message_chain(:field, :type, :list?).and_return(false)
     end
   end
 

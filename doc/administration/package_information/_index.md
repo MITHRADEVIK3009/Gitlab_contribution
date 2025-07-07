@@ -1,13 +1,16 @@
 ---
-stage: Systems
-group: Distribution
+stage: GitLab Delivery
+group: Self Managed
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 title: Package information
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab Self-Managed
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab Self-Managed
+
+{{< /details >}}
 
 The Linux package is bundled with all dependencies required for GitLab
 to function correctly. More details can be found
@@ -71,10 +74,13 @@ To view a diff between your configuration file and the latest version, run:
 sudo gitlab-ctl diff-config
 ```
 
-WARNING:
+{{< alert type="warning" >}}
+
 If you are pasting the output of this command into your
 `/etc/gitlab/gitlab.rb` configuration file, omit any leading `+` and `-`
 characters on each line.
+
+{{< /alert >}}
 
 ## Init system detection
 
@@ -89,13 +95,13 @@ Depending on the init system, this `WARNING` can be one of:
 /sbin/init: unrecognized option '--version'
 ```
 
-when the underlying init system *is not* upstart.
+when the underlying init system is not upstart.
 
 ```plaintext
   -.mount loaded active mounted   /
 ```
 
-when the underlying init system *IS* systemd.
+when the underlying init system is systemd.
 
-These warnings _can be safely ignored_. They are not suppressed because this
+These warnings can be safely ignored. They are not suppressed because this
 allows everyone to debug possible detection issues faster.

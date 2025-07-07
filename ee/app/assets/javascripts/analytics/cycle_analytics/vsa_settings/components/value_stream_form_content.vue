@@ -1,45 +1,46 @@
 <script>
-import { GlAlert, GlButton, GlForm, GlFormInput, GlFormGroup, GlFormRadioGroup } from '@gitlab/ui';
+import { GlButton, GlForm, GlFormInput, GlFormGroup, GlFormRadioGroup } from '@gitlab/ui';
 import { cloneDeep, uniqueId } from 'lodash';
-// eslint-disable-next-line no-restricted-imports
-import { mapState, mapActions } from 'vuex';
-import { filterStagesByHiddenStatus } from '~/analytics/cycle_analytics/utils';
 import { swapArrayItems } from '~/lib/utils/array_utility';
-import { sprintf } from '~/locale';
+import { createAlert } from '~/alert';
+import { s__, sprintf } from '~/locale';
 import Tracking from '~/tracking';
-import { visitUrlWithAlerts } from '~/lib/utils/url_utility';
-import {
-  STAGE_SORT_DIRECTION,
-  i18n,
-  defaultCustomStageFields,
-  PRESET_OPTIONS,
-  PRESET_OPTIONS_DEFAULT,
-  VSA_SETTINGS_FORM_SUBMISSION_SUCCESS_ALERT_ID,
-} from 'ee/analytics/cycle_analytics/components/create_value_stream_form/constants';
-import CustomStageFields from 'ee/analytics/cycle_analytics/components/create_value_stream_form/custom_stage_fields.vue';
-import DefaultStageFields from 'ee/analytics/cycle_analytics/components/create_value_stream_form/default_stage_fields.vue';
+import CrudComponent from '~/vue_shared/components/crud_component.vue';
+import { visitUrlWithAlerts, mergeUrlParams } from '~/lib/utils/url_utility';
+import { getIdFromGraphQLId } from '~/graphql_shared/utils';
+import { getLabelEventsIdentifiers } from 'ee/analytics/cycle_analytics/utils';
+import createValueStream from '../graphql/create_value_stream.mutation.graphql';
+import updateValueStream from '../graphql/update_value_stream.mutation.graphql';
 import {
   validateValueStreamName,
   cleanStageName,
   validateStage,
   formatStageDataForSubmission,
   hasDirtyStage,
-} from 'ee/analytics/cycle_analytics/components/create_value_stream_form/utils';
+  sortStagesByHidden,
+} from '../utils';
+import {
+  STAGE_SORT_DIRECTION,
+  defaultCustomStageFields,
+  PRESET_OPTIONS,
+  PRESET_OPTIONS_DEFAULT,
+  VSA_SETTINGS_FORM_SUBMISSION_SUCCESS_ALERT_ID,
+} from '../constants';
 import ValueStreamFormContentActions from './value_stream_form_content_actions.vue';
+import CustomStageFields from './custom_stage_fields.vue';
+import DefaultStageFields from './default_stage_fields.vue';
 
-const initializeStageErrors = (defaultStageConfig, selectedPreset = PRESET_OPTIONS_DEFAULT) =>
-  selectedPreset === PRESET_OPTIONS_DEFAULT ? defaultStageConfig.map(() => ({})) : [{}];
+const initializeStageErrors = (defaultStages, selectedPreset = PRESET_OPTIONS_DEFAULT) =>
+  selectedPreset === PRESET_OPTIONS_DEFAULT ? defaultStages.map(() => ({})) : [{}];
 
-const initializeStages = (defaultStageConfig, selectedPreset = PRESET_OPTIONS_DEFAULT) => {
+const initializeStages = (defaultStages, selectedPreset = PRESET_OPTIONS_DEFAULT) => {
   const stages =
-    selectedPreset === PRESET_OPTIONS_DEFAULT
-      ? defaultStageConfig
-      : [{ ...defaultCustomStageFields }];
+    selectedPreset === PRESET_OPTIONS_DEFAULT ? defaultStages : [{ ...defaultCustomStageFields }];
   return stages.map((stage) => ({ ...stage, transitionKey: uniqueId('stage-') }));
 };
 
 const initializeEditingStages = (stages = []) =>
-  filterStagesByHiddenStatus(cloneDeep(stages), false).map((stage) => ({
+  cloneDeep(stages).map((stage) => ({
     ...stage,
     transitionKey: uniqueId(`stage-${stage.name}-`),
   }));
@@ -47,7 +48,7 @@ const initializeEditingStages = (stages = []) =>
 export default {
   name: 'ValueStreamFormContent',
   components: {
-    GlAlert,
+    CrudComponent,
     GlButton,
     GlForm,
     GlFormInput,
@@ -58,84 +59,41 @@ export default {
     ValueStreamFormContentActions,
   },
   mixins: [Tracking.mixin()],
+  inject: ['vsaPath', 'fullPath', 'valueStreamGid', 'stageEvents', 'defaultStages'],
   props: {
     initialData: {
       type: Object,
       required: false,
       default: () => ({}),
     },
-    initialPreset: {
-      type: String,
-      required: false,
-      default: PRESET_OPTIONS_DEFAULT,
-    },
-    initialFormErrors: {
-      type: Object,
-      required: false,
-      default: () => ({}),
-    },
-    defaultStageConfig: {
-      type: Array,
-      required: true,
-    },
-    isEditing: {
-      type: Boolean,
-      required: false,
-      default: false,
-    },
-    valueStreamPath: {
-      type: String,
-      required: true,
-    },
   },
   data() {
     const {
-      defaultStageConfig = [],
+      defaultStages,
       initialData: { name: initialName, stages: initialStages = [] },
-      initialFormErrors,
-      initialPreset,
     } = this;
-    const { name: nameErrors = [], stages: stageErrors = [{}] } = initialFormErrors;
-    const additionalFields = {
-      stages: this.isEditing
-        ? initializeEditingStages(initialStages)
-        : initializeStages(defaultStageConfig, initialPreset),
-      stageErrors:
-        cloneDeep(stageErrors) || initializeStageErrors(defaultStageConfig, initialPreset),
-    };
 
     return {
-      hiddenStages: filterStagesByHiddenStatus(initialStages),
-      selectedPreset: initialPreset,
+      selectedPreset: PRESET_OPTIONS_DEFAULT,
       presetOptions: PRESET_OPTIONS,
       name: initialName,
-      nameErrors,
-      stageErrors,
-      showSubmitError: false,
-      isRedirecting: false,
-      ...additionalFields,
+      nameErrors: [],
+      stageErrors: [{}],
+      isSubmitting: false,
+      stages: this.valueStreamGid
+        ? initializeEditingStages(initialStages)
+        : initializeStages(defaultStages),
     };
   },
   computed: {
-    ...mapState({
-      isCreating: 'isCreatingValueStream',
-      isSaving: 'isEditingValueStream',
-      isFetchingGroupLabels: 'isFetchingGroupLabels',
-      formEvents: 'formEvents',
-      defaultGroupLabels: 'defaultGroupLabels',
-    }),
+    isEditing() {
+      return Boolean(this.valueStreamGid);
+    },
     isValueStreamNameValid() {
       return !this.nameErrors?.length;
     },
     invalidNameFeedback() {
       return this.nameErrors?.length ? this.nameErrors.join('\n\n') : null;
-    },
-    hasInitialFormErrors() {
-      const { initialFormErrors } = this;
-      return Boolean(Object.keys(initialFormErrors).length);
-    },
-    isSubmitting() {
-      return this.isCreating || this.isSaving;
     },
     hasFormErrors() {
       return Boolean(
@@ -145,12 +103,8 @@ export default {
     isDirtyEditing() {
       return (
         this.isEditing &&
-        (this.hasDirtyName(this.name, this.initialData.name) ||
-          hasDirtyStage(this.stages, this.initialData.stages))
+        (this.name !== this.initialData.name || hasDirtyStage(this.stages, this.initialData.stages))
       );
-    },
-    canRestore() {
-      return this.hiddenStages.length || this.isDirtyEditing;
     },
     currentValueStreamStageNames() {
       return this.stages.map(({ name }) => cleanStageName(name));
@@ -159,67 +113,87 @@ export default {
       const id = VSA_SETTINGS_FORM_SUBMISSION_SUCCESS_ALERT_ID;
       const message = sprintf(
         this.isEditing
-          ? this.$options.i18n.SETTINGS_FORM_UPDATED
-          : this.$options.i18n.SETTINGS_FORM_CREATED,
+          ? s__("CreateValueStreamForm|'%{name}' Value Stream has been successfully saved.")
+          : s__("CreateValueStreamForm|'%{name}' Value Stream has been successfully created."),
         { name: this.name },
       );
 
       return { id, message, variant: 'success' };
     },
+    formattedStages() {
+      return formatStageDataForSubmission(this.stages, this.isEditing);
+    },
   },
   methods: {
-    ...mapActions(['createValueStream', 'updateValueStream']),
-    onSubmit() {
-      this.showSubmitError = false;
+    async onSubmit() {
       this.validate();
-      if (this.hasFormErrors) return false;
+      if (this.hasFormErrors) return;
 
-      let req = this.createValueStream;
-      let params = {
-        name: this.name,
-        stages: formatStageDataForSubmission(this.stages, this.isEditing),
-      };
-      if (this.isEditing) {
-        req = this.updateValueStream;
-        params = {
-          ...params,
-          id: this.initialData.id,
-        };
-      }
+      this.isSubmitting = true;
 
-      return req(params).then(() => {
-        if (this.hasInitialFormErrors) {
-          const { name: nameErrors = [], stages: stageErrors = [{}] } = this.initialFormErrors;
+      try {
+        const {
+          data: {
+            valueStreamChange: { valueStream, errors },
+          },
+        } = await this.submitRequest();
 
-          this.isRedirecting = false;
-          this.nameErrors = nameErrors;
-          this.stageErrors = stageErrors;
-          this.showSubmitError = true;
-
+        if (errors?.length) {
+          createAlert({ message: `${errors.join('. ')}.` });
+          this.isSubmitting = false;
           return;
         }
 
-        this.nameErrors = [];
-        this.stageErrors = initializeStageErrors(this.defaultStageConfig, this.selectedPreset);
         this.track('submit_form', {
           label: this.isEditing ? 'edit_value_stream' : 'create_value_stream',
         });
-        this.isRedirecting = true;
 
-        visitUrlWithAlerts(this.valueStreamPath, [this.submissionSuccessfulAlert]);
-      });
+        const redirectPath = mergeUrlParams(
+          { value_stream_id: getIdFromGraphQLId(valueStream.id) },
+          this.vsaPath,
+        );
+        visitUrlWithAlerts(redirectPath, [this.submissionSuccessfulAlert]);
+      } catch (error) {
+        const message = this.isEditing
+          ? s__(
+              'CreateValueStreamForm|An error occurred while updating the custom value stream. Try again.',
+            )
+          : s__(
+              'CreateValueStreamForm|An error occurred while creating the custom value stream. Try again.',
+            );
+        createAlert({ message, error, captureError: true });
+
+        this.isSubmitting = false;
+      }
+    },
+    submitRequest() {
+      const { isEditing, valueStreamGid: id, name, fullPath, formattedStages: stages } = this;
+      const params = isEditing
+        ? {
+            mutation: updateValueStream,
+            variables: { id, name, stages },
+          }
+        : {
+            mutation: createValueStream,
+            variables: { name, fullPath, stages },
+          };
+
+      return this.$apollo.mutate(params);
     },
     stageGroupLabel(index) {
-      return sprintf(this.$options.i18n.STAGE_INDEX, { index: index + 1 });
+      return sprintf(s__('CreateValueStreamForm|Stage %{index}'), { index: index + 1 });
     },
     recoverStageTitle(name) {
-      return sprintf(this.$options.i18n.HIDDEN_DEFAULT_STAGE, { name });
-    },
-    hasDirtyName(current, original) {
-      return current.trim().toLowerCase() !== original.trim().toLowerCase();
+      return sprintf(s__('CreateValueStreamForm|%{name} (default)'), { name });
     },
     validateStages() {
-      return this.stages.map((stage) => validateStage(stage, this.currentValueStreamStageNames));
+      return this.stages.map((stage) =>
+        validateStage({
+          currentStage: stage,
+          allStageNames: this.currentValueStreamStageNames,
+          labelEvents: getLabelEventsIdentifiers(this.stageEvents),
+        }),
+      );
     },
     validate() {
       const { name } = this;
@@ -239,30 +213,22 @@ export default {
     },
     validateStageFields(index) {
       const copy = [...this.stageErrors];
-      copy[index] = validateStage(this.stages[index]);
+      copy[index] = validateStage({ currentStage: this.stages[index] });
       this.stageErrors = copy;
     },
     fieldErrors(index) {
       return this.stageErrors && this.stageErrors[index] ? this.stageErrors[index] : {};
     },
-    onHide(index) {
-      const target = this.stages[index];
-      this.stages = [...this.stages.filter((_, i) => i !== index)];
-      this.hiddenStages = [...this.hiddenStages, target];
+    setHidden(index, hidden) {
+      const newStages = [...this.stages];
+      newStages[index] = { ...this.stages[index], hidden };
+      this.stages = sortStagesByHidden(newStages);
     },
     onRemove(index) {
       const newErrors = this.stageErrors.filter((_, idx) => idx !== index);
       const newStages = this.stages.filter((_, idx) => idx !== index);
       this.stages = [...newStages];
       this.stageErrors = [...newErrors];
-    },
-    onRestore(hiddenStageIndex) {
-      const target = this.hiddenStages[hiddenStageIndex];
-      this.hiddenStages = [...this.hiddenStages.filter((_, i) => i !== hiddenStageIndex)];
-      this.stages = [
-        ...this.stages,
-        { ...target, transitionKey: uniqueId(`stage-${target.name}-`) },
-      ];
     },
     lastStage() {
       const stages = this.$refs.formStages;
@@ -277,10 +243,10 @@ export default {
     addNewStage() {
       // validate previous stages only and add a new stage
       this.validate();
-      this.stages = [
+      this.stages = sortStagesByHidden([
         ...this.stages,
         { ...defaultCustomStageFields, transitionKey: uniqueId('stage-') },
-      ];
+      ]);
       this.stageErrors = [...this.stageErrors, {}];
     },
     onAddStage() {
@@ -294,8 +260,8 @@ export default {
       this.stages = copy;
     },
     resetAllFieldsToDefault() {
-      this.stages = initializeStages(this.defaultStageConfig, this.selectedPreset);
-      this.stageErrors = initializeStageErrors(this.defaultStageConfig, this.selectedPreset);
+      this.stages = initializeStages(this.defaultStages, this.selectedPreset);
+      this.stageErrors = initializeStageErrors(this.defaultStages, this.selectedPreset);
     },
     handleResetDefaults() {
       if (this.isEditing) {
@@ -317,126 +283,125 @@ export default {
         this.resetAllFieldsToDefault();
       }
     },
-    restoreActionTestId(index) {
-      return `stage-action-restore-${index}`;
-    },
   },
-  i18n,
 };
 </script>
 <template>
-  <div>
-    <gl-alert
-      v-if="showSubmitError"
-      variant="danger"
-      class="gl-mb-3"
-      @dismiss="showSubmitError = false"
-    >
-      {{ $options.i18n.SUBMIT_FAILED }}
-    </gl-alert>
+  <div class="gl-flex gl-flex-col gl-gap-5">
     <gl-form>
-      <gl-form-group
-        data-testid="create-value-stream-name"
-        label-for="create-value-stream-name"
-        :label="$options.i18n.FORM_FIELD_NAME_LABEL"
-        :invalid-feedback="invalidNameFeedback"
-        :state="isValueStreamNameValid"
+      <crud-component
+        :title="s__('CreateValueStreamForm|Value stream stages')"
+        :description="s__('CreateValueStreamForm|Default stages can only be hidden or re-ordered')"
+        body-class="!gl-mx-0"
       >
-        <div class="gl-flex gl-justify-between">
-          <gl-form-input
-            id="create-value-stream-name"
-            v-model.trim="name"
-            name="create-value-stream-name"
-            data-testid="create-value-stream-name-input"
-            :placeholder="$options.i18n.FORM_FIELD_NAME_PLACEHOLDER"
-            :state="isValueStreamNameValid"
-            required
-          />
+        <template v-if="isDirtyEditing" #actions>
           <transition name="fade">
-            <gl-button
-              v-if="canRestore"
-              data-testid="vsa-reset-button"
-              class="gl-ml-3"
-              variant="link"
-              @click="handleResetDefaults"
-              >{{ $options.i18n.RESTORE_DEFAULTS }}</gl-button
-            >
+            <gl-button data-testid="vsa-reset-button" variant="link" @click="handleResetDefaults">{{
+              s__('CreateValueStreamForm|Restore defaults')
+            }}</gl-button>
           </transition>
-        </div>
-      </gl-form-group>
-      <gl-form-radio-group
-        v-if="!isEditing"
-        v-model="selectedPreset"
-        class="gl-mb-4"
-        data-testid="vsa-preset-selector"
-        :options="presetOptions"
-        name="preset"
-        @input="onSelectPreset"
-      />
-      <div data-testid="extended-form-fields">
-        <transition-group name="stage-list" tag="div">
-          <div
-            v-for="(stage, activeStageIndex) in stages"
-            ref="formStages"
-            :key="stage.id || stage.transitionKey"
+        </template>
+
+        <div class="gl-px-5">
+          <gl-form-group
+            data-testid="create-value-stream-name"
+            label-for="create-value-stream-name"
+            :label="s__('CreateValueStreamForm|Value Stream name')"
+            :invalid-feedback="invalidNameFeedback"
+            :state="isValueStreamNameValid"
           >
-            <hr class="gl-my-5" />
-            <custom-stage-fields
-              v-if="stage.custom"
-              :stage-label="stageGroupLabel(activeStageIndex)"
-              :stage="stage"
-              :stage-events="formEvents"
-              :index="activeStageIndex"
-              :total-stages="stages.length"
-              :errors="fieldErrors(activeStageIndex)"
-              :default-group-labels="defaultGroupLabels"
-              @move="handleMove"
-              @remove="onRemove"
-              @input="onFieldInput(activeStageIndex, $event)"
-            />
-            <default-stage-fields
-              v-else
-              :stage-label="stageGroupLabel(activeStageIndex)"
-              :stage="stage"
-              :stage-events="formEvents"
-              :index="activeStageIndex"
-              :total-stages="stages.length"
-              :errors="fieldErrors(activeStageIndex)"
-              @move="handleMove"
-              @hide="onHide"
-              @input="validateStageFields(activeStageIndex)"
-            />
-          </div>
-        </transition-group>
-        <div>
-          <div v-if="hiddenStages.length">
-            <hr class="gl-mb-2 gl-mt-5" />
-            <gl-form-group
-              v-for="(stage, hiddenStageIndex) in hiddenStages"
-              :key="stage.id"
-              data-testid="vsa-hidden-stage"
-            >
-              <span class="gl-m-0 gl-mr-3 gl-align-middle gl-font-bold">{{
-                recoverStageTitle(stage.name)
-              }}</span>
-              <gl-button
-                variant="link"
-                :data-testid="restoreActionTestId(hiddenStageIndex)"
-                @click="onRestore(hiddenStageIndex)"
-                >{{ $options.i18n.RESTORE_HIDDEN_STAGE }}</gl-button
-              >
-            </gl-form-group>
-          </div>
-          <hr class="gl-mb-5 gl-mt-2" />
-          <value-stream-form-content-actions
-            :is-editing="isEditing"
-            :is-loading="isSubmitting || isRedirecting"
-            :value-stream-path="valueStreamPath"
-            @clickPrimaryAction="onSubmit"
-            @clickAddStageAction="onAddStage"
+            <div class="gl-flex gl-justify-between">
+              <gl-form-input
+                id="create-value-stream-name"
+                v-model.trim="name"
+                name="create-value-stream-name"
+                data-testid="create-value-stream-name-input"
+                :placeholder="s__('CreateValueStreamForm|Enter value stream name')"
+                :state="isValueStreamNameValid"
+                :autofocus="!name"
+                required
+              />
+            </div>
+          </gl-form-group>
+          <gl-form-radio-group
+            v-if="!isEditing"
+            v-model="selectedPreset"
+            class="gl-mb-4"
+            data-testid="vsa-preset-selector"
+            :options="presetOptions"
+            name="preset"
+            @input="onSelectPreset"
           />
         </div>
-      </div>
+
+        <div class="gl-border-t gl-pt-5" data-testid="extended-form-fields">
+          <transition-group name="stage-list" tag="div">
+            <div
+              v-for="(stage, index) in stages"
+              ref="formStages"
+              :key="stage.id || stage.transitionKey"
+              class="gl-border-b gl-mb-5 gl-px-5 gl-pb-3"
+            >
+              <gl-form-group
+                v-if="stage.hidden"
+                class="gl-mb-0 gl-flex gl-pr-3"
+                label-class="gl-flex gl-float-left"
+                data-testid="vsa-hidden-stage"
+              >
+                <template #label>
+                  <span class="gl-heading-4 gl-mb-0 gl-ml-8">{{
+                    recoverStageTitle(stage.name)
+                  }}</span>
+                </template>
+                <gl-button
+                  variant="link"
+                  data-testid="stage-action-restore"
+                  @click="setHidden(index, false)"
+                  >{{ s__('CreateValueStreamForm|Restore stage') }}</gl-button
+                >
+              </gl-form-group>
+              <custom-stage-fields
+                v-else-if="stage.custom"
+                :stage-label="stageGroupLabel(index)"
+                :stage="stage"
+                :index="index"
+                :total-stages="stages.length"
+                :errors="fieldErrors(index)"
+                @move="handleMove"
+                @remove="onRemove"
+                @input="onFieldInput(index, $event)"
+              />
+              <default-stage-fields
+                v-else
+                :stage-label="stageGroupLabel(index)"
+                :stage="stage"
+                :index="index"
+                :total-stages="stages.length"
+                :errors="fieldErrors(index)"
+                @move="handleMove"
+                @hide="setHidden(index, true)"
+                @input="validateStageFields(index)"
+              />
+            </div>
+          </transition-group>
+        </div>
+
+        <gl-button
+          class="gl-ml-5"
+          icon="plus"
+          data-testid="add-button"
+          :disabled="isSubmitting"
+          @click="onAddStage"
+          >{{ s__('CreateValueStreamForm|Add a stage') }}</gl-button
+        >
+      </crud-component>
+
+      <value-stream-form-content-actions
+        class="gl-mt-6"
+        :is-loading="isSubmitting"
+        @clickPrimaryAction="onSubmit"
+        @clickAddStageAction="onAddStage"
+      />
     </gl-form>
   </div>
 </template>

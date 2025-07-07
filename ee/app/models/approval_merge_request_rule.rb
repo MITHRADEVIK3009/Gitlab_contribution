@@ -29,13 +29,13 @@ class ApprovalMergeRequestRule < ApplicationRecord
   scope :with_added_approval_rules, -> { left_outer_joins(:approval_merge_request_rule_source).where(approval_merge_request_rule_sources: { approval_merge_request_rule_id: nil }) }
   scope :applicable_post_merge, -> { where(applicable_post_merge: [true, nil]) }
 
-  validates :name, uniqueness: { scope: [:merge_request_id, :rule_type, :section, :applicable_post_merge] }, unless: :scan_finding?
+  validates :name, uniqueness: { scope: [:merge_request_id, :rule_type, :section, :applicable_post_merge] }, unless: :from_scan_result_policy?
   validates :name, uniqueness: {
     scope: [
-      :merge_request_id, :rule_type, :section,
-      :security_orchestration_policy_configuration_id, :orchestration_policy_idx, :approval_policy_action_idx
+      :merge_request_id, :rule_type, :section, :security_orchestration_policy_configuration_id,
+      :orchestration_policy_idx, :approval_policy_action_idx
     ]
-  }, if: :scan_finding?
+  }, if: :from_scan_result_policy?
   validates :rule_type, uniqueness: { scope: [:merge_request_id, :applicable_post_merge], message: proc { _('any-approver for the merge request already exists') } }, if: :any_approver?
   validates :role_approvers, inclusion: { in: Gitlab::Access.all_values }
   validate :role_approvers_only_for_code_owner_type
@@ -56,7 +56,7 @@ class ApprovalMergeRequestRule < ApplicationRecord
   validate :validate_approval_project_rule
   validate :merge_request_not_merged, unless: proc { merge_request.blank? || merge_request.finalizing_rules.present? }
 
-  enum rule_type: {
+  enum :rule_type, {
     regular: 1,
     code_owner: 2,
     report_approver: 3,
@@ -131,10 +131,17 @@ class ApprovalMergeRequestRule < ApplicationRecord
   end
 
   def applicable_to_branch?(branch)
+    return false unless policy_applies_to_target_branch?(branch)
+    return false if branches_exempted_by_policy?
     return true unless self.approval_project_rule.present?
     return true if self.modified_from_project_rule
 
     self.approval_project_rule.applies_to_branch?(branch)
+  end
+
+  def branches_exempted_by_policy?
+    approval_policy_rule.present? &&
+      approval_policy_rule.branches_exempted_by_policy?(merge_request.source_branch, merge_request.target_branch)
   end
 
   def sync_approved_approvers
@@ -184,7 +191,26 @@ class ApprovalMergeRequestRule < ApplicationRecord
     }
   end
 
+  def editable_by_user?(user)
+    user.present? &&
+      user_defined? &&
+      editable?(user)
+  end
+
   private
+
+  def editable?(user)
+    user.can_admin_all_resources? ||
+      (merge_request.project.can_override_approvers? &&
+       (assigned_or_authored_by_with_access?(user) ||
+        merge_request.project.team.member?(user, Gitlab::Access::MAINTAINER)))
+  end
+
+  def assigned_or_authored_by_with_access?(user)
+    merge_request.assignee_or_author?(user) &&
+      (merge_request.project.member?(user) ||
+       merge_request.project.project_feature.merge_requests_access_level == Featurable::PUBLIC)
+  end
 
   def code_owner_role_approvers
     return User.none unless code_owner?
@@ -208,5 +234,12 @@ class ApprovalMergeRequestRule < ApplicationRecord
     return if merge_request.project == approval_project_rule.project
 
     errors.add(:approval_project_rule, 'must be for the same project')
+  end
+
+  def policy_applies_to_target_branch?(branch)
+    return true unless Feature.enabled?(:merge_request_approval_policies_target_branch_matching, merge_request.project)
+    return true unless approval_policy_rule
+
+    approval_policy_rule.policy_applies_to_target_branch?(branch, project.default_branch)
   end
 end

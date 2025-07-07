@@ -16,7 +16,7 @@ module EE
 
     def extensions_marketplace_view
       if License.feature_available?(:remote_development) &&
-          ::WebIde::ExtensionsMarketplace.feature_enabled?(user: current_user)
+          ::WebIde::ExtensionMarketplace.feature_enabled_from_application_settings?
         build_extensions_marketplace_view(
           title: s_("Preferences|Web IDE and Workspaces"),
           message: s_("PreferencesIntegrations|Uses %{extensions_marketplace_home} as the extension marketplace " \
@@ -51,7 +51,7 @@ module EE
     end
 
     def show_exact_code_search_settings?(user)
-      ::Gitlab::CurrentSettings.zoekt_search_enabled? && user.has_zoekt_indexed_namespace?
+      ::Gitlab::CurrentSettings.zoekt_search_enabled? && user.has_exact_code_search?
     end
 
     private

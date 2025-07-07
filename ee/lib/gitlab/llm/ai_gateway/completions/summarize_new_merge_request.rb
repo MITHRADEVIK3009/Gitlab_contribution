@@ -15,6 +15,11 @@ module Gitlab
             { extracted_diff: extracted_diff }
           end
 
+          override :root_namespace
+          def root_namespace
+            resource.try(:root_ancestor)
+          end
+
           private
 
           def extracted_diff
@@ -31,6 +36,11 @@ module Gitlab
           override :valid?
           def valid?
             super && extracted_diff.present?
+          end
+
+          override :prompt_version
+          def prompt_version
+            '^2.0.0'
           end
 
           def source_project

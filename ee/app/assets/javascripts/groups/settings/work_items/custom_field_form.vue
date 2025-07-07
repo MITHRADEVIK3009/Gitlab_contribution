@@ -1,20 +1,30 @@
 <script>
 import {
   GlButton,
+  GlCollapsibleListbox,
   GlFormGroup,
   GlFormInput,
   GlFormSelect,
+  GlIcon,
   GlModal,
   GlAlert,
   GlLoadingIcon,
   GlTooltipDirective,
 } from '@gitlab/ui';
 import { nextTick } from 'vue';
+import Draggable from 'vuedraggable';
+import { defaultSortableOptions, DRAG_DELAY } from '~/sortable/constants';
 import { __, s__, sprintf } from '~/locale';
+import {
+  WORK_ITEM_TYPE_NAME_EPIC,
+  WORK_ITEM_TYPE_NAME_ISSUE,
+  WORK_ITEM_TYPE_NAME_TASK,
+} from '~/work_items/constants';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import createCustomFieldMutation from './create_custom_field.mutation.graphql';
 import updateCustomFieldMutation from './update_custom_field.mutation.graphql';
 import groupCustomFieldQuery from './group_custom_field.query.graphql';
+import namespaceWorkItemTypesQuery from './group_work_item_types_for_select.query.graphql';
 
 export const FIELD_TYPE_OPTIONS = [
   { value: 'SINGLE_SELECT', text: s__('WorkItem|Single select') },
@@ -25,10 +35,13 @@ export const FIELD_TYPE_OPTIONS = [
 
 export default {
   components: {
+    Draggable,
     GlButton,
+    GlCollapsibleListbox,
     GlFormGroup,
     GlFormInput,
     GlFormSelect,
+    GlIcon,
     GlModal,
     GlAlert,
     GlLoadingIcon,
@@ -36,8 +49,11 @@ export default {
   directives: {
     GlTooltip: GlTooltipDirective,
   },
-  inject: ['fullPath'],
   props: {
+    fullPath: {
+      type: String,
+      required: true,
+    },
     customFieldId: {
       type: String,
       required: false,
@@ -57,6 +73,7 @@ export default {
       formData: {
         fieldType: FIELD_TYPE_OPTIONS[0].value,
         fieldName: '',
+        workItemTypes: [],
         selectOptions: [{ value: '' }],
       },
       formState: {
@@ -64,7 +81,25 @@ export default {
         selectOptions: null,
       },
       mutationError: '',
+      workItemTypes: [],
     };
+  },
+  apollo: {
+    workItemTypes: {
+      query: namespaceWorkItemTypesQuery,
+      variables() {
+        return {
+          fullPath: this.fullPath,
+        };
+      },
+      update(data) {
+        return data.workspace?.workItemTypes?.nodes || [];
+      },
+      error(error) {
+        Sentry.captureException(error);
+        this.mutationError = s__('WorkItem|Error loading work item types');
+      },
+    },
   },
   computed: {
     isSelect() {
@@ -86,6 +121,47 @@ export default {
     saveButtonText() {
       return this.isEditing ? __('Update') : __('Save');
     },
+    dropdownToggleText() {
+      if (this.formData.workItemTypes.length === 0) {
+        return s__('WorkItem|Select types');
+      }
+
+      return this.formData.workItemTypes
+        .filter((id) => {
+          // Prob unnecessary. or should log error?
+          // this maybe only happens if the work item type is deleted
+          // or if an ID is malformed
+          return Boolean(this.workItemTypes.find((type) => type.id === id));
+        })
+        .map((id) => {
+          const { name } = this.workItemTypes.find((type) => type.id === id);
+          return name;
+        })
+        .join(', ');
+    },
+    workItemTypesForListbox() {
+      // Only displaying Epic, Issue and Task types for 17.11 as other types are not yet supported
+      return this.workItemTypes
+        ?.filter(
+          (type) =>
+            type.name === WORK_ITEM_TYPE_NAME_EPIC ||
+            type.name === WORK_ITEM_TYPE_NAME_ISSUE ||
+            type.name === WORK_ITEM_TYPE_NAME_TASK,
+        )
+        ?.map((type) => ({
+          value: type.id,
+          text: type.name,
+          name: type.name,
+        }));
+    },
+    dragOptions() {
+      return {
+        ...defaultSortableOptions,
+        handle: '.drag-handle',
+        delay: DRAG_DELAY,
+        delayOnTouchOnly: true,
+      };
+    },
   },
   methods: {
     async addSelectOption() {
@@ -97,8 +173,11 @@ export default {
       this.formData.selectOptions.splice(index, 1);
       this.validateSelectOptions();
     },
+    workItemTypeSelected(selected) {
+      this.formData.workItemTypes = selected;
+    },
     focusNameInput() {
-      this.$refs.nameInput.$el.focus();
+      this.$refs.nameInput?.$el.focus();
     },
     validateForm() {
       this.validateFieldName();
@@ -120,6 +199,54 @@ export default {
         option.value.trim(),
       );
     },
+    // Support pasting many lines at once and translate them to new options
+    parsePastedOptions(event) {
+      const clipboardData = event.clipboardData || window.clipboardData;
+      const pastedText = clipboardData.getData('text');
+
+      if (!pastedText.trim()) return;
+
+      const lines = pastedText
+        .split('\n')
+        .map((line) => line.trim())
+        .filter((line) => line !== '');
+
+      // If paste content is not multiline, just paste as normal
+      if (lines.length < 2) return;
+
+      // If paste content is multiline, paste first line into selection, rest as new options
+      event.preventDefault();
+
+      const currentIndex = parseInt(event.target.dataset.optionIndex, 10);
+      const currentInput = event.target;
+      const currentValue = this.formData.selectOptions[currentIndex].value;
+
+      const { selectionStart, selectionEnd } = currentInput;
+
+      // Respect user selection for first line so it pastes as it would otherwise, e.g. replacing selected text
+      const newValue =
+        currentValue.substring(0, selectionStart) + lines[0] + currentValue.substring(selectionEnd);
+
+      this.formData.selectOptions[currentIndex] = { value: newValue };
+
+      const newOptions = lines.slice(1).map((line) => ({ value: line }));
+      this.formData.selectOptions.splice(currentIndex + 1, 0, ...newOptions);
+
+      this.validateSelectOptions();
+    },
+    resetForm() {
+      this.formData = {
+        fieldType: FIELD_TYPE_OPTIONS[0].value,
+        fieldName: '',
+        workItemTypes: [],
+        selectOptions: [{ value: '' }],
+      };
+      this.formState = {
+        fieldName: null,
+        selectOptions: null,
+      };
+      this.mutationError = '';
+    },
     async saveCustomField() {
       if (!this.validateForm()) {
         return;
@@ -139,12 +266,14 @@ export default {
                     value: opt.value,
                   }))
                 : undefined,
+              workItemTypeIds: this.formData.workItemTypes,
             }
           : {
               groupPath: this.fullPath,
               name: this.formData.fieldName,
               fieldType: this.formData.fieldType,
               selectOptions: this.isSelect ? this.formData.selectOptions : undefined,
+              workItemTypeIds: this.formData.workItemTypes,
             };
 
         const { data } = await this.$apollo.mutate({
@@ -159,11 +288,11 @@ export default {
 
         this.$emit(this.isEditing ? 'updated' : 'created');
         this.visible = false;
+        this.resetForm();
       } catch (error) {
         Sentry.captureException(error);
         this.mutationError =
-          error.message ||
-          s__('WorkItemCustomField|An error occurred while saving the custom field');
+          error.message || s__('WorkItem|An error occurred while saving the custom field.');
       } finally {
         this.loading = false;
       }
@@ -183,10 +312,11 @@ export default {
 
         const customField = data?.group?.customField;
         if (customField) {
-          const { name, fieldType, selectOptions } = customField;
+          const { name, fieldType, selectOptions, workItemTypes } = customField;
           this.formData = {
             fieldName: name,
             fieldType,
+            workItemTypes: workItemTypes.map((type) => type.id),
             selectOptions:
               selectOptions.length > 0
                 ? JSON.parse(JSON.stringify(selectOptions))
@@ -228,6 +358,8 @@ export default {
       :modal-id="isEditing ? 'edit-work-item-custom-field' : 'new-work-item-custom-field'"
       :visible="visible"
       :title="modalTitle"
+      size="sm"
+      scrollable
       @shown="focusNameInput"
       @hide="visible = false"
     >
@@ -259,10 +391,28 @@ export default {
             v-model="formData.fieldName"
             width="md"
             :state="formState.fieldName"
+            autocomplete="off"
             @input="validateFieldName"
           />
         </gl-form-group>
-
+        <gl-form-group
+          :label="s__('WorkItemCustomField|Use on')"
+          label-for="field-use-on"
+          data-testid="custom-field-use-on"
+        >
+          <gl-collapsible-listbox
+            id="field-use-on"
+            ref="workItemTypeListbox"
+            :items="workItemTypesForListbox"
+            :loading="$apollo.queries.workItemTypes.loading"
+            :selected="formData.workItemTypes"
+            :toggle-text="dropdownToggleText"
+            toggle-class="gl-form-input-md"
+            block
+            multiple
+            @select="workItemTypeSelected"
+          />
+        </gl-form-group>
         <gl-form-group
           v-if="isSelect"
           :label="s__('WorkItemCustomField|Options')"
@@ -270,26 +420,47 @@ export default {
           :state="formState.selectOptions"
           :invalid-feedback="s__('WorkItemCustomField|At least one option is required.')"
         >
-          <div
-            v-for="(selectOption, index) in formData.selectOptions"
-            :key="index"
-            class="gl-mb-3 gl-flex"
+          <template #label-description>
+            <span class="gl-text-sm">
+              {{
+                s__(
+                  'WorkItemCustomField|To add multiple options at once, paste a list of items, one per line.',
+                )
+              }}
+            </span></template
           >
-            <gl-form-input
-              :ref="`selectOptions${index}`"
-              v-model="selectOption.value"
-              width="md"
-              :data-testid="`select-options-${index}`"
-              @input="validateSelectOptions"
-            />
-            <gl-button
-              category="tertiary"
-              icon="remove"
-              :aria-label="s__('WorkItemCustomField|Remove')"
-              :data-testid="`remove-select-option-${index}`"
-              @click="removeSelectOption(index)"
-            />
-          </div>
+          <draggable v-model="formData.selectOptions" v-bind="dragOptions">
+            <div
+              v-for="(selectOption, index) in formData.selectOptions"
+              :key="index"
+              class="gl-mb-3 gl-flex gl-items-center gl-gap-2"
+            >
+              <gl-icon
+                v-if="formData.selectOptions.length > 1"
+                name="grip"
+                class="drag-handle gl-cursor-grab"
+                role="img"
+                aria-hidden="true"
+              />
+              <gl-form-input
+                :ref="`selectOptions${index}`"
+                v-model="selectOption.value"
+                :data-testid="`select-options-${index}`"
+                :data-option-index="index"
+                @input="validateSelectOptions"
+                @paste="parsePastedOptions"
+                @keyup.enter="addSelectOption"
+              />
+              <gl-button
+                v-if="formData.selectOptions.length > 1"
+                category="tertiary"
+                icon="remove"
+                :aria-label="s__('WorkItemCustomField|Remove')"
+                :data-testid="`remove-select-option-${index}`"
+                @click="removeSelectOption(index)"
+              />
+            </div>
+          </draggable>
 
           <gl-button
             data-testid="add-select-option"
@@ -317,3 +488,9 @@ export default {
     </gl-modal>
   </div>
 </template>
+<style>
+.is-ghost {
+  opacity: 0.3;
+  pointer-events: none;
+}
+</style>

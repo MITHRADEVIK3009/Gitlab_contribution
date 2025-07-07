@@ -33,6 +33,12 @@ RSpec.describe ComplianceManagement::Frameworks::AssignProjectService, feature_c
         expect { update_framework }
           .not_to change { AuditEvent.where("details LIKE ?", "%compliance_framework_id_updated%").count }
       end
+
+      it 'does not enqueue the ProjectComplianceEvaluatorWorker' do
+        expect(ComplianceManagement::ProjectComplianceEvaluatorWorker).not_to receive(:perform_in)
+
+        update_framework
+      end
     end
 
     shared_examples 'framework update' do
@@ -51,6 +57,15 @@ RSpec.describe ComplianceManagement::Frameworks::AssignProjectService, feature_c
       it 'logs audit event' do
         expect { update_framework }
           .to change { AuditEvent.where("details LIKE ?", "%compliance_framework_id_updated%").count }.by(1)
+      end
+
+      it 'enqueues the ProjectComplianceEvaluatorWorker' do
+        expect(ComplianceManagement::ProjectComplianceEvaluatorWorker).to receive(:perform_in).with(
+          ComplianceManagement::ComplianceFramework::ProjectSettings::PROJECT_EVALUATOR_WORKER_DELAY,
+          framework.id, [project.id]
+        ).once.and_call_original
+
+        update_framework
       end
     end
 
@@ -86,6 +101,13 @@ RSpec.describe ComplianceManagement::Frameworks::AssignProjectService, feature_c
             let(:old_framework) { [] }
 
             it_behaves_like 'framework update'
+
+            it 'does not enqueue the ProjectComplianceStatusesRemovalWorker' do
+              expect(ComplianceManagement::ComplianceFramework::ProjectComplianceStatusesRemovalWorker)
+                .not_to receive(:perform_in)
+
+              update_framework
+            end
           end
 
           context 'when a framework is assigned' do
@@ -103,6 +125,25 @@ RSpec.describe ComplianceManagement::Frameworks::AssignProjectService, feature_c
 
           context 'when more than 1 framework is assigned' do
             it_behaves_like 'more than 1 frameworks for project'
+          end
+
+          context 'when project and framework belongs to different namespaces' do
+            let_it_be(:other_framework) { create(:compliance_framework) }
+
+            let(:params) { { framework: other_framework.id } }
+
+            it_behaves_like 'no framework update'
+
+            it 'returns an error response' do
+              response = update_framework
+
+              expect(response).to be_error
+              expect(response.message).to eq(
+                format(_('Project %{project_name} and framework %{framework_name} are not from same namespace.'),
+                  project_name: project.name, framework_name: other_framework.name
+                )
+              )
+            end
           end
         end
 
@@ -147,6 +188,16 @@ RSpec.describe ComplianceManagement::Frameworks::AssignProjectService, feature_c
             it 'logs audit event' do
               expect { update_framework }
                 .to change { AuditEvent.where("details LIKE ?", "%compliance_framework_deleted%").count }.by(1)
+            end
+
+            it 'enqueues the ProjectComplianceStatusesRemovalWorker' do
+              expect(ComplianceManagement::ComplianceFramework::ProjectComplianceStatusesRemovalWorker)
+                .to receive(:perform_in)
+                .with(ComplianceManagement::ComplianceFramework::ProjectSettings::PROJECT_EVALUATOR_WORKER_DELAY,
+                  project.id, framework.id
+                ).once.and_call_original
+
+              update_framework
             end
           end
 

@@ -1,7 +1,7 @@
 ---
 stage: Foundations
 group: Personal Productivity
-info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/ee/development/development_processes.html#development-guidelines-review.
+info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/development/development_processes/#development-guidelines-review.
 title: Cascading Settings
 ---
 
@@ -69,13 +69,13 @@ Settings are not cascading by default. To define a cascading setting, take the f
 By defining an attribute using the `cascading_attr` method, a number of convenience
 methods are automatically defined.
 
-**Definition:**
+**Definition**:
 
 ```ruby
 cascading_attr :delayed_project_removal
 ```
 
-**Convenience Methods Available:**
+**Convenience Methods Available**:
 
 - `delayed_project_removal`
 - `delayed_project_removal=`
@@ -91,7 +91,7 @@ The attribute reader method (`delayed_project_removal`) returns the correct
 cascaded value using the following criteria:
 
 1. Returns the dirty value, if the attribute has changed. This allows standard
-   Rails validators to be used on the attribute, though `nil` values *must* be allowed.
+   Rails validators to be used on the attribute, though `nil` values must be allowed.
 1. Return locked ancestor value.
 1. Return locked instance-level application settings value.
 1. Return this namespace's attribute, if not nil.
@@ -225,12 +225,12 @@ Renders the mount element needed to initialize the JavaScript used to display th
 
 [`initCascadingSettingsLockTooltips`](https://gitlab.com/gitlab-org/gitlab/-/blob/acb2ef4dbbd06f93615e8e6a1c0a78e7ebe20441/app/assets/javascripts/namespaces/cascading_settings/index.js#L4)
 
-Initializes the JavaScript needed to display the tooltip when hovering over the lock icon (**{lock}**).
+Initializes the JavaScript needed to display the tooltip when hovering over the lock icon ({{< icon name="lock" >}}).
 This function should be imported and called in the [page-specific JavaScript](fe_guide/performance.md#page-specific-javascript).
 
 ### Put it all together
 
-```haml
+```ruby
 -# app/views/groups/edit.html.haml
 
 = render 'shared/namespaces/cascading_settings/lock_tooltips'

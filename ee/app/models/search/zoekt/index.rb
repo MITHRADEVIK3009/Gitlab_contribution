@@ -6,17 +6,15 @@ module Search
       self.table_name = 'zoekt_indices'
       include EachBatch
       include NamespaceValidateable
-      include Gitlab::Loggable
 
-      DEFAULT_RESERVED_STORAGE_BYTES = 1.gigabyte.freeze
       DEFAULT_USED_STORAGE_BYTES = 1.kilobyte.freeze
       EVICTION_STATES = %i[evicted pending_eviction].freeze
       SEARCHEABLE_STATES = %i[ready].freeze
       SHOULD_BE_DELETED_STATES = %i[orphaned pending_deletion].freeze
-      STORAGE_IDEAL_PERCENT_USED = 0.4
-      STORAGE_LOW_WATERMARK = 0.7
-      STORAGE_HIGH_WATERMARK = 0.85
-      STORAGE_CRITICAL_WATERMARK = 0.90
+      STORAGE_IDEAL_PERCENT_USED = 0.6
+      STORAGE_LOW_WATERMARK = 0.70
+      STORAGE_HIGH_WATERMARK = 0.75
+      STORAGE_CRITICAL_WATERMARK = 0.80
 
       belongs_to :zoekt_enabled_namespace, inverse_of: :indices, class_name: '::Search::Zoekt::EnabledNamespace'
       belongs_to :node, foreign_key: :zoekt_node_id, inverse_of: :indices, class_name: '::Search::Zoekt::Node'
@@ -27,9 +25,7 @@ module Search
 
       validates :metadata, json_schema: { filename: 'zoekt_indices_metadata' }
 
-      after_commit :delete_from_index, on: :destroy
-
-      enum state: {
+      enum :state, {
         pending: 0,
         in_progress: 1,
         initializing: 2,
@@ -41,7 +37,7 @@ module Search
         pending_deletion: 240
       }
 
-      enum watermark_level: {
+      enum :watermark_level, {
         healthy: 0,
         overprovisioned: 10,
         low_watermark_exceeded: 30,
@@ -53,6 +49,7 @@ module Search
         where(node: node)
       end
 
+      scope :for_replica, ->(ids) { where(replica: ids) }
       scope :for_root_namespace_id, ->(root_namespace_id) do
         where(namespace_id: root_namespace_id).where.not(zoekt_enabled_namespace_id: nil)
       end
@@ -77,10 +74,10 @@ module Search
 
       scope :ordered, -> { order(:id) }
       scope :ordered_by_used_storage_updated_at, -> { order(:used_storage_bytes_updated_at) }
-      scope :should_be_reserved_storage_bytes_adjusted, -> { overprovisioned.ready.or(high_watermark_exceeded) }
       scope :preload_zoekt_enabled_namespace_and_namespace, -> { includes(zoekt_enabled_namespace: :namespace) }
       scope :preload_node, -> { includes(:node) }
       scope :with_stale_used_storage_bytes_updated_at, -> { where('last_indexed_at >= used_storage_bytes_updated_at') }
+      scope :with_latest_used_storage_bytes_updated_at, -> { where('last_indexed_at < used_storage_bytes_updated_at') }
       scope :negative_reserved_storage_bytes, -> { where('reserved_storage_bytes < 0') }
       scope :should_be_marked_as_orphaned, -> do
         where(zoekt_enabled_namespace: nil).or(where(replica: nil)).where.not(state: SHOULD_BE_DELETED_STATES)
@@ -110,34 +107,11 @@ module Search
         SQL
       end
 
-      def update_reserved_storage_bytes!
-        # This number of bytes will put the index as the ideal storage utilization
-        ideal_reserved_storage_bytes = used_storage_bytes / STORAGE_IDEAL_PERCENT_USED
-
-        # Reservable space left on node in addition to the existing reservation made by the index
-        max_reservable_storage_bytes = node.unclaimed_storage_bytes + reserved_storage_bytes.to_i
-
-        # In case there is more requested bytes than available on the node, we reserve the minimum
-        # amount that we have available.
-        #
-        # Note: this will also **decrease** the reservation if the total needed is now lower.
-        new_reserved_bytes = [ideal_reserved_storage_bytes, max_reservable_storage_bytes].min
-        new_reserved_bytes = DEFAULT_RESERVED_STORAGE_BYTES if new_reserved_bytes == 0
-        return if new_reserved_bytes == reserved_storage_bytes
-
-        self.reserved_storage_bytes = new_reserved_bytes
+      def update_storage_bytes_and_watermark_level!(skip_used_storage_bytes: false)
+        refresh_used_storage_bytes unless skip_used_storage_bytes
+        refresh_reserved_storage_bytes
         self.watermark_level = appropriate_watermark_level
         save!
-      rescue ActiveRecord::ActiveRecordError => err
-        logger.error(build_structured_payload(
-          message: 'Error attempting to update reserved_storage_bytes',
-          index_id: id,
-          error: err.message,
-          new_reserved_bytes: new_reserved_bytes,
-          reserved_storage_bytes: reserved_storage_bytes
-        ))
-
-        raise err
       end
 
       def free_storage_bytes
@@ -152,10 +126,17 @@ module Search
         zoekt_repositories.find_or_create_by!(project_identifier: identifier, project: project)
       end
 
-      private
-
-      def storage_percent_used
-        used_storage_bytes / reserved_storage_bytes.to_f
+      def project_namespace_id_exhaustive_range
+        case [metadata['project_namespace_id_from'], metadata['project_namespace_id_to']]
+        in [nil, nil]
+          nil
+        in [nil, id_to]
+          (..id_to)
+        in [id_from, nil]
+          (id_from..)
+        in [id_from, id_to]
+          id_from..id_to
+        end
       end
 
       def appropriate_watermark_level
@@ -169,12 +150,49 @@ module Search
         end
       end
 
-      def delete_from_index
-        ::Search::Zoekt::NamespaceIndexerWorker.perform_async(namespace_id, 'delete', zoekt_node_id)
+      private
+
+      def storage_percent_used
+        used_storage_bytes / reserved_storage_bytes.to_f
       end
 
-      def logger
-        @logger ||= ::Search::Zoekt::Logger.build
+      def refresh_used_storage_bytes
+        sum_for_index = zoekt_repositories.sum(:size_bytes)
+        self.used_storage_bytes = sum_for_index == 0 ? DEFAULT_USED_STORAGE_BYTES : sum_for_index
+        self.used_storage_bytes_updated_at = Time.zone.now
+      end
+
+      # Allows the reduction of reserved_storage_bytes only if index is ready.
+      # Always allows the possible expansion of reserved_storage_bytes.
+      def refresh_reserved_storage_bytes
+        # This number of bytes will put the index as the ideal storage utilization.
+        ideal_reserved_storage_bytes = (used_storage_bytes / STORAGE_IDEAL_PERCENT_USED).to_i
+
+        # Note: this will also **decrease** the reservation if the total needed is now lower.
+        new_reserved_bytes = if ideal_reserved_storage_bytes > reserved_storage_bytes
+                               claim_reserved_storage_bytes_from_node(ideal_reserved_storage_bytes)
+                             else
+                               ideal_reserved_storage_bytes
+                             end
+
+        # Do not update reserved_storage_bytes if new_reserved_bytes is less and index is not ready.
+        # Case could be that index is initializing and used_storage_bytes is just building up. So do not rely on it.
+        return if (new_reserved_bytes < reserved_storage_bytes) && !ready?
+
+        self.reserved_storage_bytes = new_reserved_bytes
+      end
+
+      # Return existing reserved_storage_bytes if node does not have any unclaimed_storage_bytes.
+      # If node has full availability of storage bytes asked by index, it will return the storage bytes asked by index.
+      # If node has not full availability, node will return the maximum it can give to the index.
+      def claim_reserved_storage_bytes_from_node(ideal_reserved_storage_bytes)
+        # return existing reserved_storage_bytes, can not do anything as there is no unclaimed storage in node.
+        return reserved_storage_bytes if node.unclaimed_storage_bytes <= 0
+
+        max_reservable_storage_bytes = node.unclaimed_storage_bytes + reserved_storage_bytes.to_i
+        # In case there is more requested bytes than available on the node,
+        # we reserve the minimum amount that we have available.
+        [ideal_reserved_storage_bytes, max_reservable_storage_bytes].min
       end
     end
   end

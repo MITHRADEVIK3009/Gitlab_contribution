@@ -10,6 +10,7 @@ import {
   GlTable,
   GlTooltipDirective,
 } from '@gitlab/ui';
+import HelpPageLink from '~/vue_shared/components/help_page_link/help_page_link.vue';
 import { humanize } from '~/lib/utils/text_utility';
 import { __, n__, s__, sprintf } from '~/locale';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
@@ -30,12 +31,18 @@ export default {
     GlLoadingIcon,
     GlSprintf,
     GlTable,
+    HelpPageLink,
     TimeagoTooltip,
   },
   directives: {
     GlTooltip: GlTooltipDirective,
   },
-  inject: ['fullPath'],
+  props: {
+    fullPath: {
+      type: String,
+      required: true,
+    },
+  },
   data() {
     return {
       customFields: [],
@@ -53,6 +60,18 @@ export default {
       return this.showActive
         ? s__('WorkItem|Active custom fields')
         : s__('WorkItem|Archived custom fields');
+    },
+    archiveButtonIcon() {
+      return this.showActive ? 'archive' : 'redo';
+    },
+    emptyStateText() {
+      return this.showActive
+        ? s__(
+            'WorkItem|This group has no active custom fields. Create a custom field to track data that matters to your team.',
+          )
+        : s__(
+            'WorkItem|No custom fields have been archived. Archive custom fields to remove them from active work items while preserving their data.',
+          );
     },
   },
   apollo: {
@@ -104,7 +123,7 @@ export default {
       return null;
     },
     archiveButtonText(item) {
-      return item.active
+      return this.showActive
         ? sprintf(s__('WorkItem|Archive %{itemName}'), { itemName: item.name })
         : sprintf(s__('WorkItem|Unarchive %{itemName}'), { itemName: item.name });
     },
@@ -239,6 +258,18 @@ export default {
 
 <template>
   <div>
+    <h2 class="settings-title gl-heading-3 gl-mb-1 gl-mt-5">{{ s__('WorkItem|Custom fields') }}</h2>
+    <p class="gl-mb-3 gl-text-subtle">
+      {{
+        s__(
+          'WorkItem|Custom fields extend work items to track additional data. Fields will appear in alphanumeric order. All fields apply to all subgroups and projects.',
+        )
+      }}
+      <help-page-link href="user/work_items/custom_fields" target="_blank">
+        {{ s__('WorkItem|How do I use custom fields?') }}
+      </help-page-link>
+    </p>
+
     <gl-alert
       v-if="errorText"
       variant="danger"
@@ -272,14 +303,26 @@ export default {
       data-testid="table-title"
     >
       {{ titleText }}
-      <gl-badge v-if="!isLoading" class="gl-mx-4">
-        <!-- eslint-disable-next-line @gitlab/vue-require-i18n-strings -->
-        {{ customFields.count }}/50
-      </gl-badge>
+      <template v-if="!isLoading">
+        <gl-badge v-if="showActive" class="gl-mx-4">
+          <!-- eslint-disable-next-line @gitlab/vue-require-i18n-strings -->
+          {{ customFields.count }}/50
+        </gl-badge>
+        <gl-badge v-else class="gl-mx-4">
+          {{ customFields.count }}
+        </gl-badge>
+      </template>
 
-      <custom-field-form class="gl-ml-auto" @created="$apollo.queries.customFields.refetch()" />
+      <custom-field-form
+        v-if="showActive"
+        :full-path="fullPath"
+        class="gl-ml-auto"
+        @created="$apollo.queries.customFields.refetch()"
+      />
     </div>
     <gl-table
+      show-empty
+      :empty-text="emptyStateText"
       :items="customFieldsForList"
       :fields="$options.fields"
       :busy="isLoading"
@@ -308,6 +351,7 @@ export default {
         <div class="gl-text-subtle">{{ selectOptionsText(item) }}</div>
       </template>
       <template #cell(usage)="{ item }">
+        <div v-if="item.workItemTypes.length === 0">{{ __('Not in use') }}</div>
         <gl-intersperse>
           <span v-for="workItemType in item.workItemTypes" :key="workItemType.id">{{
             workItemType.name
@@ -323,14 +367,17 @@ export default {
       <template #cell(actions)="{ item }">
         <div class="gl-align-items-center gl-end gl-flex gl-justify-end gl-gap-1">
           <custom-field-form
+            v-if="showActive"
             :custom-field-id="item.id"
             :custom-field-name="item.name"
+            :full-path="fullPath"
+            data-testid="editButton"
             @updated="$apollo.queries.customFields.refetch()"
           />
           <gl-button
             v-gl-tooltip="archiveButtonText(item)"
             :aria-label="archiveButtonText(item)"
-            icon="archive"
+            :icon="archiveButtonIcon"
             category="tertiary"
             data-testid="archiveButton"
             @click="archiveCustomField(item.id)"

@@ -197,6 +197,7 @@ export default {
           "
           :approval-rules-total="rule.approvalRules ? rule.approvalRules.nodes.length : 0"
           :matching-branches-count="rule.matchingBranchesCount"
+          :project-path="projectPath"
         />
       </ul>
 
@@ -205,7 +206,7 @@ export default {
         :id="$options.modalId"
         :ref="$options.modalId"
         :title="$options.i18n.createBranchRule"
-        :action-primary-text="$options.i18n.createProtectedBranch"
+        :action-primary-text="$options.i18n.createBranchRule"
         @primary="addBranchRule({ name: $event })"
       />
       <gl-modal

@@ -3,13 +3,15 @@ import {
   GlDisclosureDropdown,
   GlDisclosureDropdownGroup,
   GlDisclosureDropdownItem,
+  GlTooltipDirective,
 } from '@gitlab/ui';
 import { s__, __ } from '~/locale';
-import { visitUrl } from '~/lib/utils/url_utility';
+import { visitUrl, appendLineRangeHashToUrl } from '~/lib/utils/url_utility';
 import Tracking from '~/tracking';
 import ConfirmForkModal from '~/vue_shared/components/web_ide/confirm_fork_modal.vue';
 import { keysFor, GO_TO_PROJECT_WEBIDE } from '~/behaviors/shortcuts/keybindings';
 import { shouldDisableShortcuts } from '~/behaviors/shortcuts/shortcuts_toggle';
+import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { KEY_EDIT, KEY_WEB_IDE, KEY_GITPOD, KEY_PIPELINE_EDITOR } from './constants';
 
 export const i18n = {
@@ -31,8 +33,11 @@ export default {
     GlDisclosureDropdownItem,
     ConfirmForkModal,
   },
+  directives: {
+    GlTooltip: GlTooltipDirective,
+  },
   i18n,
-  mixins: [Tracking.mixin()],
+  mixins: [Tracking.mixin(), glFeatureFlagsMixin()],
   props: {
     isFork: {
       type: Boolean,
@@ -49,7 +54,7 @@ export default {
       required: false,
       default: false,
     },
-    gitpodEnabled: {
+    isGitpodEnabledForUser: {
       type: Boolean,
       required: false,
       default: false,
@@ -69,7 +74,7 @@ export default {
       required: false,
       default: true,
     },
-    showGitpodButton: {
+    isGitpodEnabledForInstance: {
       type: Boolean,
       required: false,
       default: false,
@@ -134,6 +139,16 @@ export default {
       required: false,
       default: 'sm:gl-ml-3',
     },
+    disabled: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
+    customTooltipText: {
+      type: String,
+      required: false,
+      default: __('You cannot edit this file'),
+    },
   },
   data() {
     return {
@@ -141,13 +156,15 @@ export default {
     };
   },
   computed: {
+    hideIDEActionsInDirectoryView() {
+      return this.glFeatures.directoryCodeDropdownUpdates && !this.isBlob;
+    },
     actions() {
-      return [
-        this.pipelineEditorAction,
-        this.webIdeAction,
-        this.editAction,
-        this.gitpodAction,
-      ].filter((action) => action);
+      return this.hideIDEActionsInDirectoryView
+        ? [this.pipelineEditorAction, this.editAction].filter(Boolean)
+        : [this.pipelineEditorAction, this.webIdeAction, this.editAction, this.gitpodAction].filter(
+            Boolean,
+          );
     },
     hasActions() {
       return this.actions.length > 0;
@@ -221,7 +238,8 @@ export default {
           }
         : {
             handle: () => {
-              visitUrl(this.webIdeUrl, true);
+              const url = appendLineRangeHashToUrl(this.webIdeUrl);
+              visitUrl(url, true);
             },
           };
 
@@ -244,7 +262,7 @@ export default {
       return this.gitpodText || __('Gitpod');
     },
     computedShowGitpodButton() {
-      return this.showGitpodButton && this.gitpodEnabled && this.gitpodUrl;
+      return this.isGitpodEnabledForInstance && this.isGitpodEnabledForUser && this.gitpodUrl;
     },
     pipelineEditorAction() {
       if (!this.showPipelineEditorButton) {
@@ -290,6 +308,9 @@ export default {
 
       return showWebIdeButton || showEditButton;
     },
+    tooltipText() {
+      return this.disabled ? this.customTooltipText : '';
+    },
   },
   methods: {
     showModal(dataKey) {
@@ -306,9 +327,12 @@ export default {
 <template>
   <div v-if="hasActions" :class="cssClasses">
     <gl-disclosure-dropdown
+      v-gl-tooltip="tooltipText"
       :variant="editButtonVariant"
       :category="isBlob ? 'primary' : 'secondary'"
       :toggle-text="$options.i18n.toggleText"
+      :disabled="disabled"
+      :aria-label="tooltipText"
       data-testid="action-dropdown"
       fluid-width
       block

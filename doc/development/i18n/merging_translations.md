@@ -1,7 +1,7 @@
 ---
-stage: Foundations
-group: Import and Integrate
-info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/ee/development/development_processes.html#development-guidelines-review.
+stage: Create
+group: Import
+info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/development/development_processes/#development-guidelines-review.
 title: Merging translations from Crowdin
 ---
 
@@ -67,8 +67,11 @@ have been fixed on the default branch.
 
 ## Recreate the GitLab integration in Crowdin
 
-NOTE:
+{{< alert type="note" >}}
+
 These instructions work only for GitLab Team Members.
+
+{{< /alert >}}
 
 If for some reason the GitLab integration in Crowdin doesn't exist, you can
 recreate it with the following steps:

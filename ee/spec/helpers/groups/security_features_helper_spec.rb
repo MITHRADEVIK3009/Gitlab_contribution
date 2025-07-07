@@ -91,10 +91,12 @@ RSpec.describe Groups::SecurityFeaturesHelper, feature_category: :user_managemen
         empty_state_svg_path: helper.image_path('illustrations/empty-state/empty-dashboard-md.svg'),
         security_dashboard_empty_svg_path: helper.image_path('illustrations/empty-state/empty-secure-md.svg'),
         vulnerabilities_export_endpoint: "/api/v4/security/groups/#{group.id}/vulnerability_exports",
+        vulnerabilities_pdf_export_endpoint: "/api/v4/security/groups/#{group.id}/vulnerability_exports?export_format=pdf",
         can_admin_vulnerability: 'true',
         can_view_false_positive: 'false',
         has_projects: has_projects,
-        dismissal_descriptions: dismissal_descriptions_json
+        dismissal_descriptions: dismissal_descriptions_json,
+        show_retention_alert: 'false'
       }
     end
 
@@ -124,6 +126,26 @@ RSpec.describe Groups::SecurityFeaturesHelper, feature_category: :user_managemen
     end
   end
 
+  describe '#group_level_security_inventory_data' do
+    let_it_be(:group) { create(:group) }
+
+    let(:expected_group_level_security_inventory_data) do
+      {
+        group_full_path: group.full_path,
+        group_name: group.name,
+        new_project_path: new_project_path(namespace_id: group.id)
+      }
+    end
+
+    subject(:group_level_security_inventory_data) do
+      helper.group_level_security_inventory_data(group)
+    end
+
+    it 'builds correct hash' do
+      expect(group_level_security_inventory_data).to eq(expected_group_level_security_inventory_data)
+    end
+  end
+
   describe '#group_security_discover_data' do
     let_it_be(:group) { create(:group) }
 
@@ -131,10 +153,7 @@ RSpec.describe Groups::SecurityFeaturesHelper, feature_category: :user_managemen
 
     let(:expected_group_security_discover_data) do
       {
-        group: {
-          id: group.id,
-          name: group.name
-        },
+
         link: {
           main: new_trial_registration_path(glm_source: 'gitlab.com', glm_content: content),
           secondary: group_billings_path(group.root_ancestor, source: content)
@@ -148,6 +167,20 @@ RSpec.describe Groups::SecurityFeaturesHelper, feature_category: :user_managemen
 
     it 'builds correct hash' do
       expect(group_security_discover_data).to eq(expected_group_security_discover_data)
+    end
+  end
+
+  describe '#group_security_configuration_data' do
+    let_it_be(:group) { create(:group) }
+
+    subject(:group_security_configuration_data) do
+      helper.group_security_configuration_data(group)
+    end
+
+    it 'builds correct hash' do
+      expect(group_security_configuration_data).to eq({
+        group_full_path: group.full_path
+      })
     end
   end
 end

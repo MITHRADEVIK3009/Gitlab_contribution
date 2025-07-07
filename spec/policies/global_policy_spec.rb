@@ -751,10 +751,14 @@ RSpec.describe GlobalPolicy, feature_category: :shared do
       let(:current_user) { admin_user }
       let(:permissions) do
         [
+          :access_admin_area,
+          :read_application_statistics,
+          :read_admin_users,
           :read_admin_audit_log,
           :read_admin_background_jobs,
           :read_admin_background_migrations,
           :read_admin_cicd,
+          :read_admin_gitaly_servers,
           :read_admin_health_check,
           :read_admin_metrics_dashboard,
           :read_admin_system_information

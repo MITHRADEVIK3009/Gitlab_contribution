@@ -9,7 +9,7 @@ class CommitStatus < Ci::ApplicationRecord
   include BulkInsertableAssociations
   include TaggableQueries
 
-  ignore_columns :stage, remove_with: '17.10', remove_after: '2025-03-14'
+  ignore_column :environment_auto_stop_in, remove_with: '18.4', remove_after: '2025-09-01'
 
   self.table_name = :p_ci_builds
   self.sequence_name = :ci_builds_id_seq
@@ -37,10 +37,10 @@ class CommitStatus < Ci::ApplicationRecord
 
   attribute :retried, default: false
 
-  enum scheduling_type: { stage: 0, dag: 1 }, _prefix: true
+  enum :scheduling_type, { stage: 0, dag: 1 }, prefix: true
   # We use `Enums::Ci::CommitStatus.failure_reasons` here so that EE can more easily
   # extend this `Hash` with new values.
-  enum failure_reason: Enums::Ci::CommitStatus.failure_reasons
+  enum :failure_reason, Enums::Ci::CommitStatus.failure_reasons
 
   delegate :commit, to: :pipeline
   delegate :sha, :short_sha, :before_sha, to: :pipeline
@@ -51,7 +51,9 @@ class CommitStatus < Ci::ApplicationRecord
   validates :ref, :target_url, :description, length: { maximum: 255 }
   validates :project, presence: true
 
-  alias_attribute :author, :user
+  alias_method :author, :user
+  alias_method :author=, :user=
+
   alias_attribute :pipeline_id, :commit_id
 
   scope :failed_but_allowed, -> do
@@ -72,6 +74,7 @@ class CommitStatus < Ci::ApplicationRecord
   scope :after_stage, ->(index) { where('stage_idx > ?', index) }
   scope :for_project, ->(project_id) { where(project_id: project_id) }
   scope :for_ref, ->(ref) { where(ref: ref) }
+  scope :for_user, ->(user) { where(user: user) }
   scope :by_name, ->(name) { where(name: name) }
   scope :in_pipelines, ->(pipelines) { where(pipeline: pipelines) }
   scope :with_pipeline, -> { joins(:pipeline) }
@@ -82,6 +85,7 @@ class CommitStatus < Ci::ApplicationRecord
   }
   scope :with_when_executed, ->(when_executed) { where(when: when_executed) }
   scope :with_type, ->(type) { where(type: type) }
+  scope :ref_protected, -> { where(protected: true) }
 
   # The scope applies `pluck` to split the queries. Use with care.
   scope :for_project_paths, ->(paths) do
@@ -174,6 +178,10 @@ class CommitStatus < Ci::ApplicationRecord
       transition CANCELABLE_STATUSES.map(&:to_sym) + [:manual] => :canceled
     end
 
+    event :force_cancel do
+      transition canceling: :canceled, if: :supports_force_cancel?
+    end
+
     before_transition [
       :created,
       :waiting_for_resource,
@@ -252,16 +260,14 @@ class CommitStatus < Ci::ApplicationRecord
   end
 
   def group_name
-    # [\b\s:] -> whitespace or column
-    # (\[.*\])|(\d+[\s:\/\\]+\d+) -> variables/matrix or parallel-jobs numbers
-    # {1,3} -> number of times that matches the variables/matrix or parallel-jobs numbers
-    #          we limit this to 3 because of possible abuse
-    regex = %r{([\b\s:]+((\[.*\])|(\d+[\s:\/\\]+\d+))){1,3}\s*\z}
-
-    name.to_s.sub(regex, '').strip
+    Gitlab::Utils::Job.group_name(name)
   end
 
   def supports_canceling?
+    false
+  end
+
+  def supports_force_cancel?
     false
   end
 
@@ -272,7 +278,7 @@ class CommitStatus < Ci::ApplicationRecord
 
   # Time spent in the pending state.
   def queued_duration
-    calculate_duration(queued_at, started_at)
+    calculate_duration(queued_at, started_at || finished_at)
   end
 
   def latest?
@@ -291,8 +297,12 @@ class CommitStatus < Ci::ApplicationRecord
     false
   end
 
-  def archived?
+  def force_cancelable?
     false
+  end
+
+  def archived?(...)
+    pipeline.archived?(...)
   end
 
   def stuck?
@@ -355,6 +365,10 @@ class CommitStatus < Ci::ApplicationRecord
   # For AiAction
   def to_ability_name
     'build'
+  end
+
+  def test_suite_name
+    nil
   end
 
   # For AiAction

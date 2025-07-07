@@ -3,6 +3,7 @@
 module Search
   module Zoekt
     EXPIRED_SUBSCRIPTION_GRACE_PERIOD = 30.days
+    MAX_INDICES_PER_REPLICA = 10
 
     class << self
       include Gitlab::Utils::StrongMemoize
@@ -79,6 +80,10 @@ module Search
           }
           IndexingTaskWorker.perform_async(project_id, :delete_repo, options)
         end
+      end
+
+      def bin_path
+        Gitlab.config.zoekt.bin_path
       end
 
       private

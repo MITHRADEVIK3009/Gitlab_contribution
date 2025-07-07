@@ -2,6 +2,7 @@
 
 require 'spec_helper'
 
+# noinspection RubyArgCount -- Rubymine detecting wrong types, it thinks some #create are from Minitest, not FactoryBot
 RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::DevfileFetcher, feature_category: :workspaces do
   include ResultMatchers
 
@@ -16,13 +17,12 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::DevfileFetcher,
   let_it_be(:agent) { create(:ee_cluster_agent, :with_existing_workspaces_agent_config) }
   let(:random_string) { 'abcdef' }
   let(:project_ref) { 'main' }
-  let(:workspace_root) { '/projects' }
   let(:params) do
     {
       agent: agent,
       user: user,
       project: project,
-      desired_state: RemoteDevelopment::WorkspaceOperations::States::RUNNING,
+      desired_state: states_module::RUNNING,
       project_ref: project_ref,
       devfile_path: devfile_path
     }
@@ -44,7 +44,7 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::DevfileFetcher,
 
     context 'when devfile_path is points to an existing file' do
       let(:devfile_path) { '.devfile.yaml' }
-      let(:devfile_fixture_name) { 'example.devfile.yaml' }
+      let(:devfile_fixture_name) { 'example.devfile.yaml.erb' }
       let(:devfile_yaml) { read_devfile_yaml(devfile_fixture_name) }
 
       before do
@@ -56,7 +56,6 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::DevfileFetcher,
           Gitlab::Fp::Result.ok({
             params: params,
             devfile_yaml: devfile_yaml,
-            devfile: devfile,
             settings: {
               default_devfile_yaml: default_devfile_yaml
             }
@@ -74,7 +73,6 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::DevfileFetcher,
           Gitlab::Fp::Result.ok({
             params: params,
             devfile_yaml: devfile_yaml,
-            devfile: devfile,
             settings: {
               default_devfile_yaml: default_devfile_yaml
             }
@@ -152,32 +150,6 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::DevfileFetcher,
           expect(message).to be_a(RemoteDevelopment::Messages::WorkspaceCreateDevfileLoadFailed)
           message.content => { details: String => error_details }
           expect(error_details).to eq("Devfile could not be loaded from project")
-        end
-      end
-    end
-
-    context 'when devfile YAML cannot be loaded' do
-      let(:devfile_path) { '.devfile.yaml' }
-      let(:devfile_yaml) { "invalid: yaml: boom" }
-
-      it 'returns an err Result containing error details' do
-        expect(result).to be_err_result do |message|
-          expect(message).to be_a(RemoteDevelopment::Messages::WorkspaceCreateDevfileYamlParseFailed)
-          message.content => { details: String => error_details }
-          expect(error_details).to match(/Devfile YAML could not be parsed: .*mapping values are not allowed/i)
-        end
-      end
-    end
-
-    context 'when devfile YAML is valid but is invalid JSON' do
-      let(:devfile_path) { '.devfile.yaml' }
-      let(:devfile_yaml) { "!binary key: value" }
-
-      it 'returns an err Result containing error details' do
-        expect(result).to be_err_result do |message|
-          expect(message).to be_a(RemoteDevelopment::Messages::WorkspaceCreateDevfileYamlParseFailed)
-          message.content => { details: String => error_details }
-          expect(error_details).to match(/Devfile YAML could not be parsed: Invalid Unicode \[91 ec\] at 0/i)
         end
       end
     end

@@ -5,9 +5,14 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 title: Project snippets
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
+
+Use the project snippet API to create, manage, and delete snippets.
 
 ## Snippet visibility level
 
@@ -20,11 +25,14 @@ Constants for snippet visibility levels are:
 - **Internal**: The snippet is visible for any authenticated user except [external users](../administration/external_users.md).
 - **Public**: The snippet can be accessed without any authentication.
 
-NOTE:
+{{< alert type="note" >}}
+
 From July 2019, the `Internal` visibility setting is disabled for new projects, groups,
 and snippets on GitLab.com. Existing projects, groups, and snippets using the `Internal`
 visibility setting keep this setting. You can read more about the change in the
 [relevant issue](https://gitlab.com/gitlab-org/gitlab/-/issues/12388).
+
+{{< /alert >}}
 
 ## List snippets
 
@@ -110,7 +118,7 @@ curl --request POST "https://gitlab.com/api/v4/projects/:id/snippets" \
      -d @snippet.json
 ```
 
-`snippet.json` used in the above example request:
+`snippet.json` used in the previous example request:
 
 ```json
 {
@@ -162,7 +170,7 @@ curl --request PUT "https://gitlab.com/api/v4/projects/:id/snippets/:snippet_id"
      -d @snippet.json
 ```
 
-`snippet.json` used in the above example request:
+`snippet.json` used in the previous example request:
 
 ```json
 {

@@ -1,6 +1,6 @@
 import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
-import { GlEmptyState } from '@gitlab/ui';
+import { GlEmptyState, GlToggle } from '@gitlab/ui';
 import { uniqueId } from 'lodash';
 import EditorComponent from 'ee/security_orchestration/components/policy_editor/scan_execution/editor_component.vue';
 import RuleSection from 'ee/security_orchestration/components/policy_editor/scan_execution/rule/rule_section.vue';
@@ -21,8 +21,7 @@ import {
   DEFAULT_SCAN_EXECUTION_POLICY_WITH_SCOPE,
   buildScannerAction,
   buildDefaultScheduleRule,
-  fromYaml,
-  DEFAULT_SCAN_EXECUTION_POLICY_WITH_SCOPE_NEW_FORMAT,
+  DEFAULT_SCAN_EXECUTION_POLICY_WITH_SCOPE_WITH_DEFAULT_VARIABLES,
 } from 'ee/security_orchestration/components/policy_editor/scan_execution/lib';
 import {
   DEFAULT_ASSIGNED_POLICY_PROJECT,
@@ -39,8 +38,11 @@ import {
   ACTION_SECTION_DISABLE_ERROR,
   CONDITION_SECTION_DISABLE_ERROR,
   SECURITY_POLICY_ACTIONS,
+  EDITOR_MODE_RULE,
+  EDITOR_MODE_YAML,
 } from 'ee/security_orchestration/components/policy_editor/constants';
 import {
+  DEFAULT_CONDITION_STRATEGY,
   DEFAULT_SCANNER,
   SCAN_EXECUTION_PIPELINE_RULE,
   POLICY_ACTION_BUILDER_TAGS_ERROR_KEY,
@@ -49,7 +51,14 @@ import {
   DAST_SCANNERS_PARSING_ERROR,
 } from 'ee/security_orchestration/components/policy_editor/scan_execution/constants';
 import { RULE_KEY_MAP } from 'ee/security_orchestration/components/policy_editor/scan_execution/lib/rules';
-import { DEFAULT_SKIP_SI_CONFIGURATION } from 'ee/security_orchestration/components/constants';
+import {
+  DEFAULT_SKIP_SI_CONFIGURATION,
+  POLICY_TYPE_COMPONENT_OPTIONS,
+} from 'ee/security_orchestration/components/constants';
+import { policyBodyToYaml } from 'ee/security_orchestration/components/policy_editor/utils';
+import { fromYaml } from 'ee/security_orchestration/components/utils';
+import OptimizedScanSelector from 'ee/security_orchestration/components/policy_editor/scan_execution/action/optimized_scan_selector.vue';
+import RuleStrategySelector from 'ee/security_orchestration/components/policy_editor/scan_execution/rule/strategy_selector.vue';
 import { goToYamlMode } from '../policy_editor_helper';
 
 jest.mock('lodash/uniqueId');
@@ -83,6 +92,7 @@ describe('EditorComponent', () => {
       apolloProvider: createMockApolloProvider(handler),
       propsData: {
         assignedPolicyProject: DEFAULT_ASSIGNED_POLICY_PROJECT,
+        selectedPolicyType: POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter,
         errorSources: [],
         isCreating: false,
         isDeleting: false,
@@ -97,6 +107,9 @@ describe('EditorComponent', () => {
         namespaceType: NAMESPACE_TYPES.GROUP,
         scanPolicyDocumentationPath,
         ...provide,
+      },
+      stubs: {
+        SkipCiSelector,
       },
     });
   };
@@ -125,6 +138,15 @@ describe('EditorComponent', () => {
   const findDisabledAction = () => wrapper.findByTestId('disabled-action');
   const findDisabledRule = () => wrapper.findByTestId('disabled-rule');
   const findSkipCiSelector = () => wrapper.findComponent(SkipCiSelector);
+  const findActionBuilderDefaultConfig = () => wrapper.findByTestId('default-action-config');
+  const findActionBuilderDefaultConfigRadioButton = () =>
+    wrapper.findByTestId('default-action-config-radio-button');
+  const findActionBuilderCustomConfig = () => wrapper.findByTestId('custom-action-config');
+  const findActionBuilderCustomConfigRadioButton = () =>
+    wrapper.findByTestId('default-action-config-radio-button');
+  const findOptimizedScanSelector = () => wrapper.findComponent(OptimizedScanSelector);
+  const findRuleStrategySelector = () => wrapper.findComponent(RuleStrategySelector);
+  const findConfigurationSelection = () => wrapper.findByTestId('configuration-selection');
 
   const selectScheduleRule = async () => {
     await findRuleSection().vm.$emit('changed', buildDefaultScheduleRule());
@@ -138,7 +160,7 @@ describe('EditorComponent', () => {
     beforeEach(() => {
       factory();
     });
-    describe('policy scope', () => {
+    describe('scope', () => {
       it.each`
         namespaceType              | manifest
         ${NAMESPACE_TYPES.GROUP}   | ${SCAN_EXECUTION_DEFAULT_POLICY_WITH_SCOPE}
@@ -147,7 +169,7 @@ describe('EditorComponent', () => {
         factory({ provide: { namespaceType } });
 
         expect(findPolicyEditorLayout().props('policy')).toEqual(manifest);
-        expect(findSkipCiSelector().exists()).toBe(false);
+        expect(findSkipCiSelector().exists()).toBe(true);
       });
     });
 
@@ -166,7 +188,7 @@ describe('EditorComponent', () => {
   describe('modifying a policy', () => {
     it.each`
       status                           | action                            | event              | factoryFn                    | yamlEditorValue
-      ${'creating a new policy'}       | ${undefined}                      | ${'save-policy'}   | ${factory}                   | ${DEFAULT_SCAN_EXECUTION_POLICY_WITH_SCOPE}
+      ${'creating a new policy'}       | ${undefined}                      | ${'save-policy'}   | ${factory}                   | ${policyBodyToYaml(fromYaml({ manifest: DEFAULT_SCAN_EXECUTION_POLICY_WITH_SCOPE_WITH_DEFAULT_VARIABLES, type: POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter }))}
       ${'updating an existing policy'} | ${undefined}                      | ${'save-policy'}   | ${factoryWithExistingPolicy} | ${mockDastScanExecutionManifest}
       ${'deleting an existing policy'} | ${SECURITY_POLICY_ACTIONS.REMOVE} | ${'remove-policy'} | ${factoryWithExistingPolicy} | ${mockDastScanExecutionManifest}
     `('emits "save" when $status', async ({ action, event, factoryFn, yamlEditorValue }) => {
@@ -198,8 +220,11 @@ enabled: true`;
 
       expect(findPolicyEditorLayout().props()).toMatchObject({
         parsingError: '',
-        policy: fromYaml({ manifest: DEFAULT_SCAN_EXECUTION_POLICY_WITH_SCOPE }).policy,
-        yamlEditorValue: DEFAULT_SCAN_EXECUTION_POLICY_WITH_SCOPE,
+        policy: fromYaml({
+          manifest: DEFAULT_SCAN_EXECUTION_POLICY_WITH_SCOPE,
+          type: POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter,
+        }),
+        yamlEditorValue: DEFAULT_SCAN_EXECUTION_POLICY_WITH_SCOPE_WITH_DEFAULT_VARIABLES,
       });
       findPolicyEditorLayout().vm.$emit('update-yaml', newManifest);
       await nextTick();
@@ -242,21 +267,29 @@ enabled: true`;
         );
         await findPolicyEditorLayout().vm.$emit('remove-property', 'policy_scope');
         expect(findPolicyEditorLayout().props('policy').policy_scope).toBe(undefined);
+
+        expect(findSkipCiSelector().findComponent(GlToggle).props('value')).toBe(
+          !DEFAULT_SKIP_SI_CONFIGURATION.allowed,
+        );
       });
     });
   });
 
-  describe('policy rule builder', () => {
+  describe('rule builder', () => {
     beforeEach(() => {
       uniqueId.mockRestore();
     });
 
     it('should add new rule', async () => {
       factory();
+
       const initialValue = [RULE_KEY_MAP[SCAN_EXECUTION_PIPELINE_RULE]()];
       expect(findPolicyEditorLayout().props('policy').rules).toStrictEqual(initialValue);
       expect(
-        fromYaml({ manifest: findPolicyEditorLayout().props('yamlEditorValue') }).policy.rules,
+        fromYaml({
+          manifest: findPolicyEditorLayout().props('yamlEditorValue'),
+          type: POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter,
+        }).rules,
       ).toStrictEqual(initialValue);
       expect(findAllRuleSections()).toHaveLength(1);
 
@@ -269,7 +302,10 @@ enabled: true`;
       ];
       expect(findPolicyEditorLayout().props('policy').rules).toStrictEqual(finalValue);
       expect(
-        fromYaml({ manifest: findPolicyEditorLayout().props('yamlEditorValue') }).policy.rules,
+        fromYaml({
+          manifest: findPolicyEditorLayout().props('yamlEditorValue'),
+          type: POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter,
+        }).rules,
       ).toStrictEqual(finalValue);
       expect(findAllRuleSections()).toHaveLength(2);
     });
@@ -287,7 +323,10 @@ enabled: true`;
       const initialValue = [RULE_KEY_MAP[SCAN_EXECUTION_PIPELINE_RULE]()];
       expect(findPolicyEditorLayout().props('policy').rules).toStrictEqual(initialValue);
       expect(
-        fromYaml({ manifest: findPolicyEditorLayout().props('yamlEditorValue') }).policy.rules,
+        fromYaml({
+          manifest: findPolicyEditorLayout().props('yamlEditorValue'),
+          type: POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter,
+        }).rules,
       ).toStrictEqual(initialValue);
 
       const finalValue = [{ ...RULE_KEY_MAP[SCAN_EXECUTION_PIPELINE_RULE](), branches: ['main'] }];
@@ -296,7 +335,10 @@ enabled: true`;
 
       expect(findPolicyEditorLayout().props('policy').rules).toStrictEqual(finalValue);
       expect(
-        fromYaml({ manifest: findPolicyEditorLayout().props('yamlEditorValue') }).policy.rules,
+        fromYaml({
+          manifest: findPolicyEditorLayout().props('yamlEditorValue'),
+          type: POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter,
+        }).rules,
       ).toStrictEqual(finalValue);
     });
 
@@ -308,7 +350,10 @@ enabled: true`;
       expect(findAllRuleSections()).toHaveLength(2);
       expect(findPolicyEditorLayout().props('policy').rules).toHaveLength(2);
       expect(
-        fromYaml({ manifest: findPolicyEditorLayout().props('yamlEditorValue') }).policy.rules,
+        fromYaml({
+          manifest: findPolicyEditorLayout().props('yamlEditorValue'),
+          type: POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter,
+        }).rules,
       ).toHaveLength(2);
 
       findRuleSection().vm.$emit('remove', 1);
@@ -317,34 +362,342 @@ enabled: true`;
       expect(findAllRuleSections()).toHaveLength(1);
       expect(findPolicyEditorLayout().props('policy').rules).toHaveLength(1);
       expect(
-        fromYaml({ manifest: findPolicyEditorLayout().props('yamlEditorValue') }).policy.rules,
+        fromYaml({
+          manifest: findPolicyEditorLayout().props('yamlEditorValue'),
+          type: POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter,
+        }).rules,
       ).toHaveLength(1);
     });
   });
 
-  describe('policy action builder', () => {
+  describe('action builder', () => {
+    const glFeatures = { flexibleScanExecutionPolicy: true };
+
+    beforeEach(() => {
+      uniqueId.mockRestore();
+      window.gon = { features: glFeatures };
+    });
+
+    afterAll(() => {
+      window.gon = { features: {} };
+    });
+
+    describe('default', () => {
+      it('shows default and custom selections', () => {
+        factory({
+          provide: { glFeatures },
+        });
+        expect(findConfigurationSelection().exists()).toBe(true);
+      });
+
+      it('checks optimized scanner by default', () => {
+        factory({
+          provide: { glFeatures },
+        });
+        expect(findActionBuilderDefaultConfigRadioButton().props('checked')).toBe('default');
+        expect(findActionBuilderDefaultConfigRadioButton().attributes().disabled).toBe(undefined);
+      });
+    });
+
+    describe('default configuration', () => {
+      it('does not show custom configuration section', () => {
+        factory({
+          provide: { glFeatures },
+        });
+        expect(findActionBuilderDefaultConfig().exists()).toBe(true);
+        expect(findActionBuilderCustomConfig().exists()).toBe(false);
+      });
+
+      describe('rule strategy selector', () => {
+        it('updates the rules when a change is emitted', async () => {
+          const rules = [{ branch_type: 'all' }];
+          factory({
+            provide: { glFeatures },
+          });
+          expect(findRuleStrategySelector().props('strategy')).toBe(DEFAULT_CONDITION_STRATEGY);
+          await findRuleStrategySelector().vm.$emit('changed', {
+            strategy: 'any',
+            rules,
+          });
+          expect(findRuleStrategySelector().props('strategy')).toBe('any');
+          expect(findPolicyEditorLayout().props('policy').rules).toStrictEqual(rules);
+        });
+      });
+
+      describe('optimized scan selector', () => {
+        it('renders optimized scan selector', () => {
+          factory({
+            provide: { glFeatures },
+          });
+          expect(findOptimizedScanSelector().exists()).toBe(true);
+          expect(findOptimizedScanSelector().props()).toEqual({
+            disabled: false,
+            actions: [expect.objectContaining({ scan: 'secret_detection', template: 'latest' })],
+          });
+        });
+
+        it('adds new action when selected', async () => {
+          factory({
+            provide: { glFeatures },
+          });
+          await findOptimizedScanSelector().vm.$emit('change', {
+            scanner: 'sast',
+            enabled: true,
+          });
+          const finalValue = [
+            buildScannerAction({
+              scanner: DEFAULT_SCANNER,
+              isOptimized: true,
+              withDefaultVariables: true,
+            }),
+            buildScannerAction({ scanner: 'sast', isOptimized: true, withDefaultVariables: true }),
+          ];
+          expect(findPolicyEditorLayout().props('policy').actions).toStrictEqual(finalValue);
+          expect(
+            fromYaml({
+              manifest: findPolicyEditorLayout().props('yamlEditorValue'),
+              type: POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter,
+            }).actions,
+          ).toStrictEqual(finalValue);
+        });
+
+        it('removes action when deselected', async () => {
+          factory({
+            provide: { glFeatures },
+          });
+          await findOptimizedScanSelector().vm.$emit('change', {
+            scanner: 'secret_detection',
+            enabled: false,
+          });
+          expect(findPolicyEditorLayout().props('policy').actions).toStrictEqual([]);
+          expect(
+            fromYaml({
+              manifest: findPolicyEditorLayout().props('yamlEditorValue'),
+              type: POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter,
+            }).actions,
+          ).toStrictEqual([]);
+        });
+
+        it('is disabled when the policy is incompatible', async () => {
+          factory({
+            provide: { glFeatures },
+          });
+
+          // Switch to custom config first
+          await findActionBuilderCustomConfigRadioButton().vm.$emit('input');
+
+          // Add a DAST scan action, but there are many reasons the policy may be invalid for
+          // optimized scans. See the getConfiguration method in
+          // ee/app/assets/javascripts/security_orchestration/components/policy_editor/scan_execution/lib/index.js
+          // for more info
+          const dastAction = { scan: 'dast' };
+          findActionBuilder().vm.$emit('changed', dastAction);
+          await nextTick();
+
+          // Switch to YAML mode and back to rule mode to trigger recalculation
+          await findPolicyEditorLayout().vm.$emit('editor-mode-changed', EDITOR_MODE_YAML);
+          await findPolicyEditorLayout().vm.$emit('editor-mode-changed', EDITOR_MODE_RULE);
+
+          expect(findActionBuilderDefaultConfigRadioButton().attributes().disabled).toBe('true');
+        });
+      });
+    });
+
+    describe('custom configuration', () => {
+      const newActions = [
+        {
+          scan: 'secret_detection',
+          template: 'latest',
+          variables: { SECURE_ENABLE_LOCAL_CONFIGURATION: 'false' },
+        },
+      ];
+      it('does not show default configuration section', async () => {
+        factory({
+          provide: { glFeatures },
+        });
+        await findActionBuilderCustomConfigRadioButton().vm.$emit('input');
+        expect(findActionBuilderDefaultConfig().exists()).toBe(false);
+        expect(findActionBuilderCustomConfig().exists()).toBe(true);
+      });
+
+      it('adds new action', async () => {
+        factory({ provide: { glFeatures } });
+        await findActionBuilderCustomConfigRadioButton().vm.$emit('input');
+
+        expect(findPolicyEditorLayout().props('policy').actions).toEqual(
+          expect.objectContaining(newActions),
+        );
+        expect(
+          fromYaml({
+            manifest: findPolicyEditorLayout().props('yamlEditorValue'),
+            type: POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter,
+          }).actions,
+        ).toEqual(expect.objectContaining(newActions));
+
+        findAddActionButton().vm.$emit('click');
+        await nextTick();
+
+        const finalValue = [
+          buildScannerAction({
+            scanner: DEFAULT_SCANNER,
+            isOptimized: true,
+            withDefaultVariables: true,
+          }),
+          buildScannerAction({ scanner: DEFAULT_SCANNER, withDefaultVariables: true }),
+        ];
+
+        expect(findPolicyEditorLayout().props('policy').actions).toEqual(finalValue);
+        expect(
+          fromYaml({
+            manifest: findPolicyEditorLayout().props('yamlEditorValue'),
+            type: POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter,
+          }).actions,
+        ).toEqual(finalValue);
+      });
+
+      it('adds a new action if the action property does not exist', async () => {
+        factory({
+          propsData: { existingPolicy: { name: 'test' }, isEditing: true },
+          provide: { glFeatures },
+        });
+        await findActionBuilderCustomConfigRadioButton().vm.$emit('input');
+
+        expect(findAllActionBuilders()).toHaveLength(0);
+
+        findAddActionButton().vm.$emit('click');
+        await nextTick();
+
+        expect(findAddActionButtonWrapper().attributes('title')).toBe('');
+        expect(findAllActionBuilders()).toHaveLength(1);
+      });
+
+      it('updates action', async () => {
+        factory({ provide: { glFeatures } });
+        await findActionBuilderCustomConfigRadioButton().vm.$emit('input');
+
+        const initialValue = [
+          buildScannerAction({
+            scanner: DEFAULT_SCANNER,
+            withDefaultVariables: true,
+            isOptimized: true,
+          }),
+        ];
+
+        expect(findPolicyEditorLayout().props('policy').actions).toStrictEqual(initialValue);
+        expect(findPolicyEditorLayout().props('policy').actions).toEqual(
+          expect.objectContaining(newActions),
+        );
+        expect(
+          fromYaml({
+            manifest: findPolicyEditorLayout().props('yamlEditorValue'),
+            type: POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter,
+          }).actions,
+        ).toEqual(expect.objectContaining(newActions));
+
+        const finalValue = [buildScannerAction({ scanner: 'sast', withDefaultVariables: true })];
+        findActionBuilder().vm.$emit('changed', finalValue[0]);
+        await nextTick();
+
+        expect(findPolicyEditorLayout().props('policy').actions).toStrictEqual(finalValue);
+        expect(
+          fromYaml({
+            manifest: findPolicyEditorLayout().props('yamlEditorValue'),
+            type: POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter,
+          }).actions,
+        ).toStrictEqual(finalValue);
+      });
+
+      it('removes action', async () => {
+        factory({ provide: { glFeatures } });
+        await findActionBuilderCustomConfigRadioButton().vm.$emit('input');
+        findAddActionButton().vm.$emit('click');
+        await nextTick();
+
+        expect(findAllActionBuilders()).toHaveLength(2);
+        expect(findPolicyEditorLayout().props('policy').actions).toHaveLength(2);
+        expect(
+          fromYaml({
+            manifest: findPolicyEditorLayout().props('yamlEditorValue'),
+            type: POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter,
+          }).actions,
+        ).toHaveLength(2);
+
+        findActionBuilder().vm.$emit('remove', 1);
+        await nextTick();
+
+        expect(findAllActionBuilders()).toHaveLength(1);
+        expect(findPolicyEditorLayout().props('policy').actions).toHaveLength(1);
+        expect(
+          fromYaml({
+            manifest: findPolicyEditorLayout().props('yamlEditorValue'),
+            type: POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter,
+          }).actions,
+        ).toHaveLength(1);
+      });
+
+      it('limits number of actions', async () => {
+        const MAX_ACTIONS = 3;
+        factory({
+          provide: {
+            maxScanExecutionPolicyActions: MAX_ACTIONS,
+            glFeatures,
+          },
+        });
+        await findActionBuilderCustomConfigRadioButton().vm.$emit('input');
+
+        expect(findAddActionButton().attributes().disabled).toBeUndefined();
+        expect(findAllActionBuilders()).toHaveLength(1);
+
+        await findAddActionButton().vm.$emit('click');
+        await findAddActionButton().vm.$emit('click');
+
+        expect(findAllActionBuilders()).toHaveLength(MAX_ACTIONS);
+        expect(findAddActionButton().attributes().disabled).toBe('true');
+        expect(findAddActionButtonWrapper().attributes('title')).toBe(
+          'Policy has reached the maximum of 3 actions',
+        );
+        expect(findAllActionBuilders()).toHaveLength(3);
+      });
+    });
+  });
+
+  describe('action builder without flexibleScanExecutionPolicy feature flag', () => {
     beforeEach(() => {
       uniqueId.mockRestore();
     });
 
+    it('does not show configuration selection', () => {
+      factory();
+      expect(findConfigurationSelection().exists()).toBe(false);
+    });
+
     it('should add new action', async () => {
       factory();
-      const initialValue = [buildScannerAction({ scanner: DEFAULT_SCANNER })];
+      const initialValue = [
+        buildScannerAction({ scanner: DEFAULT_SCANNER, withDefaultVariables: true }),
+      ];
       expect(findPolicyEditorLayout().props('policy').actions).toStrictEqual(initialValue);
       expect(
-        fromYaml({ manifest: findPolicyEditorLayout().props('yamlEditorValue') }).policy.actions,
+        fromYaml({
+          manifest: findPolicyEditorLayout().props('yamlEditorValue'),
+          type: POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter,
+        }).actions,
       ).toStrictEqual(initialValue);
 
       findAddActionButton().vm.$emit('click');
       await nextTick();
 
       const finalValue = [
-        buildScannerAction({ scanner: DEFAULT_SCANNER }),
-        buildScannerAction({ scanner: DEFAULT_SCANNER }),
+        buildScannerAction({ scanner: DEFAULT_SCANNER, withDefaultVariables: true }),
+        buildScannerAction({ scanner: DEFAULT_SCANNER, withDefaultVariables: true }),
       ];
+
       expect(findPolicyEditorLayout().props('policy').actions).toStrictEqual(finalValue);
       expect(
-        fromYaml({ manifest: findPolicyEditorLayout().props('yamlEditorValue') }).policy.actions,
+        fromYaml({
+          manifest: findPolicyEditorLayout().props('yamlEditorValue'),
+          type: POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter,
+        }).actions,
       ).toStrictEqual(finalValue);
     });
 
@@ -359,19 +712,27 @@ enabled: true`;
 
     it('should update action', async () => {
       factory();
-      const initialValue = [buildScannerAction({ scanner: DEFAULT_SCANNER })];
+      const initialValue = [
+        buildScannerAction({ scanner: DEFAULT_SCANNER, withDefaultVariables: true }),
+      ];
       expect(findPolicyEditorLayout().props('policy').actions).toStrictEqual(initialValue);
       expect(
-        fromYaml({ manifest: findPolicyEditorLayout().props('yamlEditorValue') }).policy.actions,
+        fromYaml({
+          manifest: findPolicyEditorLayout().props('yamlEditorValue'),
+          type: POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter,
+        }).actions,
       ).toStrictEqual(initialValue);
 
-      const finalValue = [buildScannerAction({ scanner: 'sast' })];
+      const finalValue = [buildScannerAction({ scanner: 'sast', withDefaultVariables: true })];
       findActionBuilder().vm.$emit('changed', finalValue[0]);
       await nextTick();
 
       expect(findPolicyEditorLayout().props('policy').actions).toStrictEqual(finalValue);
       expect(
-        fromYaml({ manifest: findPolicyEditorLayout().props('yamlEditorValue') }).policy.actions,
+        fromYaml({
+          manifest: findPolicyEditorLayout().props('yamlEditorValue'),
+          type: POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter,
+        }).actions,
       ).toStrictEqual(finalValue);
     });
 
@@ -383,7 +744,10 @@ enabled: true`;
       expect(findAllActionBuilders()).toHaveLength(2);
       expect(findPolicyEditorLayout().props('policy').actions).toHaveLength(2);
       expect(
-        fromYaml({ manifest: findPolicyEditorLayout().props('yamlEditorValue') }).policy.actions,
+        fromYaml({
+          manifest: findPolicyEditorLayout().props('yamlEditorValue'),
+          type: POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter,
+        }).actions,
       ).toHaveLength(2);
 
       findActionBuilder().vm.$emit('remove', 1);
@@ -392,7 +756,10 @@ enabled: true`;
       expect(findAllActionBuilders()).toHaveLength(1);
       expect(findPolicyEditorLayout().props('policy').actions).toHaveLength(1);
       expect(
-        fromYaml({ manifest: findPolicyEditorLayout().props('yamlEditorValue') }).policy.actions,
+        fromYaml({
+          manifest: findPolicyEditorLayout().props('yamlEditorValue'),
+          type: POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter,
+        }).actions,
       ).toHaveLength(1);
     });
 
@@ -400,9 +767,6 @@ enabled: true`;
       factory({
         provide: {
           maxScanExecutionPolicyActions: 3,
-          glFeatures: {
-            scanExecutionPolicyActionLimitGroup: true,
-          },
         },
       });
 
@@ -633,43 +997,18 @@ enabled: true`;
         expect(wrapper.emitted('save')[0]).toHaveLength(1);
       });
     });
-
-    describe('project actions', () => {
-      it('should limit number of actions for a project', async () => {
-        factory({
-          provide: {
-            namespaceType: NAMESPACE_TYPES.PROJECT,
-            maxScanExecutionPolicyActions: 1,
-            glFeatures: {
-              scanExecutionPolicyActionLimit: true,
-            },
-          },
-        });
-
-        expect(findAddActionButton().attributes().disabled).toBeUndefined();
-        expect(findAllActionBuilders()).toHaveLength(1);
-
-        findAddActionButton().vm.$emit('click');
-        await nextTick();
-
-        expect(findAddActionButton().attributes().disabled).toBe('true');
-        expect(findAddActionButtonWrapper().attributes('title')).toBe(
-          'Policy has reached the maximum of 1 action',
-        );
-        expect(findAllActionBuilders()).toHaveLength(1);
-      });
-    });
   });
 
   describe('skip ci configuration', () => {
+    const skipCi = {
+      allowed: false,
+      allowlist: {
+        users: [{ id: 1 }, { id: 2 }],
+      },
+    };
+
     it('renders skip ci configuration', () => {
-      factory({
-        provide: {
-          glFeatures: {
-            securityPoliciesSkipCi: true,
-          },
-        },
-      });
+      factory();
 
       expect(findSkipCiSelector().exists()).toBe(true);
       expect(findSkipCiSelector().props('skipCiConfiguration')).toEqual(
@@ -678,45 +1017,40 @@ enabled: true`;
     });
 
     it('renders existing skip ci configuration', () => {
-      const skipCi = {
-        allowed: false,
-        allowlist: {
-          users: [{ id: 1 }, { id: 2 }],
-        },
-      };
-
       factoryWithExistingPolicy({
         policy: {
           skip_ci: skipCi,
-        },
-        provide: {
-          glFeatures: {
-            securityPoliciesSkipCi: true,
-          },
         },
       });
 
       expect(findSkipCiSelector().props('skipCiConfiguration')).toEqual(skipCi);
     });
+
+    it('renders existing default skip ci configuration when it is removed from yaml', async () => {
+      factoryWithExistingPolicy({
+        policy: {
+          skip_ci: skipCi,
+        },
+      });
+
+      expect(findSkipCiSelector().props('skipCiConfiguration')).toEqual(skipCi);
+      await findPolicyEditorLayout().vm.$emit('update-yaml', mockDastScanExecutionManifest);
+
+      expect(findSkipCiSelector().findComponent(GlToggle).props('value')).toBe(
+        !DEFAULT_SKIP_SI_CONFIGURATION.allowed,
+      );
+    });
   });
 
   describe('new yaml format with type as a wrapper', () => {
     beforeEach(() => {
-      factory({
-        provide: {
-          glFeatures: {
-            securityPoliciesNewYamlFormat: true,
-          },
-        },
-      });
+      factory();
     });
 
     it('renders default yaml in new format', () => {
-      expect(findPolicyEditorLayout().props()).toMatchObject({
-        parsingError: '',
-        policy: fromYaml({ manifest: DEFAULT_SCAN_EXECUTION_POLICY_WITH_SCOPE_NEW_FORMAT }).policy,
-        yamlEditorValue: DEFAULT_SCAN_EXECUTION_POLICY_WITH_SCOPE_NEW_FORMAT,
-      });
+      expect(findPolicyEditorLayout().props('yamlEditorValue')).toBe(
+        DEFAULT_SCAN_EXECUTION_POLICY_WITH_SCOPE_WITH_DEFAULT_VARIABLES,
+      );
     });
 
     it('converts new policy format to old policy format when saved', async () => {
@@ -739,6 +1073,10 @@ rules:
       - '*'
 actions:
   - scan: secret_detection
+    variables:
+      SECURE_ENABLE_LOCAL_CONFIGURATION: 'false'
+skip_ci:
+  allowed: true
 type: scan_execution_policy
 `,
           },

@@ -50,30 +50,6 @@ RSpec.describe Users::BuildService, feature_category: :user_management do
             expect(service.execute.provisioned_by_group_id).to eq(group.id)
           end
         end
-
-        context 'when separate_group_scim_table feature flag is disabled' do
-          let_it_be(:group) { create(:group) }
-          let_it_be(:scim_identity_params) { { extern_uid: 'uid', provider: 'group_scim', group_id: group.id } }
-
-          before do
-            stub_feature_flags(separate_group_scim_table: false)
-            params.merge!(scim_identity_params)
-          end
-
-          it 'passes allowed attributes to both scim and saml identity' do
-            scim_params = scim_identity_params.dup
-            scim_params.delete(:provider)
-
-            expect(ScimIdentity).to receive(:new).with(hash_including(scim_params)).and_call_original
-            expect(Identity).to receive(:new).with(hash_including(identity_params)).and_call_original
-
-            service.execute
-          end
-
-          it 'marks the user as provisioned by group' do
-            expect(service.execute.provisioned_by_group_id).to eq(group.id)
-          end
-        end
       end
 
       context 'with auditor as allowed params' do
@@ -251,6 +227,52 @@ RSpec.describe Users::BuildService, feature_category: :user_management do
 
             expect(user).to be_active
           end
+        end
+      end
+    end
+  end
+
+  describe '#build_user_params_for_non_admin' do
+    let(:service) { described_class.new(current_user, params) }
+    let(:current_user) { create(:user) }
+
+    context 'with lightweight_trial_registration_redesign experiment' do
+      context 'when experiment is in control variant' do
+        let(:params) do
+          {
+            username: 'jduser',
+            name: 'John Doe',
+            email: 'jd@example.com'
+          }
+        end
+
+        before do
+          stub_experiments(lightweight_trial_registration_redesign: :control)
+
+          service.send(:build_user_params_for_non_admin)
+        end
+
+        it 'keeps the existing name' do
+          expect(service.instance_variable_get(:@user_params)[:name]).to eq('John Doe')
+        end
+      end
+
+      context 'when experiment is in candidate variant' do
+        let(:params) do
+          {
+            username: 'jduser',
+            email: 'jd@example.com'
+          }
+        end
+
+        before do
+          stub_experiments(lightweight_trial_registration_redesign: :candidate)
+
+          service.send(:build_user_params_for_non_admin)
+        end
+
+        it 'overwrites name with username' do
+          expect(service.instance_variable_get(:@user_params)[:name]).to eq('jduser')
         end
       end
     end

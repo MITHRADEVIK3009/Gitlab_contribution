@@ -13,12 +13,15 @@ module GitlabSubscriptions
         if general_params[:step] == GitlabSubscriptions::Trials::CreateDuoProService::TRIAL
           track_event('render_duo_pro_trial_page')
 
-          render :step_namespace
+          render GitlabSubscriptions::Trials::DuoPro::TrialFormComponent
+                   .new(eligible_namespaces: eligible_namespaces, params: trial_params)
         else
-          set_group_name
           track_event('render_duo_pro_lead_page')
 
-          render :step_lead
+          render GitlabSubscriptions::Trials::DuoPro::LeadFormComponent.new(
+            user: current_user,
+            namespace_id: general_params[:namespace_id],
+            eligible_namespaces: eligible_namespaces)
         end
       end
 
@@ -39,21 +42,34 @@ module GitlabSubscriptions
           # namespace not found/not permitted to create
           render_404
         elsif @result.reason == GitlabSubscriptions::Trials::CreateDuoProService::LEAD_FAILED
-          set_group_name
-
-          render :step_lead_failed
+          render GitlabSubscriptions::Trials::DuoPro::LeadFormWithErrorsComponent.new(
+            user: current_user,
+            namespace_id: general_params[:namespace_id],
+            eligible_namespaces: eligible_namespaces,
+            form_params: lead_form_params,
+            errors: @result.errors)
         else
           # trial creation failed
           params[:namespace_id] = @result.payload[:namespace_id] # rubocop:disable Rails/StrongParams -- Not working for assignment
 
-          render :trial_failed
+          render GitlabSubscriptions::Trials::DuoPro::TrialFormWithErrorsComponent
+                   .new(eligible_namespaces: eligible_namespaces,
+                     params: trial_params,
+                     errors: @result.errors,
+                     reason: @result.reason)
         end
       end
 
       private
 
+      def lead_form_params
+        params.permit(
+          :first_name, :last_name, :company_name, :phone_number, :country, :state
+        ).to_h.symbolize_keys
+      end
+
       def eligible_namespaces
-        @eligible_namespaces = Users::AddOnTrialEligibleNamespacesFinder.new(current_user, add_on: :duo_pro).execute
+        Users::AddOnTrialEligibleNamespacesFinder.new(current_user, add_on: :duo_pro).execute
       end
       strong_memoize_attr :eligible_namespaces
 

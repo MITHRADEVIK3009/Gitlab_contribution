@@ -47,6 +47,7 @@ RSpec.describe Gitlab::SubscriptionPortal::Clients::Graphql, feature_category: :
               "cloudActivationActivate" => {
                 "licenseKey" => license_key,
                 "errors" => [],
+                "newSubscription" => true,
                 "futureSubscriptions" => []
               }
             }
@@ -56,7 +57,14 @@ RSpec.describe Gitlab::SubscriptionPortal::Clients::Graphql, feature_category: :
 
       result = client.activate('activation_code_abc', automated: false)
 
-      expect(result).to eq({ license_key: license_key, success: true, future_subscriptions: [] })
+      expect(result).to eq(
+        {
+          license_key: license_key,
+          success: true,
+          future_subscriptions: [],
+          new_subscription: true
+        }
+      )
     end
 
     context 'when there are future subscriptions' do
@@ -83,7 +91,8 @@ RSpec.describe Gitlab::SubscriptionPortal::Clients::Graphql, feature_category: :
                       "expiresAt" => (future_date + 1.year).to_s,
                       "usersInLicenseCount" => 10
                     }
-                  ]
+                  ],
+                  "newSubscription" => false
                 }
               }
             }
@@ -107,7 +116,8 @@ RSpec.describe Gitlab::SubscriptionPortal::Clients::Graphql, feature_category: :
               "expires_at" => (future_date + 1.year).to_s,
               "users_in_license_count" => 10
             }
-          ]
+          ],
+          new_subscription: false
         }
 
         expect(result).to eq(expected_result)
@@ -124,7 +134,8 @@ RSpec.describe Gitlab::SubscriptionPortal::Clients::Graphql, feature_category: :
                 "cloudActivationActivate" => {
                   "licenseKey" => nil,
                   "errors" => ["invalid activation code"],
-                  "futureSubscriptions" => []
+                  "futureSubscriptions" => [],
+                  "newSubscription" => nil
                 }
               }
             }
@@ -240,7 +251,7 @@ RSpec.describe Gitlab::SubscriptionPortal::Clients::Graphql, feature_category: :
       <<~GQL
         query($namespaceId: ID!) {
           subscription(namespaceId: $namespaceId) {
-            eligibleForSeatUsageAlerts
+            isEligibleForSeatUsageAlerts
           }
         }
       GQL
@@ -259,7 +270,7 @@ RSpec.describe Gitlab::SubscriptionPortal::Clients::Graphql, feature_category: :
         data: {
           "data" => {
             "subscription" => {
-              "eligibleForSeatUsageAlerts" => true
+              "isEligibleForSeatUsageAlerts" => true
             }
           }
         }
@@ -794,6 +805,17 @@ RSpec.describe Gitlab::SubscriptionPortal::Clients::Graphql, feature_category: :
   end
 
   describe '#get_cloud_connector_access_data' do
+    before do
+      allow(CloudConnector).to receive(:headers).with(nil).and_return(
+        {
+          'X-Gitlab-Host-Name' => "localhost",
+          'X-Gitlab-Instance-Id' => "cloud_connector_test_uuid",
+          'X-Gitlab-Realm' => "self-managed",
+          'X-Gitlab-Version' => "15.0.1"
+        }
+      )
+    end
+
     let_it_be(:license_key) { build(:gitlab_license, :cloud).export }
     let_it_be(:token) { 'stored-token' }
     let_it_be(:expires_at) { Date.current.iso8601 }
@@ -802,7 +824,11 @@ RSpec.describe Gitlab::SubscriptionPortal::Clients::Graphql, feature_category: :
       {
         "Accept" => "application/json",
         "Content-Type" => "application/json",
-        "User-Agent" => "GitLab/#{Gitlab::VERSION}"
+        "User-Agent" => "GitLab/#{Gitlab::VERSION}",
+        "X-Gitlab-Realm" => "self-managed",
+        "X-Gitlab-Host-Name" => "localhost",
+        "X-Gitlab-Instance-Id" => "cloud_connector_test_uuid",
+        "X-Gitlab-Version" => "15.0.1"
       }
     end
 
@@ -810,19 +836,20 @@ RSpec.describe Gitlab::SubscriptionPortal::Clients::Graphql, feature_category: :
       {
         variables: { licenseKey: license_key, gitlabVersion: Gitlab::VERSION },
         query: <<~GQL
-            query cloudConnectorAccess($licenseKey: String!, $gitlabVersion: String!) {
-              cloudConnectorAccess(licenseKey: $licenseKey, gitlabVersion: $gitlabVersion) {
-                serviceToken {
-                  token
-                  expiresAt
-                }
-                availableServices {
-                  name
-                  serviceStartTime
-                  bundledWith
-                }
+          query cloudConnectorAccess($licenseKey: String!, $gitlabVersion: String!) {
+            cloudConnectorAccess(licenseKey: $licenseKey, gitlabVersion: $gitlabVersion) {
+              serviceToken {
+                token
+                expiresAt
               }
+              availableServices {
+                name
+                serviceStartTime
+                bundledWith
+              }
+              catalog
             }
+          }
         GQL
       }
     end
@@ -830,6 +857,52 @@ RSpec.describe Gitlab::SubscriptionPortal::Clients::Graphql, feature_category: :
     subject { client.get_cloud_connector_access_data(license_key) }
 
     context 'when the request is successful' do
+      let_it_be(:available_services) do
+        [
+          {
+            "name" => "code_suggestions",
+            "serviceStartTime" => "2024-02-15T00:00:00Z",
+            "bundledWith" => ['duo_pro']
+          },
+          {
+            "name" => "duo_chat",
+            "serviceStartTime" => nil,
+            "bundledWith" => ['duo_pro']
+          }
+        ]
+      end
+
+      let_it_be(:catalog) do
+        {
+          "backend_services" => [
+            {
+              "name" => "ai_gateway_agent",
+              "project_url" => "unknown",
+              "group" => "group::ai framework",
+              "jwt_aud" => "gitlab-ai-gateway-agent"
+            }
+          ],
+          "unit_primitives" => [
+            {
+              "name" => "agent_quick_actions",
+              "description" => "Quick actions for agent.",
+              "group" => "group::duo_chat",
+              "feature_category" => "duo_chat",
+              "backend_services" => ["ai_gateway_agent"],
+              "license_types" => ["ultimate"]
+            }
+          ],
+          "add_ons" => [
+            { "name" => "duo_enterprise" },
+            { "name" => "duo_pro" }
+          ],
+          "license_types" => [
+            { "name" => "premium" },
+            { "name" => "ultimate" }
+          ]
+        }
+      end
+
       it 'returns the data' do
         response = {
           success: true,
@@ -840,18 +913,8 @@ RSpec.describe Gitlab::SubscriptionPortal::Clients::Graphql, feature_category: :
                   'token' => token,
                   'expiresAt' => expires_at
                 },
-                'availableServices' => [
-                  {
-                    "name" => "code_suggestions",
-                    "serviceStartTime" => "2024-02-15T00:00:00Z",
-                    "bundledWith" => ['duo_pro']
-                  },
-                  {
-                    "name" => "duo_chat",
-                    "serviceStartTime" => nil,
-                    "bundledWith" => ['duo_pro']
-                  }
-                ]
+                'availableServices' => available_services,
+                'catalog' => catalog
               }
             }
           }
@@ -859,10 +922,8 @@ RSpec.describe Gitlab::SubscriptionPortal::Clients::Graphql, feature_category: :
 
         expect(client).to receive(:http_post).with('graphql', headers, params).and_return(response)
 
-        expect(subject).to eq(success: true, token: token, expires_at: expires_at, available_services: [
-          { "name" => "code_suggestions", "serviceStartTime" => "2024-02-15T00:00:00Z", "bundledWith" => ['duo_pro'] },
-          { "name" => "duo_chat", "serviceStartTime" => nil, "bundledWith" => ['duo_pro'] }
-        ])
+        expect(subject).to eq(success: true, token: token, expires_at: expires_at,
+          available_services: available_services, catalog: catalog)
       end
     end
 

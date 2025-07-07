@@ -9,23 +9,35 @@ import {
 } from '@gitlab/ui';
 import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
+import { createApolloProvider } from '@vue/apollo-option';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 
 import { mountExtended } from 'helpers/vue_test_utils_helper';
 import { stubComponent } from 'helpers/stub_component';
+import { useFakeDate } from 'helpers/fake_date';
 import {
   createComplianceFrameworksReportResponse,
   createFramework,
+  addRequirementsToFrameworks,
+  createFrameworksWithManyRequirements,
 } from 'ee_jest/compliance_dashboard/mock_data';
 import FrameworksTable from 'ee/compliance_dashboard/components/frameworks_report/frameworks_table.vue';
 import FrameworkInfoDrawer from 'ee/compliance_dashboard/components/frameworks_report/framework_info_drawer.vue';
-import { ROUTE_EDIT_FRAMEWORK } from 'ee/compliance_dashboard/constants';
+import { ROUTE_EDIT_FRAMEWORK, ROUTE_EXPORT_FRAMEWORK } from 'ee/compliance_dashboard/constants';
 import { DOCS_URL_IN_EE_DIR } from 'jh_else_ce/lib/utils/url_utility';
 import DeleteModal from 'ee/compliance_dashboard/components/frameworks_report/edit_framework/components/delete_modal.vue';
 import { createMockDirective, getBinding } from 'helpers/vue_mock_directive';
 import FrameworkBadge from 'ee/compliance_dashboard/components/shared/framework_badge.vue';
+import updateComplianceFrameworkMutation from 'ee/compliance_dashboard/graphql/mutations/update_compliance_framework.mutation.graphql';
+import { createMockClient } from 'helpers/mock_apollo_helper';
+import * as Sentry from '~/sentry/sentry_browser_wrapper';
+
+// 2025-05-03T00:00:00.000Z
+useFakeDate(2025, 4, 3);
 
 Vue.use(VueApollo);
+
+jest.mock('~/lib/utils/axios_utils');
 
 describe('FrameworksTable component', () => {
   let wrapper;
@@ -48,6 +60,8 @@ describe('FrameworksTable component', () => {
   const rowCheckIndex = 0;
   const modalStub = { show: jest.fn(), hide: jest.fn() };
   const GlModalStub = stubComponent(GlModal, { methods: modalStub });
+  const frameworksWithRequirements = addRequirementsToFrameworks(frameworks);
+  const frameworksWithManyRequirements = createFrameworksWithManyRequirements(frameworks, 15);
 
   const findTable = () => wrapper.findComponent(GlTable);
   const findTableHeaders = () => findTable().findAll('th > div > span');
@@ -63,23 +77,33 @@ describe('FrameworksTable component', () => {
   const findActionsDropdownItems = () => findActionsDropdowns().at(0).findAll('.gl-mx-2');
   const findEditAction = () => wrapper.findByTestId('action-edit');
   const findDeleteAction = () => wrapper.findByTestId('action-delete');
+  const findSetAsDefaultAction = () => wrapper.findByTestId('action-set-as-default');
   const findCopyIdAction = () => wrapper.findByTestId('action-copy-id');
   const findDeleteActionTooltip = () => wrapper.findByTestId('delete-tooltip');
+  const findSetAsDefaultActionTooltip = () => wrapper.findByTestId('set-as-default-tooltip');
   const findDeleteModal = () => wrapper.findComponent(DeleteModal);
   const findBadge = () => wrapper.findComponent(FrameworkBadge);
+  const findRequirementsColumn = (idx) => findTableRowData(idx).at(1);
 
   const toggleSidebar = async () => {
     findTableRow(rowCheckIndex).trigger('click');
     await nextTick();
   };
 
-  const createComponent = (props = {}, queryParams = {}) => {
+  const createComponent = (props = {}, queryParams = {}, options = {}) => {
     const currentQueryParams = { ...queryParams };
     $router = {
       push: jest.fn().mockImplementation(({ query }) => {
         Object.assign(currentQueryParams, query);
       }),
     };
+
+    const defaultApolloProvider =
+      options.apolloProvider ||
+      createApolloProvider({
+        defaultClient: createMockClient(),
+      });
+
     return mountExtended(FrameworksTable, {
       propsData: {
         groupPath: GROUP_PATH,
@@ -96,7 +120,10 @@ describe('FrameworksTable component', () => {
         GlTooltip: createMockDirective('gl-tooltip'),
       },
       provide: {
+        adherenceV2Enabled:
+          options.adherenceV2Enabled !== undefined ? options.adherenceV2Enabled : true,
         groupSecurityPoliciesPath: '/example-group-security-policies-path',
+        policyDisplayLimit: 10,
       },
       mocks: {
         $route: { query: currentQueryParams },
@@ -107,7 +134,9 @@ describe('FrameworksTable component', () => {
         EditForm: true,
         FrameworkInfoDrawer: true,
         GlModal: GlModalStub,
+        ...options.stubs,
       },
+      apolloProvider: defaultApolloProvider,
       attachTo: document.body,
     });
   };
@@ -132,12 +161,14 @@ describe('FrameworksTable component', () => {
 
     it('has the correct table headers for top-level group', () => {
       wrapper = createComponent({ isLoading: false });
-      const headerTexts = findTableHeaders().wrappers.map((h) => h.text());
 
+      const headerTexts = findTableHeaders().wrappers.map((h) => h.text());
       expect(headerTexts).toStrictEqual([
         'Frameworks',
+        'Requirements',
         'Associated projects',
         'Policies',
+        'Last updated',
         'Action',
       ]);
     });
@@ -155,14 +186,30 @@ describe('FrameworksTable component', () => {
       findSearchBox().vm.$emit('clear');
       expect(wrapper.emitted('search').at(-1)).toStrictEqual(['']);
     });
+
+    it('emits sortChanged when sorting items', async () => {
+      wrapper = createComponent({ isLoading: false });
+
+      const expectedPayload = { sortBy: 'updatedAt', sortDesc: false };
+
+      await findTable().vm.$emit('sort-changed', expectedPayload);
+
+      expect(wrapper.emitted('sortChanged')[0]).toEqual([expectedPayload]);
+    });
   });
 
   describe('when projectPath is provided', () => {
     it('has the correct table headers', () => {
       wrapper = createComponent({ isLoading: false, groupPath: null, projectPath: 'foo/bar' });
-      const headerTexts = findTableHeaders().wrappers.map((h) => h.text());
 
-      expect(headerTexts).toStrictEqual(['Frameworks', 'Policies', 'Action']);
+      const headerTexts = findTableHeaders().wrappers.map((h) => h.text());
+      expect(headerTexts).toStrictEqual([
+        'Frameworks',
+        'Requirements',
+        'Policies',
+        'Last updated',
+        'Action',
+      ]);
     });
 
     it('does not render search bar', () => {
@@ -205,6 +252,139 @@ describe('FrameworksTable component', () => {
     });
   });
 
+  describe('Requirements column', () => {
+    it('displays requirements names in the requirements column', () => {
+      wrapper = createComponent({
+        frameworks: frameworksWithRequirements,
+        isLoading: false,
+      });
+
+      const requirementsColumn = findRequirementsColumn(0);
+      const findRequirementItems = requirementsColumn.findAll('[data-testid="requirement-item"]');
+
+      expect(requirementsColumn.text()).toContain('SOC2');
+      expect(requirementsColumn.text()).toContain('GitLab');
+      expect(requirementsColumn.text()).toContain('External');
+      expect(findRequirementItems.length).toBe(3);
+    });
+
+    it('separates requirements with commas', () => {
+      wrapper = createComponent({
+        frameworks: frameworksWithRequirements,
+        isLoading: false,
+      });
+
+      const requirementsColumn = findRequirementsColumn(0);
+      const findRequirementItems = requirementsColumn.findAll('[data-testid="requirement-item"]');
+
+      expect(requirementsColumn.text()).toContain('SOC2,');
+      expect(requirementsColumn.text()).toContain('GitLab,');
+      expect(findRequirementItems.length).toBe(3);
+    });
+
+    it(`limits the displayed requirements to 10 items`, () => {
+      wrapper = createComponent({
+        frameworks: frameworksWithManyRequirements,
+        isLoading: false,
+      });
+
+      const requirementsColumn = findRequirementsColumn(0);
+      const findRequirementItems = requirementsColumn.findAll('[data-testid="requirement-item"]');
+
+      expect(findRequirementItems.length).toBe(10);
+    });
+
+    it('does not show and X more when requirements are within display limit', () => {
+      wrapper = createComponent({
+        frameworks: frameworksWithRequirements,
+        isLoading: false,
+      });
+
+      const requirementsColumn = findRequirementsColumn(0);
+      const findRequirementItems = requirementsColumn.findAll('[data-testid="requirement-item"]');
+
+      expect(requirementsColumn.text()).not.toContain('and');
+      expect(requirementsColumn.text()).not.toContain('more');
+      expect(findRequirementItems.length).toBe(3);
+    });
+
+    it('does not render the requirements column when adherenceV2Enabled is false', () => {
+      wrapper = createComponent(
+        {
+          frameworks: frameworksWithRequirements,
+          isLoading: false,
+        },
+        {},
+        { adherenceV2Enabled: false },
+      );
+
+      const headerTexts = findTableHeaders().wrappers.map((h) => h.text());
+      expect(headerTexts).not.toContain('Requirements');
+    });
+  });
+
+  describe('Last updated column', () => {
+    describe('when relative time is set to true', () => {
+      it('displays last updated relative time for groups', () => {
+        wrapper = createComponent({
+          frameworks,
+          isLoading: false,
+        });
+
+        frameworks.forEach((framework, idx) => {
+          const date = findTableRowData(idx).at(4);
+          expect(date.text()).toBe('4 weeks ago');
+        });
+      });
+
+      it('displays last updated for relative time projects', () => {
+        wrapper = createComponent({
+          frameworks,
+          isLoading: false,
+          groupPath: null,
+          projectPath: 'my-group/my-project',
+        });
+
+        frameworks.forEach((framework, idx) => {
+          const date = findTableRowData(idx).at(3);
+          expect(date.text()).toBe('4 weeks ago');
+        });
+      });
+    });
+
+    describe('when relative time is set to false', () => {
+      beforeEach(() => {
+        window.gon = { time_display_relative: false };
+      });
+
+      it('displays last updated absolute time for groups', () => {
+        wrapper = createComponent({
+          frameworks,
+          isLoading: false,
+        });
+
+        frameworks.forEach((framework, idx) => {
+          const date = findTableRowData(idx).at(4);
+          expect(date.text()).toBe('Apr 3, 2025, 2:01 AM');
+        });
+      });
+
+      it('displays last updated absolute time for projects', () => {
+        wrapper = createComponent({
+          frameworks,
+          isLoading: false,
+          groupPath: null,
+          projectPath: 'my-group/my-project',
+        });
+
+        frameworks.forEach((framework, idx) => {
+          const date = findTableRowData(idx).at(3);
+          expect(date.text()).toBe('Apr 3, 2025, 2:01 AM');
+        });
+      });
+    });
+  });
+
   describe('when there are policies', () => {
     beforeEach(() => {
       wrapper = createComponent({
@@ -214,9 +394,9 @@ describe('FrameworksTable component', () => {
     });
 
     it.each(Object.keys(frameworks))('has the correct data for row %s', (idx) => {
-      const frameworkPolicies = findTableRowData(idx)
-        .wrappers.map((d) => d.text())
-        .at(2);
+      const policyCell = findTableRowData(idx).at(3);
+      const frameworkPolicies = policyCell.text();
+
       expect(frameworkPolicies).toMatch(
         [
           ...frameworks[idx].scanExecutionPolicies.nodes,
@@ -239,14 +419,13 @@ describe('FrameworksTable component', () => {
     });
 
     it.each(Object.keys(frameworks))('has the correct data for row %s', (idx) => {
-      const [frameworkName, associatedProjects] = findTableRowData(idx).wrappers.map((d) =>
-        d.text(),
-      );
+      const [frameworkName] = findTableRowData(idx).wrappers.map((d) => d.text());
       expect(frameworkName).toContain(frameworks[idx].name);
-      expect(associatedProjects).toContain(projects[idx].name);
-      expect(associatedProjects).toContain(`and ${PROJECTS_TOTAL_COUNT - projects.length} more`);
-      expect(findTableLinks(idx).wrappers).toHaveLength(2);
-      expect(findTableLinks(idx).wrappers.map((w) => w.attributes('href'))).toStrictEqual(
+
+      const projectLinks = findTableLinks(idx);
+
+      expect(projectLinks.wrappers).toHaveLength(2);
+      expect(projectLinks.wrappers.map((w) => w.attributes('href'))).toStrictEqual(
         projects.map((p) => p.webUrl),
       );
     });
@@ -337,8 +516,8 @@ describe('FrameworksTable component', () => {
       );
     });
 
-    it('dropdown has three actions', () => {
-      expect(findActionsDropdownItems()).toHaveLength(3);
+    it('dropdown has five actions', () => {
+      expect(findActionsDropdownItems()).toHaveLength(5);
     });
 
     describe('edit action', () => {
@@ -351,6 +530,52 @@ describe('FrameworksTable component', () => {
         expect($router.push).toHaveBeenCalledWith({
           name: ROUTE_EDIT_FRAMEWORK,
           params: { id: getIdFromGraphQLId(frameworks[rowCheckIndex].id) },
+        });
+      });
+    });
+
+    describe('set as default action', () => {
+      describe('when framework is not default', () => {
+        it('renders expected text', () => {
+          expect(findSetAsDefaultAction().text()).toBe('Set as default');
+        });
+
+        it('shows correct tooltip', () => {
+          const tooltipElement = findSetAsDefaultActionTooltip();
+          expect(tooltipElement.exists()).toBe(true);
+          expect(tooltipElement.text()).toBe('Set as default');
+        });
+
+        it('triggers updateDefaultFramework when clicked', async () => {
+          const component = wrapper.findComponent(FrameworksTable);
+          jest.spyOn(component.vm, 'updateDefaultFramework');
+          await findSetAsDefaultAction().trigger('click');
+          expect(component.vm.updateDefaultFramework).toHaveBeenCalledWith(
+            expect.objectContaining({ isDefault: true }),
+          );
+        });
+      });
+
+      describe('when framework is default', () => {
+        beforeEach(async () => {
+          const defaultFramework = createFramework({ isDefault: true });
+
+          wrapper = createComponent({
+            frameworks: [defaultFramework],
+            isLoading: false,
+          });
+
+          await nextTick();
+        });
+
+        it('renders expected text', () => {
+          expect(findSetAsDefaultAction().text()).toBe('Remove as default');
+        });
+
+        it('shows correct tooltip', () => {
+          const tooltipElement = findSetAsDefaultActionTooltip();
+          expect(tooltipElement.exists()).toBe(true);
+          expect(tooltipElement.text()).toBe('Remove as default');
         });
       });
     });
@@ -368,7 +593,7 @@ describe('FrameworksTable component', () => {
       });
 
       it('disables delete action and shows correct tooltip when framework is default', async () => {
-        const defaultFramework = createFramework({ default: true });
+        const defaultFramework = createFramework();
         wrapper = createComponent({
           frameworks: [defaultFramework],
           isLoading: false,
@@ -424,6 +649,32 @@ describe('FrameworksTable component', () => {
     });
 
     describe('copy id action', () => {
+      let dropdownStub;
+      let closeAndFocusSpy;
+
+      beforeEach(() => {
+        closeAndFocusSpy = jest.fn();
+        dropdownStub = {
+          template: '<div><slot></slot></div>',
+          methods: {
+            closeAndFocus: closeAndFocusSpy,
+          },
+        };
+
+        wrapper = createComponent(
+          {
+            frameworks,
+            isLoading: false,
+          },
+          {},
+          {
+            stubs: {
+              GlDisclosureDropdown: dropdownStub,
+            },
+          },
+        );
+      });
+
       it('has expected text', () => {
         expect(findCopyIdAction().text()).toBe('Copy ID: 1');
       });
@@ -436,11 +687,15 @@ describe('FrameworksTable component', () => {
         );
       });
 
-      it('copies id to clipboard on action', () => {
+      it('copies id to clipboard, shows toast, and closes dropdown on action', async () => {
         jest.spyOn(navigator.clipboard, 'writeText');
-        findCopyIdAction().vm.$emit('click');
+
+        await findCopyIdAction().vm.$emit('click');
+        await nextTick();
+
         expect(navigator.clipboard.writeText).toHaveBeenCalledWith(1);
         expect($toast.show).toHaveBeenCalledWith('Framework ID copied to clipboard.');
+        expect(closeAndFocusSpy).toHaveBeenCalled();
       });
     });
   });
@@ -495,6 +750,213 @@ describe('FrameworksTable component', () => {
 
     it('sets framework badge popover mode to details', () => {
       expect(findBadge().props('popoverMode')).toBe('details');
+    });
+  });
+
+  describe('exportFramework', () => {
+    const mockFrameworkId = '123';
+    const expectedUrl = '/groups/group-path/-/security/compliance_frameworks/123.json';
+    let locationMock;
+    let dropdownStub;
+    let closeAndFocusSpy;
+
+    beforeEach(() => {
+      dropdownStub = {
+        template: '<div><slot></slot></div>',
+        methods: {
+          closeAndFocus: jest.fn(),
+        },
+      };
+
+      closeAndFocusSpy = dropdownStub.methods.closeAndFocus;
+
+      locationMock = {
+        href: 'http://test.host/',
+      };
+
+      jest.spyOn(window, 'location', 'get').mockImplementation(() => locationMock);
+
+      wrapper = createComponent(
+        {
+          groupPath: 'group-path',
+        },
+        {},
+        {
+          GlDisclosureDropdown: dropdownStub,
+        },
+      );
+
+      jest.clearAllMocks();
+    });
+
+    it('redirects to framework export URL when export succeeds', async () => {
+      const framework = { id: mockFrameworkId };
+      const resolvedRoute = { href: expectedUrl };
+
+      $router.resolve = jest.fn().mockReturnValue(resolvedRoute);
+
+      await wrapper.vm.exportFramework(framework);
+
+      expect($router.resolve).toHaveBeenCalledWith({
+        name: ROUTE_EXPORT_FRAMEWORK,
+        params: { id: getIdFromGraphQLId(mockFrameworkId) },
+      });
+      expect(locationMock.href).toBe(expectedUrl);
+    });
+
+    it('shows error toast when export fails', async () => {
+      const error = new Error('Export failed');
+      const toastSpy = jest.spyOn(wrapper.vm.$toast, 'show');
+
+      $router.resolve = jest.fn().mockImplementation(() => {
+        throw error;
+      });
+
+      await wrapper.vm.exportFramework({ id: mockFrameworkId });
+
+      expect(toastSpy).toHaveBeenCalledWith('Failed to export framework');
+    });
+
+    it('does not close dropdown if export fails', async () => {
+      $router.resolve = jest.fn().mockImplementation(() => {
+        throw new Error('Failed to resolve route');
+      });
+
+      await wrapper.vm.exportFramework({ id: mockFrameworkId });
+      await nextTick();
+
+      expect(closeAndFocusSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('setAsDefaultFramework', () => {
+    let mutationResolver;
+    let apolloProvider;
+
+    beforeEach(() => {
+      mutationResolver = jest.fn().mockResolvedValue({
+        data: {
+          updateComplianceFramework: {
+            errors: [],
+            clientMutationId: 'test-id',
+            complianceFramework: {
+              id: 'gid://gitlab/ComplianceFramework/1',
+              name: 'Test Framework',
+              description: 'Test Description',
+              color: '#FF0000',
+              pipelineConfigurationFullPath: '/path/to/pipeline',
+              projects: {
+                nodes: [
+                  {
+                    id: 'gid://gitlab/Project/1',
+                    name: 'Test Project',
+                    fullPath: 'test-project',
+                    visibility: 'public',
+                    webUrl: 'https://gitlab.com/test-project',
+                    description: 'Test Description',
+                    namespace: {
+                      id: 'gid://gitlab/Group/1',
+                      name: 'Test Group',
+                      fullName: 'Test Group',
+                      webUrl: 'https://gitlab.com/test-group',
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        },
+      });
+
+      const mockApolloClient = createMockClient([
+        [updateComplianceFrameworkMutation, mutationResolver],
+      ]);
+
+      apolloProvider = createApolloProvider({
+        defaultClient: mockApolloClient,
+      });
+
+      wrapper = createComponent(
+        {
+          frameworks,
+          isLoading: false,
+        },
+        {},
+        { apolloProvider },
+      );
+    });
+
+    it.each([
+      {
+        isDefault: true,
+        expectedMessage: 'Default framework set successfully',
+      },
+      {
+        isDefault: false,
+        expectedMessage: 'Default framework removed successfully',
+      },
+    ])(
+      'handles setting framework default status to $isDefault',
+      async ({ isDefault, expectedMessage }) => {
+        const framework = { id: 'gid://gitlab/ComplianceFramework/1' };
+
+        await wrapper.vm.updateDefaultFramework({ framework, isDefault });
+
+        expect(mutationResolver).toHaveBeenCalledWith(
+          expect.objectContaining({
+            input: {
+              id: framework.id,
+              params: {
+                default: isDefault,
+              },
+            },
+          }),
+        );
+        expect(wrapper.emitted('update-frameworks').length).toBe(1);
+        expect($toast.show).toHaveBeenCalledWith(expectedMessage);
+      },
+    );
+
+    it('shows error toast and logs to Sentry when mutation fails', async () => {
+      const framework = { id: 'gid://gitlab/ComplianceFramework/1' };
+      const error = new Error('GraphQL error');
+      jest.spyOn(Sentry, 'captureException');
+      mutationResolver.mockRejectedValueOnce(error);
+
+      await wrapper.vm.updateDefaultFramework({ framework, isDefault: true });
+
+      expect(wrapper.emitted('update-frameworks')).toBeUndefined();
+      expect($toast.show).toHaveBeenCalledWith('Failed to set default framework');
+      expect(Sentry.captureException).toHaveBeenCalledWith(error, {
+        tags: {
+          vue_component: 'frameworks_table',
+        },
+      });
+    });
+
+    it('shows error toast and logs to Sentry when mutation returns errors', async () => {
+      const framework = { id: 'gid://gitlab/ComplianceFramework/1' };
+      const mutationError = 'Something went wrong';
+      jest.spyOn(Sentry, 'captureException');
+      mutationResolver.mockResolvedValueOnce({
+        data: {
+          updateComplianceFramework: {
+            errors: [mutationError],
+            clientMutationId: 'test-id',
+            complianceFramework: null,
+          },
+        },
+      });
+
+      await wrapper.vm.updateDefaultFramework({ framework, isDefault: true });
+
+      expect(wrapper.emitted('update-frameworks')).toBeUndefined();
+      expect($toast.show).toHaveBeenCalledWith('Failed to set default framework');
+      expect(Sentry.captureException).toHaveBeenCalledWith(new Error(mutationError), {
+        tags: {
+          vue_component: 'frameworks_table',
+        },
+      });
     });
   });
 });

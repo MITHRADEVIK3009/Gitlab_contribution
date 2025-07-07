@@ -29,6 +29,7 @@
   - [Inversion of control](#inversion-of-control)
   - [Metaprogramming](#metaprogramming)
   - [Constant declarations](#constant-declarations)
+  - [Validation strategy](#validation-strategy)
 - [Railway Oriented Programming and the Result class](#railway-oriented-programming-and-the-result-class)
   - [Result class](#result-class)
   - [Message class and Messages module](#message-class-and-messages-module)
@@ -45,6 +46,8 @@
     - [Matcher entry](#matcher-entry)
     - [Matcher chain methods](#matcher-chain-methods)
   - [Matcher internals](#matcher-internals)
+- [Local smoke test suite](#local-smoke-test-suite)
+- [Debugging](#debugging)
 - [Benefits](#benefits)
   - [Loose coupling, high cohesion](#loose-coupling-high-cohesion)
   - [No need to write or test service classes](#no-need-to-write-or-test-service-classes)
@@ -63,6 +66,11 @@
   - [Usage of ENV vars to override settings at the instance level](#usage-of-env-vars-to-override-settings-at-the-instance-level)
 - [`workspaces_agent_configs` versioning](#workspaces_agent_configs-versioning)
   - [How is `workspaces` linked with versioned `workspaces_agent_configs`?](#how-is-workspaces-linked-with-versioned-workspaces_agent_configs)
+- [Using the DeclarativePolicy authorization framework](#using-the-declarativepolicy-authorization-framework)
+  - [DeclarativePolicy guidelines](#declarativepolicy-guidelines)
+  - [Testing DeclarativePolicy authorization policies](#testing-declarativepolicy-authorization-policies)
+  - [Guidelines for writing tests using this pattern](#guidelines-for-writing-tests-using-this-pattern)
+- [Coding standards for Remote Development domain](#coding-standards-for-remote-development-domain)
 - [FAQ](#faq)
   - [Why is the Result class in the top level lib directory?](#why-is-the-result-class-in-the-top-level-lib-directory)
   - [What are all the `noinspection` comments in the code?](#what-are-all-the-noinspection-comments-in-the-code)
@@ -73,7 +81,7 @@
 - The `Main` class is the entry point for each sub-module, and is found at `ee/lib/remote_development/**/main.rb`
 - Have a look through the ["Railway Oriented Programming"](https://fsharpforfunandprofit.com/rop/) presentation slides (middle of that page) to understand the patterns used in the Domain Logic layer.
 - Prefer `ee/spec/lib/remote_development/fast_spec_helper.rb` instead of `spec_helper` where possible. See [Avoid coupling Domain Logic layer to Rails application](#avoid-coupling-domain-logic-layer-to-rails-application).
-- Use `scripts/remote_development/run-smoke-test-suite.sh` locally, to get a faster feedback than pushing to CI and waiting for a build.
+- Use `scripts/remote_development/run-smoke-test-suite.sh` locally, to get a faster feedback than pushing to CI and waiting for a build. See ["Local smoke test suite"](#local-smoke-test-suite) for more details.
 - Use `scripts/remote_development/run-e2e-tests.sh` to easily run the QA E2E tests.
 - If you use [RubyMine](https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/rubymine/), you will get a lot of extra help, because we try to keep the `Inspect Code` clean and green for all Remote Development files, and also maintain YARD annotations, which means you will get fast in-IDE feedback about many errors such as type violations, etc, which are not caught by the standard Gitlab static linters such as RuboCop, ESLint, etc.
 
@@ -200,6 +208,206 @@ that the types are correct. See [this comment thread](https://gitlab.com/gitlab-
 #### Pattern matching and destructuring without types
 
 Also note that the destructuring a hash or array, even without the type checks (e.g. `x => {y: i}`), is still a form of type safety, because it will raise a `NoMatchingPatternKeyError` exception if the hash or array does not have the expected structure.
+
+#### Pattern matching with arrays
+
+This approach can also be used with structures that are a mix of arrays and hashes. In this example, the call to `#find`
+to search for a matching hash within an array can be replaced with
+an equivalent pattern matching structure which uses the `*_` syntax to match any number of elements.
+
+```ruby
+haystack = [
+  { type: :straw, value: :nope },
+  { type: :needle, value: "FOUND IT!" },
+  { type: :dirt, value: :nope },
+]
+
+puts haystack.find { |item| item.fetch(:type) == :needle }.fetch(:value)
+# => "FOUND IT!"
+
+haystack => [
+  *_,
+  { type: :needle, value: value },
+  *_
+]
+puts value
+# => "FOUND IT!"
+
+begin
+  haystack.find { |item| item.fetch(:type) == :gold }.fetch(:value)
+rescue => e
+  # Less descriptive error message:
+  p e
+  # #<NoMethodError: undefined method `fetch' for nil>
+end
+
+begin
+  haystack => [
+    *_,
+    { type: :missing_gold, value: String => value },
+    *_
+  ]
+rescue => e
+  # More descriptive error message:
+  p e
+  # #<NoMatchingPatternError: [{:type=>:straw, :value=>:nope}, {:type=>:needle, :value=>"FOUND IT!"}, {:type=>:dirt, :value=>:nope}]: [{:type=>:straw, :value=>:nope}, {:type=>:needle, :value=>"FOUND IT!"}, {:type=>:dirt, :value=>:nope}] does not match to find pattern>
+end
+```
+
+This approach can also be used to concisely replace combinations of `#find` and `#dig` for deeply-nested
+structures.
+
+```ruby
+array = [
+  { key: 1 },
+  {
+    key: 2,
+    a: {
+      b: {
+        value: "The value",
+      }
+    }
+  },
+  { key: 3 }
+]
+
+value = array.find { |item| item.fetch(:key) == 2 }.dig(:a, :b, :value)
+puts value.length
+# => 9
+
+array => [
+  *_,
+  {
+    key: 2,
+    a: {
+      b: {
+        value: value
+      }
+    }
+  },
+  *_
+]
+puts value.length
+# => 9
+```
+
+#### Type safety for hash keys: `#dig` vs. pattern matching vs. `#fetch`
+
+In cases where the expected key is not found, pattern matching will fail with a descriptive error, where
+`#dig` will just return `nil`:
+
+```ruby
+array = [
+  { key: 1 },
+  {
+    key: 2,
+    a: {
+      b: {
+        value: "The value",
+      }
+    }
+  },
+  { key: 3 }
+]
+
+# With #dig, an incorrect key will allow nil to be returned:
+value = array.find { |item| item.fetch(:key) == 2 }.dig(:MISSING, :b, :value)
+begin
+  puts value.length
+rescue => e
+  # No null-safety, less descriptive error message:
+  p e
+  # #<NoMethodError: undefined method `length' for nil>
+end
+
+# With pattern matching, an incorrect key will raise a descriptive error:
+begin
+  array => [
+    *_,
+    {
+      key: 2,
+      MISSING: {
+        b: {
+          value: value
+        }
+      }
+    },
+    *_
+  ]
+rescue => e
+  # More descriptive error message:
+  p e
+  # #<NoMatchingPatternError: [{:key=>1}, {:key=>2, :a=>{:b=>{:value=>"The value"}}}, {:key=>3}]: [{:key=>1}, {:key=>2, :a=>{:b=>{:value=>"The value"}}}, {:key=>3}] does not match to find pattern>
+end
+```
+
+You can also get null-safety if the `#dig` is replaced with multiple chained `#fetch` calls.
+
+This gives a more descriptive error message than dig, but it is different than pattern matching.
+`#fetch` will tell you the missing key, but won't print out the full data structure for you to look
+at. Pattern matching doesn't tell you the missing key, but will print out the full data structure.
+
+```ruby
+array => [
+  *_,
+  {
+    key: 2,
+    a: {
+      b: {
+        value: value
+      }
+    }
+  },
+  *_
+]
+
+# You can get nil safety by using #fetch instead of #dig
+begin
+  array.find { |item| item.fetch(:key) == 2 }.fetch(:a).fetch(:MISSING).fetch(:value)
+rescue => e
+  p e
+  # #<KeyError: key not found: :MISSING>
+end
+```
+
+You can choose which is more appropriate for your use case.
+
+#### Usage of variables in pattern matching
+
+You can also use variables in pattern matching. In the following example, `id_to_find` is used in
+the pattern match via
+[the `^` pattern operator](https://docs.ruby-lang.org/en/master/syntax/pattern_matching_rdoc.html#label-Appendix+A.+Pattern+syntax)
+
+```ruby
+id_to_find = 2
+hash = [{ id: 1, value: "a" }, { id: 2, value: "b" }, { id: 3, value: "c" }]
+hash => [
+  *_,
+  {
+    id: ^id_to_find,
+    value: value
+  },
+  *_
+]
+puts value # => b
+```
+
+You can also use expressions via the `^(....)` pattern operator:
+
+```ruby
+major_release = 1
+minor_release = 2
+hash = [{ id: "1.1", value: "a" }, { id: "1.2", value: "b" }, { id: "1.3", value: "c" }]
+hash => [
+  *_,
+  {
+    id: ^("#{major_release}.#{minor_release}"),
+    value: value
+  },
+  *_
+]
+puts value # => b
+```
 
 #### Do not use type safety on unvalidated user-provided values
 
@@ -348,6 +556,69 @@ We _currently_ do not make heavy use of metaprogramming. But, we may make use of
     - Spec/factory code may refer to constants from different modules than their own if necessary. The scoping rules only apply to usages within production code.
 - Do not declare string constants which are only interpolated into other string constants, and are not used anywhere else. Instead, declare a single constant as single string.
 
+### Validation strategy
+The Remote Development domain uses three validation approaches, in order of preference:
+
+1. Simple Active Record Validations - Built-in Rails validations defined directly in model classes
+1. Custom Active Record Validator Classes - Ruby-based validator classes for more complex validations
+1. JSON Schema Validations - Schema-based validations for complex nested data structures for checking the types/structure of nested objects
+
+#### When to Use Each Approach
+1. Simple Active Record Validations
+- Use for basic attribute validations (presence, length, format, etc.)
+- Example: `validates :name, presence: true, length: { maximum: 255 }`
+
+2. Custom Active Record Validator Classes
+- Use when validation logic is complex but can still be expressed in Ruby
+- Use when validation logic needs to be reused across multiple models
+- Location: `ee/app/validators/remote_development/`
+
+3. JSON Schema Validations
+- Use only when validating complex nested JSON structures that cannot be effectively validated with the other approaches
+- Location: `ee/lib/remote_development/json_schemas/`
+- Must have an Active Record Validator class to complement the JSON Schema
+- Should avoid duplicating validation which is already covered by the ActiveRecord validations
+
+
+Prefer Active Record validations when possible and JSON Schema validations only when Active Record validations cannot effectively handle the validation requirements.
+
+Example
+
+The `WorkspacesAgentConfig` model demonstrates this approach:
+
+```ruby
+  # ee/app/models/remote_development/workspaces_agent_config.rb
+  module RemoteDevelopment
+    class WorkspacesAgentConfig < ApplicationRecord
+      # Active Record validations
+      validates :agent, presence: true
+      validates :dns_zone, hostname: true
+      validates :enabled, inclusion: { in: [true, false] }
+      
+      # JSON Schema validation for complex nested structure
+      validates :network_policy_egress,
+        json_schema: { filename: 'workspaces_agent_configs_network_policy_egress' }
+      
+      # Custom validation using Ruby validator for business logic
+      validates :network_policy_egress, 'remote_development/network_policy_egress': true
+    end
+  end
+```
+This tiered approach ensures we use the simplest, most maintainable validation method for each validation requirement while still ensuring data integrity.
+
+#### Model-Layer Validation
+All validations must be performed at the model layer, not in graphql/service objects. Service objects should:
+
+- Use model validations - Call `valid?` or `save` on models and handle the resulting errors
+- Not duplicate validation logic - Avoid reimplementing validations that belong in the model
+- Focus on orchestration - Handle the workflow and coordination between models
+
+This approach ensures:
+
+- Single source of truth - Validation rules are defined in one place
+- Consistent error handling - All validations use the same error collection mechanism
+- Better maintainability - Changes to validation rules only need to be made in one place
+
 ### Using non-Ruby files in domain code
 
 The `RemoteDevelopment::Files` module contains constants for all the files (default devfile, shell scripts, script fragments, commands, etc)
@@ -362,7 +633,7 @@ The files themselves should ideally be placed close to the code which uses them,
 shows them right next to the code that uses them.
 
 For example, the file with the shell script injected into the main container is located at
-`ee/lib/remote_development/workspace_operations/create/workspace_variables_git_credential_store_script.sh`, and named
+`ee/lib/remote_development/workspace_operations/create/workspace_variables_git_credential_store.sh`, and named
 with the `workspace_variables_` prefix, because it is used in`ee/lib/remote_development/workspace_operations/create/devfile_fetcher.rb`.
 
 ## Railway Oriented Programming and the Result class
@@ -385,7 +656,17 @@ The only difference between `Result#and_then` and `Result#map` is that reference
 
 All of the above is explained in much more detail in the [ROP presentation/video](https://fsharpforfunandprofit.com/rop/), as well as the Rust `Result` [documentation](https://doc.rust-lang.org/std/result/index.html) and [API](https://doc.rust-lang.org/std/result/enum.Result.html).
 
-Note that we do not support procs to be used with result, only lambdas and class/singleton methods, for the reasons described above in the [Higher order functions](#higher-order-functions) section.
+As our usage of this pattern has evolved, we have added additional Rust-inspired methods to the result class, including `Result#map_err`,
+`Result#inspect_ok`, and `Result#inspect_err`.  See the corresponding documentation of these methods in the
+[`Result` class source code](https://gitlab.com/gitlab-org/gitlab/-/blob/master/lib/gitlab/fp/result.rb) for more details.
+
+Note that we do not support procs to be used with result, only lambdas and class/singleton methods, for the reasons described above in the [Higher order functions](#higher-order-functions) section. However, the type signature for these
+parameters is still `[Proc, Method]`, because the class of a lambda is `Proc`. For example: 
+
+```
+irb(main):001> (->(a) { a }).inspect
+=> "#<Proc:0x000000011cd86ae0 (irb):1 (lambda)>"
+```
 
 ### Message class and Messages module
 
@@ -445,10 +726,7 @@ class Update < BaseMutation
   
     response = ::RemoteDevelopment::CommonService.execute(
       domain_main_class: ::RemoteDevelopment::WorkspaceOperations::Update::Main,
-      domain_main_class_args: domain_main_class_args,
-      auth_ability: :update_workspace,
-      auth_subject: workspace,
-      current_user: current_user
+      domain_main_class_args: domain_main_class_args
     )
   
     response_object = response.success? ? response.payload[:workspace] : nil
@@ -468,11 +746,14 @@ You will notice this looks very different than the [standard Service class patte
 
 Since all of our domain logic is in the domain layer and models, the Service layer is cohesive - it only has a limited set of explicit and specific responsibilities:
 
-1. Perform authorization, if necessary
 1. Accept the arguments passed from the API layer, and pass them to the correct `Main` class in the Domain Logic layer.
 1. Inject additional dependencies, such as [Remote Development Settings](#remote-development-settings) and logger, into the Domain Logic layer.
 1. Convert the "`response_hash`" return value from the Domain Logic layer into a `ServiceResponse` object.
 1. [Enforce at runtime](#enforcement-of-patterns) the [Functional Patterns](#functional-patterns) used within the domain.
+
+Currently, the only external entry point into the service layer (which is the only entry into our domain code) is via the GraphQL API layer.
+An internal rest endpoint [exists](https://gitlab.com/gitlab-org/gitlab/-/blob/ca57fdeefd84387919910644501f82ca5eb0b299/ee/lib/ee/api/internal/kubernetes.rb) which exercises domain logic, but it is internal with no user identity to authorize.
+We can leverage this setup to handle authorization centrally in the GraphQL API layer in line with [exceptions to defense-in-depth authorization](https://docs.gitlab.com/development/permissions/authorizations/#exceptions).
 
 Given this limited responsiblity and the strictly consistent patterns used in the Domain layer, this means we can use a single, generic `CommonService` class for the entire domain, and do not need to write (or test) individual service classes for each use case.
 The `GitLab::Fp` module stands for "Functional Programming", and contains helper methods used with these patterns. 
@@ -486,13 +767,7 @@ class CommonService
   extend Gitlab::Fp::RopHelpers
   extend ServiceResponseFactory
 
-  def self.execute(domain_main_class:, domain_main_class_args:, auth_ability:, auth_subject: nil, current_user: nil)
-    authorize!(
-      current_user: current_user,
-      auth_ability: auth_ability,
-      auth_subject: auth_subject
-    )
-
+  def self.execute(domain_main_class:, domain_main_class_args: )
     main_class_method = retrieve_single_public_singleton_method(domain_main_class)
 
     settings = ::RemoteDevelopment::Settings.get(RemoteDevelopment::Settings::DefaultSettings.default_settings.keys)
@@ -503,12 +778,6 @@ class CommonService
     )
 
     create_service_response(response_hash)
-  end
-
-  def self.authorize!(auth_ability:, auth_subject:, current_user:)
-    return unless auth_ability
-
-    raise "User is not authorized to perform this action" unless current_user.can?(auth_ability, auth_subject)
   end
 end
 ```
@@ -621,14 +890,16 @@ However, when exercising the backend/fullstack code where the business logic liv
  See [`ee/spec/requests/api/graphql/remote_development/README.md`](https://gitlab.com/gitlab-org/gitlab/-/blob/master/ee/spec/requests/api/graphql/remote_development/README.md) for more details on the GraphQL request specs.
 - ROP main-method intergration tests: These test the behavior of a single entire ROP chain via the main method entry point. They are a good balance of speed and thorough integration coverage of the domain logic implemented by the ROP chain. Individual ROP steps leverage `fast_spec_helper` and use `instance_double` to mock db models, this prevents coupling to Rails.
 These main-method integration tests use real DB models and allow us to catch edge cases or false positive tests due to incorrect or outdated mocks from unit tests using `instance_double`.
-- Request Integration Test: This spec is [at `ee/spec/requests/remote_development/integration_spec.rb`](../../spec/requests/remote_development/integration_spec.rb). It serves to fully exercise all of the Rails stack logic, as a near-the-top-of-the-testing-pyramid, happy-path scenario testing of the full lifecycle of creating a workspace. It uses the same use-case and scenario as the Feature Testing specs, except that it does not exercise the Web UI. It mocks out the agent reconciliation requests. This means that it is a "sweet spot" for integration testing because it is comprehensive, while still remaining both fast and reliable (compared to other integration-level specs which involve the web UI). Thus, we should prefer this spec to add the majority of our happy-path integration testing coverage.
-- Feature Integration Tests: These specs are under [`ee/spec/features/remote_development`](../../spec/features/remote_development). They exercise the features via the web UI, but still mock out the agent reconciliation requests.
+- Request Integration Test: This spec is [at `ee/spec/requests/remote_development/integration_spec.rb`](../../spec/requests/remote_development/integration_spec.rb). It serves to fully exercise all the Rails stack logic, as a near-the-top-of-the-testing-pyramid, happy-path scenario testing of the full lifecycle of creating a workspace. It uses the same helpers, use-case and scenario as the Feature Integration Test workspaces spec, except that it does not exercise the Web UI. It mocks out the agent reconciliation requests. This means that it is a "sweet spot" for integration testing because it is comprehensive, while still remaining both fast and reliable (compared to other integration-level specs which involve the web UI). Thus, we should prefer this spec to add the majority of our happy-path integration testing coverage.
+- Feature Integration Test: These specs are under [`ee/spec/features/remote_development`](../../spec/features/remote_development). It exercises the features via the web UI, but still mock out the agent reconciliation requests. It uses the same helpers, use-case and scenario as the Request Integration Tests, except that it DOES exercise the Web UI.
 - End-to-End (E2E) Tests: There are two versions of these tests, one which creates all prerequisites ([`qa/qa/specs/features/ee/browser_ui/3_create/remote_development/workspace_actions_spec.rb`](../../../qa/qa/specs/features/ee/browser_ui/3_create/remote_development/workspace_actions_spec.rb)), and one which assumes prerequisites already exist ([`qa/qa/specs/features/ee/browser_ui/3_create/remote_development/with_prerequisite_done/workspace_actions_with_prerequisite_done_spec.rb`](../../../qa/qa/specs/features/ee/browser_ui/3_create/remote_development/with_prerequisite_done/workspace_actions_with_prerequisite_done_spec.rb). These involve testing a whole end-to-end scenario of the workspace feature, including interaction with the actual agent. The `workspace_actions_with_prerequisite_done_spec.rb` can be more easily run in local development via `scripts/remote_development/run-e2e-tests.sh`. However, these tests can be very slow and flaky, and require that all the workspaces and agent infrastructure be set up properly in order to pass. See [the GitLab testing guide for end-to-end testing](https://docs.gitlab.com/ee/development/testing_guide/end_to_end/) for more context.
   - To view the current execution status of the `workspace_actions_spec.rb` E2E test, view the [test case](https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/419248).
 
 We also have a video of a pairing session where we discuss the testing pyramid and these levels as they relate to the Workspaces feature (the discussion of testing levels starts at about [6:58](https://youtu.be/wFI9ijOP-98?si=JdNc1JJYQd84hM_Q&t=418)):
 
 * **[Video of pairing session discussing Workspaces feature testing levels](https://youtu.be/wFI9ijOP-98?si=JdNc1JJYQd84hM_Q&t=418)**
+
+**Notes on Request Integration Test and Feature Integration Test**: These two integration tests use the same use-case and scenario, and share a helper context with methods to mock the interactions with the agent. The difference is that the Feature Integration Test excercises the brower (and thus is a bit higher in the testing pyramid). Since browser-based testing is inherently slower and more brittle, we prefer to keep testing to a single RSpec `it` example for a scenario representing a "User Journey" which exercises all critical functionality on the "happy path" of the Workspaces feature. This makes them faster and less prone to flakiness. This "happy path" scenario should NOT exercise edge cases or minor functionality changes. Those sorts of tests belong at lower levels of the testing pyramid. If a feature flag is introduced which requires the tests to change, a context with a duplicate of the example scenario can be temporarily introduced. But this is expected to be short lived, and returned to a single context and example once the feature flag is removed.
 
 ## Testing ROP main classes
 
@@ -704,8 +975,8 @@ It expects the array to specify step classes in the same order as the chain of t
          ...
          with_err_result_for_step(
                     {
-                      step_class: RemoteDevelopment::WorkspaceOperations::Create::Authorizer,
-                      returned_message: RemoteDevelopment::Messages::Unauthorized.new(err_message_content)
+                      step_class: RemoteDevelopment::WorkspaceOperations::Create::Creator,
+                      returned_message: RemoteDevelopment::Messages::WorkspaceCreateFailed.new(err_message_content)
                     }
                   )
     ```
@@ -742,6 +1013,69 @@ For the final configuration step in `setup_mock_expectations_for_steps`, we setu
 
 Finally, we call the passed block that in turn calls the ROP main class method being tested. We then use the `expected_return_value_matcher` configured in the `and_return_expected_value` matcher chain method to
 assert the expected return value.
+
+## Local smoke test suite
+
+### Smoke test suite overview
+
+There is a [`scripts/remote_development/run-smoke-test-suite.sh` script](https://gitlab.com/gitlab-org/gitlab/blob/master/scripts/remote_development/run-smoke-test-suite.sh)
+which you can run locally before you push your changes.
+
+This suite runs only the linters and tests which are closely related to Remote Development (this includes specs in `lib/gitlab/fp`). 
+
+This suite gives quick local feedback on things you might have broken with your local changes, without having to push and wait for a CI pipeline to run to find out.
+
+The suite is split up into multiple stages, with the fastest ones running first, and the slower ones running last. For example, RuboCop linter and specs which use `fast_spec_helper` run first, and the Capybara browser-based feature specs run last. This gives you the fastest feedback on anything you have broken.
+
+### Skipping stages in the smoke test suite
+
+You can skip stages in the suite by setting environment variables like `SKIP_<stage>=1`.
+
+For example, to skip the final feature specs (because they are slow) you can set the `SKIP_FEATURE=1` variable:
+
+```sh
+SKIP_FEATURE=1 scripts/remote_development/run-smoke-test-suite.sh
+```
+
+You can see all of the supported `SKIP_*` variables in a comment at the bottom of the `scripts/remote_development/run-smoke-test-suite.sh` script, for easy copy-paste to the command line. Just delete the one(s) you don't want to skip.
+
+### Note on RuboCop stage of the smoke test suite
+
+When GitLab adds new RuboCop rules, any existing violations are ignored by adding new entries in files under `.rubocop-todo`. However, this can result in those violations going unnoticed and never getting fixed, and piling up.
+
+So, in the Remote Development domain, we prefer to proactively fix all new violations as soon as they appear in the codebase. The other reason for fixing them proactively is that we use a custom approach for managing our RuboCop todo files, which RubyMine is not aware of. So even if there is a todo entry, RubyMine will still flag it as a warning.
+
+This means that when you run `scripts/remote_development/run-smoke-test-suite.sh`, it will fail on the RuboCop stage, even though it might not be failing in CI, because CI observes the TODOs.
+
+You can temporarily ignore these by setting `REVEAL_RUBOCOP_TODO=0`, but we should fix them proactively as soon as we notice them.
+
+Here's what to do if you see a RuboCop failure in the smoke test suite that is occurring on master, but is ignored with a `.rubocop-todo` entry:
+
+1. Ensure nobody else on the team is already addressing it
+1. If not, let people know you are fixing it, and open a new MR on master to:
+    1. Fix the rubocop violation OR add an inline `# rubocop:disable ... -- ...` with a link to an issue to fix it
+    1. Remove the todo entry(s)
+1. Tell engineers on the team to rebase once the MR with the fix is merged.
+
+## Debugging
+
+Viewing workspaces logs:
+
+1. In terminal `tail -f log/remote_development.log | jq`
+
+Viewing workspaces logs with `config_to_apply` included in reconciliation response (which may contain
+sensitive information and secrets):
+
+1. Edit `env.runit` in GDK dir
+1. Add
+    ```
+    #--- Begin Workspaces settings ---#
+    export GITLAB_DEBUG_WORKSPACES_OBSERVE_CONFIG_TO_APPLY=true
+    #--- End Workspaces settings ---#
+    ```
+1. `gdk restart`
+1. In terminal `tail -f log/remote_development.log | jq`
+1. Search for `"config_to_apply":`
 
 ## Benefits
 
@@ -795,7 +1129,7 @@ For example, the former approach is already being used to inject the existing Gi
 
 ### 'describe #method' RSpec blocks are usually unnecessary
 
-Since much of the Domain Logic layer logic is in classes with a single singleton (class) method entry point, there is no need to have `describe .method do` blocks in specs for these classes. Omitting it saves two characters worth of indentation line length. And most of these classes and methods are named with a standard and predictable convention anyway, such as `Authorizer.authorize` and `Creator.create`.
+Since much of the Domain Logic layer logic is in classes with a single singleton (class) method entry point, there is no need to have `describe .method do` blocks in specs for these classes. Omitting it saves two characters worth of indentation line length. And most of these classes and methods are named with a standard and predictable convention anyway, such as `DevfileFlattener.flatten` and `Creator.create`.
 
 We also tend to group all base `let` fixture declarations in the top-level global describe block rather than trying to sort them out into their specific contexts, for ease of writing/maintenance/readability/consistency. Only `let` declarations which override a global one of the same name are included in a specific context.
 
@@ -894,8 +1228,8 @@ allow them to be specified as a new field in the defaults declaration:
         # third/last field is "sources to read from and their order"
         {
           default_branch_name: [UNDEFINED, String, [:env, :current_settings]], # reads ENV var first, which can be overridden by CurrentSettings
-          default_max_hours_before_termination: [24, Integer, [:current_settings, :env]], # reads CurrentSettings first, which can be overridden by ENV var
-          max_hours_before_termination_limit: [120, Integer] # Uses default precedence
+          max_stopped_hours_before_termination: [744, Integer, [:current_settings, :env]], # reads CurrentSettings first, which can be overridden by ENV var
+          max_active_hours_before_stop: [36, Integer] # Uses default precedence
         }
       end
 ```
@@ -1053,6 +1387,109 @@ foo.save! # => A new agent version is created
 
 bar.reload.workspaces_agent_config # => workspaces_per_user_quota: 10
 ```
+
+## Using the DeclarativePolicy authorization framework
+
+### DeclarativePolicy guidelines
+
+We use the following guidelines to make policies more performant and easier to debug:
+
+1. Avoid booleans when composing rules, prefer one policy block per condition
+1. Avoid delegating to indirect policies we depend on; prefer explicit checks. See [this comment](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/180565#note_2369173516) and [this thread](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/180565#note_2371102626) for rationale
+1. Place prevent rules first (for performance)
+1. Place less-expensive rules first (for performance)
+
+Additional notes:
+
+- All "prevent" rules which check conditions for non-anonymous users must be prepended with `~admin &`
+- For documentation on the Declarative Policy framework, see: https://docs.gitlab.com/ee/development/policies.html
+- For instructions on debugging policies, see: https://docs.gitlab.com/ee/development/permissions/custom_roles.html#refactoring-abilities
+
+### Testing DeclarativePolicy authorization policies
+
+The matrix pattern is our standard approach for testing policies in the remote development domain. This pattern helps test different permission combinations systematically and ensures consistent test coverage across policy changes.
+
+Use this pattern when testing policies that require checking multiple permission combinations and edge cases, especially those involving:
+
+- User roles and permissions
+- Feature flags and licenses
+- Administrative access levels
+- Project based permissions
+
+Define your test matrix using the `where` block
+
+Example:
+```ruby
+  # Test matrix
+  where(:admin, :admin_mode, :licensed, :role_on_project, :allowed) do
+    true  | true  | true  | :none       | true  | # admin with admin mode: allowed
+    true  | false | true  | :none       | false | # admin without admin mode: not allowed
+    false | false | true  | :maintainer | true  | # maintainer access: allowed
+    false | false | true  | :developer  | false | # insufficient access: not allowed
+    false | false | false | :maintainer | false | # not licensed: not allowed
+  end
+```
+
+The spec matrix should include columns for:
+
+- Administrative flags (admin role, admin mode)
+- Feature flags and licensing (if applicable)
+- User role on a specific project
+- Expected outcome (:allowed -> true/false)
+- Comment explaining each test case
+
+For available user roles, refer to: https://docs.gitlab.com/ee/user/permissions.html#roles
+
+### Guidelines for writing tests using this pattern
+
+- Users can have multiple roles so it is important to test all edge cases such as insufficient permissions, missing licenses, conflicting roles
+- Order columns logically (admin → roles → outcome)
+- Group related scenarios together
+- Test both positive and negative cases
+- Verify fixture relationships in sanity checks
+- Include the `debug_policies` helper for troubleshooting
+- Note that the `debug_policies` is specific to each policy, so each spec/context has its own version.
+  It would likely introduce unnecessary complexity to try to generalize/abstract it, so we leave it inline in each spec file.
+- We are also OK with permanently committing this "debug code" to each of the policy spec files, because it's not intuitive
+  or straightforward to figure out how to recreate it. So, we leave it here to make it easier for future devs to easily enable
+  and use if needed.
+
+
+```ruby
+  # NOTE: Leaving this method here for future use. You can also set GITLAB_DEBUG_POLICIES=1. For more details, see:
+  #       https://docs.gitlab.com/ee/development/permissions/custom_roles.html#refactoring-abilities
+  # This may be generalized in the future for use across all policy specs
+  # Issue: https://gitlab.com/gitlab-org/gitlab/-/issues/463453
+  def debug_policies(user, workspace, policy_class, ability)
+    puts "\n\nPolicy debug for #{policy_class} policy:\n"
+    puts "user: #{user.username} (id: #{user.id}, admin: #{user.admin?}, " \
+      "admin_mode: #{user && Gitlab::Auth::CurrentUserMode.new(user).admin_mode?}" \
+      ")\n"
+
+    policy = policy_class.new(user, workspace)
+    puts "debugging :#{ability} ability:\n\n"
+    pp policy.debug(ability)
+    puts "\n\n"
+  end
+```
+
+## Coding standards for Remote Development domain
+
+In addition to the patterns/etc. mentioned above, there are other coding standards which we wish to
+enforce in the Remote Development domain / bounded context.
+
+Guidelines for these domain-specific standards:
+
+- They should not conflict with any standards in the wider codebase
+- They may introduce additional standards which do not exist in the wider codebase
+- They should be dicussed and have some level of consensus among the group's engineers, and the resulting
+  decision should be linked along with the standard in this section.
+- They should ideally be enforced by linters, but if that is not possible/practical/easy,
+   they can start with just documentation in this section.
+
+Existing standards:
+
+1. Prefer double-quotes over single-quotes for delimiting String literals, even non-interpolated ones. For more context see: [Workspaces team decision](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/124398#note_1444988985), [GitLab development Ruby style guide](https://docs.gitlab.com/development/backend/ruby_style_guide/#quoting-string-literals), [historical GitLab team member discussions](https://gitlab.com/gitlab-org/gitlab/-/issues/198046)
 
 ## FAQ
 

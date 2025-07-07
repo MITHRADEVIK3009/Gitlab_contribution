@@ -1,7 +1,7 @@
 ---
 stage: Create
 group: Source Code
-info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/ee/development/development_processes.html#development-guidelines-review.
+info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/development/development_processes/#development-guidelines-review.
 title: Project Repository Storage Moves
 ---
 
@@ -14,9 +14,12 @@ designed, as code can change often. To understand how a specific part of the
 feature works, view the code and the specs. The details here explain how the
 major components of the Code Owners feature work.
 
-NOTE:
+{{< alert type="note" >}}
+
 This document should be updated when parts of the codebase referenced in this
 document are updated, removed, or new parts are added.
+
+{{< /alert >}}
 
 ## Business logic
 

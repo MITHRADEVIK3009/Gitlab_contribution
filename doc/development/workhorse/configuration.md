@@ -1,7 +1,7 @@
 ---
 stage: Create
 group: Source Code
-info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/ee/development/development_processes.html#development-guidelines-review.
+info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/development/development_processes/#development-guidelines-review.
 title: Workhorse configuration
 ---
 
@@ -144,7 +144,7 @@ addr = "localhost:3443"
 ```
 
 The `certificate` file should contain the concatenation
-of the server's certificate, any intermediates, and the CA's certificate.
+of the server's certificate, any intermediates, and the certificate authority's certificate.
 
 Metrics endpoints can be configured similarly:
 
@@ -223,9 +223,9 @@ You can also set the `GITLAB_WORKHORSE_SENTRY_ENVIRONMENT` environment variable 
 use the Sentry environment feature to separate staging, production and
 development.
 
-::Tabs
+{{< tabs >}}
 
-:::TabTitle Linux package (Omnibus)
+{{< tab title="Linux package (Omnibus)" >}}
 
 ```ruby
 gitlab_workhorse['env'] = {
@@ -234,14 +234,18 @@ gitlab_workhorse['env'] = {
 }
 ```
 
-:::TabTitle Self-compiled (source)
+{{< /tab >}}
+
+{{< tab title="Self-compiled (source)" >}}
 
 ```plaintext
 export GITLAB_WORKHORSE_SENTRY_DSN='https://foobar'
 export GITLAB_WORKHORSE_SENTRY_ENVIRONMENT='production'
 ```
 
-::EndTabs
+{{< /tab >}}
+
+{{< /tabs >}}
 
 ## Distributed tracing
 
@@ -299,8 +303,11 @@ that can be trusted. For example:
 trusted_cidrs_for_propagation = ["10.0.0.0/8", "127.0.0.1/32"]
 ```
 
-NOTE:
+{{< alert type="note" >}}
+
 The `-propagateCorrelationID` flag must be used for the `trusted_cidrs_for_propagation` option to work.
+
+{{< /alert >}}
 
 ### Trusted proxies
 

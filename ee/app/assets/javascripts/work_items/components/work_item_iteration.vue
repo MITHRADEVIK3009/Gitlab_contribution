@@ -8,17 +8,15 @@ import WorkItemSidebarDropdownWidget from '~/work_items/components/shared/work_i
 import projectIterationsQuery from 'ee/work_items/graphql/project_iterations.query.graphql';
 import groupIterationsQuery from 'ee/sidebar/queries/group_iterations.query.graphql';
 import { STATUS_OPEN } from '~/issues/constants';
-import { s__ } from '~/locale';
+import { s__, sprintf } from '~/locale';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import Tracking from '~/tracking';
 import {
   I18N_WORK_ITEM_ERROR_UPDATING,
-  I18N_WORK_ITEM_FETCH_ITERATIONS_ERROR,
-  sprintfWorkItem,
+  NAME_TO_TEXT_LOWERCASE_MAP,
   TRACKING_CATEGORY_SHOW,
 } from '~/work_items/constants';
 import updateWorkItemMutation from '~/work_items/graphql/update_work_item.mutation.graphql';
-import updateNewWorkItemMutation from '~/work_items/graphql/update_new_work_item.mutation.graphql';
 
 export default {
   i18n: {
@@ -72,6 +70,7 @@ export default {
     };
   },
   computed: {
+    // eslint-disable-next-line vue/no-unused-properties
     tracking() {
       return {
         category: TRACKING_CATEGORY_SHOW,
@@ -135,7 +134,10 @@ export default {
         return !this.shouldFetch;
       },
       error() {
-        this.$emit('error', I18N_WORK_ITEM_FETCH_ITERATIONS_ERROR);
+        this.$emit(
+          'error',
+          s__('WorkItem|Something went wrong when fetching iterations. Please try again.'),
+        );
       },
     },
   },
@@ -163,15 +165,10 @@ export default {
 
       try {
         if (this.workItemId === newWorkItemId(this.workItemType)) {
-          this.$apollo.mutate({
-            mutation: updateNewWorkItemMutation,
-            variables: {
-              input: {
-                workItemType: this.workItemType,
-                fullPath: this.fullPath,
-                iteration: this.localIteration,
-              },
-            },
+          this.$emit('updateWidgetDraft', {
+            workItemType: this.workItemType,
+            fullPath: this.fullPath,
+            iteration: this.localIteration,
           });
 
           this.updateInProgress = false;
@@ -199,7 +196,9 @@ export default {
           throw new Error(errors.join('\n'));
         }
       } catch (error) {
-        const msg = sprintfWorkItem(I18N_WORK_ITEM_ERROR_UPDATING, this.workItemType);
+        const msg = sprintf(I18N_WORK_ITEM_ERROR_UPDATING, {
+          workItemType: NAME_TO_TEXT_LOWERCASE_MAP[this.workItemType],
+        });
         this.$emit('error', msg);
         this.localIteration = this.iteration;
         Sentry.captureException(error);
@@ -242,7 +241,11 @@ export default {
       <div class="gl-mr-2 gl-text-subtle">
         {{ selectedIterationCadenceName }}
       </div>
-      <gl-link class="!gl-text-default" :href="localIteration.webUrl">
+      <gl-link
+        class="!gl-text-default"
+        :href="localIteration.webUrl"
+        data-testid="work-item-iteration-link"
+      >
         <div>
           {{ iterationPeriod }}
         </div>

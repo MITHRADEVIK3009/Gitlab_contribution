@@ -3,6 +3,7 @@
 module EE
   module Groups
     module ApplicationController
+      extend ::ActiveSupport::Concern
       extend ::Gitlab::Utils::Override
 
       def check_group_feature_available!(feature)

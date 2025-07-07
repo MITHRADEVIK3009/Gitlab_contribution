@@ -9,9 +9,13 @@ module Security
       end
 
       def execute
-        return sync_policy_changes if policy_diff.any_changes?
-
-        link_policy
+        if policy_diff.any_changes?
+          # Existing policy has been changed.
+          sync_policy_changes
+        else
+          # Policy has just been created, link it.
+          link_policy
+        end
       end
 
       private
@@ -27,21 +31,38 @@ module Security
 
       def sync_policy_changes
         return unlink_policy if should_unlink_policy?
-        return unless security_policy.type_approval_policy?
+        return link_policy if should_link_policy?
+        return if policy_disabled_or_scope_inapplicable?
 
-        sync_project_approval_policy_rules_service.sync_policy_diff(policy_diff)
+        if security_policy.type_approval_policy?
+          sync_project_approval_policy_rules_service.sync_policy_diff(policy_diff)
+        elsif security_policy.type_pipeline_execution_schedule_policy?
+          recreate_pipeline_execution_schedule_project_schedules(project, security_policy)
+        end
       end
 
       def should_unlink_policy?
-        policy_disabled? || policy_unscoped?
+        policy_status_changed_and_disabled? || policy_scope_changed_and_unscoped?
       end
 
-      def policy_disabled?
+      def should_link_policy?
+        policy_status_changed_and_enabled? || policy_scope_changed_and_scoped?
+      end
+
+      def policy_status_changed_and_enabled?
+        policy_diff.status_changed? && security_policy.enabled?
+      end
+
+      def policy_status_changed_and_disabled?
         policy_diff.status_changed? && !security_policy.enabled?
       end
 
-      def policy_unscoped?
-        policy_diff.scope_changed? && !security_policy.scope_applicable?(project)
+      def policy_scope_changed_and_scoped?
+        policy_diff.scope_changed? && scope_applicable?
+      end
+
+      def policy_scope_changed_and_unscoped?
+        policy_diff.scope_changed? && !scope_applicable?
       end
     end
   end

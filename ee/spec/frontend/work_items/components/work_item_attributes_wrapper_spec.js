@@ -1,17 +1,17 @@
 import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
 import { shallowMount } from '@vue/test-utils';
+import WorkItemDates from 'ee/work_items/components/work_item_dates.vue';
 import WorkItemProgress from 'ee/work_items/components/work_item_progress.vue';
 import WorkItemHealthStatus from 'ee/work_items/components/work_item_health_status.vue';
 import WorkItemWeight from 'ee/work_items/components/work_item_weight.vue';
 import WorkItemIteration from 'ee/work_items/components/work_item_iteration.vue';
 import WorkItemColor from 'ee/work_items/components/work_item_color.vue';
-import WorkItemRolledupDates from 'ee/work_items/components/work_item_rolledup_dates.vue';
 import WorkItemCustomFields from 'ee/work_items/components/work_item_custom_fields.vue';
+import WorkItemStatus from 'ee/work_items/components/work_item_status.vue';
 import waitForPromises from 'helpers/wait_for_promises';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import {
-  workItemResponseFactory,
   epicType,
   mockParticipantWidget,
   allowedParentTypesResponse,
@@ -23,6 +23,7 @@ import workItemParticipantsQuery from '~/work_items/graphql/work_item_participan
 import updateWorkItemMutation from '~/work_items/graphql/update_work_item.mutation.graphql';
 import workItemUpdatedSubscription from '~/work_items/graphql/work_item_updated.subscription.graphql';
 import getAllowedWorkItemParentTypes from '~/work_items/graphql/work_item_allowed_parent_types.query.graphql';
+import { workItemResponseFactory } from '../mock_data';
 
 describe('EE WorkItemAttributesWrapper component', () => {
   let wrapper;
@@ -61,8 +62,9 @@ describe('EE WorkItemAttributesWrapper component', () => {
   const findWorkItemProgress = () => wrapper.findComponent(WorkItemProgress);
   const findWorkItemColor = () => wrapper.findComponent(WorkItemColor);
   const findWorkItemHealthStatus = () => wrapper.findComponent(WorkItemHealthStatus);
-  const findWorkItemRolledupDates = () => wrapper.findComponent(WorkItemRolledupDates);
+  const findWorkItemDates = () => wrapper.findComponent(WorkItemDates);
   const findWorkItemCustomFields = () => wrapper.findComponent(WorkItemCustomFields);
+  const findWorkItemCustomStatus = () => wrapper.findComponent(WorkItemStatus);
 
   const createComponent = ({
     workItem = workItemQueryResponse.data.workItem,
@@ -70,6 +72,7 @@ describe('EE WorkItemAttributesWrapper component', () => {
     confidentialityMock = [updateWorkItemMutation, jest.fn()],
     featureFlags = {},
     hasSubepicsFeature = true,
+    hasStatusFeature = true,
     workItemParticipantsQueryHandler = workItemParticipantsQuerySuccessHandler,
     groupPath = 'flightjs',
   } = {}) => {
@@ -92,6 +95,7 @@ describe('EE WorkItemAttributesWrapper component', () => {
         hasIterationsFeature: true,
         hasSubepicsFeature,
         hasIssuableHealthStatusFeature: true,
+        hasStatusFeature,
         glFeatures: featureFlags,
       },
     });
@@ -304,70 +308,69 @@ describe('EE WorkItemAttributesWrapper component', () => {
     it('renders rolledup dates widget', async () => {
       await createComponentWithRolledupDates();
 
-      expect(findWorkItemRolledupDates().exists()).toBe(true);
+      expect(findWorkItemDates().exists()).toBe(true);
     });
   });
 
   describe('custom fields widget', () => {
-    it.each`
-      description                                                    | customFieldsFeature | hasWidgetData | exists
-      ${'renders when widget flag is enabled and has data'}          | ${true}             | ${true}       | ${true}
-      ${'does not render when flag is disabled'}                     | ${false}            | ${true}       | ${false}
-      ${'does not render when flag is enabled but there is no data'} | ${true}             | ${false}      | ${false}
-    `('$description', async ({ customFieldsFeature, hasWidgetData, exists }) => {
-      const response = workItemResponseFactory({
-        customFieldsWidgetPresent: hasWidgetData,
-      });
-
-      createComponent({ workItem: response.data.workItem, featureFlags: { customFieldsFeature } });
-      await waitForPromises();
-
-      expect(findWorkItemCustomFields().exists()).toBe(exists);
-    });
-
-    it('renders if group is local `flightjs`', async () => {
-      const response = workItemResponseFactory({
-        customFieldsWidgetPresent: true,
-      });
-
-      createComponent({
-        workItem: response.data.workItem,
-        groupPath: 'flightjs',
-        featureFlags: { customFieldsFeature: true },
-      });
+    it('renders custom fields widget', async () => {
+      createComponent();
       await waitForPromises();
 
       expect(findWorkItemCustomFields().exists()).toBe(true);
     });
+  });
 
-    it('renders if group is production `gitlab-org`', async () => {
-      const response = workItemResponseFactory({
-        customFieldsWidgetPresent: true,
-      });
-
+  describe('status widget', () => {
+    it('renders when flag `workItemStatusFeatureFlag` is enabled and widget is present', async () => {
+      const response = workItemResponseFactory({ statusWidgetPresent: true });
       createComponent({
         workItem: response.data.workItem,
-        groupPath: 'gitlab-org',
-        featureFlags: { customFieldsFeature: true },
+        featureFlags: { workItemStatusFeatureFlag: true },
       });
       await waitForPromises();
 
-      expect(findWorkItemCustomFields().exists()).toBe(true);
+      expect(findWorkItemCustomStatus().exists()).toBe(true);
     });
 
-    it('does not render if group is not valid', async () => {
-      const response = workItemResponseFactory({
-        customFieldsWidgetPresent: true,
-      });
-
+    it('does not render when flag `workItemStatusFeatureFlag` is enabled and widget is not present', async () => {
       createComponent({
-        workItem: response.data.workItem,
-        groupPath: 'toolbox',
-        featureFlags: { customFieldsFeature: true },
+        featureFlags: { workItemStatusFeatureFlag: true },
       });
       await waitForPromises();
 
-      expect(findWorkItemCustomFields().exists()).toBe(false);
+      expect(findWorkItemCustomStatus().exists()).toBe(false);
+    });
+
+    it('does not render when flag `workItemStatusFeatureFlag` is enabled and license is false', async () => {
+      createComponent({
+        featureFlags: { workItemStatusFeatureFlag: true },
+        hasStatusFeature: false,
+      });
+
+      await waitForPromises();
+
+      expect(findWorkItemCustomStatus().exists()).toBe(false);
+    });
+
+    it('does not render when flag `workItemStatusFeatureFlag` is disabled and widget is not present', async () => {
+      createComponent({
+        featureFlags: { workItemStatusFeatureFlag: false },
+      });
+      await waitForPromises();
+
+      expect(findWorkItemCustomStatus().exists()).toBe(false);
+    });
+
+    it('does not render when flag `workItemStatusFeatureFlag` is disabled and the status widget is present', async () => {
+      const response = workItemResponseFactory({ statusWidgetPresent: true });
+      createComponent({
+        workItem: response.data.workItem,
+        featureFlags: { workItemStatusFeatureFlag: false },
+      });
+      await waitForPromises();
+
+      expect(findWorkItemCustomStatus().exists()).toBe(false);
     });
   });
 });

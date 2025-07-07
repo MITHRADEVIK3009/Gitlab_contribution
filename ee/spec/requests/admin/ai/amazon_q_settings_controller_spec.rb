@@ -6,10 +6,11 @@ RSpec.describe Admin::Ai::AmazonQSettingsController, :enable_admin_mode, feature
   # Ultimate license is needed for service account creation available set check
   let_it_be(:license) { create(:license, plan: License::ULTIMATE_PLAN) }
   # Default organization needed for creating new users
-  let_it_be(:default_organization) { create(:organization, :default) }
+  let_it_be(:organization) { create(:organization) }
   let_it_be(:active_token) { create(:service_access_token, :active, token: JWT.encode({ sub: 'abc123' }, '')) }
+  let_it_be(:add_on_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_amazon_q) }
 
-  let(:admin) { create(:admin) }
+  let(:admin) { create(:admin, organizations: [organization]) }
   let(:amazon_q_ready) { false }
   let(:connected) { true }
 
@@ -48,13 +49,11 @@ RSpec.describe Admin::Ai::AmazonQSettingsController, :enable_admin_mode, feature
     end
   end
 
-  shared_examples 'success when there is a valid identity provider payload' do
+  shared_examples 'success when there is a valid token' do
     before do
-      service = ::CloudConnector::SelfManaged::AvailableServiceData.new(:amazon_q_integration, 1.day.ago, [])
-
-      allow(::CloudConnector::AvailableServices).to receive(:find_by_name).and_call_original
-      allow(::CloudConnector::AvailableServices).to receive(:find_by_name).with(:amazon_q_integration)
-        .and_return(service)
+      allow(::CloudConnector::Tokens).to receive(:get).with(
+        unit_primitive: :amazon_q_integration,
+        resource: :instance).and_return(active_token.token)
     end
 
     it 'renders the frontend entrypoint with view model' do
@@ -82,15 +81,21 @@ RSpec.describe Admin::Ai::AmazonQSettingsController, :enable_admin_mode, feature
 
     it_behaves_like 'returns 404 when feature is unavailable'
 
-    it_behaves_like 'success when there is a valid identity provider payload'
+    it_behaves_like 'success when there is a valid token'
 
     context 'when Amazon Q is ready' do
       let(:amazon_q_ready) { true }
 
-      it_behaves_like 'success when there is a valid identity provider payload'
+      it_behaves_like 'success when there is a valid token'
     end
 
-    context 'when there is a problem retreiving the identity provider payload' do
+    context 'when there is a problem retrieving the token' do
+      before do
+        allow(::CloudConnector::Tokens).to receive(:get).with(
+          unit_primitive: :amazon_q_integration,
+          resource: :instance).and_return(nil)
+      end
+
       it 'renders alert and empty identityProviderPayload' do
         perform_request
 
@@ -103,7 +108,15 @@ RSpec.describe Admin::Ai::AmazonQSettingsController, :enable_admin_mode, feature
   describe 'POST #create' do
     using RSpec::Parameterized::TableSyntax
 
-    let(:params) { { role_arn: 'a', availability: 'default_off' } }
+    let(:params) do
+      {
+        role_arn: 'a',
+        availability: 'default_off',
+        auto_review_enabled: 'false',
+        organization_id: organization.id
+      }
+    end
+
     let(:perform_request) { post admin_ai_amazon_q_settings_path, params: params }
 
     it_behaves_like 'returns 404 when feature is unavailable'
@@ -125,7 +138,7 @@ RSpec.describe Admin::Ai::AmazonQSettingsController, :enable_admin_mode, feature
 
         perform_request
 
-        expect(response).to redirect_to(admin_ai_amazon_q_settings_path)
+        expect(response).to redirect_to(edit_admin_application_settings_integration_path(:amazon_q))
       end
     end
 
@@ -138,7 +151,7 @@ RSpec.describe Admin::Ai::AmazonQSettingsController, :enable_admin_mode, feature
         perform_request
 
         expect(flash[:alert]).to be_nil
-        expect(response).to redirect_to(admin_ai_amazon_q_settings_path)
+        expect(response).to redirect_to(edit_admin_application_settings_integration_path(:amazon_q))
       end
     end
   end

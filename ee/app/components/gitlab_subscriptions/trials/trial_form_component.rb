@@ -3,6 +3,8 @@
 module GitlabSubscriptions
   module Trials
     class TrialFormComponent < ViewComponent::Base
+      include TrialFormDisplayUtilities
+
       # @param [Form Params] form params for the form on submission failure
 
       def initialize(**kwargs)
@@ -36,9 +38,9 @@ module GitlabSubscriptions
 
       def trial_selection_intro_text
         if eligible_namespaces.any?
-          s_('Trials|You can apply your trial of Ultimate with GitLab Duo Enterprise to a group.')
+          s_('Trials|You can apply your free trial to a group.')
         else
-          s_('Trials|Create a new group and start your trial of Ultimate with GitLab Duo Enterprise.')
+          s_('Trials|Create a new group and start your free trial.')
         end
       end
 
@@ -61,7 +63,7 @@ module GitlabSubscriptions
       end
 
       def namespace_options_for_listbox
-        group_options = current_namespaces_for_selector
+        group_options = format_namespaces_for_selector(eligible_namespaces)
         options = [
           {
             text: _('New'),
@@ -77,10 +79,6 @@ module GitlabSubscriptions
         options.push(text: _('Groups'), options: group_options) unless group_options.empty?
 
         options
-      end
-
-      def current_namespaces_for_selector
-        eligible_namespaces.map { |n| { text: n.name, value: n.id.to_s } }
       end
     end
   end

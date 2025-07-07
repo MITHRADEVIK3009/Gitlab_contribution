@@ -561,28 +561,6 @@ RSpec.describe ApplicationController, feature_category: :shared do
         expect(controller.last_payload[:target_duration_s]).to eq(0.25)
       end
     end
-
-    it 'logs response length' do
-      sign_in user
-
-      get :index
-
-      expect(controller.last_payload[:response_bytes]).to eq('authenticated'.bytesize)
-    end
-
-    context 'with log_response_length disabled' do
-      before do
-        stub_feature_flags(log_response_length: false)
-      end
-
-      it 'logs response length' do
-        sign_in user
-
-        get :index
-
-        expect(controller.last_payload).not_to include(:response_bytes)
-      end
-    end
   end
 
   describe '#access_denied' do
@@ -775,7 +753,7 @@ RSpec.describe ApplicationController, feature_category: :shared do
     it 'sets stream headers', :aggregate_failures do
       subject
 
-      expect(response.headers['Content-Length']).to be nil
+      expect(response.headers['Content-Length']).to be_nil
       expect(response.headers['X-Accel-Buffering']).to eq 'no'
       expect(response.headers['Last-Modified']).to eq '0'
     end
@@ -891,6 +869,23 @@ RSpec.describe ApplicationController, feature_category: :shared do
 
       expect(response).to have_gitlab_http_status(:forbidden)
       expect(response.body).to eq(Gitlab::Auth::IpBlocked.new.message)
+    end
+  end
+
+  describe 'rescue_from Gitlab::Auth::TooManyIps' do
+    controller(described_class) do
+      skip_before_action :authenticate_user!
+
+      def index
+        raise Gitlab::Auth::TooManyIps.new(1, '1.2.3.4', 10)
+      end
+    end
+
+    it 'returns a 403' do
+      get :index
+
+      expect(response).to have_gitlab_http_status(:forbidden)
+      expect(response.headers['Retry-After']).to eq(Gitlab::Auth::UniqueIpsLimiter.config.unique_ips_limit_time_window.to_s)
     end
   end
 
@@ -1195,6 +1190,20 @@ RSpec.describe ApplicationController, feature_category: :shared do
 
         expect(response).to redirect_to(user_settings_profile_path)
       end
+    end
+  end
+
+  describe '#set_current_ip_address' do
+    controller(described_class) do
+      def index; end
+    end
+
+    it 'tracks current client IP address' do
+      ip = '192.168.1.2'
+      expect(::Gitlab::IpAddressState).to receive(:with).with(ip).once.and_call_original
+
+      controller.request.env['REMOTE_ADDR'] = ip
+      get :index
     end
   end
 end

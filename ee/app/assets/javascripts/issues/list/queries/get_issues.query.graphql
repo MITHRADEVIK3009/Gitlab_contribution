@@ -1,10 +1,12 @@
 #import "~/graphql_shared/fragments/page_info.fragment.graphql"
 #import "~/issues/list/queries/issue.fragment.graphql"
+#import "ee/work_items/graphql/work_item_status.fragment.graphql"
 
 query getIssuesEE(
   $hideUsers: Boolean = false
   $isProject: Boolean = false
   $isSignedIn: Boolean = false
+  $searchByEpic: Boolean = false
   $fullPath: ID!
   $iid: String
   $search: String
@@ -43,6 +45,9 @@ query getIssuesEE(
   $createdBefore: Time
   $closedAfter: Time
   $closedBefore: Time
+  $subscribed: SubscriptionStatus
+  $customField: [WorkItemWidgetCustomFieldFilterInputType!]
+  $status: String
 ) {
   group(fullPath: $fullPath) @skip(if: $isProject) @persist {
     id
@@ -84,6 +89,9 @@ query getIssuesEE(
       createdBefore: $createdBefore
       closedAfter: $closedAfter
       closedBefore: $closedBefore
+      subscribed: $subscribed
+      customField: $customField
+      status: { name: $status }
     ) {
       __persist
       pageInfo {
@@ -96,7 +104,10 @@ query getIssuesEE(
         blockingCount
         healthStatus
         weight
-        epic {
+        status {
+          ...WorkItemStatusFragment
+        }
+        epic @include(if: $searchByEpic) {
           id
         }
       }
@@ -143,6 +154,9 @@ query getIssuesEE(
       createdBefore: $createdBefore
       closedAfter: $closedAfter
       closedBefore: $closedBefore
+      subscribed: $subscribed
+      customField: $customField
+      status: { name: $status }
     ) {
       __persist
       pageInfo {
@@ -154,7 +168,10 @@ query getIssuesEE(
         blockingCount
         healthStatus
         weight
-        epic {
+        status {
+          ...WorkItemStatusFragment
+        }
+        epic @include(if: $searchByEpic) {
           id
         }
       }

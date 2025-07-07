@@ -5,9 +5,12 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 title: Migrate from legacy GitOps to Flux
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 Most users can migrate from their legacy agent-based GitOps solution
 to Flux without additional work or downtime. In most cases, Flux can
@@ -113,7 +116,7 @@ are already declared in the `manifests` directory, there is
 no extra work involved.
 
 For more information about configuring Flux with GitLab, see
-[Tutorial: Set up Flux for GitOps](flux_tutorial.md).
+[Tutorial: Set up Flux for GitOps](../getting_started.md).
 
 ## Troubleshooting
 

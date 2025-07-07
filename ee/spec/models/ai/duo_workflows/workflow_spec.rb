@@ -5,6 +5,7 @@ require 'spec_helper'
 RSpec.describe Ai::DuoWorkflows::Workflow, feature_category: :duo_workflow do
   let(:user) { create(:user) }
   let(:another_user) { create(:user) }
+  let(:workflow) { create(:duo_workflows_workflow) }
   let(:owned_workflow) { create(:duo_workflows_workflow, user: user) }
   let(:not_owned_workflow) { create(:duo_workflows_workflow, user: another_user) }
 
@@ -39,32 +40,130 @@ RSpec.describe Ai::DuoWorkflows::Workflow, feature_category: :duo_workflow do
     end
   end
 
+  describe '.with_environment' do
+    let_it_be(:ide_workflow) { create(:duo_workflows_workflow, environment: :ide) }
+    let_it_be(:web_workflow) { create(:duo_workflows_workflow, environment: :web) }
+
+    it 'finds the local workflows when environment is ide' do
+      expect(described_class.with_environment(:ide)).to eq([ide_workflow])
+    end
+
+    it 'finds the remote workflows when environment is web' do
+      expect(described_class.with_environment(:web)).to eq([web_workflow])
+    end
+  end
+
   describe 'validations' do
     it { is_expected.to validate_presence_of(:status) }
-    it { is_expected.to validate_length_of(:goal).is_at_most(4096) }
+    it { is_expected.to validate_length_of(:goal).is_at_most(16_384) }
+    it { is_expected.to validate_length_of(:image).is_at_most(2048) }
 
     describe '#only_known_agent_priviliges' do
       it 'is valid with a valid privilege' do
-        workflow = described_class.new(agent_privileges: [
-          Ai::DuoWorkflows::Workflow::AgentPrivileges::READ_WRITE_FILES
-        ])
+        workflow = described_class.new(
+          agent_privileges: [
+            Ai::DuoWorkflows::Workflow::AgentPrivileges::READ_WRITE_FILES
+          ],
+          pre_approved_agent_privileges: [],
+          environment: :ide
+        )
         expect(workflow).to be_valid
       end
 
       it 'is invalid with an invalid privilege' do
-        workflow = described_class.new(agent_privileges: [999])
+        workflow = described_class.new(agent_privileges: [999], environment: :ide)
         expect(workflow).not_to be_valid
         expect(workflow.errors[:agent_privileges]).to include("contains an invalid value 999")
+      end
+    end
+
+    describe '.with_workflow_definition' do
+      let!(:chat_workflow) { create(:duo_workflows_workflow, workflow_definition: 'chat') }
+      let!(:dev_workflow) { create(:duo_workflows_workflow, workflow_definition: 'software_development') }
+
+      it 'finds workflows with the given workflow definition' do
+        expect(described_class.with_workflow_definition('chat')).to contain_exactly(chat_workflow)
+        expect(described_class.with_workflow_definition('software_development')).to contain_exactly(dev_workflow)
+      end
+
+      it 'returns empty when no workflows match the definition' do
+        expect(described_class.with_workflow_definition('nonexistent')).to be_empty
+      end
+    end
+
+    describe '#only_known_pre_approved_agent_priviliges' do
+      let(:agent_privileges) { [] }
+      let(:pre_approved_agent_privileges) { [] }
+
+      subject(:workflow) do
+        described_class.new(
+          agent_privileges: agent_privileges,
+          pre_approved_agent_privileges: pre_approved_agent_privileges,
+          environment: :ide
+        )
+      end
+
+      it { is_expected.to be_valid }
+
+      context 'with valid privilege' do
+        let(:agent_privileges) { [Ai::DuoWorkflows::Workflow::AgentPrivileges::READ_WRITE_FILES] }
+        let(:pre_approved_agent_privileges) { [Ai::DuoWorkflows::Workflow::AgentPrivileges::READ_WRITE_FILES] }
+
+        it { is_expected.to be_valid }
+      end
+
+      context 'with invalid privilege' do
+        let(:pre_approved_agent_privileges) { [999] }
+
+        it 'is invalid' do
+          is_expected.to be_invalid
+          expect(workflow.errors[:pre_approved_agent_privileges]).to include("contains an invalid value 999")
+        end
+      end
+    end
+
+    describe '#pre_approved_privileges_included_in_agent_privileges' do
+      using RSpec::Parameterized::TableSyntax
+      let(:default_privileges) { Ai::DuoWorkflows::Workflow::AgentPrivileges::DEFAULT_PRIVILEGES }
+      let(:rw_files) { Ai::DuoWorkflows::Workflow::AgentPrivileges::READ_WRITE_FILES }
+      let(:ro_gitlab) { Ai::DuoWorkflows::Workflow::AgentPrivileges::READ_ONLY_GITLAB }
+
+      where(:pre_approved, :agent_privileges, :valid) do
+        nil                               | nil                               | true
+        []                                | []                                | true
+        nil                               | []                                | false
+        []                                | nil                               | true
+        ref(:default_privileges)          | nil                               | true
+        [ref(:ro_gitlab)]                 | [ref(:ro_gitlab)]                 | true
+        [ref(:ro_gitlab)]                 | [ref(:rw_files), ref(:ro_gitlab)] | true
+        [ref(:rw_files), ref(:ro_gitlab)] | [ref(:rw_files)]                  | false
+      end
+
+      with_them do
+        specify do
+          workflow = described_class
+                       .new(
+                         agent_privileges: agent_privileges,
+                         pre_approved_agent_privileges: pre_approved,
+                         environment: :ide
+                       )
+
+          expect(workflow.valid?).to eq(valid)
+        end
       end
     end
   end
 
   describe '#agent_privileges' do
     it 'returns the privileges that are set' do
-      workflow = described_class.new(agent_privileges: [
-        Ai::DuoWorkflows::Workflow::AgentPrivileges::READ_WRITE_FILES,
-        Ai::DuoWorkflows::Workflow::AgentPrivileges::READ_WRITE_GITLAB
-      ])
+      workflow = described_class.new(
+        agent_privileges: [
+          Ai::DuoWorkflows::Workflow::AgentPrivileges::READ_WRITE_FILES,
+          Ai::DuoWorkflows::Workflow::AgentPrivileges::READ_WRITE_GITLAB
+        ],
+        pre_approved_agent_privileges: [],
+        environment: :ide
+      )
 
       # Validation triggers setting the default
       expect(workflow).to be_valid
@@ -76,7 +175,7 @@ RSpec.describe Ai::DuoWorkflows::Workflow, feature_category: :duo_workflow do
     end
 
     it 'replaces with DEFAULT_PRIVILEGES when set to nil' do
-      workflow = described_class.new(agent_privileges: nil)
+      workflow = described_class.new(agent_privileges: nil, environment: :ide)
 
       # Validation triggers setting the default
       expect(workflow).to be_valid
@@ -88,7 +187,7 @@ RSpec.describe Ai::DuoWorkflows::Workflow, feature_category: :duo_workflow do
     end
 
     it 'replaces with DEFAULT_PRIVILEGES when not set' do
-      workflow = described_class.new
+      workflow = described_class.new(environment: :ide)
 
       # Validation triggers setting the default
       expect(workflow).to be_valid
@@ -103,14 +202,16 @@ RSpec.describe Ai::DuoWorkflows::Workflow, feature_category: :duo_workflow do
   describe 'state transitions' do
     using RSpec::Parameterized::TableSyntax
     where(:status, :can_start, :can_pause, :can_resume, :can_finish, :can_drop, :can_stop, :can_retry,
-      :can_require_input) do
-      0 | true  | false | false | false | true  | true  | false | false
-      1 | false | true  | false | true  | true  | true  | true  | true
-      2 | false | false | true  | false | true  | true  | false | false
-      3 | false | false | false | false | false | false | false | false
-      4 | false | false | false | false | false | false | true  | false
-      5 | false | false | false | false | false | false | true  | false
-      6 | false | false | true  | false | true  | true  | false | false
+      :can_require_input, :can_require_plan_approval, :can_require_tool_call_approval) do
+      0 | true  | false | false | false | true  | true  | false | false | false | false
+      1 | false | true  | false | true  | true  | true  | true  | true  | true  | true
+      2 | false | false | true  | false | true  | true  | false | false | false | false
+      3 | false | false | false | false | false | false | false | false | false | false
+      4 | false | false | false | false | false | false | true  | false | false | false
+      5 | false | false | false | false | false | false | true  | false | false | false
+      6 | false | false | true  | false | true  | true  | false | false | false | false
+      7 | false | false | true  | false | true  | true  | false | false | false | false
+      8 | false | false | true  | false | true  | true  | false | false | false | false
     end
 
     with_them do
@@ -122,7 +223,37 @@ RSpec.describe Ai::DuoWorkflows::Workflow, feature_category: :duo_workflow do
         expect(owned_workflow.can_resume?).to eq(can_resume)
         expect(owned_workflow.can_finish?).to eq(can_finish)
         expect(owned_workflow.can_drop?).to eq(can_drop)
+        expect(owned_workflow.can_stop?).to eq(can_stop)
+        expect(owned_workflow.can_retry?).to eq(can_retry)
+        expect(owned_workflow.can_require_input?).to eq(can_require_input)
+        expect(owned_workflow.can_require_plan_approval?).to eq(can_require_plan_approval)
+        expect(owned_workflow.can_require_tool_call_approval?).to eq(can_require_tool_call_approval)
       end
+    end
+  end
+
+  it 'has_many workloads' do
+    workload1 = create(:ci_workload)
+    workload2 = create(:ci_workload)
+    create(:duo_workflows_workload, workflow: workflow, workload: workload1)
+    create(:duo_workflows_workload, workflow: workflow, workload: workload2)
+
+    expect(workflow.reload.workloads).to contain_exactly(workload1, workload2)
+  end
+
+  describe '#chat?' do
+    subject { workflow.chat? }
+
+    context 'when workflow_definition is chat' do
+      let(:workflow) { build(:duo_workflows_workflow, workflow_definition: 'chat') }
+
+      it { is_expected.to be_truthy }
+    end
+
+    context 'when workflow_definition is different from chat' do
+      let(:workflow) { build(:duo_workflows_workflow, workflow_definition: 'awesome workflow') }
+
+      it { is_expected.to be_falsey }
     end
   end
 end

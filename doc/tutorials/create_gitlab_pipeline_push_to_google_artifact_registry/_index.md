@@ -16,8 +16,11 @@ Learn how to connect GitLab to Google Cloud and create a GitLab pipeline using r
 
 1. Create or select a Google Cloud project.
 
-   NOTE:
+   {{< alert type="note" >}}
+
    If you don't plan to keep the resources that you create in this procedure, then create a new Google Cloud project instead of selecting an existing project. After you finish these steps, you can delete the project, removing all resources associated with the project.
+
+   {{< /alert >}}
 
    To create a Google Cloud project, run the following command:
 
@@ -117,11 +120,11 @@ registry, and copies the image to Google Artifact Registry.
 
    In the example, replace the following:
 
-   - <var><code>LOCATION</code></var>: the
+   - `LOCATION`: the
      Google Cloud region where you created your Google Artifact Registry repository.
-   - <var><code>PROJECT</code></var>: your
+   - `PROJECT`: your
      Google Cloud project ID.
-   - <var><code>REPOSITORY</code></var>: the
+   - `REPOSITORY`: the
      repository ID of your Google Artifact Registry repository.
 
    ```yaml
@@ -212,9 +215,9 @@ Replace the following:
 
 **Caution**: Deleting a project has the following effects:
 
-- **Everything in the project is deleted.** If you used an existing project for the tasks in this document, when
+- **Everything in the project is deleted**. If you used an existing project for the tasks in this document, when
   you delete it, you also delete any other work you've done in the project.
-- **Custom project IDs are lost.** When you created this project, you might have created a custom project ID that
+- **Custom project IDs are lost**. When you created this project, you might have created a custom project ID that
   you want to use in the future. To preserve the URLs that use the project ID, such as an appspot.com URL, delete selected
   resources inside the project instead of deleting the whole project.
 
@@ -229,4 +232,4 @@ avoid exceeding project quota limits.
 
 - Learn how to [Optimize GitLab CI/CD configuration files](../../ci/yaml/yaml_optimization.md).
 - Read about how the GitLab on Google Cloud integration uses IAM with
-  workload identity federation to control access to Google Cloud in [Access control with IAM](https://cloud.google.com/docs/gitlab/access-control).
+  workload identity federation to control access to Google Cloud in [Access control with IAM](https://cloud.google.com/docs/gitlab).

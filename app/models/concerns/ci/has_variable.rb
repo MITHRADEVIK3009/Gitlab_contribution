@@ -5,7 +5,9 @@ module Ci
     extend ActiveSupport::Concern
 
     included do
-      enum variable_type: {
+      include Gitlab::EncryptedAttribute
+
+      enum :variable_type, {
         env_var: 1,
         file: 2
       }
@@ -23,8 +25,11 @@ module Ci
       attr_encrypted :value,
         mode: :per_attribute_iv_and_salt,
         insecure_mode: true,
-        key: Settings.attr_encrypted_db_key_base,
+        key: :db_key_base,
         algorithm: 'aes-256-cbc'
+
+      alias_method :secret_value, :value
+      alias_method :secret_value=, :value=
 
       def key=(new_key)
         super(new_key.to_s.strip)

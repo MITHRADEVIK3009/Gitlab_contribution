@@ -2,43 +2,42 @@
 
 require 'spec_helper'
 
+# noinspection RubyArgCount -- Rubymine detecting wrong types, it thinks some #create are from Minitest, not FactoryBot
 RSpec.describe 'Creating a workspace', feature_category: :workspaces do
   include GraphqlHelpers
+
+  include_context "with constant modules"
 
   let_it_be(:user) { create(:user) }
   let_it_be(:current_user) { user } # NOTE: Some graphql spec helper methods rely on current_user to be set
   let_it_be(:root_namespace) { create(:group) }
   let_it_be(:workspace_ancestor_namespace) { create(:group, parent: root_namespace) }
-  let_it_be(:workspace_project, reload: true) do
+  let_it_be(:workspace_project) do
     create(:project, :public, :repository, developers: user, group: workspace_ancestor_namespace)
       .tap do |project|
       project.add_developer(user)
     end
   end
 
-  let_it_be(:agent_project, reload: true) do
+  let_it_be(:agent_project) do
     create(:project, :public, :repository, developers: user, group: workspace_ancestor_namespace)
       .tap do |project|
       project.add_developer(user)
     end
   end
 
-  let_it_be(:agent, reload: true) do
+  let_it_be(:agent) do
     create(:ee_cluster_agent, :with_existing_workspaces_agent_config, project: agent_project)
-  end
-
-  let_it_be(:agent_project_in_different_root_namespace, reload: true) do
-    create(:project, :public, :in_group, developers: user)
   end
 
   let_it_be(:created_workspace, refind: true) do
     create(:workspace, user: user, project: workspace_project)
   end
 
-  let(:desired_state) { RemoteDevelopment::WorkspaceOperations::States::RUNNING }
+  let(:desired_state) { states_module::RUNNING }
   let(:devfile_path) { '.devfile.yaml' }
 
-  let(:mutation_expected_varaiables) do
+  let(:variables) do
     [
       { key: 'VAR1', value: 'value 1', type: 'ENVIRONMENT', variable_type: 'ENVIRONMENT' },
       { key: 'VAR2', value: 'value 2', type: 'ENVIRONMENT', variable_type: 'ENVIRONMENT' }
@@ -52,7 +51,7 @@ RSpec.describe 'Creating a workspace', feature_category: :workspaces do
     ]
   end
 
-  let(:all_mutation_args) do
+  let(:base_mutation_args) do
     {
       desired_state: desired_state,
       editor: 'webide',
@@ -60,37 +59,45 @@ RSpec.describe 'Creating a workspace', feature_category: :workspaces do
       project_id: workspace_project.to_global_id.to_s,
       project_ref: 'main',
       devfile_path: devfile_path,
-      variables: [
-        { key: 'VAR1', value: 'value 1', type: 'ENVIRONMENT' },
-        { key: 'VAR2', value: 'value 2', type: 'ENVIRONMENT' }
-      ]
+      workspace_variables: variables
     }
   end
 
-  let(:mutation_args) { all_mutation_args }
+  let(:expected_service_params) do
+    params = {
+      desired_state: desired_state,
+      editor: 'webide',
+      project_ref: 'main',
+      devfile_path: devfile_path,
+      variables: variables
+    }
+
+    # noinspection RubyMismatchedArgumentType - RubyMine is misinterpreting types for Hash values
+    params[:variables] = service_class_expected_variables
+    # noinspection RubyMismatchedArgumentType - RubyMine is misinterpreting types for Hash values
+    params[:agent] = agent
+    params[:user] = current_user
+    # noinspection RubyMismatchedArgumentType - RubyMine is misinterpreting types for Hash values
+    params[:project] = workspace_project
+
+    params
+  end
+
+  let(:mutation_args) { base_mutation_args }
 
   let(:mutation) do
     graphql_mutation(:workspace_create, mutation_args)
   end
 
   let(:expected_service_args) do
-    params = all_mutation_args.except(:cluster_agent_id, :project_id)
-    params[:variables] = service_class_expected_variables
-    params[:agent] = agent
-    params[:user] = current_user
-    params[:project] = workspace_project
-
     {
       domain_main_class: ::RemoteDevelopment::WorkspaceOperations::Create::Main,
       domain_main_class_args: {
         user: current_user,
-        params: params,
-        vscode_extensions_gallery_metadata: { enabled: true },
-        vscode_extensions_gallery: { some_gallery_setting: "some-value" }
-      },
-      auth_ability: :create_workspace,
-      auth_subject: workspace_project,
-      current_user: current_user
+        params: expected_service_params,
+        vscode_extension_marketplace_metadata: { enabled: true },
+        vscode_extension_marketplace: { some_setting: "some-value" }
+      }
     }
   end
 
@@ -99,6 +106,7 @@ RSpec.describe 'Creating a workspace', feature_category: :workspaces do
     ServiceResponse.success(payload: stub_service_payload)
   end
 
+  # @return [Object]
   def mutation_response
     graphql_mutation_response(:workspace_create)
   end
@@ -108,13 +116,12 @@ RSpec.describe 'Creating a workspace', feature_category: :workspaces do
 
     allow(WebIde::Settings)
       .to receive(:get).with(
-        [:vscode_extensions_gallery_metadata, :vscode_extensions_gallery],
-        user: current_user,
-        vscode_extensions_marketplace_feature_flag_enabled: true
+        [:vscode_extension_marketplace_metadata, :vscode_extension_marketplace],
+        user: current_user
       ).and_return(
         {
-          vscode_extensions_gallery_metadata: { enabled: true },
-          vscode_extensions_gallery: { some_gallery_setting: "some-value" }
+          vscode_extension_marketplace_metadata: { enabled: true },
+          vscode_extension_marketplace: { some_setting: "some-value" }
         }
       )
 
@@ -123,35 +130,26 @@ RSpec.describe 'Creating a workspace', feature_category: :workspaces do
     agent_project.reload
   end
 
-  context 'when workspace project and agent project ARE mapped' do
-    before_all do
-      create(
-        :remote_development_namespace_cluster_agent_mapping,
-        user: user,
-        agent: agent,
-        namespace: workspace_ancestor_namespace
-      )
+  context 'when correct arguments are provided' do
+    shared_examples 'successful create' do
+      it 'creates the workspace with expected args' do
+        expect(RemoteDevelopment::CommonService).to receive(:execute).with(expected_service_args) do
+          stub_service_response
+        end
+
+        post_graphql_mutation(mutation, current_user: user)
+
+        expect_graphql_errors_to_be_empty
+
+        expect(mutation_response.fetch('workspace')['name']).to eq(created_workspace['name'])
+      end
     end
 
-    context 'when workspace project and agent project ARE in the same root namespace' do
-      shared_examples 'successful create' do
-        it 'creates the workspace with expected args' do
-          expect(RemoteDevelopment::CommonService).to receive(:execute).with(expected_service_args) do
-            stub_service_response
-          end
+    context 'when all required arguments are present' do
+      it_behaves_like 'successful create'
+    end
 
-          post_graphql_mutation(mutation, current_user: user)
-
-          expect_graphql_errors_to_be_empty
-
-          expect(mutation_response.fetch('workspace')['name']).to eq(created_workspace['name'])
-        end
-      end
-
-      context 'when all required arguments are present' do
-        it_behaves_like 'successful create'
-      end
-
+    describe 'devfile_path behavior' do
       context 'when devfile_path is nil' do
         let(:devfile_path) { nil }
 
@@ -160,70 +158,70 @@ RSpec.describe 'Creating a workspace', feature_category: :workspaces do
 
       context 'when devfile_path is not present' do
         let(:devfile_path) { nil }
-        let(:mutation_args) { all_mutation_args.except(:devfile_path) }
+        let(:mutation_args) { base_mutation_args.except(:devfile_path) }
 
         it_behaves_like 'successful create'
       end
+    end
 
+    context 'when project_ref is not present and devfile_ref is present' do
+      let(:mutation_args) do
+        base_mutation_args.except(:project_ref).merge(devfile_ref: 'main')
+      end
+
+      it_behaves_like 'successful create'
+    end
+
+    context 'when project_ref and devfile_ref are both present' do
+      let(:mutation_args) { base_mutation_args.merge(devfile_ref: 'main1') }
+
+      it_behaves_like 'successful create'
+    end
+
+    describe 'deprecated fields behavior' do
       context 'when project_ref is not present and devfile_ref is present' do
-        let(:mutation_args) { all_mutation_args.except(:project_ref).merge(devfile_ref: 'main') }
+        let(:mutation_args) do
+          base_mutation_args.except(:project_ref).merge(devfile_ref: 'main')
+        end
 
         it_behaves_like 'successful create'
       end
 
       context 'when project_ref and devfile_ref are both present' do
-        let(:mutation_args) { all_mutation_args.merge(devfile_ref: 'main1') }
+        let(:mutation_args) { base_mutation_args.merge(devfile_ref: 'main1') }
 
         it_behaves_like 'successful create'
       end
 
-      context "when the agent project no longer exists under the namespace it is mapped to" do
-        before do
-          agent_project.project_namespace.update!(parent: root_namespace)
-        end
+      context 'when workspace_variables is not present and variables is present' do
+        let(:mutation_args) { base_mutation_args.except(:workspace_variables).merge(variables: variables) }
 
-        it_behaves_like 'a mutation that returns top-level errors' do
-          let(:match_errors) do
-            include(/1 mapping\(s\) exist.*but the agent does not reside within the hierarchy/)
-          end
-        end
+        it_behaves_like 'successful create'
       end
 
-      context 'when there are service errors' do
-        let(:stub_service_response) { ::ServiceResponse.error(message: 'some error', reason: :bad_request) }
+      context 'when workspace_variables and variables are both present' do
+        let(:mutation_args) { base_mutation_args.merge(variables: variables) }
 
-        before do
-          allow(RemoteDevelopment::CommonService).to receive(:execute).with(expected_service_args) do
-            stub_service_response
-          end
-        end
-
-        it_behaves_like 'a mutation that returns errors in the response', errors: ['some error']
+        it_behaves_like 'successful create'
       end
     end
 
-    context 'when workspace project and agent project are NOT in the same root namespace' do
+    context 'when there are service errors' do
+      let(:stub_service_response) { ::ServiceResponse.error(message: 'some error', reason: :bad_request) }
+
       before do
-        agent.update!(project: agent_project_in_different_root_namespace)
-      end
-
-      it_behaves_like 'a mutation that returns top-level errors' do
-        let(:match_errors) do
-          include(/1 mapping\(s\) exist.*but the agent does not reside within the hierarchy/)
+        allow(RemoteDevelopment::CommonService).to receive(:execute).with(expected_service_args) do
+          stub_service_response
         end
       end
-    end
-  end
 
-  context 'when workspace project and agent project are NOT mapped' do
-    it_behaves_like 'a mutation that returns top-level errors' do
-      let(:match_errors) { include(/provided agent provided must be mapped to an ancestor namespace/) }
+      it_behaves_like 'a mutation that returns errors in the response', errors: ['some error']
     end
   end
 
   context 'when required arguments are missing' do
     context 'when validates against GraphQL not allow null behaviour' do
-      let(:mutation_args) { all_mutation_args.except(:desired_state) }
+      let(:mutation_args) { base_mutation_args.except(:desired_state) }
 
       it 'returns error about required argument' do
         post_graphql_mutation(mutation, current_user: user)
@@ -233,7 +231,7 @@ RSpec.describe 'Creating a workspace', feature_category: :workspaces do
     end
 
     context 'when both project_ref and devfile_ref not present' do
-      let(:mutation_args) { all_mutation_args.except(:project_ref, :devfile_ref) }
+      let(:mutation_args) { base_mutation_args.except(:project_ref, :devfile_ref) }
 
       it 'returns error about required argument' do
         post_graphql_mutation(mutation, current_user: user)

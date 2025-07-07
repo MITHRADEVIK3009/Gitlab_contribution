@@ -132,9 +132,9 @@ export default {
   methods: {
     resetRequestData() {
       if (this.glFeatures.feSearchBuildByName) {
-        this.requestData = { statuses: null, name: null };
+        this.requestData = { statuses: null, sources: null, name: null };
       } else {
-        this.requestData = { statuses: null };
+        this.requestData = { statuses: null, sources: null };
       }
     },
     resetPagination() {
@@ -181,6 +181,10 @@ export default {
 
         if (filter.type === 'status') {
           this.requestData.statuses = filter.value.data;
+        }
+
+        if (filter.type === 'jobs-source') {
+          this.requestData.sources = filter.value.data;
         }
       });
 

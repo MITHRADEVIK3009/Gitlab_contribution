@@ -34,7 +34,7 @@ module Elastic
       def preload_indexing_data(relation)
         relation = relation.preload_for_indexing.each(&:lazy_labels)
         groups = relation.map(&:group)
-        Preloaders::GroupRootAncestorPreloader.new(groups).execute
+        ::Namespaces::Preloaders::GroupRootAncestorPreloader.new(groups).execute
 
         relation
       end
@@ -45,7 +45,7 @@ module Elastic
         return query_hash if current_user&.can_read_all_resources?
 
         query_hash[:query][:bool][:minimum_should_match] = 1
-        query_hash[:query][:bool][:should] = []
+        query_hash[:query][:bool][:should] ||= []
         query_hash = add_filter(query_hash, :query, :bool, :should) do
           should_query_for_public_epics
         end

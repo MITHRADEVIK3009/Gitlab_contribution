@@ -2,26 +2,43 @@
 stage: Create
 group: Source Code
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
-description: "Why you should sign your GitLab commits cryptographically, and how to verify signed commits."
+description: Why you should sign your GitLab commits cryptographically, and how to verify signed commits.
 title: Signed commits
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 When you add a digital signature to your commit, you provide extra assurance that a commit
 originated from you, rather than an impersonator. A digital signature is a cryptographic output
-used to verify authenticity. If GitLab can verify a commit author's identity with a public [GPG key](gpg.md),
-the commit is marked **Verified** in the GitLab UI. You can then configure
-[push rules](../push_rules.md) for your project to reject individual unsigned commits, or reject all
-commits from unverified users.
+used to verify authenticity.
 
-Sign commits with your:
+It's important to understand the difference between signed and verified commits:
 
-- [SSH key](ssh.md).
-- [GPG key](gpg.md).
-- [Personal x.509 certificate](x509.md).
+- Signed commits have a cryptographic signature attached that proves the commit's
+  integrity and authenticity. The signature is created using a private key.
+- Verified commits have signatures that GitLab can validate against a known public key
+  stored in a user's GitLab profile.
+
+If GitLab can verify the committer's identity with a public key, the commit is
+marked **Verified** in the GitLab UI.
+
+{{< alert type="note" >}}
+
+The committer and author fields are distinct in Git. The author writes the commit, and the committer
+applies it. Commit signing verifies only the committer's identity.
+
+{{< /alert >}}
+
+GitLab supports the following commit signing methods:
+
+- [SSH key](ssh.md)
+- [GPG key](gpg.md)
+- [Personal X.509 certificate](x509.md)
 
 ## Verify commits
 
@@ -50,19 +67,26 @@ To review commits for a merge request, or for an entire project, and verify they
 You can also [use the Commits API](../../../../api/commits.md#get-signature-of-a-commit)
 to check a commit's signature.
 
-### Verify commits made in the web UI
+### Verify web UI commits
 
 GitLab uses SSH to sign commits created through the web UI.
 To verify these commits locally, obtain the GitLab public key for signing web commits
 using the [Web Commits API](../../../../api/web_commits.md#get-public-signing-key).
 
-### Use gitmailmap with verified commits
+### Use `gitmailmap` with verified commits
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/425042) in GitLab 17.5 [with a flag](../../../../administration/feature_flags.md) named `check_for_mailmapped_commit_emails`. Disabled by default.
+{{< history >}}
 
-FLAG:
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/425042) in GitLab 17.5 [with a flag](../../../../administration/feature_flags/_index.md) named `check_for_mailmapped_commit_emails`. Disabled by default.
+
+{{< /history >}}
+
+{{< alert type="flag" >}}
+
 The availability of this feature is controlled by a feature flag.
 For more information, see the history.
+
+{{< /alert >}}
 
 The [`gitmailmap`](https://git-scm.com/docs/gitmailmap) feature allows users to map author names and email addresses.
 GitLab uses these email addresses to provide links to the commit author.
@@ -70,6 +94,14 @@ When using a `mailmap` author mapping, it's possible to have a verified commit w
 
 For SSH and UI signatures with `mailmap` author mappings, GitLab displays an orange verified label with a warning sign.
 To restore the green verified label, verify the mapped email address, or remove the `mailmap` entry.
+
+## Enforce signed commits with push rules
+
+You can require signed commits across your projects using push rules.
+The **Reject unsigned commits** push rule prevents any unsigned commits from being pushed
+to a repository, helping organizations maintain code integrity and meet compliance requirements.
+
+For more information about how this rule works and its limitations, see [Require signed commits](../push_rules.md#require-signed-commits).
 
 ## Troubleshooting
 

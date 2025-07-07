@@ -7,6 +7,7 @@ fragment ComplianceFrameworkConnectionDetails on ComplianceFrameworkConnection {
     default
     description
     color
+    updatedAt
     pipelineConfigurationFullPath
     scanExecutionPolicies(first: 100) {
       nodes {
@@ -60,6 +61,23 @@ fragment ComplianceFrameworkConnectionDetails on ComplianceFrameworkConnection {
               name
               fullPath
             }
+          }
+        }
+      }
+    }
+    complianceRequirements {
+      nodes {
+        id
+        name
+        description
+        complianceRequirementsControls {
+          nodes {
+            id
+            name
+            controlType
+            expression
+            externalControlName
+            externalUrl
           }
         }
       }

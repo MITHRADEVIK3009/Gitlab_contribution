@@ -8,14 +8,8 @@ import { isInFuture } from '~/lib/utils/datetime/date_calculation_utility';
 import getAddOnPurchasesQuery from 'ee/usage_quotas/add_on/graphql/get_add_on_purchases.query.graphql';
 import getCurrentLicense from 'ee/admin/subscriptions/show/graphql/queries/get_current_license.query.graphql';
 
-import {
-  ADD_ON_CODE_SUGGESTIONS,
-  ADD_ON_DUO_ENTERPRISE,
-  DUO_ENTERPRISE,
-  DUO_PRO,
-  DUO_ENTERPRISE_TITLE,
-  CODE_SUGGESTIONS_TITLE,
-} from 'ee/usage_quotas/code_suggestions/constants';
+import { DUO_CORE, DUO_PRO, DUO_ENTERPRISE, DUO_AMAZON_Q, DUO_TITLES } from 'ee/constants/duo';
+import { DUO_BADGE_TITLES } from 'ee/usage_quotas/code_suggestions/constants';
 
 import {
   currentSubscriptionsEntryName,
@@ -34,6 +28,7 @@ import {
   ADD_ON_PURCHASE_FETCH_ERROR_CODE,
 } from 'ee/usage_quotas/error_constants';
 import ErrorAlert from 'ee/vue_shared/components/error_alert/error_alert.vue';
+import DuoAmazonQInfoCard from 'ee/ai/settings/components/duo_amazon_q_info_card.vue';
 import CodeSuggestionsIntro from './code_suggestions_intro.vue';
 import CodeSuggestionsInfoCard from './code_suggestions_info_card.vue';
 import CodeSuggestionsStatisticsCard from './code_suggestions_usage_statistics_card.vue';
@@ -49,6 +44,7 @@ export default {
     CodeSuggestionsIntro,
     CodeSuggestionsStatisticsCard,
     CodeSuggestionsUsageLoader,
+    DuoAmazonQInfoCard,
     GlBadge,
     GlAlert,
     GlSprintf,
@@ -66,7 +62,6 @@ export default {
     subscriptionHistoryFailedTitle,
     subscriptionHistoryFailedMessage,
     subscriptionActivationFutureDatedNotificationTitle,
-    codeSuggestionTitle: s__('UsageQuota|Seat utilization'),
     subscriptionActivationNotificationText: s__(
       'CodeSuggestions|Your subscription was successfully activated.',
     ),
@@ -98,14 +93,30 @@ export default {
   },
   data() {
     return {
-      addOnPurchase: undefined,
-      addOnPurchaseFetchError: undefined,
+      addOnPurchases: undefined,
+      addOnPurchasesFetchError: undefined,
       currentSubscription: {},
       activationNotification: null,
       subscriptionFetchError: null,
     };
   },
   computed: {
+    addOnPurchase() {
+      // Prioritization order: Duo with Amazon Q > Duo Enterprise > Duo Pro > Duo Core
+      // For example, a namespace can have a Duo Pro add-on but also a Duo Enterprise trial add-on,
+      // and Duo Enterprise would take precedence
+
+      return this.addOnPurchases?.reduce((priorityPurchase, currentPurchase) => {
+        if (currentPurchase.name === DUO_AMAZON_Q) return currentPurchase;
+        if (priorityPurchase?.name === DUO_AMAZON_Q) return priorityPurchase;
+        if (currentPurchase.name === DUO_ENTERPRISE) return currentPurchase;
+        if (priorityPurchase?.name === DUO_ENTERPRISE) return priorityPurchase;
+        if (currentPurchase.name === DUO_PRO) return currentPurchase;
+        if (priorityPurchase?.name === DUO_PRO) return priorityPurchase;
+
+        return currentPurchase;
+      }, undefined);
+    },
     queryVariables() {
       return {
         namespaceId: this.groupGraphQLId,
@@ -120,17 +131,24 @@ export default {
     usageValue() {
       return this.addOnPurchase?.assignedQuantity ?? 0;
     },
-    hasCodeSuggestions() {
+    activeDuoTier() {
+      return this.addOnPurchase?.name || DUO_CORE;
+    },
+    areSeatsAssignable() {
+      return this.activeDuoTier === DUO_PRO || this.activeDuoTier === DUO_ENTERPRISE;
+    },
+    isDuoTierAmazonQ() {
+      // Currently, AmazonQ is available for self-managed customers only, so let's add an extra isSaaS check
+      return !this.isSaaS && this.activeDuoTier === DUO_AMAZON_Q;
+    },
+    hasAddOnPurchase() {
       return this.totalValue > 0 && this.usageValue >= 0;
     },
     isLoading() {
       return (
-        this.$apollo.queries.addOnPurchase.loading ||
+        this.$apollo.queries.addOnPurchases.loading ||
         this.$apollo.queries.currentSubscription.loading
       );
-    },
-    duoTier() {
-      return this.addOnPurchase?.name === ADD_ON_DUO_ENTERPRISE ? DUO_ENTERPRISE : DUO_PRO;
     },
     shouldForceHideTitle() {
       if (isBoolean(this.forceHideTitle)) {
@@ -143,7 +161,11 @@ export default {
       if (this.shouldForceHideTitle) {
         return false;
       }
-      return !this.isLoading && (this.hasCodeSuggestions || this.addOnPurchaseFetchError);
+
+      return !this.isLoading && (this.hasAddOnPurchase || this.addOnPurchasesFetchError);
+    },
+    shouldShowIntro() {
+      return !this.hasAddOnPurchase;
     },
     subtitleText() {
       if (this.subtitle) {
@@ -153,10 +175,13 @@ export default {
       const message = this.isSaaS
         ? s__('CodeSuggestions|Manage seat assignments for %{addOnName} within your group.')
         : s__('CodeSuggestions|Manage seat assignments for %{addOnName}.');
-      return sprintf(message, { addOnName: this.codeSuggestionsFriendlyName });
+      return sprintf(message, { addOnName: this.duoTitle });
     },
-    codeSuggestionsFriendlyName() {
-      return this.duoTier === DUO_ENTERPRISE ? DUO_ENTERPRISE_TITLE : CODE_SUGGESTIONS_TITLE;
+    duoTitle() {
+      return DUO_TITLES[this.activeDuoTier];
+    },
+    duoBadgeTitle() {
+      return DUO_BADGE_TITLES[this.activeDuoTier];
     },
     activationListeners() {
       return {
@@ -165,22 +190,14 @@ export default {
     },
   },
   apollo: {
-    addOnPurchase: {
+    addOnPurchases: {
       query: getAddOnPurchasesQuery,
       variables() {
         return this.queryVariables;
       },
-      update({ addOnPurchases }) {
-        return (
-          // Prioritize Duo Enterprise add-on over Duo Pro if both are available to the namespace.
-          // For example, a namespace can have a Duo Pro add-on but also a Duo Enterprise trial add-on.
-          addOnPurchases?.find((addOnPurchase) => addOnPurchase.name === ADD_ON_DUO_ENTERPRISE) ||
-          addOnPurchases?.find((addOnPurchase) => addOnPurchase.name === ADD_ON_CODE_SUGGESTIONS)
-        );
-      },
       error(error) {
         const errorWithCause = Object.assign(error, { cause: ADD_ON_PURCHASE_FETCH_ERROR_CODE });
-        this.handleAddOnPurchaseFetchError(errorWithCause);
+        this.addOnPurchasesFetchError = errorWithCause;
         this.reportError(error);
       },
     },
@@ -198,9 +215,6 @@ export default {
     },
   },
   methods: {
-    handleAddOnPurchaseFetchError(error) {
-      this.addOnPurchaseFetchError = error;
-    },
     reportError(error) {
       Sentry.captureException(error, {
         tags: {
@@ -225,7 +239,7 @@ export default {
         };
       }
 
-      this.$apollo.queries.addOnPurchase.refetch();
+      this.$apollo.queries.addOnPurchases.refetch();
       this.$apollo.queries.currentSubscription.refetch();
     },
     dismissActivationNotification() {
@@ -273,7 +287,9 @@ export default {
           <template #heading>
             <span class="gl-flex gl-items-center gl-gap-3">
               <span data-testid="code-suggestions-title">{{ title }}</span>
-              <gl-badge variant="tier" icon="license" class="gl-capitalize">{{ duoTier }}</gl-badge>
+              <gl-badge v-if="duoBadgeTitle" variant="tier" icon="license">{{
+                duoBadgeTitle
+              }}</gl-badge>
             </span>
           </template>
 
@@ -287,8 +303,9 @@ export default {
         <slot name="health-check"></slot>
       </template>
 
-      <section v-if="hasCodeSuggestions">
-        <slot name="duo-card" v-bind="{ totalValue, usageValue, duoTier }">
+      <duo-amazon-q-info-card v-if="isDuoTierAmazonQ" />
+      <section v-else-if="hasAddOnPurchase">
+        <slot name="duo-card" v-bind="{ totalValue, usageValue, activeDuoTier, addOnPurchases }">
           <template v-if="isSaaS && !isStandalonePage && duoPagePath">
             <gl-alert
               variant="info"
@@ -302,41 +319,41 @@ export default {
               {{ $options.i18n.movedUsageAlertDescription }}
             </gl-alert>
           </template>
-          <template v-else>
+          <template v-else-if="areSeatsAssignable">
             <section class="gl-grid gl-gap-5 md:gl-grid-cols-2">
               <code-suggestions-statistics-card
                 :total-value="totalValue"
                 :usage-value="usageValue"
-                :duo-tier="duoTier"
+                :active-duo-tier="activeDuoTier"
               />
               <code-suggestions-info-card
                 :group-id="groupId"
-                :duo-tier="duoTier"
-                @error="handleAddOnPurchaseFetchError"
+                :active-duo-tier="activeDuoTier"
+                @error="(errorWithCause) => (addOnPurchasesFetchError = errorWithCause)"
               />
             </section>
             <saas-add-on-eligible-user-list
               v-if="isSaaS"
               :add-on-purchase-id="addOnPurchase.id"
-              :duo-tier="duoTier"
+              :active-duo-tier="activeDuoTier"
             />
             <self-managed-add-on-eligible-user-list
               v-else
               :add-on-purchase-id="addOnPurchase.id"
-              :duo-tier="duoTier"
+              :active-duo-tier="activeDuoTier"
             />
           </template>
         </slot>
       </section>
       <error-alert
-        v-else-if="addOnPurchaseFetchError"
+        v-else-if="addOnPurchasesFetchError"
         data-testid="add-on-purchase-fetch-error"
-        :error="addOnPurchaseFetchError"
+        :error="addOnPurchasesFetchError"
         :error-dictionary="$options.addOnErrorDictionary"
         class="gl-mt-5"
       />
       <code-suggestions-intro
-        v-else
+        v-else-if="shouldShowIntro"
         :subscription="currentSubscription"
         v-on="activationListeners"
       />

@@ -36,20 +36,15 @@ RSpec.describe Gitlab::Llm::AiGateway::CodeSuggestionsClient, feature_category: 
     end
   end
 
-  shared_context 'with tests requests' do
+  shared_context 'with tests requests' do |expected_service_name|
     before do
       stub_request(:post, /#{Gitlab::AiGateway.url}/)
         .to_return(status: code, body: body.to_json, headers: { "Content-Type" => "application/json" })
     end
 
     it 'returns nil if there is no error' do
+      expect(::CloudConnector::AvailableServices).to receive(:find_by_name).with(expected_service_name)
       expect(result).to be_nil
-    end
-
-    context 'when there is not valid token' do
-      let(:instance_token) { nil }
-
-      it_behaves_like 'error response', "Cloud Connector access token is missing"
     end
 
     context 'when request raises an error' do
@@ -70,7 +65,7 @@ RSpec.describe Gitlab::Llm::AiGateway::CodeSuggestionsClient, feature_category: 
   describe "#test_completion" do
     subject(:result) { described_class.new(user).test_completion }
 
-    include_examples 'with tests requests' do
+    include_examples 'with tests requests', :code_suggestions do
       include_examples 'with completions'
     end
 
@@ -83,7 +78,7 @@ RSpec.describe Gitlab::Llm::AiGateway::CodeSuggestionsClient, feature_category: 
   end
 
   describe '#test_model_connection', :with_cloud_connector do
-    let(:self_hosted_model) { build(:ai_self_hosted_model) }
+    let(:self_hosted_model) { create(:ai_self_hosted_model) }
     let(:endpoint) { "#{Gitlab::AiGateway.url}/v1/prompts/model_configuration%2Fcheck" }
 
     subject(:result) { described_class.new(user).test_model_connection(self_hosted_model) }
@@ -108,20 +103,35 @@ RSpec.describe Gitlab::Llm::AiGateway::CodeSuggestionsClient, feature_category: 
       it_behaves_like 'error response', "The self-hosted model server returned code 401: Unauthorized"
     end
 
-    context 'when response code is not 200' do
+    context 'when response code is not 200 and response.body is valid json' do
       before do
         stub_request(:post, endpoint)
           .to_return(
             status: 401,
-            body: { detail: [{ msg: "model configuration error" }] }.to_json,
+            body: { detail: [{ msg: "a specific error" }] }.to_json,
             headers: { 'Content-Type' => 'application/json' }
           )
       end
 
-      it_behaves_like 'error response', 'AI Gateway returned code 401: model configuration error'
+      it_behaves_like 'error response', "AI Gateway returned code 401: a specific error"
     end
 
-    include_examples 'with tests requests'
+    context 'when response code is not 200 and response.body is a string' do
+      before do
+        stub_request(:post, endpoint)
+          .to_return(
+            status: 404,
+            body: "a string",
+            headers: { 'Content-Type' => 'application/json' }
+          )
+      end
+
+      it_behaves_like 'error response', "AI Gateway returned code 404: " \
+        "Unknown error. Make sure your self-hosted model is running and that " \
+        "your AI Gateway URL is configured correctly."
+    end
+
+    include_examples 'with tests requests', :code_suggestions
   end
 
   describe '#direct_access_token', :with_cloud_connector do
@@ -165,24 +175,42 @@ RSpec.describe Gitlab::Llm::AiGateway::CodeSuggestionsClient, feature_category: 
 
     it { is_expected.to match({ status: :success, token: expected_token, expires_at: expires_at }) }
 
-    context 'when instance token is missing' do
-      before do
-        allow(client).to receive(:access_token).and_return(nil)
+    context 'when direct access token creation request fails' do
+      let(:http_status) { 401 }
+      let(:error_message) { 'No authorization header presented' }
+      let(:response_body) { { detail: error_message }.to_json }
+
+      it { is_expected.to match(a_hash_including(status: :error)) }
+
+      it 'logs the error' do
+        expect(Gitlab::ErrorTracking).to receive(:track_exception).with(
+          satisfy { |exception, _extra|
+            exception.is_a?(described_class::AiGatewayError) &&
+              exception.message == 'Token creation failed'
+          },
+          { ai_gateway_response_code: 401, ai_gateway_error_detail: error_message }
+        )
+
+        result
       end
-
-      it { is_expected.to match(a_hash_including(status: :error)) }
-    end
-
-    context 'when response fails' do
-      let(:http_status) { 500 }
-
-      it { is_expected.to match(a_hash_including(status: :error)) }
     end
 
     context 'when token is not included in response' do
       let(:response_body) { { foo: :bar }.to_json }
 
       it { is_expected.to match(a_hash_including(status: :error)) }
+
+      it 'logs the error' do
+        expect(Gitlab::ErrorTracking).to receive(:track_exception).with(
+          satisfy { |exception|
+            exception.is_a?(described_class::AiGatewayError) &&
+              exception.message == 'Token is missing in response'
+          },
+          { ai_gateway_response_code: 200 }
+        )
+
+        result
+      end
     end
   end
 end

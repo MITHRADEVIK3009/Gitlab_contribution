@@ -1,10 +1,12 @@
 <script>
 import { GlSprintf } from '@gitlab/ui';
 import { s__ } from '~/locale';
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import SkipCiConfiguration from 'ee/security_orchestration/components/policy_drawer/skip_ci_configuration.vue';
-import { DEFAULT_SKIP_SI_CONFIGURATION } from 'ee/security_orchestration/components/constants';
-import { fromYaml } from '../../policy_editor/scan_execution/lib';
+import {
+  DEFAULT_SKIP_SI_CONFIGURATION,
+  POLICY_TYPE_COMPONENT_OPTIONS,
+} from 'ee/security_orchestration/components/constants';
+import { fromYaml } from 'ee/security_orchestration/components/utils';
 import { ACTIONS } from '../../policy_editor/constants';
 import { CONFIGURATION_TITLE, SUMMARY_TITLE } from '../constants';
 import ToggleList from '../toggle_list.vue';
@@ -35,7 +37,6 @@ export default {
     DrawerLayout,
     InfoRow,
   },
-  mixins: [glFeatureFlagsMixin()],
   props: {
     policy: {
       type: Object,
@@ -43,9 +44,6 @@ export default {
     },
   },
   computed: {
-    hasSkipCiConfiguration() {
-      return this.glFeatures.securityPoliciesSkipCi;
-    },
     actions() {
       return this.parsedYaml?.actions || [];
     },
@@ -65,7 +63,10 @@ export default {
       return humanizeRules(this.rules);
     },
     parsedYaml() {
-      return fromYaml({ manifest: this.policy.yaml }).policy;
+      return fromYaml({
+        manifest: this.policy.yaml,
+        type: POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter,
+      });
     },
     configuration() {
       return this.parsedYaml.skip_ci || DEFAULT_SKIP_SI_CONFIGURATION;
@@ -122,11 +123,7 @@ export default {
           </ul>
         </section>
       </info-row>
-      <info-row
-        v-if="hasSkipCiConfiguration"
-        data-testid="policy-configuration"
-        :label="$options.i18n.configuration"
-      >
+      <info-row data-testid="policy-configuration" :label="$options.i18n.configuration">
         <skip-ci-configuration :configuration="configuration" />
       </info-row>
     </template>

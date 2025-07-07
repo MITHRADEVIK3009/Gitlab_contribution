@@ -11,7 +11,6 @@ module EE
 
         before_action only: [:show] do
           push_frontend_feature_flag(:merge_trains_skip_train, @project)
-          push_frontend_feature_flag(:resolve_vulnerability_in_mr, @project)
           push_frontend_ability(ability: :resolve_vulnerability_with_ai, resource: @project, user: current_user)
           push_frontend_ability(ability: :measure_comment_temperature, resource: merge_request, user: current_user)
         end
@@ -30,6 +29,8 @@ module EE
 
         before_action :authorize_read_security_reports!, only: [:security_reports]
         before_action :set_application_context!, only: [:show, :diffs, :commits, :pipelines]
+
+        after_action :display_duo_seat_warning, only: [:update]
 
         feature_category :vulnerability_management, [:container_scanning_reports, :dependency_scanning_reports,
           :sast_reports, :secret_detection_reports, :dast_reports,

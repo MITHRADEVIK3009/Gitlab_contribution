@@ -6,7 +6,7 @@ module ElasticsearchHelpers
     without = Array.wrap(without)
 
     query.extend(Hashie::Extensions::DeepFind)
-    names = query.deep_find_all(:_name)
+    names = query.deep_find_all(:_name) || []
 
     expect(names).to include(*with) unless with.empty?
     expect(names).not_to include(*without) unless without.empty?
@@ -115,7 +115,13 @@ module ElasticsearchHelpers
     a_value_between(0, Search::ElasticGroupAssociationDeletionWorker::MAX_JOBS_PER_HOUR.pred)
   end
 
-  def items_in_index(index_name)
-    es_helper.client.search(index: index_name).dig('hits', 'hits').map { |hit| hit['_source']['id'] }
+  def items_in_index(index_name, id = 'id', source: false)
+    hits = es_helper.client.search(index: index_name).dig('hits', 'hits')
+
+    if source
+      hits.pluck('_source')
+    else
+      hits.map { |hit| hit['_source'][id] }
+    end
   end
 end

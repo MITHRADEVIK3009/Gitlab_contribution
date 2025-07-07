@@ -24,9 +24,8 @@ Vue.use(VueRouter);
 Vue.use(VueApollo);
 
 const SVG_PATH = '/assets/illustrations/empty_states/empty_workspaces.svg';
-const DEFAULT_MAX_HOURS_BEFORE_TERMINATION = 42;
 
-describe('workspaces/router/index.js', () => {
+describe('workspaces/user/router/index.js', () => {
   let router;
   let wrapper;
 
@@ -58,8 +57,8 @@ describe('workspaces/router/index.js', () => {
       ]),
       provide: {
         emptyStateSvgPath: SVG_PATH,
-        defaultMaxHoursBeforeTermination: DEFAULT_MAX_HOURS_BEFORE_TERMINATION,
         defaultDevfile: 'mock-devfile-value',
+        organizationId: '1',
       },
       stubs: {
         SearchProjectsListbox: {
@@ -70,7 +69,7 @@ describe('workspaces/router/index.js', () => {
   };
   const findWorkspacesListPage = () => wrapper.findComponent(WorkspacesList);
   const findCreateWorkspacePage = () => wrapper.findComponent(CreateWorkspace);
-  const findNewWorkspaceButton = () => wrapper.findByRole('link', { name: /New workspace/ });
+  const findNewWorkspaceButton = () => wrapper.findByTestId('list-new-workspace-button');
   const findCreateWorkspaceCancelButton = () => wrapper.findByRole('link', { name: /Cancel/ });
 
   describe('root path', () => {

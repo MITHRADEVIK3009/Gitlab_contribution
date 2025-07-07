@@ -6,19 +6,18 @@ module Gitlab
   module TopologyServiceClient
     class CellService < BaseService
       def get_cell_info
-        response = client.get_cell(Gitlab::Cells::TopologyService::GetCellRequest.new(cell_name: cell_name))
+        response = client.get_cell(Gitlab::Cells::TopologyService::GetCellRequest.new(cell_id: cell_id))
         response.cell_info
       rescue GRPC::NotFound
-        Gitlab::AppLogger.error(message: "Cell '#{cell_name}' not found on Topology Service")
+        Gitlab::AppLogger.error(message: "Cell '#{cell_id}' not found on Topology Service")
         nil
       end
 
-      def cell_sequence_range
+      def cell_sequence_ranges
         cell_info = get_cell_info
+        return unless cell_info.present?
 
-        return unless cell_info && cell_info.sequence_range.present?
-
-        [cell_info.sequence_range.minval, cell_info.sequence_range.maxval]
+        cell_info.sequence_ranges
       end
 
       private

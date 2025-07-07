@@ -11,7 +11,6 @@ module SearchHelper
     :snippets,
     :sort,
     :force_search_results,
-    :project_ids,
     :type
   ].freeze
 
@@ -160,11 +159,6 @@ module SearchHelper
 
     # Always #to_s the repository_ref param in case the value is also a number
     params[:repository_ref].to_s.presence || project.default_branch
-  end
-
-  # Overridden in EE
-  def search_blob_title(_project, path)
-    path
   end
 
   def search_service
@@ -319,7 +313,7 @@ module SearchHelper
       },
       {
         category: "Help",
-        label: _("Webhooks Help"),
+        label: _("Webhooks help"),
         url: help_page_path("user/project/integrations/webhooks.md")
       }
     ]
@@ -403,15 +397,11 @@ module SearchHelper
 
   # Autocomplete results for the current user's projects
   def projects_autocomplete(term, limit = 5)
-    projects = if Feature.enabled?(:autocomplete_projects_use_search_service, current_user)
-                 search_using_search_service(current_user, 'projects', term, limit)
-               else
-                 current_user.authorized_projects.order_id_desc.search(
-                   term,
-                   include_namespace: true,
-                   use_minimum_char_limit: false
-                 ).sorted_by_stars_desc.non_archived.limit(limit)
-               end
+    projects = current_user.authorized_projects.order_id_desc.search(
+      term,
+      include_namespace: true,
+      use_minimum_char_limit: false
+    ).sorted_by_stars_desc.non_archived.limit(limit)
 
     projects.map do |p|
       {
@@ -432,7 +422,7 @@ module SearchHelper
       return []
     end
 
-    search_using_search_service(current_user, 'users', term, limit).map do |user|
+    search_using_search_service(current_user, 'users', term, limit, { autocomplete: true }).map do |user|
       {
         category: "Users",
         id: user.id,
@@ -478,29 +468,6 @@ module SearchHelper
 
   def search_result_sanitize(str)
     Sanitize.clean(str)
-  end
-
-  def search_filter_link(scope, label, data: {}, search: {})
-    search_params = params
-      .merge(search)
-      .merge({ scope: scope })
-      .permit(SEARCH_GENERIC_PARAMS)
-
-    if @scope == scope
-      li_class = 'active'
-      count = formatted_count(scope)
-    else
-      badge_class = 'js-search-count hidden'
-      badge_data = { url: search_count_path(search_params) }
-    end
-
-    content_tag :li, class: li_class, data: data do
-      link_to search_path(search_params) do
-        concat label
-        concat ' '
-        concat gl_badge_tag(count, { class: badge_class, data: badge_data })
-      end
-    end
   end
 
   def active_nav?(active_scope, active_type, type)

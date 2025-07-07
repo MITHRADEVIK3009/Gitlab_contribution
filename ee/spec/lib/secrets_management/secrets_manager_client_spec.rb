@@ -3,11 +3,37 @@
 require 'spec_helper'
 
 RSpec.describe SecretsManagement::SecretsManagerClient, :gitlab_secrets_manager, feature_category: :secrets_management do
-  let(:client) { described_class.new }
+  let(:jwt) { SecretsManagement::TestJwt.new.encoded }
+  let(:role) { described_class::DEFAULT_JWT_ROLE }
+  let(:client) { described_class.new(jwt: jwt, role: role) }
 
   shared_examples_for 'making an invalid API request' do
     it 'raises an error' do
       expect { subject }.to raise_error(SecretsManagement::SecretsManagerClient::ApiError)
+    end
+  end
+
+  describe '.configure' do
+    # Store original configuration before tests
+    let!(:original_host) { described_class.configuration.host }
+    let!(:original_base_path) { described_class.configuration.base_path }
+
+    after do
+      # Reset the configuration to original settings
+      described_class.configure do |config|
+        config.host = original_host
+        config.base_path = original_base_path
+      end
+    end
+
+    it 'sets the configuration values' do
+      described_class.configure do |config|
+        config.host = 'http://test-host:8200'
+        config.base_path = '/test-path/'
+      end
+
+      expect(described_class.configuration.host).to eq('http://test-host:8200')
+      expect(described_class.configuration.base_path).to eq('/test-path/')
     end
   end
 
@@ -20,19 +46,96 @@ RSpec.describe SecretsManagement::SecretsManagerClient, :gitlab_secrets_manager,
     end
   end
 
-  describe 'handling connection errors' do
-    before do
-      webmock_enable!(allow_localhost: false)
-      stub_request(:any, %r{#{described_class.configuration.host}/v1/sys/mounts}).to_raise(Errno::ECONNREFUSED)
-    end
-
+  describe 'handling connection and authentication errors' do
     after do
+      # Reset WebMock to its previous state
       webmock_enable!(allow_localhost: true)
       WebMock.reset!
     end
 
-    it 'raises the error' do
-      expect { client.enable_secrets_engine('test', 'kv-v2') }.to raise_error(described_class::ConnectionError)
+    context 'when connection error occurs during API calls' do
+      before do
+        webmock_enable!(allow_localhost: false)
+
+        # First allow the JWT login to succeed
+        stub_request(
+          :post,
+          %r{#{described_class.configuration.host}/v1/auth/#{described_class::GITLAB_JWT_AUTH_PATH}/login})
+          .to_return(
+            status: 200,
+            headers: { 'Content-Type' => 'application/json' },
+            body: { auth: { client_token: "test-token" } }.to_json
+          )
+
+        # Then make the secrets engine request fail with connection error
+        stub_request(:post, %r{#{described_class.configuration.host}/v1/sys/mounts})
+          .to_raise(Errno::ECONNREFUSED)
+      end
+
+      it 'raises ConnectionError for operations after authentication' do
+        client = described_class.new(jwt: jwt, role: role)
+        expect { client.enable_secrets_engine('test', 'kv-v2') }
+          .to raise_error(described_class::ConnectionError)
+      end
+    end
+
+    context 'when connection error occurs during authentication' do
+      before do
+        webmock_enable!(allow_localhost: false)
+
+        # Make the JWT login fail with connection error
+        stub_request(
+          :post,
+          %r{#{described_class.configuration.host}/v1/auth/#{described_class::GITLAB_JWT_AUTH_PATH}/login})
+          .to_raise(Errno::ECONNREFUSED)
+      end
+
+      it 'raises AuthenticationError wrapping the connection error' do
+        expect { described_class.new(jwt: jwt, role: role) }
+          .to raise_error(described_class::AuthenticationError, /Failed to authenticate with OpenBao/)
+      end
+    end
+
+    context 'when API error occurs during authentication' do
+      before do
+        webmock_enable!(allow_localhost: false)
+
+        # Make the JWT login fail with API error response
+        stub_request(
+          :post,
+          %r{#{described_class.configuration.host}/v1/auth/#{described_class::GITLAB_JWT_AUTH_PATH}/login})
+          .to_return(
+            status: 400,
+            headers: { 'Content-Type' => 'application/json' },
+            body: { errors: ["Invalid JWT"] }.to_json
+          )
+      end
+
+      it 'raises AuthenticationError wrapping the API error' do
+        expect { described_class.new(jwt: jwt, role: role) }
+          .to raise_error(described_class::AuthenticationError, /Failed to authenticate with OpenBao/)
+      end
+    end
+
+    context 'when authentication succeeds but returns no token' do
+      before do
+        webmock_enable!(allow_localhost: false)
+
+        # Return a response with empty auth object
+        stub_request(
+          :post,
+          %r{#{described_class.configuration.host}/v1/auth/#{described_class::GITLAB_JWT_AUTH_PATH}/login})
+          .to_return(
+            status: 200,
+            headers: { 'Content-Type' => 'application/json' },
+            body: { auth: {} }.to_json
+          )
+      end
+
+      it 'raises AuthenticationError with no token message' do
+        expect { described_class.new(jwt: jwt, role: role) }
+          .to raise_error(described_class::AuthenticationError, /No token received from OpenBao/)
+      end
     end
   end
 
@@ -44,6 +147,45 @@ RSpec.describe SecretsManagement::SecretsManagerClient, :gitlab_secrets_manager,
       client.enable_secrets_engine(mount_path, engine)
 
       expect_kv_secret_engine_to_be_mounted(mount_path)
+    end
+  end
+
+  describe '#enable_auth_engine' do
+    let(:mount_path) { 'auth/testing/pipeline_jwt' }
+    let(:engine) { 'jwt' }
+
+    it 'enables the secrets engine' do
+      client.enable_auth_engine(mount_path, engine)
+
+      expect_jwt_auth_engine_to_be_mounted(mount_path)
+    end
+
+    context 'when the engine already exists' do
+      before do
+        client.enable_auth_engine(mount_path, engine)
+      end
+
+      it 'raises an error by default' do
+        expect { client.enable_auth_engine(mount_path, engine) }
+          .to raise_error(described_class::ApiError)
+      end
+
+      it 'returns true when allow_existing is true' do
+        expect(client.enable_auth_engine(mount_path, engine, allow_existing: true)).to be true
+      end
+    end
+  end
+
+  describe '#disable_auth_engine' do
+    let(:mount_path) { 'auth/testing/pipeline_jwt' }
+    let(:engine) { 'jwt' }
+
+    it 'disables the auth engine' do
+      client.enable_auth_engine(mount_path, engine)
+      expect_jwt_auth_engine_to_be_mounted(mount_path)
+
+      client.disable_auth_engine(mount_path)
+      expect_jwt_auth_engine_not_to_be_mounted(mount_path)
     end
   end
 
@@ -61,6 +203,74 @@ RSpec.describe SecretsManagement::SecretsManagerClient, :gitlab_secrets_manager,
     end
   end
 
+  describe '#configure_jwt' do
+    let(:mount_path) { 'auth/testing/pipeline_jwt' }
+    let(:server_url) { 'https://gitlab.example.com' }
+    let(:jwk_signer) { Gitlab::CurrentSettings.ci_jwt_signing_key }
+
+    before do
+      client.enable_auth_engine(mount_path, 'jwt')
+    end
+
+    it 'configures the JWT auth method' do
+      expect { client.configure_jwt(mount_path, server_url, jwk_signer) }.not_to raise_error
+
+      # Verify we can create a role on the configured JWT backend
+      expect do
+        client.update_jwt_role(
+          mount_path,
+          'test-role',
+          user_claim: 'project_id',
+          role_type: 'jwt',
+          bound_claims: { project_id: 123 },
+          token_policies: ['test-policy']
+        )
+      end.not_to raise_error
+    end
+  end
+
+  describe '#update_jwt_role and #read_jwt_role' do
+    let(:mount_path) { 'auth/testing/pipeline_jwt' }
+    let(:role_name) { 'test-role' }
+    let(:server_url) { 'https://gitlab.example.com' }
+    let(:jwk_signer) { Gitlab::CurrentSettings.ci_jwt_signing_key }
+
+    let(:role_data) do
+      {
+        role_type: 'jwt',
+        user_claim: 'project_id', # Required field
+        bound_claims: { project_id: 123 },
+        token_policies: ['test-policy']
+      }
+    end
+
+    before do
+      client.enable_auth_engine(mount_path, 'jwt')
+      client.configure_jwt(mount_path, server_url, jwk_signer)
+    end
+
+    it 'creates and reads a JWT role' do
+      # Create the role
+      client.update_jwt_role(mount_path, role_name, **role_data)
+
+      # Read the role back
+      role = client.read_jwt_role(mount_path, role_name)
+
+      # Verify the role data
+      expect(role).to be_present
+      expect(role['token_ttl']).to eq(900)
+      expect(role['token_max_ttl']).to eq(900)
+      expect(role['bound_claims']['project_id']).to eq(123)
+      expect(role['token_policies']).to include('test-policy')
+      expect(role['user_claim']).to eq('project_id')
+    end
+
+    it 'raises an error when reading a non-existent role' do
+      expect { client.read_jwt_role(mount_path, 'non-existent-role') }
+        .to raise_error(SecretsManagement::SecretsManagerClient::ApiError)
+    end
+  end
+
   describe '#list_secrets' do
     let(:mount_path) { 'some/mount/path' }
     let(:other_mount_path) { 'other/mount/path' }
@@ -72,31 +282,25 @@ RSpec.describe SecretsManagement::SecretsManagerClient, :gitlab_secrets_manager,
       client.enable_secrets_engine(mount_path, 'kv-v2')
       client.enable_secrets_engine(other_mount_path, 'kv-v2')
 
-      client.create_kv_secret(
+      update_kv_secret_with_metadata(
         mount_path,
         "#{secrets_path}/DBPASS",
         'somevalue',
-        {
-          environment: 'staging'
-        }
+        environment: 'staging'
       )
 
-      client.create_kv_secret(
+      update_kv_secret_with_metadata(
         mount_path,
         "other_secrets/APIKEY",
         'somevalue',
-        {
-          environment: 'staging'
-        }
+        environment: 'staging'
       )
 
-      client.create_kv_secret(
+      update_kv_secret_with_metadata(
         other_mount_path,
         "#{secrets_path}/DEPLOYKEY",
         'somevalue',
-        {
-          environment: 'staging'
-        }
+        environment: 'staging'
       )
     end
 
@@ -107,6 +311,7 @@ RSpec.describe SecretsManagement::SecretsManagerClient, :gitlab_secrets_manager,
         a_hash_including(
           "key" => "DBPASS",
           "metadata" => a_hash_including(
+            "current_version" => 1,
             "custom_metadata" => a_hash_including(
               "environment" => "staging"
             )
@@ -147,13 +352,11 @@ RSpec.describe SecretsManagement::SecretsManagerClient, :gitlab_secrets_manager,
     before do
       client.enable_secrets_engine(existing_mount_path, 'kv-v2')
 
-      client.create_kv_secret(
+      update_kv_secret_with_metadata(
         existing_mount_path,
         existing_secret_path,
         'somevalue',
-        {
-          environment: 'staging'
-        }
+        environment: 'staging'
       )
     end
 
@@ -184,11 +387,81 @@ RSpec.describe SecretsManagement::SecretsManagerClient, :gitlab_secrets_manager,
     end
   end
 
-  describe '#create_kv_secret' do
+  describe '#update_kv_secret' do
     let(:existing_mount_path) { 'some/test/path' }
     let(:mount_path) { existing_mount_path }
     let(:secret_path) { 'DBPASS' }
     let(:value) { 'somevalue' }
+    let(:cas) { 0 }
+
+    before do
+      client.enable_secrets_engine(existing_mount_path, 'kv-v2')
+    end
+
+    subject(:call_api) { client.update_kv_secret(mount_path, secret_path, value, cas: cas) }
+
+    context 'when the mount path exists' do
+      context 'when the given secret path does not exist' do
+        it 'creates the secret and the custom metadata' do
+          call_api
+
+          expect_kv_secret_to_have_value(mount_path, secret_path, value)
+        end
+
+        it 'returns the response of the API call' do
+          expect(call_api["data"]).to match(a_hash_including("version" => 1))
+        end
+      end
+
+      context 'when the given secret path exists' do
+        before do
+          client.update_kv_secret(mount_path, secret_path, 'someexistingvalue')
+        end
+
+        context 'and given cas is 0' do
+          it_behaves_like 'making an invalid API request'
+        end
+
+        context 'and given cas is not equal to the current version of the secret' do
+          let(:cas) { 3 }
+
+          it_behaves_like 'making an invalid API request'
+        end
+
+        shared_examples_for 'successful update' do
+          it 'updates the secret value' do
+            call_api
+
+            expect_kv_secret_to_have_value(mount_path, secret_path, value)
+          end
+        end
+
+        context 'and given cas is equal to the current version of the secret' do
+          let(:cas) { 1 }
+
+          it_behaves_like 'successful update'
+        end
+
+        context 'and cas is not given' do
+          let(:cas) { nil }
+
+          it_behaves_like 'successful update'
+        end
+      end
+    end
+
+    context 'when the mount path does not exist' do
+      let(:mount_path) { 'something/else' }
+
+      it_behaves_like 'making an invalid API request'
+    end
+  end
+
+  describe '#update_kv_secret_metadata' do
+    let(:existing_mount_path) { 'some/test/path' }
+    let(:mount_path) { existing_mount_path }
+    let(:secret_path) { 'DBPASS' }
+    let(:cas) { 0 }
 
     let(:custom_metadata) do
       {
@@ -200,24 +473,45 @@ RSpec.describe SecretsManagement::SecretsManagerClient, :gitlab_secrets_manager,
       client.enable_secrets_engine(existing_mount_path, 'kv-v2')
     end
 
-    subject(:call_api) { client.create_kv_secret(mount_path, secret_path, value, custom_metadata) }
+    subject(:call_api) { client.update_kv_secret_metadata(mount_path, secret_path, custom_metadata, metadata_cas: cas) }
 
     context 'when the mount path exists' do
       context 'when the given secret path does not exist' do
         it 'creates the secret and the custom metadata' do
           call_api
 
-          expect_kv_secret_to_have_value(mount_path, secret_path, value)
           expect_kv_secret_to_have_custom_metadata(mount_path, secret_path, custom_metadata.stringify_keys)
         end
       end
 
       context 'when the given secret path exists' do
         before do
-          client.create_kv_secret(mount_path, secret_path, 'someexistingvalue')
+          client.update_kv_secret_metadata(mount_path, secret_path, { environment: 'prod' })
         end
 
-        it_behaves_like 'making an invalid API request'
+        shared_examples_for 'updating custom metadata' do
+          it 'updates the custom metadata' do
+            call_api
+
+            expect_kv_secret_to_have_custom_metadata(mount_path, secret_path, custom_metadata.stringify_keys)
+          end
+        end
+
+        context 'and the given metadata_cas matches the current version' do
+          let(:cas) { 1 }
+
+          it_behaves_like 'updating custom metadata'
+        end
+
+        context 'and no metadata_cas is given' do
+          let(:cas) { nil }
+
+          it_behaves_like 'updating custom metadata'
+        end
+
+        context 'and the given metadata_version does not match the current version' do
+          it_behaves_like 'making an invalid API request'
+        end
       end
     end
 
@@ -264,6 +558,34 @@ RSpec.describe SecretsManagement::SecretsManagerClient, :gitlab_secrets_manager,
       expect(policy.to_openbao_attributes).to match(
         acl_policy.to_openbao_attributes
       )
+    end
+  end
+
+  describe '#list_project_policies' do
+    let(:project_id) { 123 }
+
+    context 'when no policies exist' do
+      it 'returns an empty array' do
+        result = client.list_project_policies(project_id: project_id)
+
+        expect(result).to eq([])
+      end
+    end
+
+    context 'when policies exist' do
+      before do
+        client.set_policy(SecretsManagement::AclPolicy.new("project_123/users/direct/user_123"))
+        client.set_policy(SecretsManagement::AclPolicy.new("project_123/users/direct/user_124"))
+      end
+
+      it 'returns an array of policy data' do
+        result = client.list_project_policies(project_id: project_id)
+
+        expect(result).to be_an(Array)
+        expect(result.size).to eq(2)
+        expect(result[0]['key']).to eq('project_123/users/direct/user_123')
+        expect(result[1]['key']).to eq('project_123/users/direct/user_124')
+      end
     end
   end
 
@@ -327,13 +649,11 @@ RSpec.describe SecretsManagement::SecretsManagerClient, :gitlab_secrets_manager,
     before do
       client.enable_secrets_engine(existing_mount_path, 'kv-v2')
 
-      client.create_kv_secret(
+      update_kv_secret_with_metadata(
         existing_mount_path,
         existing_secret_path,
         'somevalue',
-        {
-          environment: 'staging'
-        }
+        environment: 'staging'
       )
     end
 
@@ -360,5 +680,19 @@ RSpec.describe SecretsManagement::SecretsManagerClient, :gitlab_secrets_manager,
 
       it_behaves_like 'making an invalid API request'
     end
+  end
+
+  def update_kv_secret_with_metadata(mount_path, secret_path, value, custom_metadata)
+    client.update_kv_secret(
+      mount_path,
+      secret_path,
+      value
+    )
+
+    client.update_kv_secret_metadata(
+      mount_path,
+      secret_path,
+      custom_metadata
+    )
   end
 end

@@ -11,8 +11,8 @@ import {
   INFO,
   UNKNOWN,
   SEVERITY_COUNT_LIMIT,
-  SEVERITIES,
 } from 'ee/vulnerabilities/constants';
+import { ERROR_POLICY_NONE } from '~/lib/graphql';
 import { s__, sprintf } from '~/locale';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 
@@ -43,12 +43,6 @@ export default {
     isLoadingCounts() {
       return this.$apollo.queries.project.loading;
     },
-    severityCounts() {
-      return SEVERITIES.map((severity) => ({
-        severity,
-        count: this.counts[severity] || 0,
-      }));
-    },
     vulnerabilityCounts() {
       return this.project?.vulnerabilitySeveritiesCount || {};
     },
@@ -75,7 +69,7 @@ export default {
   apollo: {
     project: {
       query: vulnerabilityCountsQuery,
-      errorPolicy: 'none',
+      errorPolicy: ERROR_POLICY_NONE,
       variables() {
         return {
           fullPath: this.config.projectPath,
@@ -125,7 +119,7 @@ export default {
       </div>
 
       <div class="gl-pt-2 gl-text-subtle">
-        <gl-icon name="information-o" variant="subtle" />
+        <gl-icon name="information-o" variant="info" />
         {{ $options.i18n.latestTagsOnly }}
       </div>
     </div>

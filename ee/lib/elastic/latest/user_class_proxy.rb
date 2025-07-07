@@ -19,6 +19,8 @@ module Elastic
         query_hash[:query][:bool][:filter] ||= []
         query_hash[:query][:bool][:filter] += filters
 
+        query_hash = current_user_authorization_filters(query_hash, options)
+
         query_hash[:size] = 0 if options[:count_only]
         query_hash = apply_sort(query_hash, options)
 
@@ -93,6 +95,55 @@ module Elastic
             should: shoulds
           }
         }
+      end
+
+      def current_user_authorization_filters(query_hash, options)
+        user = options[:current_user]
+
+        return query_hash unless user
+        return query_hash if options[:project_id].present? || options[:group_id].present?
+        return query_hash unless options[:autocomplete]
+
+        authorized_groups = ::Search::GroupsFinder.new(user: user).execute
+        group_authorized_ids = ::Namespaces::Traversal::TrieNode.build(authorized_groups.map(&:traversal_ids)).to_a
+
+        authorized_projects = ::Search::ProjectsFinder.new(user: user).execute
+        project_authorized_traversal_ids = authorized_projects.map(&:elastic_namespace_ancestry)
+
+        return query_hash if group_authorized_ids.empty? && project_authorized_traversal_ids.empty?
+
+        filter = {
+          bool: {
+            minimum_should_match: 1,
+            should: []
+          }
+        }
+
+        unless group_authorized_ids.empty?
+          group_authorized_ids.flatten.each do |traversal_id|
+            filter[:bool][:should] << {
+              prefix: {
+                namespace_ancestry_ids: {
+                  _name: 'namespace:ancestry_filter:descendants',
+                  value: traversal_id
+                }
+              }
+            }
+          end
+        end
+
+        unless project_authorized_traversal_ids.empty?
+          filter[:bool][:should] << {
+            terms: {
+              namespace_ancestry_ids: project_authorized_traversal_ids,
+              _name: 'namespace:ancestry_filter:project_ids'
+            }
+          }
+        end
+
+        query_hash[:query][:bool][:filter] << filter
+
+        query_hash
       end
 
       # rubocop: disable CodeReuse/ActiveRecord

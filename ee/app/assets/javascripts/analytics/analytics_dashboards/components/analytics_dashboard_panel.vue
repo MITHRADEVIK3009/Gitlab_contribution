@@ -1,4 +1,5 @@
 <script>
+import { merge } from 'lodash';
 import { GlButton, GlLink, GlSprintf } from '@gitlab/ui';
 import isString from 'lodash/isString';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
@@ -6,23 +7,27 @@ import { isEmptyPanelData } from '~/vue_shared/components/customizable_dashboard
 import { VARIANT_DANGER, VARIANT_INFO, VARIANT_WARNING } from '~/alert';
 import { HTTP_STATUS_BAD_REQUEST } from '~/lib/utils/http_status';
 import { __, s__, sprintf } from '~/locale';
-import PanelsBase from '~/vue_shared/components/customizable_dashboard/panels_base.vue';
+import ExtendedDashboardPanel from '~/vue_shared/components/customizable_dashboard/extended_dashboard_panel.vue';
 import dataSources from '../data_sources';
 import { PANEL_TROUBLESHOOTING_URL } from '../constants';
 
 export default {
   name: 'AnalyticsDashboardPanel',
   components: {
-    PanelsBase,
+    ExtendedDashboardPanel,
     GlLink,
     GlSprintf,
     GlButton,
+    AreaChart: () =>
+      import('ee/analytics/analytics_dashboards/components/visualizations/area_chart.vue'),
     LineChart: () =>
       import('ee/analytics/analytics_dashboards/components/visualizations/line_chart.vue'),
     ColumnChart: () =>
       import('ee/analytics/analytics_dashboards/components/visualizations/column_chart.vue'),
     DataTable: () =>
-      import('ee/analytics/analytics_dashboards/components/visualizations/data_table.vue'),
+      import(
+        'ee/analytics/analytics_dashboards/components/visualizations/data_table/data_table.vue'
+      ),
     SingleStat: () =>
       import('ee/analytics/analytics_dashboards/components/visualizations/single_stat.vue'),
     DORAChart: () =>
@@ -39,6 +44,28 @@ export default {
       ),
     AiImpactTable: () =>
       import('ee/analytics/analytics_dashboards/components/visualizations/ai_impact_table.vue'),
+    ContributionsPushesChart: () =>
+      import(
+        'ee/analytics/analytics_dashboards/components/visualizations/contributions/contributions_pushes_chart.vue'
+      ),
+    ContributionsMergeRequestsChart: () =>
+      import(
+        'ee/analytics/analytics_dashboards/components/visualizations/contributions/contributions_merge_requests_chart.vue'
+      ),
+    ContributionsIssuesChart: () =>
+      import(
+        'ee/analytics/analytics_dashboards/components/visualizations/contributions/contributions_issues_chart.vue'
+      ),
+    ContributionsByUserTable: () =>
+      import(
+        'ee/analytics/analytics_dashboards/components/visualizations/contributions/contributions_by_user_table.vue'
+      ),
+    NamespaceMetadata: () =>
+      import('ee/analytics/analytics_dashboards/components/visualizations/namespace_metadata.vue'),
+    MergeRequestsThroughputTable: () =>
+      import(
+        'ee/analytics/analytics_dashboards/components/visualizations/merge_requests/throughput_table.vue'
+      ),
   },
   inject: [
     'namespaceId',
@@ -47,6 +74,8 @@ export default {
     'isProject',
     'rootNamespaceName',
     'rootNamespaceFullPath',
+    'dataSourceClickhouse',
+    'overviewCountsAggregationEnabled',
   ],
   props: {
     visualization: {
@@ -99,6 +128,7 @@ export default {
       ],
       currentRequestNumber: 0,
       visualizationOptionOverrides: {},
+      visualizationQueryOverrides: {},
     };
   },
   computed: {
@@ -116,9 +146,6 @@ export default {
     },
     isErrorAlert() {
       return this.alertVariant === VARIANT_DANGER;
-    },
-    showAlertPopover() {
-      return this.showAlertState && !this.dropdownOpen;
     },
     showAlertState() {
       return Boolean(this.alertMessages.length > 0 || this.alertDescription.length);
@@ -139,9 +166,12 @@ export default {
       });
     },
     visualizationOptions() {
+      return merge({}, this.visualization.options, this.visualizationOptionOverrides);
+    },
+    aggregatedQueryOverrides() {
       return {
-        ...this.visualization.options,
-        ...this.visualizationOptionOverrides,
+        ...this.queryOverrides,
+        ...this.visualizationQueryOverrides,
       };
     },
   },
@@ -150,7 +180,7 @@ export default {
       handler: 'onVisualizationChange',
       immediate: true,
     },
-    queryOverrides: 'fetchData',
+    aggregatedQueryOverrides: 'fetchData',
     filters: 'fetchData',
   },
   methods: {
@@ -161,7 +191,7 @@ export default {
     isValidAlertMessage(message) {
       return isString(message) || (isString(message.link) && isString(message.description));
     },
-    async onVisualizationChange() {
+    onVisualizationChange() {
       if (this.hasValidationErrors) {
         this.setAlerts({
           errors: this.validationErrors,
@@ -176,8 +206,11 @@ export default {
 
       this.fetchData();
     },
+    onUpdateQuery(queryOverrides) {
+      this.visualizationQueryOverrides = queryOverrides;
+    },
     async fetchData() {
-      const { queryOverrides, filters } = this;
+      const { aggregatedQueryOverrides, filters } = this;
       const { type: dataType, query } = this.visualization.data;
       this.loading = true;
       this.clearAlerts();
@@ -193,7 +226,7 @@ export default {
           namespace: this.namespace,
           isProject: this.isProject,
           query,
-          queryOverrides,
+          queryOverrides: aggregatedQueryOverrides,
           visualizationType: this.visualization.type,
           visualizationOptions: this.visualization.options,
           setAlerts: this.setAlerts,
@@ -206,6 +239,8 @@ export default {
           setVisualizationOverrides: ({ visualizationOptionOverrides = {} }) => {
             this.visualizationOptionOverrides = visualizationOptionOverrides;
           },
+          dataSourceClickhouse: this.dataSourceClickhouse,
+          overviewCountsAggregationEnabled: this.overviewCountsAggregationEnabled,
         });
 
         if (this.currentRequestNumber === requestNumber) {
@@ -273,7 +308,7 @@ export default {
 </script>
 
 <template>
-  <panels-base
+  <extended-dashboard-panel
     :title="panelTitle"
     :tooltip="tooltip"
     :loading="loading"
@@ -301,6 +336,7 @@ export default {
         :options="visualizationOptions"
         @set-alerts="setAlerts"
         @showTooltip="handleShowTooltip"
+        @updateQuery="onUpdateQuery"
       />
     </template>
 
@@ -326,5 +362,5 @@ export default {
         __('Retry')
       }}</gl-button>
     </template>
-  </panels-base>
+  </extended-dashboard-panel>
 </template>

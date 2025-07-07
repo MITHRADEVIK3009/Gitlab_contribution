@@ -5,9 +5,12 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 title: 'Tutorial: Set up a project for issue triage'
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 <!-- vale gitlab_base.FutureTense = NO -->
 
@@ -44,7 +47,7 @@ If you already have a project you're working in, proceed to
 
 To create a blank project:
 
-1. On the left sidebar, at the top, select **Create new** (**{plus}**) and **New project/repository**.
+1. On the left sidebar, at the top, select **Create new** ({{< icon name="plus" >}}) and **New project/repository**.
 1. Select **Create blank project**.
 1. Enter the project details.
    - For **Project name**, enter `Issue triage tutorial`.
@@ -76,17 +79,20 @@ For inspiration, see how we define these at GitLab:
 
 After you agree on all the criteria, write it all down somewhere your team mates can always access.
 
-For example, add it to a [wiki](../../user/project/wiki/index.md) in your project, or your company
-handbook published with [GitLab Pages](../../user/project/pages/index.md).
+For example, add it to a [wiki](../../user/project/wiki/_index.md) in your project, or your company
+handbook published with [GitLab Pages](../../user/project/pages/_index.md).
 
 <!-- Idea for expanding this tutorial:
-     Add steps for [creating a wiki page](../../user/project/wiki/index.md#create-a-new-wiki-page). -->
+     Add steps for [creating a wiki page](../../user/project/wiki/_index.md#create-a-new-wiki-page). -->
 
 ## Create scoped labels
 
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 Next, you'll create labels to add to issues to categorize them.
 
@@ -102,10 +108,13 @@ used together.
 For example, if you add the `type::feature` label to an issue that already has `type::bug`, the
 previous one is removed.
 
-NOTE:
+{{< alert type="note" >}}
+
 Scoped labels are available in the Premium and Ultimate tier.
 If you're on the Free tier, you can use regular labels instead.
 However, they aren't mutually exclusive.
+
+{{< /alert >}}
 
 To create each label:
 
@@ -141,14 +150,14 @@ To learn what happens when you sort by priority or label priority, see
 
 To prioritize a label:
 
-1. On the Labels page, next to a label you want to prioritize, select the star (**{star-o}**).
+1. On the Labels page, next to a label you want to prioritize, select the star ({{< icon name="star-o" >}}).
    This label now appears at the top of the label list, under **Prioritized labels**.
 1. To change the relative priority of these labels, drag them up and down the list.
    The labels higher in the list get higher priority.
 1. Prioritize all the labels you created previously.
    Make sure that labels of higher priority and severity are higher on the list than the lower values.
 
-![List of priority labels](img/priority_labels_v16_3.png)
+![List of eleven prioritized scoped labels](img/priority_labels_v16_3.png)
 
 ## Create an issue triage board
 
@@ -185,7 +194,7 @@ You can create issues for bugs as you find them (hopefully not too many!).
 
 To create an issue from your **Issue triage (by severity)** board:
 
-1. On the **Open** list, select **Create new issue** (**{plus}**).
+1. On the **Open** list, select **Create new issue** ({{< icon name="plus" >}}).
    The **Open** list shows issues that don't fit any other board list.
 
    If you already know which severity label your issue should have, you can create it directly from that label list.
@@ -212,7 +221,7 @@ Your first triage issue board is ready!
 Try it out by dragging some issues from the **Open** list to one of the label lists to add one of
 the severity labels.
 
-![Triage issue board with example issues](img/triage_board_v16_3.png)
+![Issue board with unlabeled issues and prioritized "severity" labels for labeling issues](img/triage_board_v16_3.png)
 
 ## Next steps
 
@@ -233,7 +242,7 @@ Next, you can:
 - Create policies that help automate issue triage in a project with the [`gitlab-triage` gem](https://gitlab.com/gitlab-org/ruby/gems/gitlab-triage).
   Generate summary reports with heatmaps like the following:
 
-  ![Example triage report heatmap](img/triage_report_v16_3.png)
+  ![Diagonal heatmap for issues with "priority" and "severity" labels](img/triage_report_v16_3.png)
 
 To learn more about issue triage at GitLab, see [Issue Triage](https://handbook.gitlab.com/handbook/engineering/infrastructure/engineering-productivity/issue-triage/)
 and [Triage Operations](https://handbook.gitlab.com/handbook/engineering/infrastructure/engineering-productivity/triage-operations/).

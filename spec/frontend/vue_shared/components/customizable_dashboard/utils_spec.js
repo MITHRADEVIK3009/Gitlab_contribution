@@ -5,6 +5,7 @@ import {
   getVisualizationCategory,
   parsePanelToGridItem,
   createNewVisualizationPanel,
+  dashboardConfigValidator,
 } from '~/vue_shared/components/customizable_dashboard/utils';
 
 import {
@@ -74,6 +75,7 @@ describe('availableVisualizationsValidator', () => {
 describe('getDashboardConfig', () => {
   it('maps dashboard to expected value', () => {
     const result = getDashboardConfig(dashboard);
+    const visualization = createVisualization();
 
     expect(result).toMatchObject({
       id: 'analytics_overview',
@@ -86,7 +88,7 @@ describe('getDashboardConfig', () => {
           },
           queryOverrides: {},
           title: 'Test A',
-          visualization: 'test_visualization',
+          visualization,
         },
         {
           gridAttributes: {
@@ -97,7 +99,7 @@ describe('getDashboardConfig', () => {
             limit: 200,
           },
           title: 'Test B',
-          visualization: 'test_visualization',
+          visualization,
         },
       ],
       title: 'Analytics Overview',
@@ -150,5 +152,29 @@ describe('parsePanelToGridItem', () => {
     local.id = undefined;
 
     expect(Object.keys(parsePanelToGridItem(local))).not.toContain('id');
+  });
+});
+
+describe('dashboardConfigValidator', () => {
+  const dashboardNoTitle = { ...dashboard, title: undefined };
+  const dashboardNoDesc = { ...dashboard, description: undefined };
+  const dashboardNoPanel = { ...dashboard, panels: undefined };
+  const dashboardNoPanelId = { ...dashboard, panels: [{ ...mockPanel, id: undefined }] };
+  const dashboardNoPanelGridAttrs = {
+    ...dashboard,
+    panels: [{ ...mockPanel, gridAttributes: undefined }],
+  };
+
+  it.each`
+    scenario                       | config                       | expected
+    ${'dashboard'}                 | ${dashboard}                 | ${true}
+    ${'dashboardNoTitle'}          | ${dashboardNoTitle}          | ${true}
+    ${'dashboardNoDesc'}           | ${dashboardNoDesc}           | ${true}
+    ${'dashboardNoPanel'}          | ${dashboardNoPanel}          | ${true}
+    ${'dashboardNoPanelId'}        | ${dashboardNoPanelId}        | ${false}
+    ${'dashboardNoPanelGridAttrs'} | ${dashboardNoPanelGridAttrs} | ${false}
+  `('returns $expected when config is $scenario', ({ config, scopeSlots, expected }) => {
+    const result = dashboardConfigValidator(config, scopeSlots);
+    expect(result).toBe(expected);
   });
 });

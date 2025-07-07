@@ -61,12 +61,13 @@ export default {
       };
     },
     docsPath() {
-      return helpPagePath('user/application_security/dast/on-demand_scan', {
+      return helpPagePath('user/application_security/dast/profiles', {
         anchor: 'revoke-a-site-profiles-validation-status',
       });
     },
   },
   methods: {
+    // eslint-disable-next-line vue/no-unused-properties -- show() is a part of the parent component
     show() {
       this.$refs.modal.show();
       this.hasErrors = false;

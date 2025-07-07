@@ -9,7 +9,7 @@ RSpec.describe GitlabSubscriptions::Trials::DuoProController, :saas, :unlimited_
   let_it_be(:another_free_group) { create(:group, owners: user) }
   let_it_be(:another_premium_group) { create(:group_with_plan, plan: :premium_plan, developers: user) }
   let_it_be(:ineligible_paid_group) { create(:group_with_plan, plan: :ultimate_plan, owners: user) }
-  let_it_be(:add_on) { create(:gitlab_subscription_add_on, :gitlab_duo_pro) }
+  let_it_be(:add_on) { create(:gitlab_subscription_add_on, :duo_pro) }
 
   let(:subscriptions_trials_saas_feature) { true }
 
@@ -48,40 +48,6 @@ RSpec.describe GitlabSubscriptions::Trials::DuoProController, :saas, :unlimited_
     it { is_expected.to have_gitlab_http_status(:forbidden) }
   end
 
-  shared_examples 'group_name assignment' do
-    context 'when there is only one eligible namespace' do
-      it 'assigns the group_name to the eligible group name' do
-        request
-
-        expect(assigns(:group_name)).to eq(group_for_trial.name)
-      end
-    end
-
-    context 'when there are multiple eligible namespaces' do
-      before_all do
-        create(:group_with_plan, plan: :premium_plan, owners: user)
-      end
-
-      context 'when namespace_id is provided' do
-        it 'assigns the group_name provided from params' do
-          request
-
-          expect(assigns(:group_name)).to eq(group_for_trial.name)
-        end
-      end
-
-      context 'when namespace_id is not provided' do
-        let(:namespace_id) { {} }
-
-        it 'assigns the group_name to nil' do
-          request
-
-          expect(assigns(:group_name)).to be_nil
-        end
-      end
-    end
-  end
-
   describe 'GET new' do
     let(:group_for_trial) { group }
     let(:namespace_id) { { namespace_id: group_for_trial.id } }
@@ -102,10 +68,6 @@ RSpec.describe GitlabSubscriptions::Trials::DuoProController, :saas, :unlimited_
       end
 
       it { is_expected.to render_lead_form }
-
-      it_behaves_like 'group_name assignment' do
-        let(:request) { get_new }
-      end
 
       context 'with tracking page render' do
         it_behaves_like 'internal event tracking' do
@@ -154,13 +116,11 @@ RSpec.describe GitlabSubscriptions::Trials::DuoProController, :saas, :unlimited_
     let(:lead_params) do
       {
         company_name: '_company_name_',
-        company_size: '1-99',
         first_name: '_first_name_',
         last_name: '_last_name_',
         phone_number: '123',
         country: '_country_',
-        state: '_state_',
-        website_url: '_website_url_'
+        state: '_state_'
       }.with_indifferent_access
     end
 
@@ -241,10 +201,6 @@ RSpec.describe GitlabSubscriptions::Trials::DuoProController, :saas, :unlimited_
           let(:failure_reason) { :lead_failed }
 
           it { is_expected.to have_gitlab_http_status(:ok).and render_lead_form }
-
-          it_behaves_like 'group_name assignment' do
-            let(:request) { post_create }
-          end
         end
 
         context 'when lead creation is successful, but we need to select a namespace next to apply trial' do
@@ -268,7 +224,7 @@ RSpec.describe GitlabSubscriptions::Trials::DuoProController, :saas, :unlimited_
           it 'renders the select namespace form again with trial creation errors only' do
             expect(post_create).to render_select_namespace_duo
 
-            expect(response.body).to include(_('your GitLab Duo Pro trial could not be created'))
+            expect(response.body).to include(_('your trial could not be created'))
           end
         end
 

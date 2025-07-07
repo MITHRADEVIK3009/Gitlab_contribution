@@ -61,6 +61,13 @@ RSpec.describe MergeRequests::UpdateService, :mailer, feature_category: :code_re
       described_class.new(project: project, current_user: current_user, params: opts).execute(merge_request)
     end
 
+    it 'publishes updated event' do
+      expect { update_merge_request(title: 'New title') }
+        .to publish_event(::MergeRequests::UpdatedEvent).with(
+          merge_request_id: merge_request.id
+        )
+    end
+
     context 'when code owners changes' do
       let(:code_owner) { create(:user) }
 
@@ -279,6 +286,14 @@ RSpec.describe MergeRequests::UpdateService, :mailer, feature_category: :code_re
 
         it_behaves_like 'reset all approvals'
       end
+
+      it_behaves_like 'audits security policy branch bypass' do
+        before do
+          merge_request.update!(target_branch: 'master')
+        end
+
+        let(:execute) { update_merge_request(target_branch: 'main') }
+      end
     end
 
     context 'updating blocking merge requests' do
@@ -418,7 +433,7 @@ RSpec.describe MergeRequests::UpdateService, :mailer, feature_category: :code_re
       it 'updates the tracking when user ids are valid' do
         expect(Gitlab::UsageDataCounters::MergeRequestActivityUniqueCounter)
           .to receive(:track_users_review_requested)
-          .with(users: [user, user2])
+          .with(users: match_array([user, user2]))
 
         update_merge_request(reviewer_ids: [user.id, user2.id])
       end
@@ -434,10 +449,21 @@ RSpec.describe MergeRequests::UpdateService, :mailer, feature_category: :code_re
       end
 
       context 'when assigning Duo Code Review bot as a reviewer' do
+        before do
+          allow(merge_request.merge_request_diff).to receive_messages(
+            persisted?: persisted,
+            empty?: empty
+          )
+
+          allow(merge_request).to receive(:ai_review_merge_request_allowed?)
+            .with(current_user)
+            .and_return(ai_review_allowed)
+        end
+
         context 'when AI review feature is not allowed' do
-          before do
-            allow(merge_request).to receive(:ai_review_merge_request_allowed?).with(current_user).and_return(false)
-          end
+          let(:ai_review_allowed) { false }
+          let(:persisted) { true }
+          let(:empty) { false }
 
           it 'does not call ::Llm::ReviewMergeRequestService' do
             expect(Llm::ReviewMergeRequestService).not_to receive(:new)
@@ -447,16 +473,39 @@ RSpec.describe MergeRequests::UpdateService, :mailer, feature_category: :code_re
         end
 
         context 'when AI review feature is allowed' do
-          before do
-            allow(merge_request).to receive(:ai_review_merge_request_allowed?).with(current_user).and_return(true)
+          let(:ai_review_allowed) { true }
+          let(:empty) { false }
+
+          context 'when the merge_request_diff is not persisted yet' do
+            let(:persisted) { false }
+
+            it 'does not call ::Llm::ReviewMergeRequestService' do
+              expect(Llm::ReviewMergeRequestService).not_to receive(:new)
+
+              update_merge_request(reviewer_ids: [::Users::Internal.duo_code_review_bot.id])
+            end
           end
 
-          it 'does not call ::Llm::ReviewMergeRequestService' do
-            expect_next_instance_of(Llm::ReviewMergeRequestService, current_user, merge_request) do |svc|
-              expect(svc).to receive(:execute)
+          context 'when the merge_request_diff is persisted' do
+            let(:persisted) { true }
+
+            it 'calls ::Llm::ReviewMergeRequestService' do
+              expect_next_instance_of(Llm::ReviewMergeRequestService, current_user, merge_request) do |svc|
+                expect(svc).to receive(:execute)
+              end
+
+              update_merge_request(reviewer_ids: [::Users::Internal.duo_code_review_bot.id])
             end
 
-            update_merge_request(reviewer_ids: [::Users::Internal.duo_code_review_bot.id])
+            context 'when merge_request_diff is empty' do
+              let(:empty) { true }
+
+              it 'does not call ::Llm::ReviewMergeRequestService' do
+                expect(Llm::ReviewMergeRequestService).not_to receive(:new)
+
+                update_merge_request(reviewer_ids: [::Users::Internal.duo_code_review_bot.id])
+              end
+            end
           end
         end
       end
@@ -613,57 +662,288 @@ RSpec.describe MergeRequests::UpdateService, :mailer, feature_category: :code_re
       end
     end
 
-    describe 'JiraTitleDescriptionUpdateEvent' do
+    describe 'AutoMerge::TitleDescriptionUpdateEvent' do
       let(:has_jira_key) { true }
+      let(:auto_merge_enabled) { true }
+      let(:title_regex) { nil }
+      let(:description) { title_regex }
 
       before do
         allow(merge_request).to receive(:has_jira_issue_keys?).and_return(has_jira_key)
+        merge_request.update!(auto_merge_enabled: true, merge_user: user) if auto_merge_enabled
+        project.update!(merge_request_title_regex_description: description, merge_request_title_regex: title_regex)
       end
 
       context 'when the description changes' do
-        context 'when the description or title has a jira key' do
-          it 'publishes a JiraTitleDescriptionUpdateEvent' do
-            expected_data = {
-              current_user_id: user.id,
-              merge_request_id: merge_request.id
-            }
+        let(:update_params) { { description: 'New description' } }
 
-            expect do
-              update_merge_request(description: 'New description')
-            end.to publish_event(MergeRequests::JiraTitleDescriptionUpdateEvent).with(expected_data)
+        context 'when the MR has a jira key' do
+          it_behaves_like 'it publishes the AutoMerge::TitleDescriptionUpdateEvent once'
+
+          context 'when auto merge is not enabled' do
+            let(:auto_merge_enabled) { false }
+
+            it_behaves_like 'it does not publish the AutoMerge::TitleDescriptionUpdateEvent'
           end
         end
 
         context 'when the description or title does not have a jira key' do
           let(:has_jira_key) { false }
 
-          it 'does not publish a JiraTitleDescriptionUpdateEvent' do
-            expect do
-              update_merge_request(description: 'New description')
-            end.not_to publish_event(MergeRequests::JiraTitleDescriptionUpdateEvent)
-          end
+          it_behaves_like 'it does not publish the AutoMerge::TitleDescriptionUpdateEvent'
         end
       end
 
       context 'when the title changes' do
-        it 'publishes a JiraTitleDescriptionUpdateEvent' do
-          expected_data = {
-            current_user_id: user.id,
-            merge_request_id: merge_request.id
-          }
+        let(:update_params) { { title: 'New title' } }
 
-          expect do
-            update_merge_request(title: 'New title')
-          end.to publish_event(MergeRequests::JiraTitleDescriptionUpdateEvent).with(expected_data)
+        context 'when the MR has a jira key' do
+          context 'when project has no required regex' do
+            let(:title_regex) { nil }
+
+            it_behaves_like 'it publishes the AutoMerge::TitleDescriptionUpdateEvent once'
+
+            context 'when auto merge is not enabled' do
+              let(:auto_merge_enabled) { false }
+
+              it_behaves_like 'it does not publish the AutoMerge::TitleDescriptionUpdateEvent'
+            end
+          end
+
+          context 'when project has a required regex' do
+            let(:title_regex) { 'test' }
+
+            it_behaves_like 'it publishes the AutoMerge::TitleDescriptionUpdateEvent once'
+          end
         end
 
-        context 'when the description or title does not have a jira key' do
+        context 'when the MR does not have a jira key' do
           let(:has_jira_key) { false }
 
-          it 'does not publish a JiraTitleDescriptionUpdateEvent' do
-            expect do
-              update_merge_request(description: 'New description')
-            end.not_to publish_event(MergeRequests::JiraTitleDescriptionUpdateEvent)
+          context 'when the project has no required regex' do
+            let(:title_regex) { nil }
+
+            it_behaves_like 'it does not publish the AutoMerge::TitleDescriptionUpdateEvent'
+          end
+
+          context 'when project has a required regex' do
+            let(:title_regex) { 'test' }
+
+            context 'when merge_request_title_regex ff is off' do
+              before do
+                stub_feature_flags(merge_request_title_regex: false)
+              end
+
+              it_behaves_like 'it does not publish the AutoMerge::TitleDescriptionUpdateEvent'
+            end
+
+            it_behaves_like 'it publishes the AutoMerge::TitleDescriptionUpdateEvent once'
+
+            context 'when auto merge is not enabled' do
+              let(:auto_merge_enabled) { false }
+
+              it_behaves_like 'it does not publish the AutoMerge::TitleDescriptionUpdateEvent'
+            end
+          end
+        end
+      end
+    end
+
+    describe 'Automatic Duo Code Review' do
+      let(:ai_review_allowed) { true }
+      let(:auto_duo_code_review) { true }
+      let(:duo_enabled_project_setting) { true }
+      let(:duo) { ::Users::Internal.duo_code_review_bot }
+      let(:old_title) { 'Draft: Awesome merge_request' }
+      let(:duo_add_on) { create(:gitlab_subscription_add_on, :duo_enterprise) }
+
+      let(:merge_request) do
+        create(
+          :merge_request,
+          :simple,
+          title: old_title,
+          description: "This is great",
+          source_project: project,
+          author: create(:user)
+        )
+      end
+
+      before do
+        allow(project).to receive(:auto_duo_code_review_enabled).and_return(auto_duo_code_review)
+        allow(project.project_setting).to receive(:duo_features_enabled?).and_return(duo_enabled_project_setting)
+
+        create(:gitlab_subscription_add_on_purchase,
+          namespace: project.namespace,
+          add_on: duo_add_on)
+
+        allow(merge_request).to receive(:ai_review_merge_request_allowed?)
+          .with(user)
+          .and_return(ai_review_allowed)
+      end
+
+      context 'when it became ready by wip_event the MR title changes' do
+        # wip_event can be set either via UI or /ready quickaction
+        let(:opts) { { wip_event: 'ready' } }
+
+        it 'adds Duo as a reviewer' do
+          update_merge_request(opts)
+
+          expect(merge_request.reviewers).to eq [duo]
+        end
+      end
+
+      context 'when it becomes ready by title change' do
+        let(:opts) { { title: 'Awesome merge_request' } }
+
+        it 'adds Duo as a reviewer' do
+          update_merge_request(opts)
+
+          expect(merge_request.reviewers).to eq [duo]
+        end
+
+        context 'when another reviewer exists' do
+          before do
+            merge_request.reviewers = [user]
+          end
+
+          it 'adds Duo as a reviewer' do
+            update_merge_request(opts)
+
+            expect(merge_request.reviewers).to match_array [user, duo]
+          end
+        end
+
+        context 'when Duo Code Review feature is not allowed' do
+          let(:ai_review_allowed) { false }
+
+          it 'does not add Duo as a reviewer' do
+            update_merge_request(opts)
+
+            expect(merge_request.reviewers).to be_empty
+          end
+        end
+
+        context 'when Auto Duo Code Review project setting is disabled' do
+          let(:auto_duo_code_review) { false }
+
+          it 'does not add Duo as a reviewer' do
+            update_merge_request(opts)
+
+            expect(merge_request.reviewers).to be_empty
+          end
+        end
+      end
+
+      context 'when project setting disable duo' do
+        let(:duo_enabled_project_setting) { false }
+
+        it 'does not add Duo as a reviewer' do
+          update_merge_request({ title: 'Awesome merge_request' })
+
+          expect(merge_request.reviewers).to be_empty
+        end
+      end
+
+      context 'duo enterprise add on expired' do
+        before do
+          project.namespace.subscription_add_on_purchases.for_duo_enterprise.update!(expires_on: 1.day.ago)
+        end
+
+        it 'does not add Duo as a reviewer' do
+          update_merge_request({ title: 'Awesome merge_request' })
+
+          expect(merge_request.reviewers).to be_empty
+        end
+      end
+
+      context 'when it becomes draft' do
+        let(:old_title) { 'Awesome merge_request' }
+        let(:opts) { { title: 'Draft: Awesome merge_request' } }
+
+        it 'does not add Duo as a reviewer' do
+          update_merge_request(opts)
+
+          expect(merge_request.reviewers).to be_empty
+        end
+      end
+
+      context 'when title is not being changed' do
+        let(:opts) { { description: 'This is awesome' } }
+
+        it 'does not add Duo as a reviewer' do
+          update_merge_request(opts)
+
+          expect(merge_request.reviewers).to be_empty
+        end
+      end
+    end
+
+    describe 'when v2_approval_rules flag is enabled' do
+      let!(:existing_v1_any_rule) { create(:any_approver_rule, merge_request: merge_request) }
+      let!(:existing_v1_rule) { create(:approval_merge_request_rule, merge_request: merge_request, name: 'rule 1') }
+      let!(:existing_v2_any_rule) do
+        create(
+          :merge_requests_approval_rule,
+          merge_request: merge_request,
+          origin: :merge_request,
+          project_id: project.id,
+          rule_type: :any_approver
+        )
+      end
+
+      let!(:existing_v2_rule) do
+        create(
+          :merge_requests_approval_rule,
+          merge_request: merge_request,
+          origin: :merge_request,
+          project_id: project.id,
+          name: 'rule 1')
+      end
+
+      let(:v1_rules) { merge_request.reload.approval_rules }
+      let(:v2_rules) { merge_request.reload.v2_approval_rules }
+
+      let(:opts) { { approval_rules_attributes: approval_rules_attributes } }
+      let(:execute) { update_merge_request(opts) }
+
+      before do
+        stub_feature_flags(v2_approval_rules: true)
+      end
+
+      context 'when approval rules can be overridden' do
+        before do
+          merge_request.project.update!(disable_overriding_approvers_per_merge_request: false)
+        end
+
+        context 'approval_rules_attributes _destroy param is set' do
+          let(:approval_rules_attributes) { [id: existing_v2_rule.id, _destroy: 1] }
+
+          it 'deletes existing v1 and v2 approval rules' do
+            expect { execute }.to change { v1_rules.count }.from(2).to(1).and change { v2_rules.count }.from(2).to(1)
+          end
+        end
+
+        context 'new approval_rules_attribute is provided' do
+          let(:approval_rules_attributes) { [{ name: 'New Rule', approvals_required: 1 }] }
+
+          it 'creates a new v1 and v2 rule' do
+            execute
+
+            expect(v1_rules.size).to eq(3)
+            expect(v2_rules.size).to eq(3)
+            expect(v1_rules.last.name).to eq('New Rule')
+            expect(v2_rules.last.name).to eq('New Rule')
+          end
+        end
+
+        context 'approval_rule name updated' do
+          let(:approval_rules_attributes) { [{ id: existing_v2_rule.id, name: "updated name" }] }
+
+          it 'updates the name of the v1 and v2 rule' do
+            execute
+
+            expect(existing_v1_rule.reload.name).to eq('updated name')
+            expect(existing_v2_rule.reload.name).to eq('updated name')
           end
         end
       end

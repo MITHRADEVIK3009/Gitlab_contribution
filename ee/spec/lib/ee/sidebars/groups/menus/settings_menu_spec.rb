@@ -31,18 +31,11 @@ RSpec.describe Sidebars::Groups::Menus::SettingsMenu, feature_category: :navigat
         let(:item_id) { :service_accounts }
 
         before do
+          stub_ee_application_setting(allow_top_level_group_owners_to_create_service_accounts: true)
           stub_licensed_features(service_accounts: true)
         end
 
         it { is_expected.to be_present }
-
-        context 'when `service_accounts_crud` feature flag is disabled' do
-          before do
-            stub_feature_flags(service_accounts_crud: false)
-          end
-
-          it { is_expected.not_to be_present }
-        end
 
         context 'when it is not a root group' do
           let_it_be_with_refind(:subgroup) do
@@ -345,27 +338,25 @@ RSpec.describe Sidebars::Groups::Menus::SettingsMenu, feature_category: :navigat
           it { is_expected.not_to be_present }
         end
       end
+    end
+
+    context 'for maintainer user' do
+      let(:user) { maintainer }
+
+      subject { menu.renderable_items.find { |e| e.item_id == item_id } }
 
       describe 'Issues menu item' do
-        let(:item_id) { :group_work_items }
+        let(:item_id) { :group_work_items_settings }
         let(:custom_fields_licensed) { true }
-        let(:feature_flag_enabled) { true }
 
         before do
           stub_licensed_features(custom_fields: custom_fields_licensed)
-          stub_feature_flags(custom_fields_feature: feature_flag_enabled)
         end
 
         it { is_expected.to be_present }
 
         context 'when custom_fields is not licensed' do
           let(:custom_fields_licensed) { false }
-
-          it { is_expected.not_to be_present }
-        end
-
-        context 'when feature flag is disabled' do
-          let(:feature_flag_enabled) { false }
 
           it { is_expected.not_to be_present }
         end
@@ -446,6 +437,7 @@ RSpec.describe Sidebars::Groups::Menus::SettingsMenu, feature_category: :navigat
         :manage_merge_request_settings | 'General'
         :remove_group                  | 'General'
         :admin_integrations            | 'Integrations'
+        :admin_web_hook                | 'Webhooks'
       end
 
       with_them do

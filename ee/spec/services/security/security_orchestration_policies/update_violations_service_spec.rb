@@ -3,7 +3,7 @@
 require 'spec_helper'
 
 RSpec.describe Security::SecurityOrchestrationPolicies::UpdateViolationsService, feature_category: :security_policy_management do
-  let(:service) { described_class.new(merge_request, :scan_finding) }
+  let(:service) { described_class.new(merge_request) }
   let_it_be(:project) { create(:project) }
   let_it_be(:merge_request, reload: true) do
     create(:merge_request, source_project: project, target_project: project)
@@ -77,7 +77,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::UpdateViolationsService,
       end
 
       it 'stores the correct status' do
-        service.add_violation(policy_b, { uuid: { newly_detected: [123] } })
+        service.add_violation(policy_b, :scan_finding, { uuid: { newly_detected: [123] } })
         service.execute
 
         expect(last_violation.status).to eq('failed')
@@ -85,7 +85,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::UpdateViolationsService,
       end
 
       it 'can persist violation data' do
-        service.add_violation(policy_b, { uuid: { newly_detected: [123] } })
+        service.add_violation(policy_b, :scan_finding, { uuid: { newly_detected: [123] } })
         service.execute
 
         expect(last_violation.violation_data)
@@ -112,7 +112,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::UpdateViolationsService,
 
     context 'with pre-existing violations' do
       before do
-        service.add_violation(policy_a, { uuids: { newly_detected: [123] } })
+        service.add_violation(policy_a, :scan_finding, { uuids: { newly_detected: [123] } })
         service.execute
       end
 
@@ -197,11 +197,120 @@ RSpec.describe Security::SecurityOrchestrationPolicies::UpdateViolationsService,
         expect { service.execute }.not_to publish_event(MergeRequests::ViolationsUpdatedEvent)
       end
     end
+
+    describe 'policy_violations_detected audit event' do
+      shared_examples 'not enqueuing the PolicyViolationsDetectedAuditEventWorker' do
+        it 'does not enqueue MergeRequests::PolicyViolationsDetectedAuditEventWorker' do
+          expect(::MergeRequests::PolicyViolationsDetectedAuditEventWorker).not_to receive(:perform_async)
+
+          service.execute
+        end
+      end
+
+      context 'when there are policy violations' do
+        before do
+          service.add([policy_a], [])
+          service.execute
+        end
+
+        it 'enqueues MergeRequests::PolicyViolationsDetectedAuditEventWorker' do
+          expect(::MergeRequests::PolicyViolationsDetectedAuditEventWorker).to receive(:perform_async).with(
+            merge_request.id
+          )
+
+          service.execute
+        end
+      end
+
+      context "when there are running violations" do
+        let_it_be(:running_violation) do
+          create(:scan_result_policy_violation, :running, scan_result_policy_read: policy_a,
+            merge_request: merge_request)
+        end
+
+        let_it_be(:failed_violation) do
+          create(:scan_result_policy_violation, :failed, scan_result_policy_read: policy_b,
+            merge_request: merge_request)
+        end
+
+        it_behaves_like 'not enqueuing the PolicyViolationsDetectedAuditEventWorker'
+      end
+
+      context "when there are no violations" do
+        it_behaves_like 'not enqueuing the PolicyViolationsDetectedAuditEventWorker'
+      end
+
+      context 'when feature flag is disabled' do
+        before do
+          stub_feature_flags(collect_security_policy_violations_detected_audit_events: false)
+        end
+
+        it_behaves_like 'not enqueuing the PolicyViolationsDetectedAuditEventWorker'
+      end
+    end
+
+    describe 'policy_violations_resolved audit event' do
+      shared_examples 'not enqueuing the PolicyViolationsResolvedAuditEventWorker' do
+        it 'does not enqueue MergeRequests::PolicyViolationsResolvedAuditEventWorker' do
+          expect(::MergeRequests::PolicyViolationsResolvedAuditEventWorker).not_to receive(:perform_async)
+
+          service.execute
+        end
+      end
+
+      context 'when violations with data are removed' do
+        let_it_be(:existing_violation) do
+          create(:scan_result_policy_violation, :failed, merge_request: merge_request, project: project,
+            scan_result_policy_read: policy_a, violation_data: { any_merge_request: { commits: true } })
+        end
+
+        before do
+          service.remove_violation(policy_a)
+        end
+
+        context 'when there are no other existing violations' do
+          it 'enqueues MergeRequests::PolicyViolationsResolvedAuditEventWorker' do
+            expect(::MergeRequests::PolicyViolationsResolvedAuditEventWorker).to receive(:perform_async).with(
+              merge_request.id
+            )
+
+            service.execute
+          end
+        end
+
+        context 'when there are other existing violations' do
+          before do
+            service.add([policy_b], [])
+          end
+
+          it_behaves_like 'not enqueuing the PolicyViolationsResolvedAuditEventWorker'
+        end
+
+        context 'when the feature flag is disabled' do
+          before do
+            stub_feature_flags(collect_security_policy_violations_resolved_audit_events: false)
+          end
+
+          it_behaves_like 'not enqueuing the PolicyViolationsResolvedAuditEventWorker'
+        end
+      end
+
+      context 'when violations without data are removed' do
+        before do
+          create(:scan_result_policy_violation, :running, merge_request: merge_request, project: project,
+            scan_result_policy_read: policy_a, violation_data: nil)
+
+          service.remove_violation(policy_a)
+        end
+
+        it_behaves_like 'not enqueuing the PolicyViolationsResolvedAuditEventWorker'
+      end
+    end
   end
 
   describe '#add_violation' do
     subject(:violation_data) do
-      service.add_violation(policy_a, data, context: context)
+      service.add_violation(policy_a, :scan_finding, data, context: context)
       service.violation_data[policy_a.id]
     end
 
@@ -214,7 +323,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::UpdateViolationsService,
     end
 
     it 'stores the correct status' do
-      service.add_violation(policy_a, data, context: context)
+      service.add_violation(policy_a, :scan_finding, data, context: context)
       service.execute
 
       expect(last_violation.status).to eq('failed')
@@ -227,7 +336,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::UpdateViolationsService,
       end
 
       it 'persists the violation as failed', :aggregate_failures do
-        service.add_violation(policy_a, data, context: context)
+        service.add_violation(policy_a, :scan_finding, data, context: context)
         service.execute
 
         expect(last_violation.status).to eq('failed')
@@ -236,7 +345,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::UpdateViolationsService,
 
     context 'when other data is present' do
       before do
-        service.add_violation(policy_a, { uuid: { previously_existing: [456] } })
+        service.add_violation(policy_a, :scan_finding, { uuid: { previously_existing: [456] } })
       end
 
       it 'merges the data for report_type' do
@@ -331,6 +440,50 @@ RSpec.describe Security::SecurityOrchestrationPolicies::UpdateViolationsService,
         expect(violation_data)
           .to eq({ errors: [{ error: 'SCAN_REMOVED' }],
                    context: { pipeline_ids: [1999], target_pipeline_ids: [2000] } })
+      end
+    end
+  end
+
+  describe '#skip' do
+    it 'adds a specific error into violation data and persists the violation as skipped', :aggregate_failures do
+      service.skip(policy_a)
+      service.execute
+
+      expect(violated_policies).to contain_exactly(policy_a)
+      expect(last_violation).to be_skipped
+      expect(last_violation.violation_data).to match(
+        { 'errors' => [{ 'error' => 'EVALUATION_SKIPPED' }] }
+      )
+    end
+
+    context 'when policy is fail-open' do
+      before do
+        policy_a.update!(fallback_behavior: { fail: 'open' })
+      end
+
+      it 'persists the violation as warning', :aggregate_failures do
+        service.skip(policy_a)
+        service.execute
+
+        expect(violated_policies).to contain_exactly(policy_a)
+        expect(last_violation).to be_warn
+        expect(last_violation.violation_data).to match(
+          { 'errors' => [{ 'error' => 'EVALUATION_SKIPPED' }] }
+        )
+      end
+    end
+
+    context 'when other error is present for a skipped policy' do
+      it 'merges the errors and persists it as failed', :aggregate_failures do
+        service.skip(policy_a)
+        service.add_error(policy_a, :artifacts_missing)
+        service.execute
+
+        expect(violated_policies).to contain_exactly(policy_a)
+        expect(last_violation).to be_failed
+        expect(last_violation.violation_data).to match(
+          { 'errors' => array_including({ 'error' => 'ARTIFACTS_MISSING' }, { 'error' => 'EVALUATION_SKIPPED' }) }
+        )
       end
     end
   end

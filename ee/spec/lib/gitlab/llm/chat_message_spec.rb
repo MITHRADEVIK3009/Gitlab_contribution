@@ -34,6 +34,7 @@ RSpec.describe Gitlab::Llm::ChatMessage, feature_category: :duo_chat do
         ['user', 'foo?', true],
         ['user', '/reset', false],
         ['user', '/clear', false],
+        ['user', '/new', false],
         ['assistant', 'foo?', false]
       ]
     end
@@ -65,7 +66,7 @@ RSpec.describe Gitlab::Llm::ChatMessage, feature_category: :duo_chat do
     end
 
     context 'when a thread exists for the user' do
-      let!(:thread) { create(:ai_conversation_thread, user: user) }
+      let!(:thread) { create(:ai_conversation_thread, user: user, conversation_type: :duo_chat_legacy) }
 
       it 'fetches the thread and assign it to the message' do
         expect(subject.thread).to be_nil
@@ -98,6 +99,16 @@ RSpec.describe Gitlab::Llm::ChatMessage, feature_category: :duo_chat do
     end
 
     context 'for slash commands to clear history' do
+      it "removes all messages from chat storage for message '/new'" do
+        message = build(:ai_chat_message, user: user, content: '/new', agent_version_id: 1)
+
+        expect_next_instance_of(Gitlab::Llm::ChatStorage, message.user, message.agent_version_id, nil) do |instance|
+          expect(instance).to receive(:clear!)
+        end
+
+        message.save!
+      end
+
       it "removes all messages from chat storage for message '/clear'" do
         message = build(:ai_chat_message, user: user, content: '/clear', agent_version_id: 1)
 
@@ -113,6 +124,26 @@ RSpec.describe Gitlab::Llm::ChatMessage, feature_category: :duo_chat do
   describe "#chat?" do
     it 'returns true for chat message' do
       expect(subject).to be_chat
+    end
+  end
+
+  describe '#active_record' do
+    it 'returns the active record if assigned' do
+      subject.active_record = build_stubbed(:ai_conversation_message)
+
+      expect(subject.active_record).to be_a(Ai::Conversation::Message)
+    end
+
+    it 'returns the active record if saved' do
+      subject.save!
+
+      expect(subject.active_record).to be_a(Ai::Conversation::Message)
+    end
+
+    it 'returns nil if not saved' do
+      subject
+
+      expect(subject.active_record).to be_nil
     end
   end
 end

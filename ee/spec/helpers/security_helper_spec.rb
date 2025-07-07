@@ -34,11 +34,13 @@ RSpec.describe SecurityHelper, feature_category: :vulnerability_management do
         project_list_endpoint: security_projects_path,
         instance_dashboard_settings_path: settings_security_dashboard_path,
         vulnerabilities_export_endpoint: api_v4_security_vulnerability_exports_path,
+        vulnerabilities_pdf_export_endpoint: "#{api_v4_security_vulnerability_exports_path}?export_format=pdf",
         can_admin_vulnerability: expected_can_admin_vulnerability,
-        false_positive_doc_url: help_page_path('user/application_security/vulnerabilities/index.md'),
+        false_positive_doc_url: help_page_path('user/application_security/vulnerabilities/_index.md'),
         can_view_false_positive: 'false',
         has_projects: 'true',
-        dismissal_descriptions: dismissal_descriptions_json
+        dismissal_descriptions: dismissal_descriptions_json,
+        show_retention_alert: 'false'
       })
     end
 

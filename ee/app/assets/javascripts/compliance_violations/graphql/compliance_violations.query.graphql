@@ -1,0 +1,34 @@
+query groupComplianceViolations(
+  $fullPath: ID!
+  $first: Int
+  $after: String
+  $last: Int
+  $before: String
+) {
+  group(fullPath: $fullPath) {
+    id
+    name
+    projectComplianceViolations(first: $first, after: $after, last: $last, before: $before) {
+      nodes {
+        id
+        createdAt
+        project {
+          id
+          name
+          fullPath
+        }
+        complianceControl {
+          id
+          name
+        }
+        status
+      }
+      pageInfo {
+        hasNextPage
+        hasPreviousPage
+        startCursor
+        endCursor
+      }
+    }
+  }
+}

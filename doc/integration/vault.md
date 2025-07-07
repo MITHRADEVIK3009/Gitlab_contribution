@@ -5,9 +5,12 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 title: Vault authentication with GitLab OpenID Connect
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 [Vault](https://www.vaultproject.io/) is a secrets management application offered by HashiCorp.
 It allows you to store and manage sensitive information such as secret environment
@@ -37,7 +40,7 @@ for authenticating into Vault. To do this, sign in to GitLab and follow these st
 1. Select **Save application**.
 1. Copy the **Client ID** and **Client Secret**, or keep the page open for reference.
 
-![GitLab OAuth provider](img/gitlab_oauth_vault_v12_6.png)
+![GitLab as an OAuth provider](img/gitlab_oauth_vault_v12_6.png)
 
 ## Enable OpenID Connect on Vault
 
@@ -112,10 +115,13 @@ The `oidc_scopes` field must include `openid`.
 This configuration is saved under the name of the role you are creating. In this
 example, we are creating a `demo` role.
 
-WARNING:
+{{< alert type="warning" >}}
+
 If you're using a public GitLab instance, such as GitLab.com, you must specify
 the `bound_claims` to allow access only to members of your group or project.
 Otherwise, anyone with a public account can access your Vault instance.
+
+{{< /alert >}}
 
 ## Sign in to Vault
 

@@ -5,9 +5,12 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 title: Migrating from GitHub Actions
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 If you're migrating from GitHub Actions to GitLab CI/CD, you are able to create CI/CD
 pipelines that replicate and enhance your GitHub Action workflows.
@@ -330,7 +333,7 @@ update-job:
     - apk update
 ```
 
-GitLab provides every project a [container registry](../../user/packages/container_registry/index.md)
+GitLab provides every project a [container registry](../../user/packages/container_registry/_index.md)
 for hosting container images. Container images can be built and stored directly from
 GitLab CI/CD pipelines.
 
@@ -617,7 +620,7 @@ are not exact matches. These two examples are just to show how complex configura
 
 ### Security Scanning features
 
-GitLab provides a variety of [security scanners](../../user/application_security/index.md)
+GitLab provides a variety of [security scanners](../../user/application_security/_index.md)
 out-of-the-box to detect vulnerabilities in all parts of the SLDC. You can add these features
 to your GitLab CI/CD pipeline by using templates.
 
@@ -629,7 +632,7 @@ include:
 ```
 
 You can customize the behavior of security scanners by using CI/CD variables, for example
-with the [SAST scanners](../../user/application_security/sast/index.md#available-cicd-variables).
+with the [SAST scanners](../../user/application_security/sast/_index.md#available-cicd-variables).
 
 ### Secrets Management
 
@@ -692,7 +695,7 @@ Before doing any migration work, you should first:
 1. Migrate deployment jobs by using [cloud deployment templates](../cloud_deployment/_index.md),
    [environments](../environments/_index.md), and the [GitLab agent for Kubernetes](../../user/clusters/agent/_index.md).
 1. Check if any CI/CD configuration can be reused across different projects, then create
-   and share [CI/CD templates](../../development/cicd/templates.md)
+   and share [CI/CD templates](../examples/_index.md#adding-templates-to-your-gitlab-installation).
 1. Check the [pipeline efficiency documentation](../pipelines/pipeline_efficiency.md)
    to learn how to make your GitLab CI/CD pipelines faster and more efficient.
 

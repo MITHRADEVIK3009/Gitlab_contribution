@@ -18,7 +18,7 @@ import {
   createWorkItemNoteResponse,
   workItemByIidResponseFactory,
   workItemQueryResponse,
-} from '../../mock_data';
+} from 'ee_else_ce_jest/work_items/mock_data';
 
 jest.mock('~/lib/utils/confirm_via_gl_modal/confirm_via_gl_modal');
 jest.mock('~/lib/utils/autosave');
@@ -63,6 +63,7 @@ describe('Work item add note', () => {
     isResolving = false,
     isWorkItemConfidential = false,
     parentId = null,
+    hideFullscreenMarkdownButton = false,
   } = {}) => {
     const workItemResponse = workItemByIidResponseFactory({
       canCreateNote,
@@ -86,6 +87,7 @@ describe('Work item add note', () => {
         workItemIid,
         workItemType: 'Task',
         markdownPreviewPath: '/group/project/preview_markdown?target_type=WorkItem',
+        uploadsPath: 'http://127.0.0.1:3000/test-project-path/uploads',
         autocompleteDataSources: {},
         isInternalThread,
         isNewDiscussion,
@@ -94,6 +96,7 @@ describe('Work item add note', () => {
         isResolving,
         isWorkItemConfidential,
         parentId,
+        hideFullscreenMarkdownButton,
       },
     });
 
@@ -293,20 +296,37 @@ describe('Work item add note', () => {
 
         expect(findCommentForm().props('isWorkItemConfidential')).toBe(true);
       });
+
+      it('emits focus event on comment form focus event', async () => {
+        await createComponent({ isEditing: true });
+
+        findCommentForm().vm.$emit('focus');
+
+        expect(wrapper.emitted('focus')).toHaveLength(1);
+      });
+
+      it('emits blur event on comment form blur event', async () => {
+        await createComponent({ isEditing: true });
+
+        findCommentForm().vm.$emit('blur');
+
+        expect(wrapper.emitted('blur')).toHaveLength(1);
+      });
     });
 
     describe('when the work item type is changed to incident', () => {
       it.each`
-        command                   | shouldPerformReload
-        ${'/promote_to_incident'} | ${true}
-        ${'/type Incident'}       | ${true}
-        ${'/type incident'}       | ${true}
-        ${'/promote_to Incident'} | ${true}
-        ${'/promote_to incident'} | ${true}
-        ${'/promote_to Epic'}     | ${false}
-        ${'/type Issue'}          | ${false}
-        ${'/type Task'}           | ${false}
-        ${'No quick action'}      | ${false}
+        command                                  | shouldPerformReload
+        ${'/promote_to_incident'}                | ${true}
+        ${'/type Incident'}                      | ${true}
+        ${'/type incident'}                      | ${true}
+        ${'/promote_to Incident'}                | ${true}
+        ${'/promote_to incident'}                | ${true}
+        ${'/convert_to_ticket user@example.com'} | ${true}
+        ${'/promote_to Epic'}                    | ${false}
+        ${'/type Issue'}                         | ${false}
+        ${'/type Task'}                          | ${false}
+        ${'No quick action'}                     | ${false}
       `(
         'calls visitUrl $shouldPerformReload when note was added with command: $command',
         async ({ command, shouldPerformReload }) => {
@@ -428,5 +448,11 @@ describe('Work item add note', () => {
     await createComponent({ parentId: 'example-id' });
 
     expect(findCommentForm().props('parentId')).toBe('example-id');
+  });
+
+  it('passes hideFullscreenMarkdownButton to comment form', async () => {
+    await createComponent({ hideFullscreenMarkdownButton: true });
+
+    expect(findCommentForm().props('hideFullscreenMarkdownButton')).toBe(true);
   });
 });

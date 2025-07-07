@@ -311,20 +311,16 @@ RSpec.describe API::Users, :with_current_organization, :aggregate_failures, feat
 
   describe 'GET /api/users?saml_provider_id' do
     context 'querying users by saml provider id' do
-      let(:group) { create(:group) }
-      let(:saml_provider) { create(:saml_provider, group: group, enabled: true, enforced_sso: true) }
+      # See https://gitlab.com/gitlab-org/gitlab/-/issues/424505
+      it 'returns forbidden status with message' do
+        get api("/users", user), params: { saml_provider_id: 42 }
 
-      it 'returns only users for the saml_provider_id' do
-        saml_user = create(:user)
-        create(:identity, provider: 'group_saml1', saml_provider_id: saml_provider.id, user: saml_user)
-        non_saml_user = create(:user)
-
-        get api("/users", user), params: { saml_provider_id: saml_provider.id }
-
-        expect(response).to match_response_schema('public_api/v4/user/basics')
-        expect(response).to include_pagination_headers
-        expect(json_response.map { |u| u['id'] }).to include(saml_user.id)
-        expect(json_response.map { |u| u['id'] }).not_to include(non_saml_user.id)
+        expect(response).to have_gitlab_http_status(:forbidden)
+        expect(json_response['message']).to eq(
+          "403 Forbidden - saml_provider_id attribute was removed for security reasons. " \
+            "Consider using 'GET /groups/:id/saml_users' API endpoint instead, " \
+            "see #{Rails.application.routes.url_helpers.help_page_url('api/groups.md', anchor: 'list-all-saml-users')}"
+        )
       end
     end
   end
@@ -511,9 +507,11 @@ RSpec.describe API::Users, :with_current_organization, :aggregate_failures, feat
 
   describe 'POST /user/personal_access_tokens', :with_current_organization do
     let(:name) { 'new pat' }
+    let(:description) { 'description' }
+    let(:expires_at) { 3.days.from_now }
     let(:scopes) { %w[k8s_proxy] }
     let(:path) { "/user/personal_access_tokens" }
-    let(:params) { { name: name, scopes: scopes } }
+    let(:params) { { name: name, description: description, expires_at: expires_at, scopes: scopes } }
 
     context 'when disable_personal_access_tokens feature is available' do
       before do
@@ -542,8 +540,9 @@ RSpec.describe API::Users, :with_current_organization, :aggregate_failures, feat
 
           expect(response).to have_gitlab_http_status(:created)
           expect(json_response['name']).to eq(name)
+          expect(json_response['description']).to eq(description)
+          expect(json_response['expires_at']).to eq(expires_at.to_date.iso8601)
           expect(json_response['scopes']).to eq(scopes)
-          expect(json_response['expires_at']).to eq(1.day.from_now.to_date.to_s)
           expect(json_response['id']).to be_present
           expect(json_response['created_at']).to be_present
           expect(json_response['active']).to be_truthy
@@ -557,7 +556,7 @@ RSpec.describe API::Users, :with_current_organization, :aggregate_failures, feat
   describe 'GET /api/users?extern_uid=:extern_uid&provider=scim' do
     context 'querying users by SCIM identity as an admin' do
       let(:instance_scim_user) { create(:user) }
-      let!(:instance_scim_identity) { create(:scim_identity, user: instance_scim_user, extern_uid: 'test_uid') }
+      let!(:instance_scim_identity) { create(:scim_identity, user: instance_scim_user, extern_uid: 'test_uid', group_id: nil) }
 
       let(:group) { create(:group) }
       let(:group_scim_user) { create(:user) }

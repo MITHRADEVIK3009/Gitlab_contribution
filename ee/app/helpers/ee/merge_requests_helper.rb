@@ -18,6 +18,11 @@ module EE
       end
     end
 
+    override :can_use_description_composer
+    def can_use_description_composer(user, merge_request)
+      ::Llm::DescriptionComposerService.new(user, merge_request).valid?.to_s
+    end
+
     override :diffs_tab_pane_data
     def diffs_tab_pane_data(project, merge_request, params)
       data = {
@@ -41,7 +46,7 @@ module EE
 
     override :review_bar_data
     def review_bar_data(merge_request, user)
-      super.merge({ can_summarize: Ability.allowed?(user, :summarize_draft_code_review, merge_request).to_s })
+      super.merge({ can_summarize: Ability.allowed?(user, :access_summarize_review, merge_request).to_s })
     end
 
     override :identity_verification_alert_data

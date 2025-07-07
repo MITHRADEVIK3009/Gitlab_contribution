@@ -3,7 +3,7 @@
 require 'spec_helper'
 
 RSpec.describe Vulnerabilities::Export, feature_category: :vulnerability_management do
-  it { is_expected.to define_enum_for(:format) }
+  it { is_expected.to define_enum_for(:format).with_values(csv: 0, pdf: 1) }
 
   describe 'associations' do
     it { is_expected.to belong_to(:project) }
@@ -13,11 +13,41 @@ RSpec.describe Vulnerabilities::Export, feature_category: :vulnerability_managem
   end
 
   describe 'validations' do
-    subject(:export) { build(:vulnerability_export) }
+    subject(:export) { build(:vulnerability_export, **params) }
+
+    let(:params) { {} }
 
     it { is_expected.to validate_presence_of(:status) }
     it { is_expected.to validate_presence_of(:format) }
     it { is_expected.not_to validate_presence_of(:file) }
+
+    describe 'report_data JSON schema validation' do
+      context 'when report_data is nil' do
+        let(:params) { { report_data: nil } }
+
+        it { is_expected.to be_invalid }
+      end
+
+      context 'when report_data contains keys not defined in the schema' do
+        let(:params) { { report_data: { some_key: 'some value' } } }
+
+        it { is_expected.to be_invalid }
+      end
+
+      context 'when report_data contains keys defined in the schema' do
+        context 'when the data does not match schema' do
+          let(:params) { { report_data: { project_vulnerabilities_history: 'some value' } } }
+
+          it { is_expected.to be_invalid }
+        end
+
+        context 'when the data does match schema' do
+          let(:params) { { report_data: { project_vulnerabilities_history: { svg: '<svg></svg>' } } } }
+
+          it { is_expected.to be_valid }
+        end
+      end
+    end
 
     context 'when export is finished' do
       subject(:export) { build(:vulnerability_export, :finished) }
@@ -108,6 +138,19 @@ RSpec.describe Vulnerabilities::Export, feature_category: :vulnerability_managem
 
         it { is_expected.to have_attributes(status: 'failed', finished_at: Time.current) }
       end
+    end
+  end
+
+  describe '.expired' do
+    let!(:expired_now) { create(:vulnerability_export, expires_at: Time.zone.now) }
+    let!(:expired_recently) { create(:vulnerability_export, expires_at: 1.hour.ago) }
+    let!(:expiring_soon) { create(:vulnerability_export, expires_at: 1.hour.from_now) }
+    let!(:not_set) { create(:vulnerability_export, expires_at: nil) }
+
+    subject(:expired) { described_class.expired }
+
+    it 'returns only expired exports', :freeze_time do
+      expect(expired).to match_array([expired_now, expired_recently])
     end
   end
 
@@ -238,10 +281,20 @@ RSpec.describe Vulnerabilities::Export, feature_category: :vulnerability_managem
   end
 
   describe '#export_service' do
-    let(:export) { build(:vulnerability_export) }
+    context 'for csv exports' do
+      let(:export) { build(:vulnerability_export, :csv) }
 
-    it 'instantiates an export service for the instance' do
-      expect(export.export_service).to be_an_instance_of(::VulnerabilityExports::ExportService)
+      it 'instantiates an export service for the instance' do
+        expect(export.export_service).to be_an_instance_of(::VulnerabilityExports::ExportService)
+      end
+    end
+
+    context 'for pdf exports' do
+      let(:export) { build(:vulnerability_export, :pdf) }
+
+      it 'instantiates an export service for the instance' do
+        expect(export.export_service).to be_an_instance_of(::VulnerabilityExports::PdfExportService)
+      end
     end
   end
 
@@ -264,10 +317,10 @@ RSpec.describe Vulnerabilities::Export, feature_category: :vulnerability_managem
 
     subject(:schedule_export_deletion) { export.schedule_export_deletion }
 
-    it 'schedules the export deletion' do
-      expect(VulnerabilityExports::ExportDeletionWorker).to receive(:perform_in).with(1.hour, export.id)
-
-      schedule_export_deletion
+    it 'sets `expires_at`', :freeze_time do
+      expect { schedule_export_deletion }
+        .to change { export.reload.expires_at }
+              .from(nil).to(described_class::EXPIRES_AFTER.from_now)
     end
   end
 
@@ -295,6 +348,10 @@ RSpec.describe Vulnerabilities::Export, feature_category: :vulnerability_managem
     it_behaves_like 'cleanup by a loose foreign key' do
       let_it_be(:parent) { create(:organization) }
       let_it_be(:model) { create(:vulnerability_export, organization: parent) }
+
+      before do
+        parent.users.delete_all
+      end
     end
   end
 
@@ -325,6 +382,31 @@ RSpec.describe Vulnerabilities::Export, feature_category: :vulnerability_managem
       export = build_stubbed(:vulnerability_export, organization: organization)
 
       expect(export.uploads_sharding_key).to eq(organization_id: organization.id)
+    end
+  end
+
+  describe '#send_completion_email!' do
+    let_it_be(:export) { build_stubbed(:vulnerability_export) }
+
+    let(:message_delivery) { instance_double(ActionMailer::MessageDelivery) }
+
+    subject(:send_completion_email!) { export.send_completion_email! }
+
+    it 'does not send email' do
+      expect(Sbom::ExportMailer).not_to receive(:completion_email)
+
+      send_completion_email!
+    end
+
+    context 'when send_email is set to true' do
+      let_it_be(:export) { build_stubbed(:vulnerability_export, send_email: true) }
+
+      it 'delivers email using Sbom::ExportMailer' do
+        expect(Vulnerabilities::ExportMailer).to receive(:completion_email).with(export).and_return(message_delivery)
+        expect(message_delivery).to receive(:deliver_now)
+
+        send_completion_email!
+      end
     end
   end
 end

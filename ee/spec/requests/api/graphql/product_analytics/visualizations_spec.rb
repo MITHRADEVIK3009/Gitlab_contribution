@@ -39,7 +39,7 @@ RSpec.describe 'Query.project(id).dashboards.panels(id).visualization', feature_
   end
 
   before do
-    stub_licensed_features(product_analytics: true)
+    stub_licensed_features(product_analytics: true, project_merge_request_analytics: false)
   end
 
   context 'when current user is a developer' do
@@ -65,10 +65,10 @@ RSpec.describe 'Query.project(id).dashboards.panels(id).visualization', feature_
       end
 
       where(:node_idx, :panel_type, :panel_title) do
-        0 | 'SingleStat' | 'Duo seats: Assigned and used'
-        1 | 'SingleStat' | 'Code Suggestions: Unique users'
+        0 | 'SingleStat' | 'Assigned Duo seat engagement'
+        1 | 'SingleStat' | 'Code Suggestions: Usage'
         2 | 'SingleStat' | 'Code Suggestions: Acceptance rate'
-        3 | 'SingleStat' | 'Duo Chat: Unique users'
+        3 | 'SingleStat' | 'Duo Chat: Usage'
         4 | 'AiImpactTable' | 'Lifecycle metrics for the %{namespaceName} %{namespaceType}'
         5 | 'AiImpactTable' | 'AI usage metrics for the %{namespaceName} %{namespaceType}'
       end
@@ -120,9 +120,11 @@ RSpec.describe 'Query.project(id).dashboards.panels(id).visualization', feature_
           graphql_data_at(:project, :customizable_dashboards, :nodes, 0,
             :panels, :nodes, 0, :visualization, :errors, 0))
           .to eq("property '/type' is not one of: " \
-                 "[\"LineChart\", \"ColumnChart\", \"DataTable\", \"SingleStat\", " \
+                 "[\"AreaChart\", \"LineChart\", \"ColumnChart\", \"DataTable\", \"SingleStat\", " \
                  "\"DORAChart\", \"UsageOverview\", \"DoraPerformersScore\", " \
-                 "\"DoraProjectsComparison\", \"AiImpactTable\"]")
+                 "\"DoraProjectsComparison\", \"AiImpactTable\", \"ContributionsByUserTable\", " \
+                 "\"ContributionsPushesChart\", \"ContributionsIssuesChart\", " \
+                   "\"ContributionsMergeRequestsChart\", \"NamespaceMetadata\", \"MergeRequestsThroughputTable\"]")
       end
     end
   end

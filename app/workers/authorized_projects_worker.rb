@@ -3,7 +3,9 @@
 class AuthorizedProjectsWorker
   include ApplicationWorker
 
-  data_consistency :sticky, feature_flag: :change_data_consistency_for_permissions_workers
+  data_consistency :sticky
+
+  worker_resource_boundary :cpu
 
   sidekiq_options retry: 3
 

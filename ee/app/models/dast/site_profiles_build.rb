@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module Dast
-  class SiteProfilesBuild < Gitlab::Database::SecApplicationRecord
+  class SiteProfilesBuild < ::SecApplicationRecord
     include AppSec::Dast::Buildable
 
     self.table_name = 'dast_site_profiles_builds'
@@ -11,6 +11,6 @@ module Dast
 
     validates :ci_build_id, :dast_site_profile_id, presence: true
 
-    alias_attribute :profile, :dast_site_profile
+    alias_method :profile, :dast_site_profile
   end
 end

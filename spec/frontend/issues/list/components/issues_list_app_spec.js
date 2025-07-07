@@ -40,6 +40,7 @@ import EmptyStateWithoutAnyIssues from '~/issues/list/components/empty_state_wit
 import IssuesListApp from '~/issues/list/components/issues_list_app.vue';
 import LocalStorageSync from '~/vue_shared/components/local_storage_sync.vue';
 import NewResourceDropdown from '~/vue_shared/components/new_resource_dropdown/new_resource_dropdown.vue';
+import CreateWorkItemModal from '~/work_items/components/create_work_item_modal.vue';
 import WorkItemDrawer from '~/work_items/components/work_item_drawer.vue';
 import {
   CREATED_DESC,
@@ -80,6 +81,7 @@ import {
   TOKEN_TYPE_TYPE,
   TOKEN_TYPE_CREATED,
   TOKEN_TYPE_CLOSED,
+  TOKEN_TYPE_SUBSCRIBED,
 } from '~/vue_shared/components/filtered_search_bar/constants';
 import {
   workItemResponseFactory,
@@ -121,6 +123,7 @@ describe('CE IssuesListApp component', () => {
     hasAnyIssues: true,
     hasAnyProjects: true,
     hasBlockedIssuesFeature: true,
+    hasCustomFieldsFeature: true,
     hasIssueDateFilterFeature: true,
     hasIssuableHealthStatusFeature: true,
     hasIssueWeightsFeature: true,
@@ -142,6 +145,7 @@ describe('CE IssuesListApp component', () => {
     signInPath: 'sign/in/path',
     groupId: '',
     commentTemplatePaths: [],
+    timeTrackingLimitToHours: false,
   };
 
   let defaultQueryResponse = getIssuesQueryResponse;
@@ -155,11 +159,20 @@ describe('CE IssuesListApp component', () => {
     defaultQueryResponse.data.project.issues.nodes[0].epic = {
       id: 'gid://gitlab/Epic/1',
     };
+    defaultQueryResponse.data.project.issues.nodes[0].status = {
+      color: '#DD2B0E',
+      iconName: 'status-cancelled',
+      id: 'gid://gitlab/WorkItems::Statuses::SystemDefined::Status/4',
+      name: "Won't do",
+      position: 0,
+      __typename: 'WorkItemStatus',
+    };
   }
 
   const mockIssuesQueryResponse = jest.fn().mockResolvedValue(defaultQueryResponse);
   const mockIssuesCountsQueryResponse = jest.fn().mockResolvedValue(getIssuesCountsQueryResponse);
 
+  const findCreateWorkItemModal = () => wrapper.findComponent(CreateWorkItemModal);
   const findCsvImportExportButtons = () => wrapper.findComponent(CsvImportExportButtons);
   const findDropdown = () => wrapper.findComponent(GlDisclosureDropdown);
   const findIssuableByEmail = () => wrapper.findComponent(IssuableByEmail);
@@ -167,7 +180,7 @@ describe('CE IssuesListApp component', () => {
   const findGlButtons = () => wrapper.findAllComponents(GlButton);
   const findIssuableList = () => wrapper.findComponent(IssuableList);
   const findListViewTypeBtn = () => wrapper.findByTestId('list-view-type');
-  const findGridtViewTypeBtn = () => wrapper.findByTestId('grid-view-type');
+  const findGridViewTypeBtn = () => wrapper.findByTestId('grid-view-type');
   const findViewTypeLocalStorageSync = () => wrapper.findAllComponents(LocalStorageSync).at(0);
   const findNewResourceDropdown = () => wrapper.findComponent(NewResourceDropdown);
   const findCalendarButton = () => wrapper.findByTestId('subscribe-calendar');
@@ -365,6 +378,17 @@ describe('CE IssuesListApp component', () => {
       });
     });
 
+    describe('create modal', () => {
+      it.each([true, false])(
+        'renders depending on whether issuesListCreateModal=%s',
+        (issuesListCreateModal) => {
+          wrapper = mountComponent({ provide: { glFeatures: { issuesListCreateModal } } });
+
+          expect(findCreateWorkItemModal().exists()).toBe(issuesListCreateModal);
+        },
+      );
+    });
+
     describe('new issue button', () => {
       it('renders when user has permissions', () => {
         wrapper = mountComponent({ provide: { showNewIssueLink: true }, mountFn: mount });
@@ -375,6 +399,12 @@ describe('CE IssuesListApp component', () => {
 
       it('does not render when user does not have permissions', () => {
         wrapper = mountComponent({ provide: { showNewIssueLink: false }, mountFn: mount });
+
+        expect(findGlButtons().filter((button) => button.text() === 'New issue')).toHaveLength(0);
+      });
+
+      it('does not render when `issuesListCreateModal` is enabled', () => {
+        wrapper = mountComponent({ provide: { glFeatures: { issuesListCreateModal: true } } });
 
         expect(findGlButtons().filter((button) => button.text() === 'New issue')).toHaveLength(0);
       });
@@ -391,6 +421,14 @@ describe('CE IssuesListApp component', () => {
         wrapper = mountComponent({ provide: { isProject: false }, mountFn: mount });
 
         expect(findNewResourceDropdown().exists()).toBe(true);
+      });
+
+      it('does not render when `issuesListCreateModal` is enabled', () => {
+        wrapper = mountComponent({
+          provide: { isProject: false, glFeatures: { issuesListCreateModal: true } },
+        });
+
+        expect(findNewResourceDropdown().exists()).toBe(false);
       });
     });
   });
@@ -413,7 +451,7 @@ describe('CE IssuesListApp component', () => {
     });
 
     it('switch between list and grid', async () => {
-      findGridtViewTypeBtn().vm.$emit('click');
+      findGridViewTypeBtn().vm.$emit('click');
       await nextTick();
 
       expect(findIssuableList().props('isGridView')).toBe(true);
@@ -459,6 +497,18 @@ describe('CE IssuesListApp component', () => {
     });
 
     describe('sort', () => {
+      describe('when sort is specified in the url params', () => {
+        getParameterByName.mockImplementation((args) =>
+          jest.requireActual('~/lib/utils/url_utility').getParameterByName(args),
+        );
+        it.each(Object.keys(urlSortParams))('sort is set to value %s', (sort) => {
+          setWindowLocation(`?sort=${sort}`);
+          wrapper = mountComponent();
+
+          expect(findIssuableList().props('initialSortBy')).toBe(sort);
+        });
+      });
+
       describe('when initial sort value uses old enum values', () => {
         const oldEnumSortValues = Object.values(urlSortParams);
 
@@ -609,7 +659,6 @@ describe('CE IssuesListApp component', () => {
             currentTabCount: 0,
             exportCsvPathWithQuery: defaultProvide.exportCsvPath,
             showCsvButtons: true,
-            showIssuableByEmail: false,
             showNewIssueDropdown: false,
           });
         });
@@ -657,7 +706,7 @@ describe('CE IssuesListApp component', () => {
         wrapper = mountComponent({ provide: { isSignedIn: false } });
       });
 
-      it('does not render My-Reaction or Confidential tokens', () => {
+      it('does not render My reaction or Confidential tokens', () => {
         expect(findIssuableList().props('searchTokens')).not.toMatchObject([
           { type: TOKEN_TYPE_AUTHOR, preloadedUsers: [mockCurrentUser] },
           { type: TOKEN_TYPE_ASSIGNEE, preloadedUsers: [mockCurrentUser] },
@@ -718,6 +767,7 @@ describe('CE IssuesListApp component', () => {
           { type: TOKEN_TYPE_ORGANIZATION },
           { type: TOKEN_TYPE_RELEASE },
           { type: TOKEN_TYPE_SEARCH_WITHIN },
+          { type: TOKEN_TYPE_SUBSCRIBED },
           { type: TOKEN_TYPE_TYPE },
         ]);
       });
@@ -1085,33 +1135,15 @@ describe('CE IssuesListApp component', () => {
   });
 
   describe('when providing token for labels', () => {
-    it('passes function to fetchLatestLabels property if frontend caching is enabled', () => {
-      wrapper = mountComponent({
-        provide: {
-          glFeatures: {
-            frontendCaching: true,
-          },
-        },
-      });
+    it('passes function to fetchLatestLabels property', () => {
+      wrapper = mountComponent();
 
       expect(typeof findLabelsToken().fetchLatestLabels).toBe('function');
-    });
-
-    it('passes null to fetchLatestLabels property if frontend caching is disabled', () => {
-      wrapper = mountComponent({
-        provide: {
-          glFeatures: {
-            frontendCaching: false,
-          },
-        },
-      });
-
-      expect(findLabelsToken().fetchLatestLabels).toBe(null);
     });
   });
 
   describe('when issue drawer is enabled', () => {
-    beforeEach(() => {
+    beforeEach(async () => {
       wrapper = mountComponent({
         provide: {
           glFeatures: {
@@ -1119,6 +1151,7 @@ describe('CE IssuesListApp component', () => {
           },
         },
       });
+      await waitForPromises();
     });
 
     it('renders issuable drawer component', () => {
@@ -1228,6 +1261,7 @@ describe('CE IssuesListApp component', () => {
         });
 
         it('updates the milestone field of active issuable', async () => {
+          const { projectMilestone, ...updatedMockMilestone } = mockMilestone;
           const {
             data: { workItem },
           } = workItemResponseFactory({ id: 'gid://gitlab/WorkItem/123456', iid: '789' });
@@ -1236,7 +1270,7 @@ describe('CE IssuesListApp component', () => {
           await waitForPromises();
 
           expect(findIssuableList().props('issuables')[0].milestone).toEqual({
-            ...mockMilestone,
+            ...updatedMockMilestone,
             __persist: true,
             expired: undefined,
             state: undefined,
@@ -1255,7 +1289,7 @@ describe('CE IssuesListApp component', () => {
 
           await waitForPromises();
 
-          expect(findIssuableList().props('issuables')[0].title).toBe('Updated title');
+          expect(findIssuableList().props('issuables')[0].title).toBe('Updated _title_');
           expect(findIssuableList().props('issuables')[0].confidential).toBe(true);
         });
 
@@ -1392,6 +1426,20 @@ describe('CE IssuesListApp component', () => {
         );
         expect(findWorkItemDrawer().props('open')).toBe(true);
         await router.push({ query: { otherThing: true } });
+        expect(findWorkItemDrawer().props('open')).toBe(false);
+      });
+    });
+    describe('on window `popstate` event', () => {
+      it('sets the `activeIssuable` to null, closing the drawer if show parameter is not present', async () => {
+        findIssuableList().vm.$emit(
+          'select-issuable',
+          getIssuesQueryResponse.data.project.issues.nodes[0],
+        );
+        expect(findWorkItemDrawer().props('open')).toBe(true);
+
+        setWindowLocation('?otherThing=true');
+        window.dispatchEvent(new Event('popstate'));
+        await nextTick();
         expect(findWorkItemDrawer().props('open')).toBe(false);
       });
     });

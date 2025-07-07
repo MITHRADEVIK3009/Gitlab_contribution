@@ -1,14 +1,17 @@
 ---
 stage: Create
 group: Source Code
-info: "To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments"
-description: "Use snippets to store and share code, text, and files from your browser. Snippets support version control, commenting, and embedding."
+info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
+description: Use snippets to store and share code, text, and files from your browser. Snippets support version control, commenting, and embedding.
 title: Snippets
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 With GitLab snippets, you can store and share bits of code and text with other users.
 You can [comment on](#comment-on-snippets), [clone](#clone-snippets), and
@@ -27,35 +30,37 @@ You can create and manage your snippets with:
 
 GitLab provides two types of snippets:
 
-- **Personal snippets**: Created independent of any project.
+- Personal snippets: Created independent of any project.
   You can set a [visibility level](public_access.md)
   for your snippet: public or private.
-- **Project snippets**: Always related to a specific project.
+- Project snippets: Always related to a specific project.
   Project snippets can be visible publicly, or to only project members.
 
-NOTE:
+{{< alert type="note" >}}
+
 From July 2019, the `Internal` visibility setting is disabled for new projects, groups,
 and snippets on GitLab.com. Existing snippets using the `Internal`
 visibility setting keep this setting. You can read more about the change in the
 [relevant issue](https://gitlab.com/gitlab-org/gitlab/-/issues/12388).
+
+{{< /alert >}}
 
 ## Create snippets
 
 You can create snippets in multiple ways, depending on whether you want to create a personal or project snippet:
 
 1. Select the kind of snippet you want to create:
-   - **To create a personal snippet**, do one of the following:
-     - On the [Snippets dashboard](https://gitlab.com/dashboard/snippets), select
-       **New snippet**.
-     - From a project: On the left sidebar, select **Create new** (**{plus}**). Below **In GitLab**, select **New snippet**.
-     - From any other page: On the left sidebar, select **Create new** (**{plus}**) and then **New snippet**.
+   - To create a personal snippet, do one of the following:
+     - On the [Snippets dashboard](https://gitlab.com/dashboard/snippets), select **New snippet**.
+     - From a project: On the left sidebar, select **Create new** ({{< icon name="plus" >}}). Below **In GitLab**, select **New snippet**.
+     - From any other page: On the left sidebar, select **Create new** ({{< icon name="plus" >}}) and then **New snippet**.
      - From the `glab` CLI, using the
        [`glab snippet create`](https://gitlab.com/gitlab-org/cli/-/blob/main/docs/source/snippet/create.md) command.
        For full instructions, see the command's documentation.
      - If you installed the [GitLab Workflow extension for VS Code](../editor_extensions/visual_studio_code/_index.md),
        use the [`Gitlab: Create snippet` command](https://marketplace.visualstudio.com/items?itemName=GitLab.gitlab-workflow#create-snippet).
-   - **To create a project snippet**: Go to your project's page. Select
-     **Create new** (**{plus}**). Below **In this project**, select **New snippet**.
+   - To create a project snippet: Go to your project's page. Select
+     **Create new** ({{< icon name="plus" >}}). Below **In this project**, select **New snippet**.
 1. In **Title**, add a title.
 1. Optional. In **Description**, describe the snippet.
 1. In **Files**, give your file an appropriate name and extension, such as `example.rb` or `index.html`.
@@ -73,17 +78,17 @@ Snippets are [versioned by default](#versioned-snippets).
 
 To discover all snippets visible to you in GitLab, you can:
 
-- **View a project's snippets**:
+- View a project's snippets:
   1. On the left sidebar, select **Search or go to** and find your project.
   1. Select **Code > Snippets**.
-- **View all the snippets you created**:
+- View all the snippets you created:
   1. On the left sidebar, select **Search or go to**.
   1. Select **Your work**.
   1. Select **Snippets**.
 
   On GitLab.com, you can also visit your [snippets directly](https://gitlab.com/dashboard/snippets).
 
-- **Explore all public snippets**:
+- Explore all public snippets:
   1. On the left sidebar, select **Search or go to**.
   1. Select **Explore**.
   1. Select **Snippets**.
@@ -141,7 +146,7 @@ A single snippet can support up to 10 files, which helps keep related files toge
   used to bootstrap a project and manage its dependencies.
 
 If you need more than 10 files for your snippet, you should create a
-[wiki](project/wiki/index.md) instead. Wikis are available for projects at all
+[wiki](project/wiki/_index.md) instead. Wikis are available for projects at all
 subscription levels, and [groups](project/wiki/group.md) for
 [GitLab Premium](https://about.gitlab.com/pricing/).
 
@@ -186,7 +191,7 @@ is reflected in the embedded snippets. When embedded, users can download it, or 
 To embed a snippet:
 
 1. Confirm your snippet is publicly visible:
-   - *If it's a project snippet*, the project must be public.
+   - If it's a project snippet, the project must be public.
    - The snippet is publicly visible.
    - In your project, go to **Settings > General**. Expand the **Visibility, project features, permissions**
      section, and scroll to **Snippets**. Set the snippet permission to **Everyone with access**.
@@ -224,9 +229,12 @@ which can encourage user collaboration.
 
 ## Mark snippet as spam
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 Administrators on GitLab Self-Managed can mark snippets as spam.
 

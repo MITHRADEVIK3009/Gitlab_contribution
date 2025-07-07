@@ -6,8 +6,51 @@ module Search
       class WorkItem < Reference
         include Search::Elastic::Concerns::DatabaseReference
 
-        SCHEMA_VERSION = 24_47
-        NOTES_MAXIMUM_BYTES = 512.kilobytes
+        # Latest schema version - format is Date.today.strftime('%y_%w')
+        # Update this when changing the document schema.
+        # Only applies after migration completes to prevent indexing documents
+        # with new schema before data migration finishes, which would result in
+        # documents not being indexed properly and missing data.
+        SCHEMA_VERSION = 25_27
+        DEFAULT_INDEX_ATTRIBUTES = %i[
+          id
+          iid
+          created_at
+          updated_at
+          title
+          description
+          author_id
+          due_date
+          confidential
+          project_id
+          state
+        ].freeze
+
+        PERMITTED_FILTER_KEYS = %i[
+          order_by
+          sort
+          confidential
+          state
+          label_name
+          label_names
+          not_label_names
+          or_label_names
+          none_label_names
+          any_label_names
+          include_archived
+          fields
+          author_username
+          not_author_username
+          milestone_title
+          not_milestone_title
+          none_milestones
+          any_milestones
+          assignee_ids
+          not_assignee_ids
+          or_assignee_ids
+          none_assignees
+          any_assignees
+        ].freeze
 
         override :serialize
         def self.serialize(record)
@@ -47,9 +90,22 @@ module Search
           @routing = routing
         end
 
+        def schema_version
+          if ::Elastic::DataMigrationService.migration_has_finished?(:add_extra_fields_to_work_items)
+            SCHEMA_VERSION
+          else
+            25_22 # Previous stable version until migration completes
+          end
+        end
+
         override :serialize
         def serialize
           self.class.join_delimited([klass, identifier, routing].compact)
+        end
+
+        override :operation
+        def operation
+          database_record ? :upsert : :delete
         end
 
         override :as_indexed_json
@@ -68,73 +124,85 @@ module Search
 
         private
 
-        def populate_notes(target, data)
-          notes_internal, notes = target.notes.user.partition(&:internal)
-
-          internal_notes = notes_internal.sort_by(&:created_at).reverse.map(&:note).join("\n").presence
-          data['notes_internal'] = internal_notes.truncate_bytes(NOTES_MAXIMUM_BYTES) if internal_notes
-
-          notes = notes.sort_by(&:created_at).reverse.map(&:note).join("\n").presence
-          data['notes'] = notes.truncate_bytes(NOTES_MAXIMUM_BYTES) if notes
-
-          data
-        end
-
-        # rubocop: disable Metrics/AbcSize -- it's above the limit because we have feature flags that we will remove
         def build_indexed_json(target)
           data = {}
 
-          [
-            :id,
-            :iid,
-            :created_at,
-            :updated_at,
-            :title,
-            :description,
-            :author_id,
-            :due_date,
-            :confidential,
-            :project_id,
-            :state
-          ].each do |attribute|
+          DEFAULT_INDEX_ATTRIBUTES.each do |attribute|
             data[attribute.to_s] = safely_read_attribute_for_elasticsearch(target, attribute)
           end
 
-          data['label_ids'] = target.label_ids.map(&:to_s)
-          data['hidden'] = target.hidden?
-          data['root_namespace_id'] = target.namespace.root_ancestor.id
-          data['traversal_ids'] = target.namespace.elastic_namespace_ancestry
-          data['hashed_root_namespace_id'] = target.namespace.hashed_root_namespace_id
-          data['work_item_type_id'] = target.work_item_type_id
-          data['correct_work_item_type_id'] = target.correct_work_item_type_id
+          data.merge!(build_extra_data(target))
+          data.merge!(build_namespace_data(target))
+          data.merge!(build_project_data(target))
+          data.merge!(build_milestone_data(target))
 
-          if ::Feature.enabled?(:search_work_items_index_notes, ::Feature.current_request)
-            data = populate_notes(target, data)
-          end
-
-          data['upvotes'] = target.upvotes_count
-
-          if target.namespace.group_namespace?
-            data['namespace_visibility_level'] = target.namespace.visibility_level
-            data['namespace_id'] = target.namespace_id
-          end
-
-          if target.project.present?
-            data['archived'] = target.project.archived?
-            data['project_visibility_level'] = target.project.visibility_level
-            data['issues_access_level'] = target.project.issues_access_level
-          end
-
-          data['assignee_id'] = safely_read_attribute_for_elasticsearch(target, :issue_assignee_user_ids)
-
-          # Schema version. The format is Date.today.strftime('%y_%m')
-          # Please update if you're changing the schema of the document
-          data['schema_version'] = SCHEMA_VERSION
-          data['type'] = model_klass.es_type
-
-          data
+          data.stringify_keys
         end
-        # rubocop: enable Metrics/AbcSize
+
+        def build_extra_data(target)
+          extra_data = {
+            label_ids: target.label_ids.map(&:to_s),
+            hidden: target.hidden?,
+            root_namespace_id: target.namespace.root_ancestor.id,
+            traversal_ids: target.namespace.elastic_namespace_ancestry,
+            hashed_root_namespace_id: target.namespace.hashed_root_namespace_id,
+            work_item_type_id: target.work_item_type_id,
+            assignee_id: safely_read_attribute_for_elasticsearch(target, :issue_assignee_user_ids),
+            upvotes: target.upvotes_count,
+            schema_version: schema_version,
+            routing: routing,
+            type: model_klass.es_type
+          }
+
+          unless ::Elastic::DataMigrationService.migration_has_finished?(:add_extra_fields_to_work_items)
+            return extra_data
+          end
+
+          extra_data['closed_at'] = target.closed_at
+          extra_data['weight'] = target.weight
+          extra_data['health_status'] = target.health_status_for_database
+          extra_data['label_names'] = target.labels&.map(&:title)
+
+          extra_data
+        end
+
+        def build_namespace_data(target)
+          return {} unless target.namespace.group_namespace?
+
+          {
+            namespace_visibility_level: target.namespace.visibility_level,
+            namespace_id: target.namespace_id
+          }
+        end
+
+        def build_project_data(target)
+          return {} unless target.project.present?
+
+          {
+            archived: target.project.archived?,
+            project_visibility_level: target.project.visibility_level,
+            issues_access_level: target.project.issues_access_level
+          }
+        end
+
+        def build_milestone_data(target)
+          milestone_data = {}
+
+          if ::Elastic::DataMigrationService.migration_has_finished?(:add_work_item_milestone_data)
+            milestone_data.merge!({
+              milestone_title: target.milestone&.title,
+              milestone_id: target.milestone_id
+            })
+          end
+
+          unless ::Elastic::DataMigrationService.migration_has_finished?(:add_extra_fields_to_work_items)
+            return milestone_data
+          end
+
+          milestone_data['milestone_start_date'] = target.milestone&.start_date
+          milestone_data['milestone_due_date'] = target.milestone&.due_date
+          milestone_data
+        end
       end
     end
   end

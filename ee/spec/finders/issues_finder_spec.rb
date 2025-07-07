@@ -427,4 +427,274 @@ RSpec.describe IssuesFinder, feature_category: :team_planning do
       end
     end
   end
+
+  describe 'filtering by custom fields' do
+    include_context 'with group configured with custom fields'
+
+    let_it_be(:current_user) { create(:user) }
+    let_it_be(:project) { create(:project, group: group, developers: [current_user]) }
+    let_it_be(:issues) { create_list(:issue, 5, project: project) }
+
+    let(:results) { described_class.new(current_user, params).execute }
+
+    before do
+      stub_licensed_features(custom_fields: true)
+    end
+
+    context 'when filtering on a select field' do
+      let(:params) { { project_id: project.id, custom_field: { select_field.id => select_option_2.id } } }
+
+      before_all do
+        create(:work_item_select_field_value, work_item_id: issues[0].id, custom_field: select_field, custom_field_select_option: select_option_1)
+        create(:work_item_select_field_value, work_item_id: issues[1].id, custom_field: select_field, custom_field_select_option: select_option_2)
+        create(:work_item_select_field_value, work_item_id: issues[2].id, custom_field: select_field, custom_field_select_option: select_option_2)
+      end
+
+      it 'returns issues matching the custom field value' do
+        expect(results).to contain_exactly(issues[1], issues[2])
+      end
+
+      context 'when filtering without a parent' do
+        let(:params) { { custom_field: { select_field.id => select_option_2.id } } }
+
+        it 'returns issues matching the custom field value' do
+          expect(results).to contain_exactly(issues[1], issues[2])
+        end
+      end
+
+      context 'when feature is unlicensed' do
+        before do
+          stub_licensed_features(custom_fields: false)
+        end
+
+        it 'does not apply the custom field filter' do
+          expect(results).to match_array(issues)
+        end
+      end
+    end
+
+    context 'filtering on a multi-select field' do
+      let(:params) { { project_id: project.id, custom_field: { multi_select_field.id => [multi_select_option_1.id, multi_select_option_2.id] } } }
+
+      before do
+        create(:work_item_select_field_value, work_item_id: issues[0].id, custom_field: multi_select_field, custom_field_select_option: multi_select_option_1)
+        create(:work_item_select_field_value, work_item_id: issues[1].id, custom_field: multi_select_field, custom_field_select_option: multi_select_option_2)
+        create(:work_item_select_field_value, work_item_id: issues[2].id, custom_field: multi_select_field, custom_field_select_option: multi_select_option_1)
+        create(:work_item_select_field_value, work_item_id: issues[2].id, custom_field: multi_select_field, custom_field_select_option: multi_select_option_2)
+      end
+
+      it 'returns issues matching all the custom field values' do
+        expect(results).to contain_exactly(issues[2])
+      end
+    end
+  end
+
+  describe 'filtering by status' do
+    let_it_be(:current_user) { create(:user) }
+    let_it_be(:group) { create(:group) }
+    let_it_be(:project) { create(:project, group: group, developers: [current_user]) }
+
+    let_it_be(:to_do_issue) { create(:issue, project: project) }
+    let_it_be(:to_do_issue_current_status) do
+      create(:work_item_current_status, work_item_id: to_do_issue.id, system_defined_status_id: 1)
+    end
+
+    let_it_be(:in_progress_issue) { create(:issue, project: project) }
+    let_it_be(:in_progress_issue_current_status) do
+      create(:work_item_current_status, work_item_id: in_progress_issue.id, system_defined_status_id: 2)
+    end
+
+    let(:status) { build(:work_item_system_defined_status) }
+    let(:results) { described_class.new(current_user, params).execute }
+
+    shared_examples 'an unfiltered collection' do
+      it 'does not filter by status' do
+        expect(results).to contain_exactly(to_do_issue, in_progress_issue)
+      end
+    end
+
+    shared_examples 'a filtered collection' do
+      it 'filters by status' do
+        expect(results).to contain_exactly(to_do_issue)
+      end
+    end
+
+    shared_examples 'an empty collection' do
+      it 'returns an empty result' do
+        expect(results).to be_empty
+      end
+    end
+
+    context 'when filtering by status id' do
+      let(:params) { { project_id: project.id, status: { id: status } } }
+
+      it_behaves_like 'an unfiltered collection'
+
+      context 'when feature is licensed' do
+        before do
+          stub_licensed_features(work_item_status: true)
+        end
+
+        it_behaves_like 'a filtered collection'
+
+        context 'when status is not found' do
+          let(:status) { nil }
+
+          it_behaves_like 'an empty collection'
+        end
+
+        context 'when work_item_status_feature_flag feature flag is disabled' do
+          before do
+            stub_feature_flags(work_item_status_feature_flag: false)
+          end
+
+          it_behaves_like 'an unfiltered collection'
+        end
+      end
+    end
+
+    context 'when filtering by status name' do
+      let(:status_name) { 'to do' }
+      let(:params) { { project_id: project.id, status: { name: status_name } } }
+
+      it_behaves_like 'an unfiltered collection'
+
+      context 'when feature is licensed' do
+        before do
+          stub_licensed_features(work_item_status: true)
+        end
+
+        it_behaves_like 'a filtered collection'
+
+        context 'when status is not found' do
+          let(:status_name) { 'invalid' }
+
+          it_behaves_like 'an empty collection'
+        end
+
+        context 'when work_item_status_feature_flag feature flag is disabled' do
+          before do
+            stub_feature_flags(work_item_status_feature_flag: false)
+          end
+
+          it_behaves_like 'an unfiltered collection'
+        end
+      end
+    end
+
+    context 'when filtering by both status_id and status_name' do
+      let(:status_name) { 'in progress' }
+      let(:params) { { project_id: project.id, status: { id: status, name: status_name } } }
+
+      before do
+        stub_licensed_features(work_item_status: true)
+      end
+
+      it_behaves_like 'a filtered collection' # by status id
+    end
+  end
+
+  describe 'filtering by issue_types' do
+    let_it_be(:current_user) { create(:user) }
+    let_it_be(:group) { create(:group, developers: [current_user]) }
+    let_it_be(:project) { create(:project, group: group) }
+
+    let_it_be(:task) { create(:issue, :task, author: current_user, project: project) }
+    let_it_be(:issue) { create(:issue, author: current_user, project: project) }
+    let_it_be(:project_epic) { create(:issue, :epic, author: current_user, project: project) }
+
+    let(:params) { {} }
+
+    subject { described_class.new(current_user, params.reverse_merge(scope: 'all', state: 'opened')).execute }
+
+    context 'when issue_types param is not present' do
+      let(:params) { { project_id: project } }
+
+      context 'when epics feature is available' do
+        before do
+          stub_licensed_features(epics: true)
+        end
+
+        it { is_expected.to contain_exactly(task, issue, project_epic) }
+
+        context 'and project_work_item_epics feature flag is disabled' do
+          before do
+            stub_feature_flags(project_work_item_epics: false)
+          end
+
+          it { is_expected.to contain_exactly(task, issue) }
+        end
+      end
+
+      context 'when epics feature is not available' do
+        before do
+          stub_licensed_features(epics: false)
+        end
+
+        it { is_expected.to contain_exactly(task, issue) }
+      end
+    end
+
+    context 'when issue_types param includes epic' do
+      let(:params) { { project_id: project, issue_types: %w[task epic] } }
+
+      context 'when epics feature is available' do
+        before do
+          stub_licensed_features(epics: true)
+        end
+
+        it { is_expected.to contain_exactly(task, project_epic) }
+
+        context 'and project_work_item_epics feature flag is disabled' do
+          before do
+            stub_feature_flags(project_work_item_epics: false)
+          end
+
+          it { is_expected.to contain_exactly(task) }
+        end
+      end
+
+      context 'when epics feature is not available' do
+        before do
+          stub_licensed_features(epics: false)
+        end
+
+        it { is_expected.to contain_exactly(task) }
+      end
+    end
+
+    context 'when issue_types param is epic' do
+      let(:params) { { project_id: project, issue_types: 'epic' } }
+
+      context 'when epics feature is available' do
+        before do
+          stub_licensed_features(epics: true)
+        end
+
+        it { is_expected.to contain_exactly(project_epic) }
+
+        context 'and project_work_item_epics feature flag is disabled' do
+          before do
+            stub_feature_flags(project_work_item_epics: false)
+          end
+
+          it { is_expected.to be_empty }
+        end
+      end
+
+      context 'when epics feature is not available' do
+        before do
+          stub_licensed_features(epics: false)
+        end
+
+        it { is_expected.to be_empty }
+      end
+    end
+
+    context 'when issue_types param includes an invalid type' do
+      let(:params) { { project_id: project, issue_types: %w[foo issue epic] } }
+
+      it { is_expected.to be_empty }
+    end
+  end
 end

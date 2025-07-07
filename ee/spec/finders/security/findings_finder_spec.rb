@@ -60,7 +60,7 @@ RSpec.describe Security::FindingsFinder, feature_category: :vulnerability_manage
 
       findings = { artifact_ds => report_ds, artifact_sast => report_sast }.flat_map do |artifact, report|
         scan = create(:security_scan, :latest_successful, scan_type: artifact.job.name, build: artifact.job)
-        scanner_external_id = report.scanners.each_value.first.external_id
+        scanner_external_id = report.scanner.external_id
         scanner = create(:vulnerabilities_scanner, project: pipeline.project, external_id: scanner_external_id)
 
         report.findings.flat_map do |finding, _index|
@@ -156,10 +156,25 @@ RSpec.describe Security::FindingsFinder, feature_category: :vulnerability_manage
         end
 
         context 'when the `severity_levels` is provided' do
-          let(:severity_levels) { [:medium] }
-          let(:expected_uuids) { Security::Finding.where(severity: 'medium').pluck(:uuid) }
+          context 'when the severity was not overridden' do
+            let(:severity_levels) { [:medium] }
+            let(:expected_uuids) { Security::Finding.where(severity: 'medium').pluck(:uuid) }
 
-          it { is_expected.to match_array(expected_uuids) }
+            it { is_expected.to match_array(expected_uuids) }
+          end
+
+          context 'when the severity was overridden' do
+            let(:severity_levels) { [:critical] }
+            let(:finding_uuid) { Security::Finding.first.uuid }
+            let(:expected_uuids) { Security::Finding.where(severity: 'critical').pluck(:uuid) + [finding_uuid] }
+
+            before do
+              vulnerability = create(:vulnerability, :critical_severity)
+              create(:vulnerabilities_finding, vulnerability: vulnerability, uuid: finding_uuid, severity: :critical)
+            end
+
+            it { is_expected.to eq(expected_uuids) }
+          end
         end
 
         context 'when the `report_types` is provided' do
@@ -181,7 +196,7 @@ RSpec.describe Security::FindingsFinder, feature_category: :vulnerability_manage
         end
 
         context 'when the `scanner` is provided' do
-          let(:scanner) { report_sast.scanners.each_value.first.external_id }
+          let(:scanner) { report_sast.scanner.external_id }
           let(:expected_uuids) { Security::Finding.by_scan(Security::Scan.find_by(scan_type: 'sast')).pluck(:uuid) }
 
           it { is_expected.to match_array(expected_uuids) }

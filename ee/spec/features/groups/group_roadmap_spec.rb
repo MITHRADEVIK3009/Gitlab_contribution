@@ -54,7 +54,7 @@ RSpec.describe 'group epic roadmap', :js, feature_category: :portfolio_managemen
     let_it_be(:milestone_project) { create(:milestone, :with_dates, project: project, start_date: end_of_quarter - 10.days, due_date: end_of_quarter - 1.day) }
     let_it_be(:milestone_project_2) { create(:milestone, :with_dates, project: project, start_date: end_of_quarter - 10.days, due_date: end_of_quarter - 1.day) }
 
-    available_tokens = %w[Author Label Milestone Epic My-Reaction]
+    available_tokens = ['Author', 'Label', 'Milestone', 'Epic', 'My reaction']
     default_sort_option = 'Start date'
     available_sort_options = [default_sort_option, 'Due date']
 
@@ -296,8 +296,8 @@ RSpec.describe 'group epic roadmap', :js, feature_category: :portfolio_managemen
               expect(page).to have_selector('.epics-list-item .epic-title', count: 3)
               expect(epic_titles).to eq([
                 closed_epic.title,
-                                          epic_with_critical.title,
-                                          epic_with_bug.title
+                epic_with_critical.title,
+                epic_with_bug.title
               ])
 
               expand_epic_at(0)
@@ -305,9 +305,9 @@ RSpec.describe 'group epic roadmap', :js, feature_category: :portfolio_managemen
               expect(page).to have_selector('.epics-list-item .epic-title', count: 4)
               expect(epic_titles).to eq([
                 closed_epic.title,
-                                          epic_with_critical.title,
-                                          epic_with_bug.title,
-                                          sub_epic.title
+                epic_with_critical.title,
+                epic_with_bug.title,
+                sub_epic.title
               ])
             end
 
@@ -316,10 +316,10 @@ RSpec.describe 'group epic roadmap', :js, feature_category: :portfolio_managemen
               expect(page).to have_selector('.epics-list-item .epic-title', count: 5)
               expect(epic_titles).to eq([
                 closed_epic.title,
-                                          epic_with_critical.title,
-                                          epic_with_bug.title,
-                                          sub_epic.title,
-                                          sub_sub_epic.title
+                epic_with_critical.title,
+                epic_with_bug.title,
+                sub_epic.title,
+                sub_sub_epic.title
               ])
             end
           end
@@ -370,12 +370,12 @@ RSpec.describe 'group epic roadmap', :js, feature_category: :portfolio_managemen
 
     describe 'roadmap page with sort order applied' do
       let_it_be(:parent_epic1) { create(:epic, title: 'Parent Epic 1', group: group, start_date: end_of_quarter - 19.days, end_date: end_of_quarter - 9.days) }
-      let_it_be(:child_epic1) { create(:epic, title: 'Child Epic 1', group: group, parent_id: parent_epic1.id, start_date: end_of_quarter - 18.days, end_date: end_of_quarter - 4.days) }
-      let_it_be(:child_epic2) { create(:epic, title: 'Child Epic 2', group: group, parent_id: parent_epic1.id, start_date: end_of_quarter - 17.days, end_date: end_of_quarter - 6.days) }
+      let_it_be(:child_epic1) { create(:epic, title: 'Child Epic 1', group: group, parent: parent_epic1, start_date: end_of_quarter - 18.days, end_date: end_of_quarter - 4.days) }
+      let_it_be(:child_epic2) { create(:epic, title: 'Child Epic 2', group: group, parent: parent_epic1, start_date: end_of_quarter - 17.days, end_date: end_of_quarter - 6.days) }
 
       let_it_be(:parent_epic2) { create(:epic, title: 'Parent Epic 2', group: group, start_date: end_of_quarter - 14.days, end_date: end_of_quarter - 4.days) }
-      let_it_be(:child_epic3) { create(:epic, title: 'Child Epic 3', group: group, parent_id: parent_epic2.id, end_date: end_of_quarter - 4.days) }
-      let_it_be(:child_epic4) { create(:epic, title: 'Child Epic 4', group: group, parent_id: parent_epic2.id, end_date: end_of_quarter - 6.days) }
+      let_it_be(:child_epic3) { create(:epic, title: 'Child Epic 3', group: group, parent: parent_epic2, end_date: end_of_quarter - 4.days) }
+      let_it_be(:child_epic4) { create(:epic, title: 'Child Epic 4', group: group, parent: parent_epic2, end_date: end_of_quarter - 6.days) }
 
       before do
         visit group_roadmap_path(group)
@@ -387,10 +387,10 @@ RSpec.describe 'group epic roadmap', :js, feature_category: :portfolio_managemen
           expect(page).to have_selector('.epics-list-item .epic-title', count: 5)
           expect(epic_titles).to eq([
             closed_epic.title,
-                                      epic_with_critical.title,
-                                      parent_epic1.title,
-                                      parent_epic2.title,
-                                      epic_with_bug.title
+            epic_with_critical.title,
+            parent_epic1.title,
+            parent_epic2.title,
+            epic_with_bug.title
           ])
 
           expand_epic_at(0)
@@ -398,12 +398,12 @@ RSpec.describe 'group epic roadmap', :js, feature_category: :portfolio_managemen
           expect(page).to have_selector('.epics-list-item .epic-title', count: 7)
           expect(epic_titles).to eq([
             closed_epic.title,
-                                      epic_with_critical.title,
-                                      parent_epic1.title,
-                                      child_epic1.title,
-                                      child_epic2.title,
-                                      parent_epic2.title,
-                                      epic_with_bug.title
+            epic_with_critical.title,
+            parent_epic1.title,
+            child_epic1.title,
+            child_epic2.title,
+            parent_epic2.title,
+            epic_with_bug.title
           ])
         end
 
@@ -413,10 +413,10 @@ RSpec.describe 'group epic roadmap', :js, feature_category: :portfolio_managemen
           expect(page).to have_selector('.epics-list-item .epic-title', count: 5)
           expect(epic_titles).to eq([
             epic_with_bug.title,
-                                      parent_epic2.title,
-                                      parent_epic1.title,
-                                      closed_epic.title,
-                                      epic_with_critical.title
+            parent_epic2.title,
+            parent_epic1.title,
+            closed_epic.title,
+            epic_with_critical.title
           ])
 
           expand_epic_at(2)
@@ -424,12 +424,12 @@ RSpec.describe 'group epic roadmap', :js, feature_category: :portfolio_managemen
           expect(page).to have_selector('.epics-list-item .epic-title', count: 7)
           expect(epic_titles).to eq([
             epic_with_bug.title,
-                                      parent_epic2.title,
-                                      parent_epic1.title,
-                                      child_epic2.title,
-                                      child_epic1.title,
-                                      closed_epic.title,
-                                      epic_with_critical.title
+            parent_epic2.title,
+            parent_epic1.title,
+            child_epic2.title,
+            child_epic1.title,
+            closed_epic.title,
+            epic_with_critical.title
           ])
         end
       end

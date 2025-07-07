@@ -7,7 +7,6 @@ module Gitlab
         module TroubleshootJob
           class Executor < SlashCommandTool
             extend ::Gitlab::Utils::Override
-            prepend Concerns::UseAiGatewayAgentPrompt
             include Concerns::JobLoggable
 
             # We use 1 Charater per 1 Token because we can't copy the tokenizer logic easily
@@ -15,6 +14,8 @@ module Gitlab
             # For more context see: https://github.com/javirandor/anthropic-tokenizer and
             # https://gitlab.com/gitlab-org/gitlab/-/issues/474146
             APPROX_MAX_INPUT_CHARS = 100_000
+
+            DEFAULT_PROMPT_VERSION = '1.0.2'
 
             NAME = 'TroubleshootJob'
             RESOURCE_NAME = 'Ci::Build'
@@ -95,6 +96,13 @@ module Gitlab
               PROMPT_TEMPLATE
             end
 
+            override :prompt_version
+            def prompt_version
+              return '1.1.0-dev' if Feature.enabled?(:rca_claude_4_upgrade, context.current_user)
+
+              DEFAULT_PROMPT_VERSION
+            end
+
             override :perform
             def perform
               error_message = if !job.failed?
@@ -106,6 +114,7 @@ module Gitlab
 
               return error_with_message(error_message, error_code: 'M4005', source: 'troubleshoot') if error_message
 
+              track_troubleshoot_event
               super
             end
 
@@ -115,13 +124,17 @@ module Gitlab
               true
             end
 
+            def use_ai_gateway_agent_prompt?
+              true
+            end
+
             def unit_primitive
               'troubleshoot_job'
             end
 
             def ai_request
               ::Gitlab::Llm::Chain::Requests::AiGateway.new(context.current_user, service_name: :troubleshoot_job,
-                tracking_context: tracking_context)
+                tracking_context: tracking_context, root_namespace: job.project.root_ancestor)
             end
 
             def tracking_context
@@ -180,6 +193,11 @@ module Gitlab
               else
                 "The repository code is written in #{last_language}."
               end
+            end
+
+            def track_troubleshoot_event
+              Gitlab::Tracking::AiTracking.track_event('troubleshoot_job', user: context.current_user, job: job,
+                project: job.project)
             end
           end
         end

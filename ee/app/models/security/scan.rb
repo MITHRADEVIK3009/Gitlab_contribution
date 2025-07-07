@@ -1,10 +1,8 @@
 # frozen_string_literal: true
 
 module Security
-  class Scan < ::Gitlab::Database::SecApplicationRecord
+  class Scan < ::SecApplicationRecord
     include CreatedAtFilterable
-
-    STALE_AFTER = 90.days
 
     self.table_name = 'security_scans'
 
@@ -17,8 +15,9 @@ module Security
     belongs_to :pipeline, class_name: 'Ci::Pipeline'
 
     has_many :findings, inverse_of: :scan
+    has_one :partial_scan, class_name: 'Vulnerabilities::PartialScan'
 
-    enum scan_type: {
+    enum :scan_type, {
       sast: 1,
       dependency_scanning: 2,
       container_scanning: 3,
@@ -39,13 +38,14 @@ module Security
     scope :latest_successful, -> { latest.succeeded }
     scope :by_build_ids, ->(build_ids) { where(build_id: build_ids) }
     scope :without_errors, -> { where("jsonb_array_length(COALESCE(info->'errors', '[]'::jsonb)) = 0") }
-    scope :stale, -> { where("created_at < ?", STALE_AFTER.ago).where.not(status: :purged) }
+    scope :stale, -> { where("created_at < ?", stale_after.ago).where.not(status: :purged) }
     scope :ordered_by_created_at_and_id, -> { order(:created_at, :id) }
     scope :with_warnings, -> { where("jsonb_array_length(COALESCE(info->'warnings', '[]'::jsonb)) > 0") }
     scope :with_errors, -> { where("jsonb_array_length(COALESCE(info->'errors', '[]'::jsonb)) > 0") }
     scope :not_in_terminal_state, -> { where.not(status: Security::ScanStatusEnum::TERMINAL_STATUSES) }
 
     delegate :name, to: :build
+    delegate :mode, to: :partial_scan, prefix: true, allow_nil: true
     alias_attribute :type, :scan_type
 
     before_save :ensure_project_id_pipeline_id
@@ -62,11 +62,21 @@ module Security
       Security::Scan.where(project_id: project_ids).distinct.pluck(:project_id)
     end
 
+    # rubocop:disable Gitlab/AvoidGitlabInstanceChecks -- This is not a feature check
+    def self.stale_after
+      if Gitlab.com?
+        30.days
+      else
+        90.days
+      end
+    end
+    # rubocop:enable Gitlab/AvoidGitlabInstanceChecks
+
     # If the record is created 3 months ago and purged,
     # it means that all the previous records must be purged
     # as well so the related findings can be dropped.
     def findings_can_be_purged?
-      created_at < STALE_AFTER.ago && purged?
+      created_at < self.class.stale_after.ago && purged?
     end
 
     def has_warnings?
@@ -113,17 +123,13 @@ module Security
     end
 
     def scanner
-      project.vulnerability_scanners.find_by_external_id(primary_scanner&.external_id)
+      project.vulnerability_scanners.find_by_external_id(security_report&.scanner&.external_id)
     end
 
     private
 
     def security_report
       job_artifact&.security_report
-    end
-
-    def primary_scanner
-      security_report&.primary_scanner
     end
 
     def job_artifact

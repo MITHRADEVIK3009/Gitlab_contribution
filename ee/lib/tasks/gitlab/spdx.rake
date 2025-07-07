@@ -19,6 +19,9 @@ namespace :gitlab do
       File.write(path, output, mode: 'w')
 
       puts "Local copy of SPDX catalogue is saved to #{path}"
+
+      Rails.cache.delete(::Gitlab::SPDX::Catalogue::LATEST_ACTIVE_LICENSES_CACHE_KEY)
+
     rescue StandardError => e
       puts "Import of SPDX catalogue failed: #{e}"
     end

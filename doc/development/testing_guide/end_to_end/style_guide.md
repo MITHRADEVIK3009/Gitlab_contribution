@@ -1,7 +1,7 @@
 ---
 stage: none
 group: unassigned
-info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/ee/development/development_processes.html#development-guidelines-review.
+info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/development/development_processes/#development-guidelines-review.
 title: Style guide for writing end-to-end tests
 ---
 
@@ -69,8 +69,11 @@ We follow a simple formula roughly based on Hungarian notation.
   - `-tab`
   - `-menu_item`
 
-NOTE:
+{{< alert type="note" >}}
+
 If none of the listed types are suitable, open a merge request to add an appropriate type to the list.
+
+{{< /alert >}}
 
 ### Examples
 

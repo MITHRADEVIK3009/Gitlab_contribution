@@ -1,11 +1,7 @@
-// eslint-disable-next-line no-restricted-imports
-import Vuex from 'vuex';
 import { __ } from '~/locale';
 import { parseBoolean } from '~/lib/utils/common_utils';
+import { createAsyncTabContentWrapper } from '~/usage_quotas/components/async_tab_content_wrapper';
 import apolloProvider from '../shared/provider';
-import { writeDataToApolloCache as writeSeatsDataToApolloCache } from './graphql/utils';
-import initialSeatUsageStore from './store';
-import SeatUsageApp from './components/subscription_seats.vue';
 
 export const parseProvideData = (el) => {
   const {
@@ -16,7 +12,6 @@ export const parseProvideData = (el) => {
     seatUsageExportPath,
     addSeatsHref,
     subscriptionHistoryHref,
-    hasNoSubscription,
     maxFreeNamespaceSeats,
     explorePlansPath,
     enforcementFreeUserCapEnabled,
@@ -30,7 +25,6 @@ export const parseProvideData = (el) => {
     seatUsageExportPath,
     addSeatsHref,
     subscriptionHistoryHref,
-    hasNoSubscription: parseBoolean(hasNoSubscription),
     maxFreeNamespaceSeats: parseInt(maxFreeNamespaceSeats, 10),
     explorePlansPath,
     enforcementFreeUserCapEnabled: parseBoolean(enforcementFreeUserCapEnabled),
@@ -50,24 +44,17 @@ export const getSeatTabMetadata = ({ includeEl = false } = {}) => {
     seatUsageExportPath,
     addSeatsHref,
     subscriptionHistoryHref,
-    hasNoSubscription,
     maxFreeNamespaceSeats,
     explorePlansPath,
     enforcementFreeUserCapEnabled,
   } = parseProvideData(el);
 
-  const store = new Vuex.Store(
-    initialSeatUsageStore({
-      namespaceId,
-      namespaceName,
-      seatUsageExportPath,
-      addSeatsHref,
-      hasNoSubscription,
-      maxFreeNamespaceSeats,
-      explorePlansPath,
-      enforcementFreeUserCapEnabled,
-    }),
-  );
+  const SeatUsageApp = () => {
+    const component = import(
+      /* webpackChunkName: 'uq_seats' */ './components/subscription_seats.vue'
+    );
+    return createAsyncTabContentWrapper(component);
+  };
 
   const seatTabMetadata = {
     title: __('Seats'),
@@ -75,15 +62,19 @@ export const getSeatTabMetadata = ({ includeEl = false } = {}) => {
     testid: 'seats-tab',
     component: {
       name: 'SeatUsageTab',
-      apolloProvider: writeSeatsDataToApolloCache(apolloProvider, { subscriptionId: namespaceId }),
+      apolloProvider,
       provide: {
         subscriptionHistoryHref,
         explorePlansPath,
         fullPath,
         isPublicNamespace,
         namespaceId,
+        namespaceName,
+        addSeatsHref,
+        seatUsageExportPath,
+        maxFreeNamespaceSeats,
+        hasLimitedFreePlan: enforcementFreeUserCapEnabled,
       },
-      store,
       render(createElement) {
         return createElement(SeatUsageApp);
       },

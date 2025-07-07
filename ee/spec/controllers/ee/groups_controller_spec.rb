@@ -50,62 +50,6 @@ RSpec.describe GroupsController, :with_current_organization, feature_category: :
         expect(method_invocations).to be_empty
       end
     end
-
-    context 'adjourned deletion' do
-      subject(:get_show) { get :show, params: { id: subgroup.to_param } }
-
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
-      end
-
-      let(:ancestor_notice_regex) do
-        /The parent group of this group is pending deletion, so this group will also be deleted on .*./
-      end
-
-      context 'when the parent group has not been scheduled for deletion' do
-        it 'does not show the notice' do
-          subject
-
-          expect(response.body).not_to match(ancestor_notice_regex)
-        end
-      end
-
-      context 'when the parent group has been scheduled for deletion' do
-        before do
-          create(:group_deletion_schedule,
-            group: subgroup.parent,
-            marked_for_deletion_on: Date.current,
-            deleting_user: user
-          )
-        end
-
-        it 'shows the notice that the parent group has been scheduled for deletion' do
-          subject
-
-          expect(response.body).to match(ancestor_notice_regex)
-        end
-
-        context 'when the group itself has also been scheduled for deletion' do
-          before do
-            create(:group_deletion_schedule,
-              group: subgroup,
-              marked_for_deletion_on: Date.current,
-              deleting_user: user
-            )
-          end
-
-          it 'does not show the notice that the parent group has been scheduled for deletion' do
-            subject
-
-            expect(response.body).not_to match(ancestor_notice_regex)
-            # However, shows the notice that the project has been marked for deletion.
-            expect(response.body).to match(
-              /This group and its subgroups and projects are pending deletion, and will be deleted on .*./
-            )
-          end
-        end
-      end
-    end
   end
 
   describe 'GET #activity' do
@@ -165,88 +109,11 @@ RSpec.describe GroupsController, :with_current_organization, feature_category: :
     end
   end
 
-  describe 'POST #restore' do
-    let_it_be(:group) do
-      create(:group_with_deletion_schedule,
-        marked_for_deletion_on: 1.day.ago,
-        deleting_user: user)
-    end
-
-    subject { post :restore, params: { group_id: group.to_param } }
-
-    before do
-      group.add_owner(user)
-    end
-
-    context 'when authenticated user can admin the group' do
-      before do
-        sign_in(user)
-      end
-
-      context 'delayed deletion feature is available' do
-        before do
-          stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
-        end
-
-        context 'success' do
-          it 'restores the group' do
-            expect { subject }.to change { group.reload.marked_for_deletion? }.from(true).to(false)
-          end
-
-          it 'renders success notice upon restoring' do
-            subject
-
-            expect(response).to redirect_to(edit_group_path(group))
-            expect(flash[:notice]).to include "Group '#{group.name}' has been successfully restored."
-          end
-        end
-
-        context 'failure' do
-          before do
-            allow(::Groups::RestoreService).to receive_message_chain(:new, :execute).and_return({ status: :error, message: 'error' })
-          end
-
-          it 'does not restore the group' do
-            expect { subject }.not_to change { group.reload.marked_for_deletion? }.from(true)
-          end
-
-          it 'redirects to group edit page' do
-            subject
-
-            expect(response).to redirect_to(edit_group_path(group))
-            expect(flash[:alert]).to include 'error'
-          end
-        end
-      end
-
-      context 'delayed deletion feature is not available' do
-        before do
-          stub_licensed_features(adjourned_deletion_for_projects_and_groups: false)
-        end
-
-        it 'returns 404' do
-          subject
-
-          expect(response).to have_gitlab_http_status(:not_found)
-        end
-      end
-    end
-
-    context 'when authenticated user cannot admin the group' do
-      before do
-        sign_in(create(:user))
-      end
-
-      it 'returns 404' do
-        subject
-
-        expect(response).to have_gitlab_http_status(:not_found)
-      end
-    end
-  end
-
   describe 'DELETE #destroy' do
-    subject { delete :destroy, params: { id: group.to_param } }
+    let(:format) { :html }
+    let(:params) { {} }
+
+    subject { delete :destroy, format: format, params: { id: group.to_param, **params } }
 
     before do
       group.add_owner(user)
@@ -257,85 +124,30 @@ RSpec.describe GroupsController, :with_current_organization, feature_category: :
         sign_in(user)
       end
 
-      context 'delayed deletion feature is available' do
-        before do
-          stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
+      context 'when group is linked to a subscription', :saas do
+        let_it_be(:group_with_plan) do
+          create(:group_with_plan, plan: :ultimate_plan, owners: user, organization: current_organization)
         end
 
-        context 'success' do
-          it 'marks the group for delayed deletion' do
-            expect { subject }.to change { group.reload.marked_for_deletion? }.from(false).to(true)
-          end
+        let(:params) { { id: group_with_plan.to_param } }
 
-          it 'does not immediately delete the group' do
-            Sidekiq::Testing.fake! do
-              expect { subject }.not_to change { GroupDestroyWorker.jobs.size }
-            end
-          end
-
-          it 'redirects to group path' do
+        context 'for a html request' do
+          it 'redirects to edit page with alert' do
             subject
 
-            expect(response).to redirect_to(group_path(group))
+            expect(response).to redirect_to(edit_group_path(group_with_plan))
+            expect(flash[:alert]).to eq 'This group is linked to a subscription'
           end
         end
 
-        context 'failure' do
-          before do
-            allow(::Groups::MarkForDeletionService).to receive_message_chain(:new, :execute).and_return({ status: :error, message: 'error' })
-          end
+        context 'for a json request' do
+          let(:format) { :json }
 
-          it 'does not mark the group for deletion' do
-            expect { subject }.not_to change { group.reload.marked_for_deletion? }.from(false)
-          end
-
-          it 'redirects to group edit page' do
+          it 'returns json with message' do
             subject
 
-            expect(response).to redirect_to(edit_group_path(group))
-            expect(flash[:alert]).to include 'error'
+            expect(json_response['message']).to eq('This group is linked to a subscription')
           end
-        end
-
-        context 'when group is already marked for deletion' do
-          before do
-            create(:group_deletion_schedule, group: group, marked_for_deletion_on: Date.current)
-          end
-
-          context 'when permanently_remove param is set' do
-            it 'deletes the group immediately' do
-              expect(GroupDestroyWorker).to receive(:perform_async)
-
-              delete :destroy, params: { id: group.to_param, permanently_remove: true }
-
-              expect(response).to redirect_to(root_path)
-              expect(flash[:toast]).to include "Group '#{group.name}' is being deleted."
-            end
-          end
-
-          context 'when permanently_remove param is not set' do
-            it 'does nothing' do
-              subject
-
-              expect(response).to redirect_to(edit_group_path(group))
-              expect(flash[:alert]).to include "Group has been already marked for deletion"
-            end
-          end
-        end
-      end
-
-      context 'delayed deletion feature is not available' do
-        before do
-          stub_licensed_features(adjourned_deletion_for_projects_and_groups: false)
-        end
-
-        it 'immediately schedules a group destroy and redirects to root page with alert about immediate deletion' do
-          Sidekiq::Testing.fake! do
-            expect { subject }.to change { GroupDestroyWorker.jobs.size }.by(1)
-          end
-
-          expect(response).to redirect_to(root_path)
-          expect(flash[:toast]).to include "Group '#{group.name}' is being deleted."
         end
       end
     end
@@ -709,21 +521,6 @@ RSpec.describe GroupsController, :with_current_organization, feature_category: :
             expect(response).to have_gitlab_http_status(:found)
             expect(group.reload.seat_control).to eq(seat_control.to_s)
             expect(group.reload.new_user_signups_cap).to eq(new_user_signups_cap)
-          end
-        end
-
-        context 'when block_seat_overages feature flag is disabled' do
-          before do
-            stub_feature_flags(block_seat_overages: false)
-          end
-
-          it 'does not save block_overages for seat_control' do
-            params = { id: group.to_param, group: { seat_control: :block_overages } }
-
-            put :update, params: params
-
-            expect(response).to have_gitlab_http_status(:found)
-            expect(group.reload.seat_control).to eq('off')
           end
         end
       end

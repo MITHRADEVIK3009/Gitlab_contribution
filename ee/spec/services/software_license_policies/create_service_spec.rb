@@ -19,33 +19,39 @@ RSpec.describe SoftwareLicensePolicies::CreateService, feature_category: :securi
   subject { described_class.new(project, user, params) }
 
   describe '#execute' do
-    shared_examples_for 'when an error occurs during the software license creation' do
-      context 'when an error occurs during the software license creation' do
-        before do
-          allow(SoftwareLicense).to receive(:create!).and_raise(
-            ActiveRecord::RecordInvalid.new(SoftwareLicense.new.tap do |r|
-              r.errors.add(:base, 'error')
-            end))
+    shared_examples_for 'find or creates a custom software license' do
+      it 'calls CustomSoftwareLicense::FindOrCreateService' do
+        expect_next_instance_of(Security::CustomSoftwareLicenses::FindOrCreateService, project: project,
+          params: params) do |service|
+          expect(service).to receive(:execute).and_call_original
         end
 
-        it 'returns an error' do
-          result
+        result
+      end
 
-          expect(result[:status]).to be(:error)
-          expect(result[:message]).to be_present
-          expect(result[:http_status]).to be(400)
-        end
+      it 'sets the custom software license' do
+        result
+
+        expect(result[:software_license_policy].custom_software_license.name).to eq(license_name)
       end
     end
 
     context 'when valid parameters are specified' do
-      context 'when custom_software_license feature flag is disabled' do
-        let(:license_name) { 'MIT' }
-        let(:params) { { name: license_name, approval_status: 'allowed' } }
-        let(:result) { subject.execute }
+      let(:license_name) { 'MIT License' }
+      let(:license_spdx_identifier) { 'MIT' }
+      let(:params) { { name: license_name, approval_status: 'allowed' } }
 
+      subject(:result) { described_class.new(project, user, params).execute }
+
+      context 'when a software license with the given name exists' do
         before do
-          stub_feature_flags(custom_software_license: false)
+          create(:software_license, name: license_name)
+        end
+
+        it 'does not call CustomSoftwareLicense::FindOrCreateService' do
+          expect(Security::CustomSoftwareLicenses::FindOrCreateService).not_to receive(:new)
+
+          result
         end
 
         it 'creates one software license policy correctly' do
@@ -57,146 +63,33 @@ RSpec.describe SoftwareLicensePolicies::CreateService, feature_category: :securi
           expect(result[:software_license_policy]).to be_persisted
           expect(result[:software_license_policy].name).to eq(params[:name])
           expect(result[:software_license_policy].classification).to eq(params[:approval_status])
-        end
-
-        context 'when name contains whitespaces' do
-          let(:params) { { name: '  MIT   ', approval_status: 'allowed' } }
-
-          it 'creates one software license policy with stripped name' do
-            result
-
-            expect(project.software_license_policies.count).to be(1)
-            expect(result[:status]).to be(:success)
-            expect(result[:software_license_policy]).to be_persisted
-            expect(result[:software_license_policy].name).to eq('MIT')
-          end
-        end
-
-        context 'when a software license with the given name exists' do
-          before do
-            create(:software_license, name: license_name)
-          end
-
-          it 'does not call CustomSoftwareLicense::FindOrCreateService' do
-            expect(Security::CustomSoftwareLicenses::FindOrCreateService).not_to receive(:new)
-
-            result
-          end
-
-          it 'sets the software license and does not set the custom software license' do
-            result
-
-            expect(result[:software_license_policy].software_license.name).to eq(license_name)
-            expect(result[:software_license_policy].custom_software_license).to be_nil
-          end
-        end
-
-        context 'when the software license does not exists' do
-          let(:license_name) { 'Custom License' }
-
-          it 'calls CustomSoftwareLicense::FindOrCreateService' do
-            expect_next_instance_of(Security::CustomSoftwareLicenses::FindOrCreateService, project: project,
-              params: params) do |service|
-              expect(service).to receive(:execute).and_call_original
-            end
-
-            result
-          end
-
-          it 'sets both the software license and custom software license' do
-            result
-
-            expect(result[:software_license_policy].software_license.name).to eq(license_name)
-            expect(result[:software_license_policy].custom_software_license.name).to eq(license_name)
-          end
-
-          it_behaves_like 'when an error occurs during the software license creation'
+          expect(result[:software_license_policy].software_license_spdx_identifier).to eq(license_spdx_identifier)
         end
       end
 
-      context 'when custom_software_license feature flag is enabled' do
-        before do
-          stub_feature_flags(custom_software_license: true)
+      context 'when the software license does not exists' do
+        let(:license_name) { 'License outside spdx catalogue' }
+
+        it 'calls CustomSoftwareLicense::FindOrCreateService' do
+          expect_next_instance_of(Security::CustomSoftwareLicenses::FindOrCreateService, project: project,
+            params: params) do |service|
+            expect(service).to receive(:execute).and_call_original
+          end
+
+          result
         end
 
-        let(:license_name) { 'MIT License' }
-        let(:license_spdx_identifier) { 'MIT' }
-        let(:params) { { name: license_name, approval_status: 'allowed' } }
-
-        subject(:result) { described_class.new(project, user, params).execute }
-
-        context 'when a software license with the given name exists' do
-          before do
-            create(:software_license, name: license_name)
-          end
-
-          it 'does not call CustomSoftwareLicense::FindOrCreateService' do
-            expect(Security::CustomSoftwareLicenses::FindOrCreateService).not_to receive(:new)
-
-            result
-          end
-
-          it 'creates one software license policy correctly' do
-            result
-
-            expect(project.software_license_policies.count).to be(1)
-            expect(result[:status]).to be(:success)
-            expect(result[:software_license_policy]).to be_present
-            expect(result[:software_license_policy]).to be_persisted
-            expect(result[:software_license_policy].name).to eq(params[:name])
-            expect(result[:software_license_policy].classification).to eq(params[:approval_status])
-            expect(result[:software_license_policy].software_license_spdx_identifier).to eq(license_spdx_identifier)
-          end
-
-          context 'when the SPDX identifier is not available' do
-            before do
-              license = ::Gitlab::SPDX::License.new(id: nil, name: "MIT License", deprecated: false)
-
-              allow(::Gitlab::SPDX::Catalogue).to receive(:latest_active_licenses).and_return([license])
-            end
-
-            it 'creates one software license policy correctly' do
-              result
-              expect(project.software_license_policies.count).to be(1)
-              expect(result[:status]).to be(:success)
-              expect(result[:software_license_policy]).to be_present
-              expect(result[:software_license_policy]).to be_persisted
-              expect(result[:software_license_policy].name).to eq(params[:name])
-              expect(result[:software_license_policy].classification).to eq(params[:approval_status])
-              expect(result[:software_license_policy].software_license_spdx_identifier).to be_nil
-              expect(result[:software_license_policy].software_license.name).to eq(license_name)
-              expect(result[:software_license_policy].software_license.spdx_identifier).to be_nil
-              expect(result[:software_license_policy].custom_software_license).to be_nil
-            end
-          end
+        it 'creates one software license policy correctly' do
+          result
+          expect(project.software_license_policies.count).to be(1)
+          expect(result[:status]).to be(:success)
+          expect(result[:software_license_policy]).to be_present
+          expect(result[:software_license_policy]).to be_persisted
+          expect(result[:software_license_policy].name).to eq(params[:name])
+          expect(result[:software_license_policy].classification).to eq(params[:approval_status])
+          expect(result[:software_license_policy].software_license_spdx_identifier).to be_nil
+          expect(result[:software_license_policy].custom_software_license.name).to eq(license_name)
         end
-
-        context 'when the software license does not exists' do
-          it 'calls CustomSoftwareLicense::FindOrCreateService' do
-            expect_next_instance_of(Security::CustomSoftwareLicenses::FindOrCreateService, project: project,
-              params: params) do |service|
-              expect(service).to receive(:execute).and_call_original
-            end
-
-            result
-          end
-
-          it 'creates one software license policy correctly' do
-            result
-            expect(project.software_license_policies.count).to be(1)
-            expect(result[:status]).to be(:success)
-            expect(result[:software_license_policy]).to be_present
-            expect(result[:software_license_policy]).to be_persisted
-            expect(result[:software_license_policy].name).to eq(params[:name])
-            expect(result[:software_license_policy].classification).to eq(params[:approval_status])
-            expect(result[:software_license_policy].software_license_spdx_identifier).to be_nil
-            expect(result[:software_license_policy].software_license.name).to eq(license_name)
-            expect(result[:software_license_policy].software_license.spdx_identifier).to be_nil
-            expect(result[:software_license_policy].custom_software_license.name).to eq(license_name)
-          end
-        end
-
-        it_behaves_like 'when an error occurs during the software license creation'
       end
     end
 

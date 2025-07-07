@@ -5,6 +5,7 @@ require 'spec_helper'
 RSpec.describe UserPreference, feature_category: :user_profile do
   let_it_be(:user) { create(:user) }
 
+  let(:marketplace_home_url) { 'https://open-vsx.org' }
   let(:user_preference) { create(:user_preference, user: user) }
 
   describe 'validations' do
@@ -13,6 +14,11 @@ RSpec.describe UserPreference, feature_category: :user_profile do
                        .only_integer
                        .is_greater_than_or_equal_to(Gitlab::TabWidth::MIN)
                        .is_less_than_or_equal_to(Gitlab::TabWidth::MAX)
+    end
+
+    describe 'dark_color_scheme_id' do
+      it { is_expected.to allow_value(*Gitlab::ColorSchemes.valid_ids).for(:dark_color_scheme_id) }
+      it { is_expected.not_to allow_value(Gitlab::ColorSchemes.available_schemes.size + 1).for(:dark_color_scheme_id) }
     end
 
     describe 'diffs_deletion_color and diffs_addition_color' do
@@ -82,11 +88,15 @@ RSpec.describe UserPreference, feature_category: :user_profile do
       end
     end
 
+    describe 'extensions_marketplace_opt_in_url' do
+      it { is_expected.to validate_length_of(:extensions_marketplace_opt_in_url).is_at_most(512) }
+    end
+
     describe 'organization_groups_projects_display' do
-      it 'is set to 0 by default' do
+      it 'is set to 1 by default' do
         pref = described_class.new
 
-        expect(pref.organization_groups_projects_display).to eq('projects')
+        expect(pref.organization_groups_projects_display).to eq('groups')
       end
 
       it { is_expected.to define_enum_for(:organization_groups_projects_display).with_values(projects: 0, groups: 1) }
@@ -118,6 +128,41 @@ RSpec.describe UserPreference, feature_category: :user_profile do
 
           expect(user_preference).to be_invalid
           expect(user_preference.errors.messages[:user].first).to eq(_("is not part of the given organization"))
+        end
+      end
+    end
+
+    describe 'timezone_valid' do
+      context 'when timezone is nil' do
+        it { is_expected.to be_valid }
+      end
+
+      context 'when timezone is valid' do
+        it do
+          user_preference.timezone = 'Hawaii'
+
+          is_expected.to be_valid
+        end
+      end
+
+      context 'when timezone is invalid' do
+        it 'adds a validation error for invalid timezones' do
+          user_preference.timezone = 'invalid-timezone'
+
+          expect(user_preference).not_to be_valid
+          expect(user_preference.errors.messages[:timezone].first).to eq("timezone is not valid")
+        end
+      end
+
+      context 'when updating a record with invalid timezone but not changing the timezone' do
+        it 'remains valid when other attributes change' do
+          user_preference.timezone = 'invalid-timezone'
+          user_preference.save!(validate: false)
+          user_preference.reload
+
+          user_preference.roadmaps_sort = 'created_desc'
+
+          expect(user_preference).to be_valid
         end
       end
     end
@@ -254,41 +299,20 @@ RSpec.describe UserPreference, feature_category: :user_profile do
     end
   end
 
-  describe '#extensions_marketplace_enabled' do
-    where(:opt_in_status, :expected_value) do
+  describe '#extensions_marketplace_opt_in_url' do
+    where(:opt_in_url, :expectation) do
       [
-        ["enabled", true],
-        ["disabled", false],
-        ["unset", false]
+        [nil, 'https://open-vsx.org'],
+        ['https://open-vsx.org', 'https://open-vsx.org'],
+        ['https://example.com', 'https://example.com']
       ]
     end
 
     with_them do
-      it 'returns boolean from extensions_marketplace_opt_in_status' do
-        user_preference.update!(extensions_marketplace_opt_in_status: opt_in_status)
+      it 'reads attribute and defaults when nil' do
+        user_preference.update!(extensions_marketplace_opt_in_url: opt_in_url)
 
-        expect(user_preference.extensions_marketplace_enabled).to be expected_value
-      end
-    end
-  end
-
-  describe '#extensions_marketplace_enabled=' do
-    where(:value, :expected_opt_in_status) do
-      [
-        [true, "enabled"],
-        [false, "disabled"],
-        [0, "disabled"],
-        [1, "enabled"]
-      ]
-    end
-
-    with_them do
-      it 'updates extensions_marketplace_opt_in_status' do
-        user_preference.update!(extensions_marketplace_opt_in_status: 'unset')
-
-        user_preference.extensions_marketplace_enabled = value
-
-        expect(user_preference.extensions_marketplace_opt_in_status).to be expected_opt_in_status
+        expect(user_preference.extensions_marketplace_opt_in_url).to eq expectation
       end
     end
   end
@@ -367,6 +391,53 @@ RSpec.describe UserPreference, feature_category: :user_profile do
 
       it 'returns correct value for text_editor' do
         expect(pref.text_editor).to eq(text_editor_type)
+      end
+    end
+  end
+
+  describe '#timezone=' do
+    context 'when timezone is blank' do
+      it 'sets the timezone to nil' do
+        user_preference.timezone = ''
+
+        expect(user_preference).to be_valid
+        expect(user_preference.timezone).to be_nil
+      end
+    end
+  end
+
+  describe 'work_items_display_settings' do
+    describe 'validations' do
+      it 'validates json schema' do
+        user_preference.work_items_display_settings = { 'shouldOpenItemsInSidePanel' => true }
+        expect(user_preference).to be_valid
+
+        user_preference.work_items_display_settings = { 'shouldOpenItemsInSidePanel' => false }
+        expect(user_preference).to be_valid
+
+        user_preference.work_items_display_settings = { 'invalidKey' => 'value' }
+        expect(user_preference).not_to be_valid
+        expect(user_preference.errors[:work_items_display_settings]).to include('must be a valid json schema')
+
+        user_preference.work_items_display_settings = { 'shouldOpenItemsInSidePanel' => 'not_boolean' }
+        expect(user_preference).not_to be_valid
+        expect(user_preference.errors[:work_items_display_settings]).to include('must be a valid json schema')
+      end
+
+      it 'allows empty object' do
+        user_preference.work_items_display_settings = {}
+        expect(user_preference).to be_valid
+      end
+
+      it 'has default empty hash' do
+        new_preference = described_class.new(user: user)
+        expect(new_preference.work_items_display_settings).to eq({})
+      end
+
+      it 'persists changes correctly' do
+        user_preference.update!(work_items_display_settings: { 'shouldOpenItemsInSidePanel' => false })
+
+        expect(user_preference.reload.work_items_display_settings).to eq({ 'shouldOpenItemsInSidePanel' => false })
       end
     end
   end

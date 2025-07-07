@@ -4,7 +4,10 @@ module Authn
   module Tokens
     class IncomingEmailToken
       def self.prefix?(plaintext)
-        plaintext.start_with?(::User::INCOMING_MAIL_TOKEN_PREFIX)
+        incoming_email_token_prefixes = [::User.prefix_for_incoming_mail_token,
+          ::User::INCOMING_MAIL_TOKEN_PREFIX].uniq
+
+        plaintext.start_with?(*incoming_email_token_prefixes)
       end
 
       attr_reader :revocable, :source
@@ -18,10 +21,10 @@ module Authn
         ::API::Entities::User
       end
 
-      def revoke!(_current_user)
+      def revoke!(current_user)
         raise ::Authn::AgnosticTokenIdentifier::NotFoundError, 'Not Found' if revocable.blank?
 
-        raise ::Authn::AgnosticTokenIdentifier::UnsupportedTokenError, 'Unsupported token type'
+        Users::ResetIncomingEmailTokenService.new(current_user: current_user, user: revocable).execute!
       end
     end
   end

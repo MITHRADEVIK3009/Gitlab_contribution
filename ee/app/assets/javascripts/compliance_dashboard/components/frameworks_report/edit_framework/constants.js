@@ -4,6 +4,7 @@ import { DOCS_URL_IN_EE_DIR } from 'jh_else_ce/lib/utils/url_utility';
 
 export const maxNameLength = 255;
 export const maxControlsNumber = 5;
+export const maxRequirementsNumber = 50;
 export const requirementsDocsUrl = `${DOCS_URL_IN_EE_DIR}/user/compliance/compliance_center/compliance_standards_adherence_dashboard.html`;
 
 export const requirementEvents = Object.freeze({
@@ -35,7 +36,7 @@ export const i18n = {
 
   policies: s__('ComplianceFrameworks|Policies'),
   policiesDescription: s__(
-    'ComplianceFrameworks|Select policies to enforce on all projects scoped to this framework.',
+    'ComplianceFrameworks|Create policies and attach them to this framework.',
   ),
   policiesInfoText: s__(
     'ComplianceFrameworks|Go to the %{linkStart}policy management page%{linkEnd} to scope policies for this framework.',
@@ -77,7 +78,7 @@ export const i18n = {
   descriptionInputLabel: s__('ComplianceFrameworks|Description'),
   descriptionInputInvalid: s__('ComplianceFrameworks|Description is required'),
   pipelineConfigurationInputLabel: s__(
-    'ComplianceFrameworks|Compliance pipeline configuration (optional)',
+    'ComplianceFrameworks|Compliance pipeline configuration (deprecated)',
   ),
   pipelineConfigurationInputDescription: s__(
     'ComplianceFrameworks|Required format: %{codeStart}path/file.y[a]ml@group-name/project-name%{codeEnd}. %{linkStart}See some examples%{linkEnd}.',
@@ -137,6 +138,8 @@ continue to take precedence over the new pipeline execution policy.`),
   projectsDescription: s__(
     'ComplianceFrameworks|All selected projects will be covered by the framework’s selected requirements and the policies.',
   ),
+  selectedCount: s__('ComplianceFrameworks|Selected projects'),
+  showOnlySelected: s__('ComplianceFrameworks|Show only selected'),
   projectsInfoText: s__(
     'ComplianceFrameworks|Go to the %{linkStart}compliance center / project page%{linkEnd} to apply projects for this framework.',
   ),
@@ -144,4 +147,8 @@ continue to take precedence over the new pipeline execution policy.`),
   requirementDeleteError: s__(
     'ComplianceFrameworks|An error occurred while deleting the requirement.',
   ),
+  fetchProjectsError: s__('ComplianceFrameworks|Error loading projects.'),
+  noProjectsFound: s__('ComplianceFrameworks|No projects found'),
+  noProjectsFoundMatchingFilters: s__('ComplianceFrameworks|No projects found that match filters'),
+  noProjectsSelected: s__('ComplianceFrameworks|No projects selected'),
 };

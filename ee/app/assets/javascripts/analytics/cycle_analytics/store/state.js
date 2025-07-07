@@ -5,8 +5,6 @@ import {
 
 export default () => ({
   features: {},
-  defaultStageConfig: [],
-  defaultGroupLabels: null,
 
   createdAfter: null,
   createdBefore: null,
@@ -26,18 +24,12 @@ export default () => ({
   selectedStageEvents: [],
 
   isLoadingValueStreams: false,
-  isCreatingValueStream: false,
-  isEditingValueStream: false,
   isDeletingValueStream: false,
-  isFetchingGroupLabels: false,
-  isCreatingAggregation: false,
-  isFetchingGroupStagesAndEvents: false,
+  isFetchingGroupStages: false,
 
-  createValueStreamErrors: {},
   deleteValueStreamError: null,
 
   stages: [],
-  formEvents: [],
   selectedStageError: '',
   summary: [],
   medians: {},

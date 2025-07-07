@@ -24,6 +24,7 @@ RSpec.describe Issue, feature_category: :team_planning do
     it { is_expected.to have_many(:observability_metrics).class_name('Observability::MetricsIssuesConnection') }
     it { is_expected.to have_many(:observability_logs).class_name('Observability::LogsIssuesConnection') }
     it { is_expected.to have_many(:observability_traces).class_name('Observability::TracesIssuesConnection') }
+    it { is_expected.to have_one(:current_status).class_name('WorkItems::Statuses::CurrentStatus') }
 
     it 'has one `synced_epic`' do
       is_expected.to have_one(:synced_epic).class_name('Epic').with_foreign_key('issue_id').inverse_of(:work_item)
@@ -113,12 +114,6 @@ RSpec.describe Issue, feature_category: :team_planning do
 
           expect(requirement_issues).to match_array([requirement1.requirement_issue, requirement3.requirement_issue])
         end
-
-        it 'uses work_item_type_id to filter requirements' do
-          expect { described_class.for_requirement_iids(iids).to_a }.to make_queries_matching(
-            /"work_item_types"\."base_type" = #{WorkItems::Type.base_types[:requirement]}/
-          )
-        end
       end
     end
 
@@ -164,8 +159,10 @@ RSpec.describe Issue, feature_category: :team_planning do
     context 'epics' do
       let_it_be(:epic1) { create(:epic) }
       let_it_be(:epic2) { create(:epic) }
-      let_it_be(:epic_issue1) { create(:epic_issue, epic: epic1, relative_position: 2) }
-      let_it_be(:epic_issue2) { create(:epic_issue, epic: epic2, relative_position: 1) }
+      let_it_be(:issue1) { create(:issue) }
+      let_it_be(:issue2) { create(:issue) }
+      let_it_be(:epic_issue1) { create(:epic_issue, epic: epic1, issue: issue1, relative_position: 2) }
+      let_it_be(:epic_issue2) { create(:epic_issue, epic: epic2, issue: issue2, relative_position: 1) }
       let_it_be(:issue_no_epic) { create(:issue) }
 
       before do
@@ -349,6 +346,22 @@ RSpec.describe Issue, feature_category: :team_planning do
         expect(described_class.all).to include(issue_without_project_id)
         expect(relation).not_to include(issue_without_project_id)
       end
+    end
+
+    describe '.with_status' do
+      let_it_be(:to_do_issue) { create(:issue) }
+      let_it_be(:to_do_current_status) { create(:work_item_current_status, work_item_id: to_do_issue.id) }
+
+      let_it_be(:in_progress_issue) { create(:issue) }
+      let_it_be(:in_progress_current_status) do
+        create(:work_item_current_status, work_item_id: in_progress_issue.id, system_defined_status_id: 2)
+      end
+
+      let(:status) { build(:work_item_system_defined_status) }
+
+      subject { described_class.with_status(status) }
+
+      it { is_expected.to contain_exactly(to_do_issue) }
     end
   end
 
@@ -623,10 +636,10 @@ RSpec.describe Issue, feature_category: :team_planning do
     it 'includes weight with other base keys' do
       expect(described_class.simple_sorts.keys).to match_array(
         %w[closest_future_date closest_future_date_asc created_asc
-           created_at_asc created_at_desc created_date created_desc due_date
-           due_date_asc due_date_desc id_asc id_desc relative_position
-           relative_position_asc title_asc title_desc updated_asc updated_at_asc
-           updated_at_desc updated_desc weight weight_asc weight_desc])
+          created_at_asc created_at_desc created_date created_desc due_date
+          due_date_asc due_date_desc id_asc id_desc relative_position
+          relative_position_asc title_asc title_desc updated_asc updated_at_asc
+          updated_at_desc updated_desc weight weight_asc weight_desc])
     end
   end
 
@@ -951,23 +964,6 @@ RSpec.describe Issue, feature_category: :team_planning do
         new_issue.save!
 
         expect(new_issue.relative_position).to be(100)
-      end
-    end
-  end
-
-  context 'when an external authentication service' do
-    before do
-      enable_external_authorization_service_check
-    end
-
-    describe '#visible_to_user?' do
-      it 'does not check the external webservice for auditors' do
-        issue = build(:issue)
-        user = build(:auditor)
-
-        expect(::Gitlab::ExternalAuthorization).not_to receive(:access_allowed?)
-
-        issue.visible_to_user?(user)
       end
     end
   end
@@ -1482,8 +1478,7 @@ RSpec.describe Issue, feature_category: :team_planning do
       let_it_be(:legacy_epic) { create(:epic, :with_synced_work_item) }
 
       before do
-        create(:parent_link, work_item: work_item_issue, work_item_parent: legacy_epic.work_item)
-        create(:epic_issue, epic: legacy_epic, issue: issue)
+        create(:epic_issue, :with_parent_link, epic: legacy_epic, issue: issue)
       end
 
       it { is_expected.to eq false }
@@ -1518,6 +1513,24 @@ RSpec.describe Issue, feature_category: :team_planning do
 
         expect(issue).to be_valid
       end
+    end
+  end
+
+  describe '#elastic_reference' do
+    let_it_be(:namespace) { create(:group) }
+    let_it_be(:issue) { create(:issue, namespace: namespace) }
+
+    it 'returns the string representation for the elasticsearch' do
+      expect(issue.elastic_reference).to eq("WorkItem|#{issue.id}|#{issue.es_parent}")
+    end
+  end
+
+  describe '#es_parent' do
+    let_it_be(:namespace) { create(:group) }
+    let_it_be(:issue) { create(:issue, namespace: namespace) }
+
+    it 'returns to correct routing id' do
+      expect(issue.es_parent).to eq("group_#{issue.namespace.root_ancestor.id}")
     end
   end
 end

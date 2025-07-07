@@ -7,15 +7,18 @@ module Projects
     include Gitlab::InternalEventsTracking
 
     before_action only: :index do
-      push_frontend_feature_flag(:project_component_filter, project)
-      push_frontend_feature_flag(:asynchronous_dependency_export_delivery_for_projects, project)
+      push_frontend_feature_flag(:dependency_paths, project)
+      push_frontend_feature_flag(:project_dependencies_graphql, project.group)
     end
 
     before_action :authorize_read_dependency_list!
+    before_action :validate_component_versions!, only: :index
 
     feature_category :dependency_management
     urgency :low
     track_govern_activity 'dependencies', :index
+
+    COMPONENT_NAMES_LIMIT_FOR_VERSION_FILTERING = 1
 
     def index
       respond_to do |format|
@@ -79,7 +82,9 @@ module Projects
         licenses: [],
         package_managers: [],
         component_names: [],
-        source_types: []
+        source_types: [],
+        component_versions: [],
+        not: { component_versions: [] }
       ).with_defaults(source_types: default_source_type_filters)
     end
 
@@ -102,6 +107,33 @@ module Projects
         end
         format.json do
           render_403
+        end
+      end
+    end
+
+    def validate_component_versions!
+      return unless dependency_list_params[:component_versions] || (
+        dependency_list_params[:not] && dependency_list_params[:not][:component_versions])
+
+      if dependency_list_params.fetch(:component_names, [])
+        .size == COMPONENT_NAMES_LIMIT_FOR_VERSION_FILTERING
+        track_internal_event(
+          "filter_dependency_list_by_version",
+          user: current_user,
+          project: project
+        )
+      else
+        render_error(
+          :unprocessable_entity,
+          format(_('Single component can be selected for component filter to be able to filter by version.'))
+        )
+      end
+    end
+
+    def render_error(status, message)
+      respond_to do |format|
+        format.json do
+          render json: { message: message }, status: status
         end
       end
     end

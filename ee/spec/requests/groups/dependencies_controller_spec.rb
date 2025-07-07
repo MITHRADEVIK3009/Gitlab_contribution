@@ -34,44 +34,31 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
             subject
 
             expect(assigns(:group)).to eq(group)
-            expect(assigns(:below_group_limit)).to eq(true)
             expect(response).to render_template(:index)
             expect(response.body).to include('data-documentation-path')
             expect(response.body).to include('data-empty-state-svg-path')
             expect(response.body).to include('data-endpoint')
             expect(response.body).to include('data-export-endpoint')
-            expect(response.body).to include('data-below-group-limit')
           end
 
-          it_behaves_like 'tracks govern usage event', 'users_visiting_dependencies' do
+          it_behaves_like 'tracks govern usage event', 'dependencies' do
             let(:request) { show_dependency_list }
           end
 
-          it_behaves_like 'internal event tracking' do
-            let(:event) { 'visit_dependency_list' }
-            let(:namespace) { group }
-            let(:category) { described_class.name }
-            subject(:service_action) { show_dependency_list }
+          it "triggers an internal event" do
+            expect { show_dependency_list }.to trigger_internal_events('visit_dependency_list').with(
+              user: user,
+              namespace: group
+            )
           end
 
-          it_behaves_like 'internal event tracking' do
-            let(:event) { 'called_dependency_api' }
-            let(:namespace) { group }
-            let(:category) { described_class.name }
-            let(:additional_properties) { { label: 'json' } }
-            subject(:service_action) { get group_dependencies_path(group_id: group.full_path, format: :json) }
-          end
-
-          context 'when the group hierarchy depth is too high' do
-            before do
-              stub_const('::Groups::DependenciesController::GROUP_COUNT_LIMIT', 0)
-            end
-
-            it 'shows group limit warning' do
-              subject
-
-              expect(assigns(:below_group_limit)).to eq(false)
-            end
+          it "triggers an internal event" do
+            expect { get group_dependencies_path(group_id: group.full_path, format: :json) }
+              .to trigger_internal_events('called_dependency_api').with(
+                user: user,
+                namespace: group,
+                additional_properties: { label: 'json' }
+              )
           end
         end
 
@@ -82,7 +69,7 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
             expect(response).to have_gitlab_http_status(:not_found)
           end
 
-          it_behaves_like "doesn't track govern usage event", 'users_visiting_dependencies' do
+          it_behaves_like "doesn't track govern usage event", 'dependencies' do
             let(:request) { subject }
           end
 
@@ -99,7 +86,7 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
           expect(response).to have_gitlab_http_status(:not_found)
         end
 
-        it_behaves_like "doesn't track govern usage event", 'users_visiting_dependencies' do
+        it_behaves_like "doesn't track govern usage event", 'visiting_dependencies' do
           let(:request) { show_dependency_list }
         end
 
@@ -456,7 +443,7 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
               end
 
               context 'when filtered by unknown licenses' do
-                let_it_be(:sbom_occurrence_unknown) { create(:sbom_occurrence, project: project) }
+                let_it_be(:sbom_occurrence_unknown) { create(:sbom_occurrence, :unknown, project: project) }
 
                 let(:params) do
                   {
@@ -473,7 +460,7 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
               end
 
               context 'when filtered by multiple licenses' do
-                let_it_be(:sbom_occurrence_unknown) { create(:sbom_occurrence, project: project) }
+                let_it_be(:sbom_occurrence_unknown) { create(:sbom_occurrence, :unknown, project: project) }
 
                 let(:params) do
                   {
@@ -504,6 +491,94 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
                       limit: described_class::PROJECT_IDS_LIMIT
                     )
                   )
+                end
+              end
+
+              context 'when filtered by component_versions without component_names' do
+                let(:params) do
+                  {
+                    group_id: group.to_param,
+                    component_versions: [sbom_occurrence_bundler.component_version.version]
+                  }
+                end
+
+                it 'returns an error' do
+                  subject
+
+                  expect(response).to have_gitlab_http_status(:unprocessable_entity)
+                  expect(json_response['message']).to eq(
+                    format(
+                      _('Single component can be selected for component filter to be able to filter by version.')
+                    )
+                  )
+                end
+              end
+
+              context 'when negated filtered by component_versions without component_names' do
+                let(:params) do
+                  {
+                    group_id: group.to_param,
+                    not: { component_versions: [sbom_occurrence_bundler.component_version.version] }
+                  }
+                end
+
+                it 'returns an error' do
+                  subject
+
+                  expect(response).to have_gitlab_http_status(:unprocessable_entity)
+                  expect(json_response['message']).to eq(
+                    format(
+                      _('Single component can be selected for component filter to be able to filter by version.')
+                    )
+                  )
+                end
+              end
+
+              context 'when filtered by component_versions' do
+                let(:params) do
+                  {
+                    group_id: group.to_param,
+                    component_names: [component_2.name],
+                    component_versions: [sbom_occurrence_bundler.component_version.version]
+                  }
+                end
+
+                it "triggers an internal event" do
+                  expect { subject }.to trigger_internal_events('filter_dependency_list_by_version').with(
+                    user: user,
+                    namespace: group
+                  ).and increment_usage_metrics('counts.count_total_filter_dependency_list_by_version')
+                end
+
+                it 'returns a filtered list' do
+                  subject
+
+                  expect(json_response['dependencies'].pluck('occurrence_id')).to match_array([
+                    sbom_occurrence_bundler.id
+                  ])
+                end
+              end
+
+              context 'when filtered by negated component_versions' do
+                let(:params) do
+                  {
+                    group_id: group.to_param,
+                    component_names: [component_2.name],
+                    not: { component_versions: [sbom_occurrence_bundler.component_version.version] }
+                  }
+                end
+
+                it "triggers an internal event" do
+                  expect { subject }.to trigger_internal_events('filter_dependency_list_by_version').with(
+                    user: user,
+                    namespace: group
+                  ).and increment_usage_metrics('counts.count_total_filter_dependency_list_by_version')
+                end
+
+                it 'returns a filtered list' do
+                  subject
+
+                  expect(json_response['dependencies'].pluck('occurrence_id')).to be_empty
                 end
               end
             end
@@ -576,11 +651,16 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
               {
                 'location' => {
                   "blob_path" => location_bundler[:blob_path],
-                  "path" => location_bundler[:path]
+                  "path" => location_bundler[:path],
+                  "top_level" => location_bundler[:top_level],
+                  "dependency_paths" => [],
+                  "has_dependency_paths" => false
                 },
                 'project' => {
-                  "name" => project.name
-                }
+                  "name" => project.name,
+                  "full_path" => project.full_path
+                },
+                'occurrence_id' => occurrence_bundler.id
               }
             ]
           end
@@ -599,6 +679,85 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
 
               expect(json_response['locations']).to be_empty
             end
+          end
+        end
+
+        context 'when dependency paths feature is enabled' do
+          let_it_be(:source_bundler) { create(:sbom_source, packager_name: 'bundler', input_file_path: 'Gemfile.lock') }
+
+          let_it_be(:component_ancestor) { create(:sbom_component, name: "parent") }
+          let_it_be(:component_version_ancestor) do
+            create(:sbom_component_version, component: component_ancestor, version: 'v1.2.3')
+          end
+
+          let_it_be(:occurrence_ancestor) do
+            create(:sbom_occurrence,
+              source: source_bundler,
+              component: component_ancestor,
+              component_version: component_version_ancestor,
+              project: project,
+              ancestors: [{}]
+            )
+          end
+
+          let_it_be(:occurrence) do
+            create(:sbom_occurrence,
+              source: source_bundler,
+              component: component_version.component,
+              component_version: component_version,
+              project: project,
+              ancestors: [{ name: component_ancestor.name, version: component_version_ancestor.version }]
+            )
+          end
+
+          let_it_be(:location_bundler) { occurrence.location }
+
+          let(:dependency_paths) do
+            [
+              {
+                "is_cyclic" => false,
+                "max_depth_reached" => false,
+                "path" => [
+                  {
+                    "name" => component_ancestor.name,
+                    "version" => component_version_ancestor.version
+                  },
+                  {
+                    "name" => component_version.component.name,
+                    "version" => component_version.version
+                  }
+                ]
+              }
+            ]
+          end
+
+          let(:expected_response) do
+            [
+              {
+                'location' => {
+                  "blob_path" => location_bundler[:blob_path],
+                  "dependency_paths" => dependency_paths,
+                  "has_dependency_paths" => true,
+                  "path" => location_bundler[:path],
+                  "top_level" => location_bundler[:top_level]
+                },
+                'project' => {
+                  "name" => project.name,
+                  "full_path" => project.full_path
+                },
+                'occurrence_id' => occurrence.id
+              }
+            ]
+          end
+
+          before do
+            stub_feature_flags(dependency_paths: true)
+          end
+
+          it 'returns path related data' do
+            subject
+
+            expect(json_response['locations']).to eq(expected_response)
           end
         end
       end

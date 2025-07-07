@@ -1,7 +1,7 @@
 ---
 stage: none
 group: unassigned
-info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/ee/development/development_processes.html#development-guidelines-review.
+info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/development/development_processes/#development-guidelines-review.
 title: Using review apps in the development of GitLab
 ---
 
@@ -9,16 +9,7 @@ Review apps are deployed using the `start-review-app-pipeline` job which trigger
 
 ![start-review-app-pipeline job](img/review-app-parent-pipeline_v14_4.png)
 
-For any of the following scenarios, the `start-review-app-pipeline` job would be automatically started (only when the merge request is approved):
-
-- for merge requests with CI configuration changes
-- for merge requests with frontend changes
-- for merge requests with changes to `{,ee/,jh/}{app/controllers}/**/*`
-- for merge requests with changes to `{,ee/,jh/}{app/models}/**/*`
-- for merge requests with changes to `{,ee/,jh/}lib/{,ee/,jh/}gitlab/**/*`
-- for merge requests with QA changes
-- for scheduled pipelines
-- the MR has the `pipeline:run-review-app` label set
+To start a review-app, add the `pipeline:run-review-app` label on your merge request, and trigger a new CI/CD pipeline.
 
 ## Bypass failed review app deployment to merge a broken `master` fix
 
@@ -176,7 +167,7 @@ subgraph "CNG-mirror pipeline"
    use your review app thanks to the direct link to it from the MR widget. To log
    into the review app, see "Sign in to my review app?" below.
 
-**Additional notes:**
+**Additional notes**:
 
 - If the `review-deploy` job keeps failing (and a manual retry didn't help),
   post a message in the `#g_qe_engineering_productivity` channel and/or create a `~"Engineering Productivity"` `~"dx::review apps"` `~"type::bug"`
@@ -187,7 +178,7 @@ subgraph "CNG-mirror pipeline"
   stop a review app manually, and is also started by GitLab once a merge
   request's branch is deleted after being merged.
 - The Kubernetes cluster is connected to the `gitlab` projects using the
-  [GitLab Kubernetes integration](../../user/infrastructure/clusters/index.md). This basically
+  [GitLab Kubernetes integration](../../user/infrastructure/clusters/_index.md). This basically
   allows to have a link to the review app directly from the merge request widget.
 
 ### Auto-stopping of review apps
@@ -250,7 +241,7 @@ find a way to limit it to only us.**
 ### Helpful command-line tools
 
 - [K9s](https://github.com/derailed/k9s) - enables CLI dashboard across pods and enabling filtering by labels
-- [Stern](https://github.com/wercker/stern) - enables cross pod log tailing based on label/field selectors
+- [Stern](https://github.com/stern/stern) - enables cross pod log tailing based on label/field selectors
 
 ---
 

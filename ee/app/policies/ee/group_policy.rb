@@ -7,8 +7,8 @@ module EE
 
     prepended do
       include ::Gitlab::Utils::StrongMemoize
-      include CrudPolicyHelpers
       include RemoteDevelopment::GroupPolicy
+      include Vulnerabilities::AdvancedVulnerabilityManagementPolicy
 
       condition(:ldap_synced, scope: :subject) { @subject.ldap_synced? }
       condition(:saml_group_links_exists, scope: :subject) do
@@ -19,6 +19,7 @@ module EE
       condition(:iterations_available, scope: :subject) { @subject.feature_available?(:iterations) }
       condition(:subepics_available, scope: :subject) { @subject.feature_available?(:subepics) }
       condition(:custom_fields_available, scope: :subject) { @subject.feature_available?(:custom_fields) }
+      condition(:work_item_statuses_available, scope: :subject) { @subject.feature_available?(:work_item_status) }
       condition(:external_audit_events_available, scope: :subject) do
         @subject.feature_available?(:external_audit_events)
       end
@@ -85,6 +86,11 @@ module EE
 
       condition(:security_dashboard_enabled, scope: :subject) do
         @subject.feature_available?(:security_dashboard)
+      end
+
+      condition(:security_inventory_available, scope: :subject) do
+        @subject.licensed_feature_available?(:security_inventory) &&
+          ::Feature.enabled?(:security_inventory_dashboard, @subject.root_ancestor, type: :wip)
       end
 
       condition(:prevent_group_forking_available, scope: :subject) do
@@ -226,9 +232,37 @@ module EE
 
       MemberRole.all_customizable_group_permissions.each do |ability|
         desc "Custom role on group that enables #{ability.to_s.tr('_', ' ')}"
-        condition("custom_role_enables_#{ability}".to_sym) do
+        condition(:"custom_role_enables_#{ability}") do
           custom_role_ability(@user, @subject).allowed?(ability)
         end
+      end
+
+      condition(:admin_custom_role_enables_read_admin_cicd, scope: :user) do
+        ::Authz::CustomAbility.allowed?(@user, :read_admin_cicd)
+      end
+
+      rule { admin_custom_role_enables_read_admin_cicd }.policy do
+        enable :read_group_metadata
+      end
+
+      with_scope :subject
+      condition(:generate_description_enabled) do
+        ::Gitlab::Llm::FeatureAuthorizer.new(
+          container: subject,
+          feature_name: :generate_description,
+          user: @user
+        ).allowed?
+      end
+
+      with_scope :subject
+      condition(:summarize_notes_allowed) do
+        next false unless @user
+
+        ::Gitlab::Llm::FeatureAuthorizer.new(
+          container: subject,
+          feature_name: :summarize_comments,
+          user: @user
+        ).allowed?
       end
 
       rule { custom_role_enables_read_code }.policy do
@@ -369,6 +403,19 @@ module EE
       rule { (admin | reporter | auditor) & dora4_analytics_available }
         .enable :read_dora4_analytics
 
+      condition(:ai_review_mr_enabled) do
+        @subject.duo_features_enabled
+      end
+
+      condition(:user_allowed_to_use_ai_review_mr) do
+        @user&.allowed_to_use?(:review_merge_request, licensed_feature: :review_merge_request)
+      end
+
+      rule do
+        ai_review_mr_enabled &
+          user_allowed_to_use_ai_review_mr
+      end.enable :access_ai_review_mr
+
       condition(:assigned_to_duo_enterprise) do
         @user.assigned_to_duo_enterprise?(@subject)
       end
@@ -377,8 +424,12 @@ module EE
         @user.assigned_to_duo_pro?(@subject)
       end
 
-      rule { can?(:read_product_analytics) & assigned_to_duo_pro }.enable :read_pro_ai_analytics
-      rule { can?(:read_product_analytics) & assigned_to_duo_enterprise }.enable :read_enterprise_ai_analytics
+      condition(:amazon_q_enabled) do
+        ::Ai::AmazonQ.enabled?
+      end
+
+      rule { can?(:read_product_analytics) & (amazon_q_enabled | assigned_to_duo_pro) }.enable :read_pro_ai_analytics
+      rule { can?(:read_product_analytics) & (amazon_q_enabled | assigned_to_duo_enterprise) }.enable :read_enterprise_ai_analytics
 
       rule { reporter & group_repository_analytics_available }
         .enable :read_group_repository_analytics
@@ -464,6 +515,15 @@ module EE
         enable :admin_custom_field
       end
 
+      rule { can?(:read_work_item) & work_item_statuses_available }.policy do
+        enable :read_work_item_lifecycle
+        enable :read_work_item_status
+      end
+
+      rule { maintainer & work_item_statuses_available }.policy do
+        enable :admin_work_item_lifecycle
+      end
+
       rule { ~can?(:read_cross_project) }.policy do
         prevent :read_group_contribution_analytics
         prevent :read_epic
@@ -526,6 +586,8 @@ module EE
         enable :create_wiki
         enable :admin_merge_request
         enable :read_group_audit_events
+        enable :read_vulnerability_statistics
+        enable :read_security_inventory
       end
 
       rule { security_orchestration_policies_enabled & can?(:developer_access) }.policy do
@@ -563,6 +625,14 @@ module EE
         enable :admin_vulnerability
       end
 
+      rule { can?(:maintainer_access) }.policy do
+        enable :admin_security_labels
+      end
+
+      rule { custom_role_enables_admin_security_labels }.enable(:admin_security_labels)
+
+      rule { ~security_inventory_available }.prevent :read_security_inventory
+
       rule { custom_role_enables_read_dependency }.policy do
         enable :read_dependency
       end
@@ -573,6 +643,7 @@ module EE
 
       rule { custom_role_enables_admin_vulnerability }.policy do
         enable :admin_vulnerability
+        enable :read_security_inventory
       end
 
       rule { custom_role_enables_admin_security_testing }.policy do
@@ -595,6 +666,10 @@ module EE
         enable :update_group_member
         enable :destroy_group_member
         enable :read_billable_member
+      end
+
+      rule { custom_role_enables_admin_group_member & ~owner }.policy do
+        prevent :activate_group_member
       end
 
       rule { custom_role_enables_read_crm_contact }.enable(:read_crm_contact)
@@ -625,6 +700,8 @@ module EE
         enable :admin_member_role
         enable :view_member_roles
       end
+
+      rule { ~is_gitlab_com }.prevent :admin_member_role
 
       rule { custom_role_enables_admin_cicd_variables }.policy do
         enable :admin_cicd_variables
@@ -668,8 +745,16 @@ module EE
         prevent :read_compliance_violations_report
       end
 
+      condition(:any_projects_except_soft_deleted) do
+        @subject.all_projects.non_archived.not_aimed_for_deletion.exists?
+      end
+
       rule { custom_role_enables_remove_group & has_parent }.policy do
         enable :remove_group
+      end
+
+      rule { ~admin & owner_cannot_destroy_project & any_projects_except_soft_deleted }.policy do
+        prevent :remove_group
       end
 
       rule { custom_role_enables_admin_push_rules }.policy do
@@ -699,6 +784,7 @@ module EE
         enable :read_group_security_dashboard
         enable :create_vulnerability_export
         enable :read_security_resource
+        enable :read_vulnerability_statistics
       end
 
       rule { can?(:read_security_resource) & resolve_vulnerability_allowed }.policy do
@@ -783,8 +869,12 @@ module EE
       end
 
       rule { wiki_disabled }.policy do
-        prevent(*create_read_update_admin_destroy(:wiki))
-        prevent(:download_wiki_code)
+        prevent :read_wiki
+        prevent :create_wiki
+        prevent :update_wiki
+        prevent :admin_wiki
+        prevent :destroy_wiki
+        prevent :download_wiki_code
       end
 
       rule { can?(:admin_push_rules) }.policy do
@@ -904,11 +994,63 @@ module EE
         @subject.licensed_feature_available?(:group_bulk_edit)
       end
 
+      condition(:disable_invite_members_for_group, scope: :subject) do
+        ::Gitlab::Saas.feature_available?(:group_disable_invite_members) &&
+          @subject.licensed_feature_available?(:disable_invite_members) &&
+          @subject.root_ancestor.disable_invite_members?
+      end
+
+      condition(:disable_invite_members, scope: :global) do
+        ::License.feature_available?(:disable_invite_members) &&
+          ::Gitlab::CurrentSettings.current_application_settings.disable_invite_members?
+      end
+
       rule { can?(:admin_epic) & bulk_edit_feature_available }.policy do
         enable :bulk_admin_epic
       end
 
+      rule { ~admin & (~is_gitlab_com & disable_invite_members) }.policy do
+        prevent :invite_group_members
+      end
+
+      rule { ~admin & disable_invite_members_for_group }.policy do
+        prevent :invite_group_members
+      end
+
+      condition(:duo_workflow_enabled, scope: :user) do
+        ::Feature.enabled?(:duo_workflow, @user)
+      end
+
+      with_scope :subject
+      condition(:duo_workflow_available) do
+        @subject.duo_features_enabled &&
+          ::Gitlab::Llm::StageCheck.available?(@subject, :duo_workflow)
+      end
+
+      rule { duo_workflow_enabled & duo_workflow_available & can?(:admin_group) }.policy do
+        enable :admin_duo_workflow
+      end
+
       rule { duo_workflow_token & ~duo_features_enabled }.prevent_all
+
+      rule do
+        summarize_notes_allowed & can?(:read_work_item)
+      end.enable :summarize_comments
+
+      rule do
+        generate_description_enabled & can?(:create_work_item)
+      end.enable :generate_description
+
+      with_scope :subject
+      condition(:group_model_selection_enabled) do
+        next false unless subject.root?
+        next false if ::Ai::Setting.self_hosted?
+        next false unless ::Feature.enabled?(:ai_model_switching, subject)
+
+        subject.namespace_settings&.duo_features_enabled?
+      end
+
+      rule { can?(:admin_group) & group_model_selection_enabled }.enable :admin_group_model_selection
     end
 
     override :lookup_access_level!

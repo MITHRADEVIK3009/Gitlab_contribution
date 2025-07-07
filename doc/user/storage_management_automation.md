@@ -5,9 +5,12 @@ info: This page is maintained by Developer Relations, author @dnsmichi, see http
 title: Automate storage management
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 This page describes how to automate storage analysis and cleanup to manage your storage usage
 with the GitLab REST API.
@@ -16,13 +19,16 @@ You can also manage your storage usage by improving [pipeline efficiency](../ci/
 
 For more help with API automation, you can also use the [GitLab community forum and Discord](https://about.gitlab.com/community/).
 
-WARNING:
+{{< alert type="warning" >}}
+
 The script examples in this page are for demonstration purposes only and should not
 be used in production. You can use the examples to design and test your own scripts for storage automation.
 
+{{< /alert >}}
+
 ## API requirements
 
-To automate storage management, your GitLab.com SaaS or self-managed instance must have access to the [GitLab REST API](../api/api_resources.md).
+To automate storage management, your GitLab.com SaaS or GitLab Self-Managed instance must have access to the [GitLab REST API](../api/api_resources.md).
 
 ### API authentication scope
 
@@ -48,9 +54,9 @@ To format JSON responses, install `jq`. For more information, see [Tips for prod
 
 To use these tools with the REST API:
 
-::Tabs
+{{< tabs >}}
 
-:::TabTitle curl
+{{< tab title="curl" >}}
 
 ```shell
 export GITLAB_TOKEN=xxx
@@ -58,7 +64,9 @@ export GITLAB_TOKEN=xxx
 curl --silent --header "Authorization: Bearer $GITLAB_TOKEN" "https://gitlab.com/api/v4/user" | jq
 ```
 
-:::TabTitle GitLab CLI
+{{< /tab >}}
+
+{{< tab title="GitLab CLI" >}}
 
 ```shell
 glab auth login
@@ -66,7 +74,9 @@ glab auth login
 glab api groups/YOURGROUPNAME/projects
 ```
 
-::EndTabs
+{{< /tab >}}
+
+{{< /tabs >}}
 
 #### Using the GitLab CLI
 
@@ -89,8 +99,11 @@ see [Efficient DevSecOps workflows: Hands-on `python-gitlab` API automation](htt
 
 For more information about other API client libraries, see [Third-party clients](../api/rest/third_party_clients.md).
 
-NOTE:
+{{< alert type="note" >}}
+
 Use [GitLab Duo Code Suggestions](project/repository/code_suggestions/_index.md) to write code more efficiently.
+
+{{< /alert >}}
 
 ## Storage analysis
 
@@ -111,9 +124,9 @@ This data provides insight into storage consumption of the project by the follow
 
 To identify storage types:
 
-::Tabs
+{{< tabs >}}
 
-:::TabTitle curl
+{{< tab title="curl" >}}
 
 ```shell
 curl --silent --header "Authorization: Bearer $GITLAB_TOKEN" "https://gitlab.com/api/v4/projects/$GL_PROJECT_ID?statistics=true" | jq --compact-output '.id,.statistics' | jq
@@ -132,7 +145,9 @@ curl --silent --header "Authorization: Bearer $GITLAB_TOKEN" "https://gitlab.com
 }
 ```
 
-:::TabTitle GitLab CLI
+{{< /tab >}}
+
+{{< tab title="GitLab CLI" >}}
 
 ```shell
 export GL_PROJECT_ID=48349590
@@ -152,7 +167,9 @@ glab api --method GET projects/$GL_PROJECT_ID --field 'statistics=true' | jq --c
 }
 ```
 
-:::TabTitle Python
+{{< /tab >}}
+
+{{< tab title="Python" >}}
 
 ```python
 project_obj = gl.projects.get(project.id, statistics=True)
@@ -160,7 +177,9 @@ project_obj = gl.projects.get(project.id, statistics=True)
 print("Project {n} statistics: {s}".format(n=project_obj.name_with_namespace, s=json.dump(project_obj.statistics, indent=4)))
 ```
 
-::EndTabs
+{{< /tab >}}
+
+{{< /tabs >}}
 
 To print statistics for the project to the terminal, export the `GL_GROUP_ID` environment variable and run the script:
 
@@ -192,7 +211,7 @@ and recursively analyze all subgroups and projects. You can also analyze differe
 
 Here's an example of an algorithm to analyze multiple subgroups and projects:
 
-1. Fetch the top-level namespace ID. You can copy the ID value from the [namespace/group overview](namespace/index.md#types-of-namespaces).
+1. Fetch the top-level namespace ID. You can copy the ID value from the [namespace/group overview](namespace/_index.md#types-of-namespaces).
 1. Fetch all [subgroups](../api/groups.md#list-subgroups) from the top-level group, and save the IDs in a list.
 1. Loop over all groups and fetch all [projects from each group](../api/groups.md#list-projects) and save the IDs in a list.
 1. Identify the storage type to analyze, and collect the information from project attributes, like project statistics, and job artifacts.
@@ -206,9 +225,9 @@ example code is not optimized for parallel API requests.
 
 To implement this algorithm:
 
-::Tabs
+{{< tabs >}}
 
-:::TabTitle GitLab CLI
+{{< tab title="GitLab CLI" >}}
 
 ```shell
 export GROUP_NAME="gitlab-da"
@@ -254,7 +273,9 @@ glab api projects/48349590/jobs | jq --compact-output '.[]' | jq --compact-outpu
 [{"file_type":"archive","size":1049089,"filename":"artifacts.zip","file_format":"zip"},{"file_type":"metadata","size":157,"filename":"metadata.gz","file_format":"gzip"},{"file_type":"trace","size":3140,"filename":"job.log","file_format":null}]
 ```
 
-:::TabTitle Python
+{{< /tab >}}
+
+{{< tab title="Python" >}}
 
 ```python
 #!/usr/bin/env python
@@ -296,7 +317,9 @@ if __name__ == "__main__":
             print("DEBUG: ID {i}: {a}".format(i=job.id, a=job.attributes['artifacts']))
 ```
 
-::EndTabs
+{{< /tab >}}
+
+{{< /tabs >}}
 
 The script outputs the project job artifacts in a JSON formatted list:
 
@@ -328,8 +351,11 @@ The script outputs the project job artifacts in a JSON formatted list:
 Job artifacts consume most of the pipeline storage, and job logs can also generate several hundreds of kilobytes.
 You should delete the unnecessary job artifacts first and then clean up job logs after analysis.
 
-WARNING:
+{{< alert type="warning" >}}
+
 Deleting job log and artifacts is a destructive action that cannot be reverted. Use with caution. Deleting certain files, including report artifacts, job logs, and metadata files, affects GitLab features that use these files as data sources.
+
+{{< /alert >}}
 
 ### List job artifacts
 
@@ -479,7 +505,7 @@ When the collection loops remove the object locks, the script deletes the job ar
             # age = calculate_age(job.created_at)
 
             for a in artifacts:
-                # ... removed analysis collection code for readability
+                # Analysis collection code removed for readability
 
                 # Advanced filtering: match job artifacts age and size against thresholds
                 if (float(age) > float(threshold_age)) or (float(a['size']) > float(threshold_size)):
@@ -510,9 +536,9 @@ The [artifacts for the most recent successful jobs](../ci/jobs/job_artifacts.md#
 
 To delete all job artifacts for a project:
 
-::Tabs
+{{< tabs >}}
 
-:::TabTitle curl
+{{< tab title="curl" >}}
 
 ```shell
 export GL_PROJECT_ID=48349590
@@ -520,7 +546,9 @@ export GL_PROJECT_ID=48349590
 curl --silent --header "Authorization: Bearer $GITLAB_TOKEN" --request DELETE "https://gitlab.com/api/v4/projects/$GL_PROJECT_ID/artifacts"
 ```
 
-:::TabTitle GitLab CLI
+{{< /tab >}}
+
+{{< tab title="GitLab CLI" >}}
 
 ```shell
 glab api --method GET projects/$GL_PROJECT_ID/jobs | jq --compact-output '.[]' | jq --compact-output '.id, .artifacts'
@@ -528,13 +556,17 @@ glab api --method GET projects/$GL_PROJECT_ID/jobs | jq --compact-output '.[]' |
 glab api --method DELETE projects/$GL_PROJECT_ID/artifacts
 ```
 
-:::TabTitle Python
+{{< /tab >}}
+
+{{< tab title="Python" >}}
 
 ```python
         project.artifacts.delete()
 ```
 
-::EndTabs
+{{< /tab >}}
+
+{{< /tabs >}}
 
 ### Delete job logs
 
@@ -573,15 +605,18 @@ Support for creating a retention policy for job logs is proposed in [issue 37471
 
 ### Delete old pipelines
 
-Pipelines do not add to the overall storage usage, but if required you can automate their deletion.
+Pipelines do not add to the overall storage usage, but if required you can [automate their deletion](../ci/pipelines/settings.md#automatic-pipeline-cleanup).
 
 To delete pipelines based on a specific date, specify the `created_at` key.
 You can use the date to calculate the difference between the current date and
 when the pipeline was created. If the age is larger than the threshold, the pipeline is deleted.
 
-NOTE:
+{{< alert type="note" >}}
+
 The `created_at` key must be converted from a timestamp to Unix epoch time,
 for example with `date -d '2023-08-08T18:59:47.581Z' +%s`.
+
+{{< /alert >}}
 
 Example with GitLab CLI:
 
@@ -607,9 +642,9 @@ In the following example that uses a Bash script:
 - The exported environment variable `GL_PROJECT_ID`. Defaults to the GitLab predefined variable `CI_PROJECT_ID`.
 - The exported environment variable `CI_SERVER_HOST` that points to the GitLab instance URL.
 
-::Tabs
+{{< tabs >}}
 
-:::TabTitle Using the API with glab
+{{< tab title="Using the API with glab" >}}
 
 The full script `get_cicd_pipelines_compare_age_threshold_example.sh` is located in the [GitLab API with Linux Shell](https://gitlab.com/gitlab-da/use-cases/gitlab-api/gitlab-api-linux-shell) project.
 
@@ -617,7 +652,7 @@ The full script `get_cicd_pipelines_compare_age_threshold_example.sh` is located
 #!/bin/bash
 
 # Required programs:
-# - GitLab CLI (glab): https://docs.gitlab.com/ee/editor_extensions/gitlab_cli/index.html
+# - GitLab CLI (glab): https://docs.gitlab.com/ee/editor_extensions/gitlab_cli/
 # - jq: https://jqlang.github.io/jq/
 
 # Required variables:
@@ -688,7 +723,9 @@ main() {
 main
 ```
 
-:::TabTitle Using the glab CLI
+{{< /tab >}}
+
+{{< tab title="Using the glab CLI" >}}
 
 The full script `cleanup-old-pipelines.sh` is located in the [GitLab API with Linux Shell](https://gitlab.com/gitlab-da/use-cases/gitlab-api/gitlab-api-linux-shell) project.
 
@@ -736,7 +773,9 @@ $delete_cmd || error_exit "Pipeline deletion failed"
 echo "Pipeline cleanup completed."
 ```
 
-:::TabTitle Using the API with Python
+{{< /tab >}}
+
+{{< tab title="Using the API with Python" >}}
 
 You can also use the [`python-gitlab` API library](https://python-gitlab.readthedocs.io/en/stable/gl_objects/pipelines_and_jobs.html#project-pipelines) and
 the `created_at` attribute to implement a similar algorithm that compares the job artifact age:
@@ -759,9 +798,9 @@ the `created_at` attribute to implement a similar algorithm that compares the jo
                 pipeline_obj.delete()
 ```
 
-::EndTabs
+{{< /tab >}}
 
-Automatic deletion of old pipelines is proposed in [issue 338480](https://gitlab.com/gitlab-org/gitlab/-/issues/338480).
+{{< /tabs >}}
 
 ### List expiry settings for job artifacts
 
@@ -894,9 +933,9 @@ Container registries are available [for projects](../api/container_registry.md#w
 
 To list Container Registries in a project:
 
-::Tabs
+{{< tabs >}}
 
-:::TabTitle curl
+{{< tab title="curl" >}}
 
 ```shell
 export GL_PROJECT_ID=48057080
@@ -911,7 +950,9 @@ curl --silent --header "Authorization: Bearer $GITLAB_TOKEN" "https://gitlab.com
 3401613
 ```
 
-:::TabTitle GitLab CLI
+{{< /tab >}}
+
+{{< tab title="GitLab CLI" >}}
 
 ```shell
 export GL_PROJECT_ID=48057080
@@ -934,7 +975,9 @@ glab api --method GET projects/$GL_PROJECT_ID/registry/repositories/4435617/tags
 3401613
 ```
 
-::EndTabs
+{{< /tab >}}
+
+{{< /tabs >}}
 
 ### Delete container images in bulk
 
@@ -945,10 +988,13 @@ you can configure:
 - The number of image tags to keep matching the tag name (`keep_n`)
 - The number of days before an image tag can be deleted (`older_than`)
 
-WARNING:
+{{< alert type="warning" >}}
+
 On GitLab.com, due to the scale of the container registry, the number of tags deleted by this API is limited.
 If your container registry has a large number of tags to delete, only some of them are deleted. You might need
 to call the API multiple times. To schedule tags for automatic deletion, use a [cleanup policy](#create-a-cleanup-policy-for-containers) instead.
+
+{{< /alert >}}
 
 The following example uses the [`python-gitlab` API library](https://python-gitlab.readthedocs.io/en/stable/gl_objects/repository_tags.html) to fetch a list of tags, and calls the `delete_in_bulk()` method with filter parameters.
 

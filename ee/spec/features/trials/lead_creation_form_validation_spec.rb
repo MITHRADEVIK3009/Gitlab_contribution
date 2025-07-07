@@ -2,14 +2,13 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Trial lead form submission and validation', :saas, :js, feature_category: :acquisition do
+RSpec.describe 'Trial lead form submission and validation', :with_current_organization, :saas, :js, feature_category: :acquisition do
   let_it_be(:user) { create(:user) }
 
   context 'with valid company information and without state' do
     let(:form_data) do
       {
         phone_number: '+1 23 456-78-90',
-        company_size: '1 - 99',
         company_name: 'GitLab',
         country: { id: 'AF', name: 'Afghanistan' }
       }
@@ -17,25 +16,25 @@ RSpec.describe 'Trial lead form submission and validation', :saas, :js, feature_
 
     let(:lead_params) do
       trial_user_params = {
-        "company_name" => form_data[:company_name],
-        "company_size" => form_data[:company_size].delete(' '),
-        "first_name" => user.first_name,
-        "last_name" => user.last_name,
-        "phone_number" => form_data[:phone_number],
-        "country" => form_data.dig(:country, :id),
-        "work_email" => user.email,
-        "uid" => user.id,
-        "setup_for_company" => user.setup_for_company,
-        "skip_email_confirmation" => true,
-        "state" => "",
-        "gitlab_com_trial" => true,
-        "provider" => "gitlab"
+        company_name: form_data[:company_name],
+        first_name: user.first_name,
+        last_name: user.last_name,
+        phone_number: form_data[:phone_number],
+        country: form_data.dig(:country, :id),
+        work_email: user.email,
+        uid: user.id,
+        setup_for_company: user.onboarding_status_setup_for_company,
+        skip_email_confirmation: true,
+        state: "",
+        gitlab_com_trial: true,
+        provider: "gitlab"
       }
 
-      { trial_user: ActionController::Parameters.new(trial_user_params).permit! }
+      { trial_user: trial_user_params }
     end
 
     it 'proceeds to the next step' do
+      stub_feature_flags(ultimate_trial_single_form: false)
       sign_in(user)
 
       visit new_trial_path
@@ -55,7 +54,6 @@ RSpec.describe 'Trial lead form submission and validation', :saas, :js, feature_
 
     def fill_in_company_information
       fill_in 'company_name', with: form_data[:company_name]
-      select form_data[:company_size], from: 'company_size'
       select form_data.dig(:country, :name), from: 'country'
       expect_phone_number_validation
       fill_in 'phone_number', with: form_data[:phone_number]

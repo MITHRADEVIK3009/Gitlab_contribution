@@ -1,14 +1,27 @@
 ---
 stage: Create
 group: Source Code
-info: "To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments"
-description: "Configure the maximum number of projects users can create on GitLab Self-Managed. Configure size limits for attachments, pushes, and repository size."
+info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
+gitlab_dedicated: yes
+description: Configure the maximum number of projects users can create on GitLab Self-Managed. Configure size limits for attachments, pushes, and repository size.
 title: Account and limit settings
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab Self-Managed
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
+
+GitLab administrators can configure project and account limits on their instance, like:
+
+- The number of projects a user can create.
+- Size limits on attachments, pushes, and repositories.
+- Session duration and expiration.
+- Access token settings, such as expiration and prefixes.
+- User privacy and deletion settings.
+- Creation rules for organizations and top-level groups.
 
 ## Default projects limit
 
@@ -40,8 +53,6 @@ can create in their personal namespace:
 
 ## Max attachment size
 
-> - [Changed](https://gitlab.com/gitlab-org/gitlab/-/issues/20061) from 10 MB to 100 MB in GitLab 15.7.
-
 The maximum file size for attachments in GitLab comments and replies is 100 MB.
 To change the maximum attachment size:
 
@@ -66,42 +77,25 @@ You can change the maximum push size for your instance:
 
 For GitLab.com push size limits, see [accounts and limit settings](../../user/gitlab_com/_index.md#account-and-limit-settings).
 
-NOTE:
+{{< alert type="note" >}}
+
 When you [add files to a repository](../../user/project/repository/web_editor.md#create-a-file)
-through the web UI, the maximum **attachment** size is the limiting factor. This happens
-because the [web server](../../development/architecture.md#components)
+through the web UI, the maximum attachment size is the limiting factor. This happens
+because the web server
 must receive the file before GitLab can generate the commit.
 Use [Git LFS](../../topics/git/lfs/_index.md) to add large files to a repository.
 This setting does not apply when pushing Git LFS objects.
 
-## Personal access token prefix
-
-You can specify a prefix for personal access tokens. You might use a prefix
-to find tokens more quickly, or for use with automation tools.
-
-The default prefix is `glpat-` but administrators can change it.
-
-[Project access tokens](../../user/project/settings/project_access_tokens.md) and
-[group access tokens](../../user/group/settings/group_access_tokens.md) also inherit this prefix.
-
-### Set a prefix
-
-To change the default global prefix:
-
-1. On the left sidebar, at the bottom, select **Admin**.
-1. Select **Settings > General**.
-1. Expand the **Account and limit** section.
-1. Fill in the **Personal access token prefix** field.
-1. Select **Save changes**.
-
-You can also configure the prefix by using the
-[settings API](../../api/settings.md).
+{{< /alert >}}
 
 ## Repository size limit
 
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** GitLab Self-Managed
+{{< details >}}
+
+- Tier: Premium, Ultimate
+- Offering: GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 Repositories in your GitLab instance can grow quickly, especially if you are
 using LFS. Their size can grow exponentially, rapidly consuming available storage.
@@ -109,8 +103,7 @@ To prevent this from happening, you can set a hard limit for your repositories' 
 This limit can be set globally, per group, or per project, with per project limits
 taking the highest priority.
 
-The repository size limit applies to both private and public projects. It includes repository files and LFS,
-but does not include:
+The repository size limit applies to both private and public projects. It includes repository files and Git LFS objects (even when stored in external object storage), but does not include:
 
 - Artifacts
 - Containers
@@ -129,7 +122,7 @@ For instance, consider the following workflow:
 1. Before you exceed available storage, you set up a limit of 10 GB
    per repository.
 
-On GitLab Self-Managed, only a GitLab administrator can set those limits. Setting the limit to `0` means
+On GitLab Self-Managed and GitLab Dedicated, only a GitLab administrator can set those limits. Setting the limit to `0` means
 there are no restrictions. For GitLab.com repository size limits, see
 [accounts and limit settings](../../user/gitlab_com/_index.md#account-and-limit-settings).
 
@@ -154,7 +147,21 @@ The first push of a new project, including LFS objects, is checked for size.
 If the sum of their sizes exceeds the maximum allowed repository size, the push
 is rejected.
 
-For details on manually purging files, see [reducing the repository size using Git](../../user/project/repository/repository_size.md#methods-to-reduce-repository-size).
+### Check repository size
+
+To determine if a project is nearing its configured repository size limit:
+
+1. [View your storage usage](../../user/storage_usage_quotas.md#view-storage).
+   The **Repository** size includes both Git repository files and
+   [Git LFS](../../topics/git/lfs/_index.md) objects.
+1. Compare the current usage to your configured repository size limit to estimate
+   remaining capacity.
+
+You can also use the [Projects API](../../api/projects.md) to retrieve repository
+statistics.
+
+To reduce repository size, see
+[methods to reduce repository size](../../user/project/repository/repository_size.md#methods-to-reduce-repository-size).
 
 ## Session duration
 
@@ -166,20 +173,60 @@ You can change how long users can remain signed in without activity.
 1. Select **Settings > General**.
 1. Expand **Account and limit**.
 1. Fill in the **Session duration (minutes)** field.
-1. Select **Save changes**.
-1. Restart GitLab to apply the changes.
+   {{< alert type="warning" >}}
 
-   WARNING:
    Setting **Session duration (minutes)** to `0` breaks your GitLab instance.
    For more information, see [issue 19469](https://gitlab.com/gitlab-org/gitlab/-/issues/19469).
 
-If [Remember me](#turn-remember-me-on-or-off) is enabled, users' sessions can remain active for an indefinite period of time.
+   {{< /alert >}}
+1. Select **Save changes**.
+1. Restart GitLab to apply the changes.
+   {{< alert type="note" >}}
 
-For details, see [cookies used for sign-in](../../user/profile/index.md#cookies-used-for-sign-in).
+   For GitLab Dedicated, submit a [support ticket](https://support.gitlab.com/hc/en-us/requests/new?ticket_form_id=4414917877650) to request a restart of your instance.
 
-### Turn **Remember me** on or off
+   {{< /alert >}}
 
-> - Enabling and disabling the **Remember me** setting [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/369133) in GitLab 16.0.
+If [Remember me](#configure-the-remember-me-option) is enabled, users' sessions can remain active for an indefinite period of time.
+
+For details, see [cookies used for sign-in](../../user/profile/_index.md#cookies-used-for-sign-in).
+
+### Set sessions to expire from creation date
+
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/395038) in GitLab 18.0 with a [flag](../feature_flags/_index.md) named `session_expire_from_init`. Enabled by default.
+
+{{< /history >}}
+
+{{< alert type="flag" >}}
+
+The availability of session expiry from creation dates is controlled by a feature flag.
+For more information, see the history.
+
+{{< /alert >}}
+
+By default, sessions expire a set amount of time after the session becomes inactive. Instead, you can configure sessions to expire a set amount of time after the session is created.
+
+When the session duration is met, the session ends and the user is signed out even if:
+
+- The user is still actively using the session.
+- The user selected [remember me](#configure-the-remember-me-option) during sign in.
+
+1. On the left sidebar, at the bottom, select **Admin Area**.
+1. Select **Settings > General**.
+1. Expand **Account and limit**.
+1. Select the **Expire session from creation date** checkbox.
+
+After a session ends, a window prompts the user to sign in again.
+
+### Configure the Remember me option
+
+{{< history >}}
+
+- Enabling and disabling the **Remember me** setting [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/369133) in GitLab 16.0.
+
+{{< /history >}}
 
 Users can select the **Remember me** checkbox on sign-in. Their session remains active for an indefinite
 period of time when accessed from that specific browser. Turn off this setting to expire sessions for
@@ -193,15 +240,27 @@ number of minutes of inactivity set when you [customize your session duration](#
 
 ### Customize session duration for Git Operations when 2FA is enabled
 
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** GitLab Self-Managed
+{{< details >}}
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/296669) in GitLab 13.9 with a [flag](../feature_flags.md) named `two_factor_for_cli`. Disabled by default. This feature flag also affects [2FA for Git over SSH operations](../../security/two_factor_authentication.md#2fa-for-git-over-ssh-operations).
+- Tier: Premium, Ultimate
+- Offering: GitLab Self-Managed
 
-FLAG:
+{{< /details >}}
+
+<!-- The history line is too old, but must remain until `feature_flags/development/two_factor_for_cli.yml` is removed -->
+
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/296669) in GitLab 13.9 with a [flag](../feature_flags/_index.md) named `two_factor_for_cli`. Disabled by default. This feature flag also affects [2FA for Git over SSH operations](../../security/two_factor_authentication.md#2fa-for-git-over-ssh-operations).
+
+{{< /history >}}
+
+{{< alert type="flag" >}}
+
 The availability of this feature is controlled by a feature flag.
 For more information, see the history. This feature is not ready for production use.
+
+{{< /alert >}}
 
 GitLab administrators can choose to customize the session duration (in minutes) for Git operations
 when 2FA is enabled. The default is 15 and this can be set to a value between 1 and 10080.
@@ -214,13 +273,51 @@ To set a limit on how long these sessions are valid:
 1. Fill in the **Session duration for Git operations when 2FA is enabled (minutes)** field.
 1. Select **Save changes**.
 
+## Allow top-level group Owners to create service accounts
+
+{{< details >}}
+
+- Tier: Premium, Ultimate
+- Offering: GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
+
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/163726) in GitLab 17.5 [with a feature flag](../feature_flags/_index.md) named `allow_top_level_group_owners_to_create_service_accounts` for GitLab Self-Managed. Disabled by default.
+- [Generally available](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/172502) in GitLab 17.6. Feature flag `allow_top_level_group_owners_to_create_service_accounts` removed.
+
+{{< /history >}}
+
+By default, only administrators can create service accounts. You can configure GitLab to also
+allow top-level group Owners to create service accounts.
+
+Prerequisites:
+
+- You must have administrator access.
+
+To allow top-level group Owners to create service accounts:
+
+1. On the left sidebar, at the bottom, select **Admin**.
+1. Select **Settings > General**.
+1. Expand **Account and limit**.
+1. Under **Service account creation**, select the **Allow top-level group owners to create Service accounts** checkbox.
+1. Select **Save changes**.
+
 ## Require expiration dates for new access tokens
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/470192) in GitLab 17.3.
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
+
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/470192) in GitLab 17.3.
+
+{{< /history >}}
 
 Prerequisites:
 
@@ -229,9 +326,9 @@ Prerequisites:
 You can require all new access tokens to have an expiration date.
 This setting is turned on by default and applies to:
 
-- Project access tokens.
-- Group access tokens.
 - Personal access tokens for non-service account users.
+- Group access tokens.
+- Project access tokens.
 
 For personal access tokens for service accounts, use the `service_access_tokens_expiration_enforced`
 setting in the [Application Settings API](../../api/settings.md).
@@ -249,35 +346,170 @@ When you require expiration dates for new access tokens:
 - Users must set an expiration date that does not exceed the allowed lifetime for new access tokens.
 - To control the maximum access token lifetime, use the [**Limit the lifetime of access tokens** setting](#limit-the-lifetime-of-access-tokens).
 
-## Allow top-level group Owners to create service accounts
+## Personal access token prefix
 
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** GitLab Self-Managed, GitLab Dedicated
+You can specify a prefix for personal access tokens. You might use a prefix
+to find tokens more quickly, or for use with automation tools.
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/163726) in GitLab 17.5 [with a feature flag](../feature_flags.md) named `allow_top_level_group_owners_to_create_service_accounts` for GitLab Self-Managed. Disabled by default.
-> - [Generally available](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/172502) in GitLab 17.6. Feature flag `allow_top_level_group_owners_to_create_service_accounts` removed.
+The default prefix is `glpat-` but administrators can change it.
 
-By default, in GitLab Self-Managed, top-level group Owners can not create service accounts. GitLab
-administrators can allow top-level group Owners to create service accounts.
+[Project access tokens](../../user/project/settings/project_access_tokens.md) and
+[group access tokens](../../user/group/settings/group_access_tokens.md) also inherit this prefix.
+
+By default, [secret push protection](../../user/application_security/secret_detection/secret_push_protection/_index.md) and
+[pipeline secret detection](../../user/application_security/secret_detection/pipeline/_index.md#detected-secrets) do not detect custom prefixes.
+Custom prefixes might cause an increase in false negatives. To use custom instance prefixes with your pipeline secret detection ruleset, consider [extending the pipeline configuration](../../user/application_security/secret_detection/pipeline/configure.md#ignore-patterns-and-paths).
+
+### Set a prefix
+
+To change the default global prefix:
 
 1. On the left sidebar, at the bottom, select **Admin**.
 1. Select **Settings > General**.
-1. Expand **Account and limit**.
-1. Under **Service account creation**, select the **Allow top-level group owners to create Service accounts** checkbox.
+1. Expand the **Account and limit** section.
+1. Fill in the **Personal access token prefix** field.
 1. Select **Save changes**.
+
+You can also configure the prefix by using the
+[settings API](../../api/settings.md).
+
+## Instance token prefix
+
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/179852) in GitLab 17.10 [with a flag](../feature_flags/_index.md) named `custom_prefix_for_all_token_types`. Disabled by default.
+
+{{< /history >}}
+
+{{< alert type="flag" >}}
+
+The availability of this feature is controlled by a feature flag.
+For more information, see the history.
+This feature is available for testing, but not ready for production use.
+
+{{< /alert >}}
+
+You can set a custom prefix that is prepended to all tokens generated on your instance.
+
+Custom token prefixes apply only to the following tokens:
+
+- [Feed tokens](../../security/tokens/_index.md#feed-token)
+- [Deploy tokens](../../user/project/deploy_tokens/_index.md)
+- [Feature flags client tokens](../../operations/feature_flags.md#get-access-credentials)
+- [Incoming email tokens](../../security/tokens/_index.md#incoming-email-token)
+
+Prerequisites:
+
+- You must have administrator access to the instance.
+
+To set a custom token prefix:
+
+1. On the left sidebar, at the bottom, select **Admin**.
+1. Select **Settings > General**.
+1. Expand the **Account and limit** section.
+1. In the **Instance token prefix** field, enter your custom prefix.
+1. Select **Save changes**.
+
+{{< alert type="note" >}}
+
+By default, [secret push protection](../../user/application_security/secret_detection/secret_push_protection/_index.md), [client-side secret detection](../../user/application_security/secret_detection/client/_index.md) and
+[pipeline secret detection](../../user/application_security/secret_detection/pipeline/_index.md#detected-secrets) do not detect custom instance token prefixes. This may result in an increase in false negatives. To use custom instance prefixes with your pipeline secret detection ruleset, consider [extending the pipeline configuration](../../user/application_security/secret_detection/pipeline/configure.md#ignore-patterns-and-paths).
+
+{{< /alert >}}
+
+### Token prefix benefits
+
+Using custom token prefixes provides the following benefits:
+
+- Makes your tokens distinct and identifiable.
+- Helps identify leaked tokens during security scans.
+- Reduces the risk of token confusion between different instances.
+
+## Limit the lifetime of access tokens
+
+{{< details >}}
+
+- Tier: Ultimate
+- Offering: GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
+
+{{< history >}}
+
+- [Changed](https://gitlab.com/gitlab-org/gitlab/-/issues/461901) the maximum allowable lifetime limit to an increased value of 400 days in GitLab 17.6 [with a flag](../feature_flags/_index.md) named `buffered_token_expiration_limit`. Disabled by default.
+
+{{< /history >}}
+
+{{< alert type="flag" >}}
+
+The availability of the extended maximum allowable lifetime limit is controlled by a feature flag.
+For more information, see the history.
+The feature flag is not available on GitLab Dedicated.
+
+{{< /alert >}}
+
+Users can optionally specify a maximum lifetime in days for
+access tokens, this includes [personal](../../user/profile/personal_access_tokens.md),
+[group](../../user/group/settings/group_access_tokens.md), and [project](../../user/project/settings/project_access_tokens.md) access tokens.
+This lifetime is not a requirement, and can be set to any value greater than 0 and less than or equal to:
+
+- 365 days by default.
+- 400 days, if you enable the `buffered_token_expiration_limit` feature flag.
+  This extended limit is not available on GitLab Dedicated.
+
+If this setting is left blank, the default allowable lifetime of access tokens is:
+
+- 365 days by default.
+- 400 days, if you enable the `buffered_token_expiration_limit` feature flag.
+  This extended limit is not available on GitLab Dedicated.
+
+Access tokens are the only tokens needed for programmatic access to GitLab.
+However, organizations with security requirements may want to enforce more protection by
+requiring the regular rotation of these tokens.
+
+### Set a lifetime
+
+Only a GitLab administrator can set a lifetime. Leaving it empty means
+there are no restrictions.
+
+To set a lifetime on how long access tokens are valid:
+
+1. On the left sidebar, at the bottom, select **Admin**.
+1. Select **Settings > General**.
+1. Expand the **Account and limit** section.
+1. Fill in the **Maximum allowable lifetime for access tokens (days)** field.
+1. Select **Save changes**.
+
+After a lifetime for access tokens is set, GitLab:
+
+- Applies the lifetime for new personal access tokens, and require users to set an expiration date
+  and a date no later than the allowed lifetime.
+- After three hours, revoke old tokens with no expiration date or with a lifetime longer than the
+  allowed lifetime. Three hours is given to allow administrators to change the allowed lifetime,
+  or remove it, before revocation takes place.
 
 ## Limit the lifetime of SSH keys
 
-DETAILS:
-**Tier:** Ultimate
-**Offering:** GitLab Self-Managed
+{{< details >}}
 
-> - [Changed](https://gitlab.com/gitlab-org/gitlab/-/issues/461901) the maximum allowable lifetime limit to an increased value of 400 days in GitLab 17.6 [with a flag](../feature_flags.md) named `buffered_token_expiration_limit`. Disabled by default.
+- Tier: Ultimate
+- Offering: GitLab Self-Managed, GitLab Dedicated
 
-FLAG:
+{{< /details >}}
+
+{{< history >}}
+
+- [Changed](https://gitlab.com/gitlab-org/gitlab/-/issues/461901) the maximum allowable lifetime limit to an increased value of 400 days in GitLab 17.6 [with a flag](../feature_flags/_index.md) named `buffered_token_expiration_limit`. Disabled by default.
+
+{{< /history >}}
+
+{{< alert type="flag" >}}
+
 The availability of the extended maximum allowable lifetime limit is controlled by a feature flag.
 For more information, see the history.
+The feature flag is not available on GitLab Dedicated.
+
+{{< /alert >}}
 
 Users can optionally specify a lifetime for
 [SSH keys](../../user/ssh.md).
@@ -305,67 +537,24 @@ After a lifetime for SSH keys is set, GitLab:
 - Requires users to set an expiration date that is no later than the allowed lifetime on new SSH keys. The maximum allowed lifetime is:
   - 365 days by default.
   - 400 days, if you enable the `buffered_token_expiration_limit` feature flag.
+    This extended limit is not available on GitLab Dedicated.
 - Applies the lifetime restriction to existing SSH keys. Keys with no expiry or a lifetime
   greater than the maximum immediately become invalid.
 
-NOTE:
+{{< alert type="note" >}}
+
 When a user's SSH key becomes invalid they can delete and re-add the same key again.
 
-## Limit the lifetime of access tokens
-
-DETAILS:
-**Tier:** Ultimate
-**Offering:** GitLab Self-Managed
-
-> - [Changed](https://gitlab.com/gitlab-org/gitlab/-/issues/461901) the maximum allowable lifetime limit to an increased value of 400 days in GitLab 17.6 [with a flag](../feature_flags.md) named `buffered_token_expiration_limit`. Disabled by default.
-
-FLAG:
-The availability of the extended maximum allowable lifetime limit is controlled by a feature flag.
-For more information, see the history.
-
-Users can optionally specify a maximum lifetime in days for
-access tokens, this includes [personal](../../user/profile/personal_access_tokens.md),
-[group](../../user/group/settings/group_access_tokens.md), and [project](../../user/project/settings/project_access_tokens.md) access tokens.
-This lifetime is not a requirement, and can be set to any value greater than 0 and less than or equal to:
-
-- 365 days by default.
-- 400 days, if you enable the `buffered_token_expiration_limit` feature flag.
-
-If this setting is left blank, the default allowable lifetime of access tokens is:
-
-- 365 days by default.
-- 400 days, if you enable the `buffered_token_expiration_limit` feature flag.
-
-Access tokens are the only tokens needed for programmatic access to GitLab.
-However, organizations with security requirements may want to enforce more protection by
-requiring the regular rotation of these tokens.
-
-### Set a lifetime
-
-Only a GitLab administrator can set a lifetime. Leaving it empty means
-there are no restrictions.
-
-To set a lifetime on how long access tokens are valid:
-
-1. On the left sidebar, at the bottom, select **Admin**.
-1. Select **Settings > General**.
-1. Expand the **Account and limit** section.
-1. Fill in the **Maximum allowable lifetime for access tokens (days)** field.
-1. Select **Save changes**.
-
-After a lifetime for access tokens is set, GitLab:
-
-- Applies the lifetime for new personal access tokens, and require users to set an expiration date
-  and a date no later than the allowed lifetime.
-- After three hours, revoke old tokens with no expiration date or with a lifetime longer than the
-  allowed lifetime. Three hours is given to allow administrators to change the allowed lifetime,
-  or remove it, before revocation takes place.
+{{< /alert >}}
 
 ## User OAuth applications setting
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab Self-Managed
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 Prerequisites:
 
@@ -385,11 +574,18 @@ To turn the **User OAuth applications** setting on or off:
 
 ## OAuth authorizations
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab Self-Managed
+{{< details >}}
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/323615) in GitLab 17.8.
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
+
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/323615) in GitLab 17.8.
+
+{{< /history >}}
 
 Prerequisites:
 
@@ -408,9 +604,12 @@ To turn this setting on or off:
 
 ## Disable user profile name changes
 
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** GitLab Self-Managed
+{{< details >}}
+
+- Tier: Premium, Ultimate
+- Offering: GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 To maintain integrity of user details in [audit events](../audit_event_reports.md),
 GitLab administrators can prevent users from changing their profile name.
@@ -428,15 +627,25 @@ When selected, GitLab administrators can still update usernames in the
 
 ## Prevent users from creating organizations
 
-DETAILS:
-**Status:** Experiment
+{{< details >}}
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/423302) in GitLab 16.7 [with a flag](../feature_flags.md) named `ui_for_organizations`. Disabled by default.
+- Status: Experiment
 
-FLAG:
+{{< /details >}}
+
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/423302) in GitLab 16.7 [with a flag](../feature_flags/_index.md) named `ui_for_organizations`. Disabled by default.
+
+{{< /history >}}
+
+{{< alert type="flag" >}}
+
 On GitLab Self-Managed, by default this feature is not available. To make it available, an administrator
-can [enable the feature flag](../feature_flags.md) named `ui_for_organizations`. On GitLab.com and GitLab Dedicated,
+can [enable the feature flag](../feature_flags/_index.md) named `ui_for_organizations`. On GitLab.com and GitLab Dedicated,
 this feature is not available. This feature is not ready for production use.
+
+{{< /alert >}}
 
 By default, users can create organizations. GitLab administrators can prevent users from creating organizations.
 
@@ -447,14 +656,10 @@ By default, users can create organizations. GitLab administrators can prevent us
 
 ## Prevent new users from creating top-level groups
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/367754) in GitLab 15.5.
-
 By default, new users can create top-level groups. GitLab administrators can prevent new users from creating top-level groups:
 
-- In GitLab 15.5 and later, use either:
-  - The GitLab UI with the steps in this section.
-  - The [Application settings API](../../api/settings.md#update-application-settings).
-- In GitLab 15.4 and earlier, modify a [configuration file](../user_settings.md#prevent-users-from-creating-top-level-groups).
+- In the GitLab UI, with the steps in this section.
+- With the [Application settings API](../../api/settings.md#update-application-settings).
 
 1. On the left sidebar, at the bottom, select **Admin**.
 1. Select **Settings > General**.
@@ -463,7 +668,11 @@ By default, new users can create top-level groups. GitLab administrators can pre
 
 ## Prevent non-members from creating projects and groups
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/426279) in GitLab 16.8
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/426279) in GitLab 16.8.
+
+{{< /history >}}
 
 By default, users with the Guest role can create projects and groups.
 GitLab administrators can prevent this behavior:
@@ -476,18 +685,19 @@ GitLab administrators can prevent this behavior:
 
 ## Prevent users from making their profiles private
 
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** GitLab Self-Managed
-**Status:** Experiment
+{{< details >}}
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/421310) in GitLab 17.1 [with a flag](../feature_flags.md) named `disallow_private_profiles`. Disabled by default.
-> - [Generally available](https://gitlab.com/gitlab-org/gitlab/-/issues/427400) in GitLab 17.9. Feature flag `disallow_private_profiles` removed.
+- Tier: Premium, Ultimate
+- Offering: GitLab Self-Managed, GitLab Dedicated
 
-FLAG:
-The availability of this feature is controlled by a feature flag.
-For more information, see the history.
-This feature is available for testing, but not ready for production use.
+{{< /details >}}
+
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/421310) in GitLab 17.1 [with a flag](../feature_flags/_index.md) named `disallow_private_profiles`. Disabled by default.
+- [Generally available](https://gitlab.com/gitlab-org/gitlab/-/issues/427400) in GitLab 17.9. Feature flag `disallow_private_profiles` removed.
+
+{{< /history >}}
 
 By default, users can make their profiles private.
 GitLab administrators can disable this setting to require all user profiles to be public.
@@ -508,11 +718,9 @@ When you turn off this setting:
   is also turned off.
 
 When you re-enable this setting, the user's
-[previously set profile visibility](../../user/profile/index.md#make-your-user-profile-page-private) is selected.
+[previously set profile visibility](../../user/profile/_index.md#make-your-user-profile-page-private) is selected.
 
 ## Set profiles of new users to private by default
-
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/231301) in GitLab 15.8.
 
 By default, newly created users have a public profile. GitLab administrators can set new users to have a private profile by default:
 
@@ -522,16 +730,26 @@ By default, newly created users have a public profile. GitLab administrators can
 1. Select the **Make new users' profiles private by default** checkbox.
 1. Select **Save changes**.
 
-NOTE:
+{{< alert type="note" >}}
+
 If [**Allow users to make their profiles private**](#prevent-users-from-making-their-profiles-private) is disabled, this setting is also disabled.
+
+{{< /alert >}}
 
 ## Prevent users from deleting their accounts
 
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** GitLab Self-Managed
+{{< details >}}
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/26053) in GitLab 16.1 [with a flag](../feature_flags.md) named `deleting_account_disabled_for_users`. Enabled by default.
+- Tier: Premium, Ultimate
+- Offering: GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
+
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/26053) in GitLab 16.1 [with a flag](../feature_flags/_index.md) named `deleting_account_disabled_for_users`. Enabled by default.
+
+{{< /history >}}
 
 By default, users can delete their own accounts. GitLab administrators can prevent
 users from deleting their own accounts:
@@ -542,6 +760,12 @@ users from deleting their own accounts:
 1. Clear the **Allows users to delete their own accounts** checkbox.
 
 ## Troubleshooting
+
+{{< details >}}
+
+- Offering: GitLab Self-Managed
+
+{{< /details >}}
 
 ### 413 Request Entity Too Large
 
@@ -564,7 +788,7 @@ To increase the max attachment size to 200 MB in a
 If you receive intermittent push errors in your [Rails exceptions log](../logs/_index.md#exceptions_jsonlog), like this:
 
 ```plaintext
-Your push has been rejected, because this repository has exceeded its size limit.
+Your push to this repository cannot be completed because this repository has exceeded the allocated storage for your project.
 ```
 
 [Housekeeping](../housekeeping.md) tasks may be causing your repository size to grow.

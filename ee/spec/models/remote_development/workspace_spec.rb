@@ -1,62 +1,74 @@
 # frozen_string_literal: true
 
-require 'spec_helper'
+require "spec_helper"
 
-# rubocop:disable RSpec/ MultipleMemoizedHelpers -- this is a complex model, it requires many helpers for thorough testing
-RSpec.describe RemoteDevelopment::Workspace, feature_category: :workspaces do
-  let_it_be(:user) { create(:user) }
+# noinspection RubyArgCount -- Rubymine detecting wrong types, it thinks some #create are from Minitest, not FactoryBot
+# noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
+RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :workspaces do
+  include_context "with constant modules"
+
   let(:workspaces_agent_config_enabled) { true }
   let(:workspaces_per_user_quota) { 10 }
   let(:workspaces_quota) { 10 }
-  let(:agent_dns_zone) { 'workspace.me' }
-  let(:workspace_timestamps) { { responded_to_agent_at: nil, desired_state_updated_at: nil } }
-  let(:workspaces_agent_config_version) { nil }
+  let(:dns_zone) { "workspace.me" }
+  let(:desired_state) { states_module::RUNNING }
+  let(:actual_state) { states_module::STOPPED }
+
   let_it_be(:agent, reload: true) { create(:ee_cluster_agent) }
-
-  let(:agent_config) do
-    config = create(
-      :workspaces_agent_config,
-      agent: agent,
-      workspaces_per_user_quota: workspaces_per_user_quota,
-      workspaces_quota: workspaces_quota,
-      dns_zone: agent_dns_zone,
-      enabled: workspaces_agent_config_enabled
-    )
-    agent.reload
-    config
-  end
-
-  let_it_be(:project) { create(:project, :in_group) }
+  let_it_be(:agent_config, reload: true) { create(:workspaces_agent_config, agent: agent) }
+  let_it_be(:user) { create(:user) }
   let_it_be(:personal_access_token) { create(:personal_access_token, user: user) }
-
-  let(:desired_state) { ::RemoteDevelopment::WorkspaceOperations::States::STOPPED }
-  let(:actual_state) { ::RemoteDevelopment::WorkspaceOperations::States::STOPPED }
+  let_it_be(:project) { create(:project, :in_group) }
 
   subject(:workspace) do
-    agent_config # ensure agent_config is created and associated with agent, because it is a let and lazily initialized
     build(
       :workspace, user: user, agent: agent, project: project,
       personal_access_token: personal_access_token, desired_state: desired_state,
-      responded_to_agent_at: workspace_timestamps[:responded_to_agent_at],
-      desired_state_updated_at: workspace_timestamps[:desired_state_updated_at],
-      actual_state: actual_state,
-      workspaces_agent_config_version: agent_config.versions.size
+      actual_state: actual_state
     )
   end
 
-  describe 'associations' do
+  before do
+    # Assign let variables to let_it_be fixtures, this must be done here in a before(:each), not in a
+    # before(:context). let_it_be is implemented as a before(:context), so you can't use the let
+    # declarations directly from within them.
+    agent_config.update!(
+      workspaces_per_user_quota: workspaces_per_user_quota,
+      workspaces_quota: workspaces_quota,
+      dns_zone: dns_zone,
+      enabled: workspaces_agent_config_enabled
+    )
+    # Some tests would trigger method trigger_update_workspace_to_active_event with HTTPS call
+    stub_request(:post, "https://events-stg.gitlab.net/com.snowplowanalytics.snowplow/tp2").to_return(status: 200,
+      body: "", headers: {})
+  end
+
+  describe "default values" do
+    it "has correct default values" do
+      expect(workspace.desired_config_generator_version).to eq(
+        RemoteDevelopment::WorkspaceOperations::DesiredConfigGeneratorVersion::LATEST_VERSION
+      )
+    end
+  end
+
+  describe "associations" do
     context "for has_many" do
       it { is_expected.to have_many(:workspace_variables) }
+    end
+
+    context "for has_one" do
+      it { is_expected.to have_one(:agentk_state) }
+      it { is_expected.to have_one(:workspace_token) }
     end
 
     context "for belongs_to" do
       it { is_expected.to belong_to(:user) }
       it { is_expected.to belong_to(:personal_access_token) }
 
-      it do
+      it "has correct relation setup" do
         is_expected
           .to belong_to(:agent)
-                .class_name('Clusters::Agent')
+                .class_name("Clusters::Agent")
                 .with_foreign_key(:cluster_agent_id)
                 .inverse_of(:workspaces)
       end
@@ -68,253 +80,272 @@ RSpec.describe RemoteDevelopment::Workspace, feature_category: :workspaces do
         workspace.save!
       end
 
-      it 'has correct associations from factory' do
+      it "has correct associations from factory" do
         expect(workspace.user).to eq(user)
         expect(workspace.project).to eq(project)
         expect(workspace.agent).to eq(agent)
         expect(workspace.personal_access_token).to eq(personal_access_token)
         expect(agent.unversioned_latest_workspaces_agent_config.workspaces.first).to eq(workspace)
-        expect(workspace.url_prefix).to eq("60001-#{workspace.name}")
-        # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
+        expect(workspace.url_prefix).to eq("#{create_constants_module::WORKSPACE_EDITOR_PORT}-#{workspace.name}")
         expect(workspace.url_query_string).to eq("folder=dir%2Ffile")
       end
 
-      it 'has correct workspaces_agent_config associations from factory' do
+      it "has correct workspaces_agent_config associations from factory" do
         expect(workspace.workspaces_agent_config_version).to eq(agent_config.versions.size)
         expect(workspace.workspaces_agent_config).to eq(agent_config)
       end
     end
   end
 
-  describe 'default values' do
-    it 'has correct default values' do
-      expect(workspace.desired_config_generator_version).to eq(
-        RemoteDevelopment::WorkspaceOperations::DesiredConfigGeneratorVersion::LATEST_VERSION
-      )
-    end
-  end
-
-  describe '#url' do
-    it 'returns calculated url' do
-      expect(workspace.url).to eq("https://60001-#{workspace.name}.#{agent_dns_zone}/?folder=dir%2Ffile")
-    end
-  end
-
-  describe '#devfile_web_url' do
-    it 'returns web url to devfile' do
-      # noinspection HttpUrlsUsage - suppress RubyMine warning for insecure http link.
-      expect(workspace.devfile_web_url).to eq("http://#{Gitlab.config.gitlab.host}/#{workspace.project.path_with_namespace}/-/blob/main/.devfile.yaml")
-    end
-
-    context 'when devfile_path is nil' do
-      before do
-        workspace.devfile_path = nil
-      end
-
-      it 'returns nil as devfile_web_url' do
-        expect(workspace.devfile_web_url).to eq(nil)
-      end
-    end
-  end
-
-  describe '.before_save' do
-    describe 'when creating new record', :freeze_time do
-      # NOTE: The workspaces factory overrides the desired_state_updated_at to be earlier than
-      #       the current time, so we need to use build here instead of create here to test
-      #       the callback which sets the desired_state_updated_at to current time upon creation.
-      #       This also allows us to test the before_save callbacks.
-      subject(:workspace) do
-        agent_config
-        build(
-          :workspace,
-          user: user,
-          agent: agent,
-          project: project
-        )
-      end
-
-      it 'sets desired_state_updated_at' do
-        workspace.save!
-        # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
-        expect(workspace.desired_state_updated_at).to eq(Time.current)
-      end
-    end
-
-    describe 'when updating desired_state' do
-      it 'sets desired_state_updated_at' do
-        # rubocop:todo Layout/LineLength -- this line will not be too long once we rename RemoteDevelopment namespace to Workspaces
-        expect { workspace.update!(desired_state: ::RemoteDevelopment::WorkspaceOperations::States::RUNNING) }.to change {
-          # rubocop:enable Layout/LineLength
-          workspace.desired_state_updated_at
-        }
-      end
-    end
-
-    describe 'when updating a field other than desired_state' do
-      it 'does not set desired_state_updated_at' do
-        workspace.save!
-        # rubocop:todo Layout/LineLength -- this line will not be too long once we rename RemoteDevelopment namespace to Workspaces
-        expect { workspace.update!(actual_state: ::RemoteDevelopment::WorkspaceOperations::States::RUNNING) }.not_to change {
-          # rubocop:enable Layout/LineLength
-          workspace.desired_state_updated_at
-        }
-      end
-    end
-  end
-
-  describe 'before_validation on: :create' do
-    context 'when agent_config is newly created' do
-      it 'sets set_workspaces_agent_config_version with size 1' do
-        workspace.valid?
-        expect(workspace.workspaces_agent_config_version).to eq(1)
-      end
-    end
-
-    context 'when agent_config has more than 1 version' do
-      before do
-        agent_config.touch
-      end
-
-      it 'sets workspaces_agent_config_version to number of versions' do
-        workspace.valid?
-        expect(workspace.workspaces_agent_config_version).to eq(2)
-      end
-    end
-  end
-
-  describe '#workspaces_agent_config' do
-    context 'with new unpersisted workspace record' do
-      context 'when workspaces_agent_config_version is nil' do
-        it 'returns latest workspaces_agent_config' do
-          expect(workspace.workspaces_agent_config).to eq(agent_config)
-        end
-      end
-    end
-
-    context 'with persisted workspace record' do
-      context "when workspaces_agent_config_version is 0" do
-        before do
-          agent_config.versions.destroy_all # rubocop:disable Cop/DestroyAll -- can't use delete_all, it causes a validation err
+  describe "callbacks" do
+    describe "before_save" do
+      describe "when creating new record" do
+        it "sets desired_state_updated_at" do
           workspace.save!
+          expect(workspace.desired_state_updated_at).to eq(Time.current)
         end
 
-        it 'returns actual workspaces_agent_config record' do
-          # fixture sanity check, ensure workspaces_agent_config_version was set properly by before_validation
-          expect(workspace.workspaces_agent_config_version).to eq(0)
-
-          expect(workspace.workspaces_agent_config).to eq(agent_config)
+        it "sets actual_state_updated_at" do
+          workspace.save!
+          expect(workspace.actual_state_updated_at).to eq(Time.current)
         end
       end
 
-      context "when workspaces_agent_config_version is 1" do
+      describe "when updating desired_state" do
+        it "sets desired_state_updated_at" do
+          expect { workspace.update!(desired_state: states_module::RUNNING) }.to change {
+            workspace.desired_state_updated_at
+          }
+        end
+      end
+
+      describe "when updating actual_state" do
+        it "sets desired_state_updated_at" do
+          expect { workspace.update!(actual_state: states_module::RUNNING) }.to change {
+            workspace.actual_state_updated_at
+          }
+        end
+      end
+
+      describe "when updating a field other than desired_state" do
+        it "does not set desired_state_updated_at" do
+          workspace.save!
+          expect { workspace.update!(actual_state: states_module::RUNNING) }.not_to change {
+            workspace.desired_state_updated_at
+          }
+        end
+
+        it "does not set actual_state_updated_at" do
+          workspace.save!
+          expect { workspace.update!(actual_state: states_module::RUNNING) }.not_to change {
+            workspace.actual_state_updated_at
+          }
+        end
+      end
+
+      describe "WorkspaceToken deletion" do
         before do
           workspace.save!
         end
 
-        it 'returns actual workspaces_agent_config record' do
-          # fixture sanity check, ensure workspaces_agent_config_version was set properly by before_validation
-          expect(workspace.workspaces_agent_config_version).to eq(1)
+        context "when changing from Running" do
+          using RSpec::Parameterized::TableSyntax
 
-          # fixture sanity check, ensure a single 'create' event version exists
-          versions = agent_config.reload.versions
-          expect(versions.size).to eq(1)
+          let(:desired_state) { states_module::RUNNING }
 
-          expect(workspace.workspaces_agent_config).to eq(agent_config)
-        end
-      end
+          shared_examples "deletes the associated WorkspaceToken record if it exists" do
+            it "deletes the associated WorkspaceToken record if it exists when Stopped" do
+              expect { workspace.update!(desired_state: new_desired_state) }.to change {
+                RemoteDevelopment::WorkspaceToken.count
+              }.by(-1)
 
-      context "when workspaces_agent_config_version is greater than 1" do
-        before do
-          agent_config.touch
-          workspace.save!
-        end
+              expect(workspace.workspace_token).to be_nil
+            end
 
-        it 'returns reified version of workspaces_agent_config' do
-          # fixture sanity check, ensure workspaces_agent_config_version was set properly by before_validation
-          expect(workspace.workspaces_agent_config_version).to eq(2)
+            it "does not raise an error when WorkspaceToken record does not exist" do
+              workspace.workspace_token.destroy!
+              workspace.reload
 
-          # fixture sanity check, ensure a second version ('update' event type) exists
-          versions = agent_config.versions.reload
-          expect(versions.size).to eq(2)
-
-          expect(workspace.workspaces_agent_config).to eq(agent_config)
-        end
-
-        context 'when workspaces_agent_config_versions gets a new version' do
-          it 'still returns same workspaces_agent_config which matches the old version' do
-            # fixture sanity check, ensure workspaces_agent_config_version was set properly by before_validation
-            expect(workspace.workspaces_agent_config_version).to eq(2)
-
-            agent_config.touch
-
-            # fixture sanity check, ensure a third version ('update' event type) exists
-            versions = agent_config.versions.reload
-            expect(versions.size).to eq(3)
-
-            agent_config_on_workspace = workspace.reload.workspaces_agent_config
-            expect(agent_config_on_workspace.updated_at).to eq(versions[2].reify.updated_at)
-            expect(agent_config_on_workspace).to eql(versions[2].reify)
-
-            # should also not match any of the other previous versions
-            expect(agent_config_on_workspace.updated_at).not_to eq(versions[1].reify.updated_at)
-            # TODO: Why don't these pass? Something seems off with equality checks...
-            #       We should understand this, or else it could cause unexpected behavior or bugs.
-            #       https://gitlab.com/gitlab-org/gitlab/-/issues/494671
-            # expect(agent_config_on_workspace).not_to eql(versions[1].reify)
-            # expect(agent_config_on_workspace).not_to eq(versions[0].reify) # versions[0].reify will be nil
+              expect { workspace.update!(desired_state: new_desired_state) }.not_to raise_error
+            end
           end
 
-          it 'does not return the latest workspaces_agent_config' do
-            agent_config.touch
+          where(:new_desired_state) do
+            [
+              states_module::RESTART_REQUESTED,
+              states_module::STOPPED,
+              states_module::TERMINATED
+            ]
+          end
 
-            agent_config_on_workspace = workspace.reload.workspaces_agent_config
-            expect(agent_config_on_workspace.updated_at).not_to eq(agent_config.updated_at)
-
-            # TODO: Why don't these pass? Something seems off with equality checks...
-            #       We should understand this, or else it could cause unexpected behavior or bugs.
-            #       https://gitlab.com/gitlab-org/gitlab/-/issues/494671
-            # expect(agent_config == agent_config_on_workspace).to eq(false)
-            # expect(agent_config_on_workspace == agent_config).to eq(false)
-            # expect(agent_config_on_workspace).to_not eq(agent_config)
-            # expect(agent_config_on_workspace.eql?(agent_config)).to eq(false)
-            # expect(agent_config_on_workspace).to_not eql(agent_config)
+          with_them do
+            it_behaves_like "deletes the associated WorkspaceToken record if it exists"
           end
         end
       end
     end
-  end
 
-  describe 'validations' do
-    context 'on agent.unversioned_latest_workspaces_agent_config' do
-      context 'when no config is present' do
-        let(:agent_with_no_workspaces_config) { create(:cluster_agent) }
+    describe "before_validation" do
+      context "on create" do
+        context "when agent_config has more than 1 version" do
+          before do
+            agent_config.touch
+          end
 
-        subject(:invalid_workspace) do
-          build(:workspace, user: user, agent: agent_with_no_workspaces_config, project: project)
+          it "sets workspaces_agent_config_version to number of versions" do
+            # We are calling #valid? to exercise the `before_validation` callback.
+            # This value is 3 because that's the number of versions that exist at this point based on previous updates
+            # to the fixtures. See
+            # https://gitlab.com/gitlab-org/gitlab/-/blob/master/ee/lib/remote_development/README.md#workspaces_agent_configs-versioning
+            # for more details on how versioning works and why this value is 3.
+            workspace.valid?
+            expect(workspace.workspaces_agent_config_version).to eq(3)
+          end
+        end
+      end
+    end
+
+    describe "after_save" do
+      describe "track_started_workspace callback" do
+        context "when desired_state changes to Running" do
+          let(:desired_state) { states_module::STOPPED }
+
+          it "triggers the event" do
+            expect(workspace).to receive(:track_started_workspace)
+            workspace.update!(desired_state: states_module::RUNNING)
+          end
+
+          it "triggers internal event with new label on new record" do
+            expect { workspace.update!(desired_state: states_module::RUNNING) }
+              .to trigger_internal_events("track_started_workspaces")
+                    .with(user: user, project: project, additional_properties: {
+                      label: "new"
+                    })
+                    .and increment_usage_metrics("counts.count_total_workspaces_started")
+          end
+
+          it "triggers internal event with existing label on existing record" do
+            workspace.save!(desired_state: "Stopped")
+            expect { workspace.update!(desired_state: states_module::RUNNING) }
+              .to trigger_internal_events("track_started_workspaces")
+                    .with(user: user, project: project, additional_properties: {
+                      label: "existing"
+                    })
+                    .and increment_usage_metrics("counts.count_total_workspaces_started")
+          end
         end
 
-        it 'validates presence of agent.unversioned_latest_workspaces_agent_config' do
+        context "when desired_state changes to a value other than Running" do
+          let(:desired_state) { states_module::RUNNING }
+
+          it "does not trigger the event and metric" do
+            expect { workspace.update!(desired_state: states_module::STOPPED) }
+              .to not_trigger_internal_events("track_started_workspaces")
+                    .and not_increment_usage_metrics('counts.count_total_workspaces_started')
+          end
+        end
+
+        context "when desired_state doesn't change" do
+          before do
+            workspace.save!
+          end
+
+          it "does not trigger the event" do
+            expect { workspace.update!(name: "workspace_new_name") }
+              .to not_trigger_internal_events("track_started_workspaces")
+                    .and not_increment_usage_metrics('counts.count_total_workspaces_started')
+          end
+        end
+      end
+
+      describe "WorkspaceToken creation" do
+        context "for a new record" do
+          it "creates an associated WorkspaceToken record" do
+            expect(workspace).to be_new_record # fixture sanity check
+
+            expect { workspace.save! }.to change {
+              RemoteDevelopment::WorkspaceToken.count
+            }.by(1)
+
+            expect(workspace.workspace_token).not_to be_nil
+          end
+        end
+
+        context "for an existing record" do
+          context "when changing to Running" do
+            using RSpec::Parameterized::TableSyntax
+
+            let(:desired_state) { states_module::STOPPED }
+
+            before do
+              workspace.save!
+            end
+
+            it "creates an associated WorkspaceToken record" do
+              expect(workspace.workspace_token).to be_nil # fixture sanity check
+
+              expect { workspace.update!(desired_state: states_module::RUNNING) }.to change {
+                RemoteDevelopment::WorkspaceToken.count
+              }.by(1)
+
+              expect(workspace.workspace_token).not_to be_nil
+            end
+
+            context "when WorkspaceToken record already exists" do
+              before do
+                workspace.create_workspace_token!
+              end
+
+              it "does not raise an error" do
+                expect { workspace.update!(desired_state: states_module::RUNNING) }.not_to raise_error
+
+                expect(workspace.workspace_token).not_to be_nil
+              end
+
+              it "rotates (recreates) the existing token" do
+                previous_token_id = workspace.workspace_token.id
+
+                expect { workspace.update!(desired_state: states_module::RUNNING) }.not_to change {
+                  RemoteDevelopment::WorkspaceToken.count
+                }
+
+                expect(workspace.workspace_token.id).not_to eq(previous_token_id)
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+
+  describe "validations" do
+    context "on agent.unversioned_latest_workspaces_agent_config" do
+      context "when no config is present" do
+        before do
+          agent.unversioned_latest_workspaces_agent_config.destroy!
+          agent.reload
+        end
+
+        it "validates presence of agent.unversioned_latest_workspaces_agent_config" do
           # sanity check of fixture
-          expect(agent_with_no_workspaces_config.unversioned_latest_workspaces_agent_config).not_to be_present
+          expect(workspace.agent.unversioned_latest_workspaces_agent_config).not_to be_present
 
-          expect(invalid_workspace).not_to be_valid
-          expect(invalid_workspace.errors.full_messages).to include(
-            "Agent must have an associated workspaces agent config"
-          )
+          expect(workspace).not_to be_valid
+          expect(workspace.errors.full_messages).to include("Agent must have an associated workspaces agent config")
         end
       end
 
-      context 'on agent_config enabled' do
-        context 'when agent is enabled' do
-          it 'validates presence of agent.workspaces_agent_config' do
+      context "on agent_config enabled" do
+        context "when agent is enabled" do
+          it "validates presence of agent.workspaces_agent_config" do
             expect(workspace).to be_valid
           end
         end
 
-        context 'when agent is disabled' do
+        context "when agent is disabled" do
           let(:workspaces_agent_config_enabled) { false }
 
-          it 'validates agent.unversioned_latest_workspaces_agent_config is enabled' do
+          it "validates agent.unversioned_latest_workspaces_agent_config is enabled" do
             expect(workspace).not_to be_valid
             expect(workspace.errors[:agent])
               .to include("must have the 'enabled' flag set to true")
@@ -330,61 +361,519 @@ RSpec.describe RemoteDevelopment::Workspace, feature_category: :workspaces do
       end
     end
 
-    context 'on workspaces_agent_config_version' do
-      context 'when version is nil' do
-        before do
-          workspace.save!
-          workspace.workspaces_agent_config_version = nil
-        end
-
-        it 'raises error message as expected' do
-          expect do
-            workspace.valid?
-          end.to raise_error(RuntimeError,
-            "#workspaces_agent_config cannot be called until #workspaces_agent_config_version is set. " \
-              "Call set_workspaces_agent_config_version first to automatically set it.")
-        end
-      end
-
-      context 'when version is greater than version range' do
+    context "on workspaces_agent_config_version" do
+      context "when version is greater than version range" do
         before do
           workspace.save!
           workspace.workspaces_agent_config_version = agent_config.versions.size + 1
         end
 
-        it 'raises error message as expected' do
+        it "raises error message as expected" do
           expect(workspace).not_to be_valid
           expect(workspace.errors.full_messages).to include(
-            'Workspaces agent config version must be no greater than the number of agent config versions'
+            "Workspaces agent config version must be no greater than the number of agent config versions"
           )
         end
       end
 
-      context 'when version is less than 0' do
+      context "when version is less than 0" do
         before do
           workspace.save!
           workspace.workspaces_agent_config_version = -1
         end
 
-        it 'raises error message as expected' do
+        it "raises error message as expected" do
           expect(workspace).not_to be_valid
           expect(workspace.errors.full_messages).to include(
-            'Workspaces agent config version must be greater than or equal to 0'
+            "Workspaces agent config version must be greater than or equal to 0"
           )
         end
       end
     end
 
-    context 'when desired_state is Terminated' do
-      let(:desired_state) { ::RemoteDevelopment::WorkspaceOperations::States::TERMINATED }
+    context "on desired_state" do
+      context "when desired_state is Terminated" do
+        let(:desired_state) { states_module::TERMINATED }
 
-      it 'prevents changes to desired_state' do
-        workspace.save!
-        updated = workspace.update(desired_state: ::RemoteDevelopment::WorkspaceOperations::States::STOPPED)
-        expect(updated).to eq(false)
-        expect(workspace).not_to be_valid
-        expect(workspace.errors[:desired_state])
-          .to include("is 'Terminated', and cannot be updated. Create a new workspace instead.")
+        it "prevents changes to desired_state" do
+          workspace.save!
+          updated = workspace.update(desired_state: states_module::STOPPED)
+          expect(updated).to be(false)
+          expect(workspace).not_to be_valid
+          expect(workspace.errors[:desired_state])
+            .to include("is 'Terminated', and cannot be updated. Create a new workspace instead.")
+        end
+      end
+    end
+
+    describe "on workspaces_per_user_quota" do
+      before do
+        allow(workspace)
+          .to receive(:workspaces_count_for_current_user_and_agent)
+                .and_return(workspaces_count_for_current_user_and_agent)
+      end
+
+      describe "when quotas are not exceeded" do
+        shared_context "and not exceeding per user quota" do
+          let(:workspaces_per_user_quota) { 2 }
+          let(:workspaces_count_for_current_user_and_agent) { 1 }
+
+          it "does not add base errors when quotas are not exceeded" do
+            workspace.validate
+            expect(workspace.errors[:base]).to be_empty
+          end
+        end
+
+        context "when workspaces_per_user_quota is -1" do
+          let(:workspaces_per_user_quota) { -1 }
+          let(:workspaces_count_for_current_user_and_agent) { 99 }
+
+          it_behaves_like "and not exceeding per user quota"
+        end
+      end
+
+      context "when quotas are exceeded" do
+        shared_examples "exceeds per user quota" do
+          it "adds per user quota exceeded error to base error" do
+            workspace.validate
+
+            message = "You cannot create a workspace because you already have " \
+              "'#{workspaces_count_for_current_user_and_agent}' existing workspaces for the given agent " \
+              "which has a per user quota of '#{workspaces_per_user_quota}' workspaces"
+            expect(workspace.errors[:base]).to include(message)
+          end
+        end
+
+        context "when workspaces_per_user_quota is 0" do
+          let(:workspaces_per_user_quota) { 0 }
+          let(:workspaces_count_for_current_user_and_agent) { 0 }
+
+          it_behaves_like "exceeds per user quota"
+        end
+
+        context "when workspaces count for current user and agent is equal to the quota" do
+          let(:workspaces_per_user_quota) { 1 }
+          let(:workspaces_count_for_current_user_and_agent) { 1 }
+
+          it_behaves_like "exceeds per user quota"
+        end
+
+        context "when workspaces count for current user and agent is greater than the quota" do
+          let(:workspaces_per_user_quota) { 1 }
+          let(:workspaces_count_for_current_user_and_agent) { 2 }
+
+          it_behaves_like "exceeds per user quota"
+        end
+      end
+    end
+
+    describe "on enforce_workspaces_quota" do
+      before do
+        allow(workspace).to receive(:workspaces_count_for_current_agent).and_return(workspaces_count_for_current_agent)
+      end
+
+      describe "when quotas are not exceeded" do
+        shared_examples "does not exceed quota" do
+          let(:workspaces_quota) { 2 }
+          let(:workspaces_count_for_current_agent) { 1 }
+
+          it "does not add base errors when quotas are not exceeded" do
+            workspace.validate
+            expect(workspace.errors[:base]).to be_empty
+          end
+        end
+
+        context "when workspaces_quota is -1" do
+          let(:workspaces_quota) { -1 }
+          let(:workspaces_count_for_current_agent) { 99 }
+
+          it_behaves_like "does not exceed quota"
+        end
+      end
+
+      context "when quotas are exceeded" do
+        shared_examples "exceeds quota" do
+          before do
+            workspace.send(:set_workspaces_agent_config_version)
+          end
+
+          it "adds quota exceeded error to base error" do
+            workspace.validate
+
+            message = "You cannot create a workspace because there are already " \
+              "'#{workspaces_count_for_current_agent}' existing workspaces for the given agent " \
+              "which has a quota of '#{workspaces_quota}' workspaces"
+            expect(workspace.errors[:base]).to include(message)
+          end
+        end
+
+        context "when workspaces_quota is 0" do
+          let(:workspaces_quota) { 0 }
+          let(:workspaces_count_for_current_agent) { 0 }
+
+          it_behaves_like "exceeds quota"
+        end
+
+        context "when workspaces count for agent is equal to the quota" do
+          let(:workspaces_quota) { 1 }
+          let(:workspaces_count_for_current_agent) { 1 }
+
+          it_behaves_like "exceeds quota"
+        end
+
+        context "when workspaces count for agent is greater than the quota" do
+          let(:workspaces_quota) { 1 }
+          let(:workspaces_count_for_current_agent) { 2 }
+
+          it_behaves_like "exceeds quota"
+        end
+      end
+    end
+  end
+
+  describe "scopes" do
+    describe "with_desired_state_updated_more_recently_than_last_response_to_agent" do
+      context "when responded_to_agent_at is nil" do
+        before do
+          workspace.save!
+          workspace.update!(
+            desired_state_updated_at: DateTime.now.advance(minutes: 20),
+            responded_to_agent_at: nil
+          )
+        end
+
+        it "includes workspace" do
+          # fixture sanity check
+          expect(workspace.responded_to_agent_at).to be_nil
+
+          expect(described_class.with_desired_state_updated_more_recently_than_last_response_to_agent)
+            .to include(workspace)
+
+          # NOTE: We will also test the corresponding method here, since its logic is the same as the scope
+          expect(workspace.desired_state_updated_more_recently_than_last_response_to_agent?).to be(true)
+        end
+      end
+
+      context "when responded_to_agent_at is not nil" do
+        context "when desired_state_updated_at is greater than responded_to_agent_at" do
+          before do
+            workspace.save!
+            workspace.update!(
+              desired_state_updated_at: DateTime.now.advance(minutes: 20),
+              responded_to_agent_at: DateTime.now.advance(minutes: 10)
+            )
+          end
+
+          it "includes workspace" do
+            # fixture sanity check
+            expect(workspace.desired_state_updated_at).to be > workspace.responded_to_agent_at
+
+            expect(described_class.with_desired_state_updated_more_recently_than_last_response_to_agent)
+              .to include(workspace)
+
+            # NOTE: We will also test the corresponding method here, since its logic is the same as the scope
+            expect(workspace.desired_state_updated_more_recently_than_last_response_to_agent?).to be(true)
+          end
+        end
+
+        context "when desired_state_updated_at is equal to responded_to_agent_at" do
+          before do
+            workspace.save!
+            workspace.update!(
+              desired_state_updated_at: DateTime.now.advance(minutes: 10),
+              responded_to_agent_at: DateTime.now.advance(minutes: 10)
+            )
+          end
+
+          it "does not include workspace" do
+            # fixture sanity check
+            expect(workspace.desired_state_updated_at).to eq(workspace.responded_to_agent_at)
+
+            expect(described_class.with_desired_state_updated_more_recently_than_last_response_to_agent)
+              .not_to include(workspace)
+
+            # NOTE: We will also test the corresponding method here, since its logic is the same as the scope
+            expect(workspace.desired_state_updated_more_recently_than_last_response_to_agent?).to be(false)
+          end
+        end
+
+        context "when desired_state_updated_at is less than responded_to_agent_at" do
+          before do
+            workspace.save!
+            workspace.update!(
+              desired_state_updated_at: DateTime.now.advance(minutes: 10),
+              responded_to_agent_at: DateTime.now.advance(minutes: 20)
+            )
+          end
+
+          it "does not include workpace" do
+            # fixture sanity check
+            expect(workspace.desired_state_updated_at).to be < workspace.responded_to_agent_at
+
+            expect(described_class.with_desired_state_updated_more_recently_than_last_response_to_agent)
+              .not_to include(workspace)
+
+            # NOTE: We will also test the corresponding method here, since its logic is the same as the scope
+            expect(workspace.desired_state_updated_more_recently_than_last_response_to_agent?).to be(false)
+          end
+        end
+      end
+    end
+
+    describe "with_actual_state_updated_more_recently_than_last_response_to_agent" do
+      context "when workspace responded_to_agent_at is nil" do
+        before do
+          workspace.save!
+          workspace.update!(
+            actual_state_updated_at: DateTime.now.advance(minutes: 20),
+            responded_to_agent_at: nil
+          )
+        end
+
+        it "returns workspace" do
+          expect(described_class.with_actual_state_updated_more_recently_than_last_response_to_agent)
+            .to include(workspace)
+        end
+      end
+
+      context "when actual_state_updated_at is greater than responded_to_agent_at" do
+        context "when responded_to_agent_at is nil" do
+          before do
+            workspace.save!
+            workspace.update!(
+              actual_state_updated_at: DateTime.now.advance(minutes: 20),
+              responded_to_agent_at: nil
+            )
+          end
+
+          it "returns true" do
+            # fixture sanity check
+            expect(workspace.responded_to_agent_at).to be_nil
+
+            expect(workspace.actual_state_updated_more_recently_than_last_response_to_agent?).to be(true)
+          end
+        end
+
+        context "when responded_to_agent_at is not nil" do
+          context "when actual_state_updated_at is greater than responded_to_agent_at" do
+            before do
+              workspace.save!
+              workspace.update!(
+                actual_state_updated_at: DateTime.now.advance(minutes: 20),
+                responded_to_agent_at: DateTime.now.advance(minutes: 10)
+              )
+            end
+
+            it "includes workspace" do
+              # fixture sanity check
+              expect(workspace.actual_state_updated_at).to be > workspace.responded_to_agent_at
+
+              expect(described_class.with_actual_state_updated_more_recently_than_last_response_to_agent)
+                .to include(workspace)
+
+              # NOTE: We will also test the corresponding method here, since its logic is the same as the scope
+              expect(workspace.actual_state_updated_more_recently_than_last_response_to_agent?).to be(true)
+            end
+          end
+
+          context "when actual_state_updated_at is equal to responded_to_agent_at" do
+            before do
+              workspace.save!
+              workspace.update!(
+                actual_state_updated_at: DateTime.now.advance(minutes: 10),
+                responded_to_agent_at: DateTime.now.advance(minutes: 10)
+              )
+            end
+
+            it "does not include workpace" do
+              # fixture sanity check
+              expect(workspace.actual_state_updated_at).to eq(workspace.responded_to_agent_at)
+
+              expect(described_class.with_actual_state_updated_more_recently_than_last_response_to_agent)
+                .not_to include(workspace)
+
+              # NOTE: We will also test the corresponding method here, since its logic is the same as the scope
+              expect(workspace.actual_state_updated_more_recently_than_last_response_to_agent?).to be(false)
+            end
+          end
+
+          context "when actual_state_updated_at is less than responded_to_agent_at" do
+            before do
+              workspace.save!
+              workspace.update!(
+                actual_state_updated_at: DateTime.now.advance(minutes: 10),
+                responded_to_agent_at: DateTime.now.advance(minutes: 20)
+              )
+            end
+
+            it "does not include workpace" do
+              # fixture sanity check
+              expect(workspace.actual_state_updated_at).to be < workspace.responded_to_agent_at
+
+              expect(described_class.with_actual_state_updated_more_recently_than_last_response_to_agent)
+                .not_to include(workspace)
+
+              # NOTE: We will also test the corresponding method here, since its logic is the same as the scope
+              expect(workspace.actual_state_updated_more_recently_than_last_response_to_agent?).to be(false)
+            end
+          end
+        end
+      end
+    end
+
+    describe "with_desired_state_or_actual_state_not_terminated" do
+      context "when desired_state is terminated but actual_state is not terminated" do
+        let(:desired_state) { states_module::TERMINATED }
+        let(:actual_state) { states_module::TERMINATING }
+
+        it "returns workspace" do
+          workspace.save!
+          expect(described_class.with_desired_state_or_actual_state_not_terminated)
+            .to include(workspace)
+        end
+      end
+
+      context "when both actual_state and desired_state are not terminated" do
+        let(:desired_state) { states_module::RUNNING }
+        let(:actual_state) { states_module::RUNNING }
+
+        it "returns workspace" do
+          workspace.save!
+          expect(described_class.with_desired_state_or_actual_state_not_terminated)
+            .to include(workspace)
+        end
+      end
+
+      context "when both actual_state and desired_state are terminated" do
+        let(:desired_state) { states_module::TERMINATED }
+        let(:actual_state) { states_module::TERMINATED }
+
+        it "does not returns workspace" do
+          workspace.save!
+          expect(described_class.with_desired_state_or_actual_state_not_terminated)
+            .not_to include(workspace)
+        end
+      end
+    end
+
+    describe "with_desired_state_terminated_and_actual_state_not_terminated" do
+      context "when workspace desired_state is not terminated" do
+        let(:desired_state) { states_module::STOPPED }
+
+        context "when workspace actual_state is not terminated" do
+          let(:actual_state) { states_module::STOPPED }
+
+          it "returns workspace" do
+            workspace.save!
+            expect(described_class.with_desired_state_terminated_and_actual_state_not_terminated)
+              .not_to include(workspace)
+          end
+        end
+
+        context "when workspace actual_state is terminated" do
+          let(:actual_state) { states_module::TERMINATED }
+
+          it "returns workspace" do
+            workspace.save!
+            expect(described_class.with_desired_state_terminated_and_actual_state_not_terminated)
+              .not_to include(workspace)
+          end
+        end
+      end
+
+      context "when workspace desired_state is terminated" do
+        let(:desired_state) { states_module::TERMINATED }
+
+        context "when workspace actual_state is not terminated" do
+          let(:actual_state) { states_module::STOPPED }
+
+          it "returns workspace" do
+            workspace.save!
+            expect(described_class.with_desired_state_terminated_and_actual_state_not_terminated).to include(workspace)
+          end
+        end
+
+        context "when workspace actual_state is terminated" do
+          let(:actual_state) { states_module::TERMINATED }
+
+          it "returns workspace" do
+            workspace.save!
+            expect(described_class.with_desired_state_terminated_and_actual_state_not_terminated)
+              .not_to include(workspace)
+          end
+        end
+      end
+    end
+
+    describe "desired_state_not_terminated" do
+      context "when workspace desired_state is not terminated" do
+        let(:desired_state) { states_module::STOPPED }
+
+        it "returns workspace" do
+          workspace.save!
+          expect(described_class.desired_state_not_terminated).to include(workspace)
+        end
+      end
+
+      context "when workspace desired_state is terminated" do
+        let(:desired_state) { states_module::TERMINATED }
+
+        it "returns workspace" do
+          workspace.save!
+          expect(described_class.desired_state_not_terminated).not_to include(workspace)
+        end
+      end
+    end
+
+    describe "actual_state_not_terminated" do
+      context "when workspace actual_state is not terminated" do
+        let(:actual_state) { states_module::STOPPED }
+
+        it "returns workspace" do
+          workspace.save!
+          expect(described_class.actual_state_not_terminated).to include(workspace)
+        end
+      end
+
+      context "when workspace actual_state is terminated" do
+        let(:actual_state) { states_module::TERMINATED }
+
+        it "when workspace actual_state is terminated" do
+          workspace.save!
+          expect(described_class.actual_state_not_terminated).not_to include(workspace)
+        end
+      end
+    end
+  end
+
+  describe "methods" do
+    describe "#url" do
+      before do
+        workspace.send(:set_workspaces_agent_config_version)
+      end
+
+      it "returns calculated url" do
+        expect(workspace.url).to eq("https://#{create_constants_module::WORKSPACE_EDITOR_PORT}-#{workspace.name}." \
+          "#{dns_zone}/?folder=dir%2Ffile")
+      end
+    end
+
+    describe "#devfile_web_url" do
+      it "returns web url to devfile" do
+        # noinspection HttpUrlsUsage - suppress RubyMine warning for insecure http link.
+        expect(workspace.devfile_web_url)
+          .to eq("http://#{Gitlab.config.gitlab.host}/#{workspace.project.path_with_namespace}/-/blob/main/.devfile.yaml")
+      end
+
+      context "when devfile_path is nil" do
+        before do
+          # noinspection RubyMismatchedArgumentType - RubyMine thinks devfile_path can't be nilable, but it can
+          workspace.devfile_path = nil
+        end
+
+        it "returns nil as devfile_web_url" do
+          expect(workspace.devfile_web_url).to be_nil
+        end
       end
     end
 
@@ -397,38 +886,39 @@ RSpec.describe RemoteDevelopment::Workspace, feature_category: :workspaces do
       let_it_be(:workspace1) do
         create(
           :workspace, user: user1, agent: agent1,
-          desired_state: ::RemoteDevelopment::WorkspaceOperations::States::RUNNING)
+          desired_state: states_module::RUNNING)
       end
 
       let_it_be(:workspace2) do
         create(
           :workspace, user: user2, agent: agent1,
-          desired_state: ::RemoteDevelopment::WorkspaceOperations::States::TERMINATED)
+          desired_state: states_module::TERMINATED)
       end
 
       let_it_be(:workspace3) do
         create(
           :workspace, user: user1, agent: agent1,
-          desired_state: ::RemoteDevelopment::WorkspaceOperations::States::STOPPED)
+          desired_state: states_module::STOPPED)
       end
 
       let_it_be(:workspace4) do
         create(
           :workspace, user: user2, agent: agent2,
-          desired_state: ::RemoteDevelopment::WorkspaceOperations::States::TERMINATED)
+          desired_state: states_module::TERMINATED)
       end
 
       let_it_be(:workspace5) do
         create(
           :workspace, user: user3, agent: agent2,
-          desired_state: ::RemoteDevelopment::WorkspaceOperations::States::RUNNING)
+          desired_state: states_module::RUNNING)
       end
 
       it "returns the correct count for the current user and agent" do
-        expect(workspace1.workspaces_count_for_current_user_and_agent).to eq(2)
-        expect(workspace2.workspaces_count_for_current_user_and_agent).to eq(0)
-        expect(workspace4.workspaces_count_for_current_user_and_agent).to eq(0)
-        expect(workspace5.workspaces_count_for_current_user_and_agent).to eq(1)
+        expect(workspace1.send(:workspaces_count_for_current_user_and_agent)).to eq(2)
+        expect(workspace2.send(:workspaces_count_for_current_user_and_agent)).to eq(0)
+        expect(workspace3.send(:workspaces_count_for_current_user_and_agent)).to eq(2)
+        expect(workspace4.send(:workspaces_count_for_current_user_and_agent)).to eq(0)
+        expect(workspace5.send(:workspaces_count_for_current_user_and_agent)).to eq(1)
       end
     end
 
@@ -436,196 +926,75 @@ RSpec.describe RemoteDevelopment::Workspace, feature_category: :workspaces do
       let_it_be(:agent1, reload: true) { create(:ee_cluster_agent, :with_existing_workspaces_agent_config) }
       let_it_be(:agent2, reload: true) { create(:ee_cluster_agent, :with_existing_workspaces_agent_config) }
       let_it_be(:workspace1) do
-        create(:workspace, agent: agent1, desired_state: ::RemoteDevelopment::WorkspaceOperations::States::RUNNING)
+        create(:workspace, agent: agent1, desired_state: states_module::RUNNING)
       end
 
       let_it_be(:workspace2) do
-        create(:workspace, agent: agent1, desired_state: ::RemoteDevelopment::WorkspaceOperations::States::TERMINATED)
+        create(:workspace, agent: agent1, desired_state: states_module::TERMINATED)
       end
 
       let_it_be(:workspace3) do
-        create(:workspace, agent: agent1, desired_state: ::RemoteDevelopment::WorkspaceOperations::States::STOPPED)
+        create(:workspace, agent: agent1, desired_state: states_module::STOPPED)
       end
 
       let_it_be(:workspace4) do
-        create(:workspace, agent: agent2, desired_state: ::RemoteDevelopment::WorkspaceOperations::States::TERMINATED)
+        create(:workspace, agent: agent2, desired_state: states_module::TERMINATED)
       end
 
       let_it_be(:workspace5) do
-        create(:workspace, agent: agent2, desired_state: ::RemoteDevelopment::WorkspaceOperations::States::RUNNING)
+        create(:workspace, agent: agent2, desired_state: states_module::RUNNING)
       end
 
       it "returns the correct count for the current agent" do
-        expect(workspace1.workspaces_count_for_current_agent).to eq(2)
-        expect(workspace4.workspaces_count_for_current_agent).to eq(1)
-        expect(workspace5.workspaces_count_for_current_agent).to eq(1)
+        expect(workspace1.send(:workspaces_count_for_current_agent)).to eq(2)
+        expect(workspace4.send(:workspaces_count_for_current_agent)).to eq(1)
+        expect(workspace5.send(:workspaces_count_for_current_agent)).to eq(1)
       end
     end
 
-    describe "#exceeds_workspaces_per_user_quota?" do
-      context "when workspaces_per_user_quota is 0" do
-        let(:workspaces_per_user_quota) { 0 }
+    describe "#workspaces_agent_config" do
+      context "when agent is nil" do
+        before do
+          workspace.agent = nil
+        end
 
-        it "returns true" do
-          expect(workspace.exceeds_workspaces_per_user_quota?).to be true
+        it "raises error message as expected" do
+          expect do
+            workspace.workspaces_agent_config
+          end.to raise_error(RuntimeError,
+            "#workspaces_agent_config cannot be called until " \
+              "#agent and #agent.unversioned_latest_workspaces_agent_config are set.")
         end
       end
 
-      context "when workspaces_per_user_quota is -1" do
-        let(:workspaces_per_user_quota) { -1 }
-
-        it "returns false" do
-          expect(workspace.exceeds_workspaces_per_user_quota?).to be false
-        end
-      end
-
-      context "when workspaces_per_user_quota is greater than 0" do
-        let(:workspaces_per_user_quota) { 2 }
-
-        it "returns true if the workspaces count for current user and agent is greater than or equal to the quota" do
-          allow(workspace).to receive(:workspaces_count_for_current_user_and_agent).and_return(3)
-          expect(workspace.exceeds_workspaces_per_user_quota?).to be true
-        end
-
-        it "returns false if the workspaces count for current user and agent is less than the quota" do
-          allow(workspace).to receive(:workspaces_count_for_current_user_and_agent).and_return(1)
-          expect(workspace.exceeds_workspaces_per_user_quota?).to be false
-        end
-      end
-    end
-
-    describe "#exceeds_workspaces_quota?" do
-      context "when workspaces_quota is 0" do
-        let(:workspaces_quota) { 0 }
-
-        it "returns true" do
-          expect(workspace.exceeds_workspaces_quota?).to be true
-        end
-      end
-
-      context "when workspaces_quota is -1" do
-        let(:workspaces_quota) { -1 }
-
-        it "returns false" do
-          expect(workspace.exceeds_workspaces_quota?).to be false
-        end
-      end
-
-      context "when workspaces_quota is greater than 0" do
-        let(:workspaces_quota) { 2 }
-
-        it "returns true if the workspaces count for the current agent is greater than or equal to the quota" do
-          allow(workspace).to receive(:workspaces_count_for_current_agent).and_return(3)
-          expect(workspace.exceeds_workspaces_quota?).to be true
-        end
-
-        it "returns false if the workspaces count for the current agent is less than the quota" do
-          allow(workspace).to receive(:workspaces_count_for_current_agent).and_return(1)
-          expect(workspace.exceeds_workspaces_quota?).to be false
-        end
-      end
-    end
-
-    describe '#enforce_quotas' do
-      it 'does not add base errors when quotas are not exceeded' do
-        workspace.validate
-        expect(workspace.errors[:base]).to be_empty
-      end
-
-      context "when per user quota exceeded" do
-        let(:workspaces_per_user_quota) { 5 }
-
-        it 'adds per user quota exceeded error to base error' do
-          allow(workspace).to receive(:workspaces_count_for_current_user_and_agent).and_return(6)
-          workspace.validate
-          message = "You cannot create a workspace because you already have \"6\" \
-existing workspaces for the given agent with a per user quota of \"5\" workspaces"
-          expect(workspace.errors[:base]).to include(message)
-        end
-      end
-
-      context "when workspace quota exceeded" do
-        let(:workspaces_quota) { 3 }
-        let(:valid_workspaces_per_user_quota) { workspaces_per_user_quota - 1 }
-
-        it 'adds workspace quota error to base error' do
-          allow(workspace).to receive(:workspaces_count_for_current_user_and_agent)
-                                .and_return(valid_workspaces_per_user_quota)
-          allow(workspace).to receive(:workspaces_count_for_current_agent).and_return(3)
-          workspace.validate
-          message = "You cannot create a workspace because there are already \"3\" \
-existing workspaces for the given agent with a total quota of \"3\" workspaces"
-          expect(workspace.errors[:base]).to include(message)
-        end
-      end
-    end
-  end
-
-  describe 'helper_methods' do
-    describe 'scopes' do
-      context 'on actual_state_not_terminated' do
-        context 'when workspace actual_state is not terminated' do
-          let(:actual_state) { RemoteDevelopment::WorkspaceOperations::States::STOPPED }
-
-          it 'returns workspace' do
-            workspace.save!
-            expect(described_class.actual_state_not_terminated).to include(workspace)
-          end
-        end
-
-        context 'when workspace actual_state is terminated' do
-          let(:actual_state) { RemoteDevelopment::WorkspaceOperations::States::TERMINATED }
-
-          it 'when workspace actual_state is terminated' do
-            workspace.save!
-            expect(described_class.actual_state_not_terminated).not_to include(workspace)
-          end
-        end
-      end
-
-      context 'on with_desired_state_updated_more_recently_than_last_response_to_agent' do
-        context 'when workspace responded_to_agent_at is nil' do
-          it 'returns workspace' do
-            workspace.save!
-            expect(described_class.with_desired_state_updated_more_recently_than_last_response_to_agent)
-              .to include(workspace)
-          end
-        end
-
-        context 'when desired_state_updated_at is greater than responded_to_agent_at' do
-          let(:workspace_timestamps) do
-            { desired_state_updated_at: DateTime.now.new_offset("+20"),
-              responded_to_agent_at: DateTime.now.new_offset("+10") }
-          end
-
-          it 'returns workspace' do
-            workspace.save!
-            expect(described_class.with_desired_state_updated_more_recently_than_last_response_to_agent)
-              .to include(workspace)
-          end
-        end
-      end
-    end
-
-    context 'with desired_state_updated_more_recently_than_last_response_to_agent' do
-      context 'when workspace responded_to_agent_at is nil' do
-        it 'returns true' do
-          expect(workspace.desired_state_updated_more_recently_than_last_response_to_agent?).to eq(true)
-        end
-      end
-
-      context 'when desired_state_updated_at is greater than responded_to_agent_at' do
-        let(:workspace_timestamps) do
-          { desired_state_updated_at: DateTime.now.new_offset("+20"),
-            responded_to_agent_at: DateTime.now.new_offset("+10") }
-        end
-
-        it 'returns true' do
+      context "when agent.unversioned_latest_workspaces_agent_config is nil" do
+        before do
           workspace.save!
-          expect(workspace.desired_state_updated_more_recently_than_last_response_to_agent?).to eq(true)
+          allow(workspace.agent).to receive(:unversioned_latest_workspaces_agent_config).and_return(nil)
+        end
+
+        it "raises error message as expected" do
+          expect do
+            workspace.workspaces_agent_config
+          end.to raise_error(RuntimeError,
+            "#workspaces_agent_config cannot be called until " \
+              "#agent and #agent.unversioned_latest_workspaces_agent_config are set.")
+        end
+      end
+
+      context "when version is nil" do
+        before do
+          allow(workspace).to receive(:workspaces_agent_config_version).and_return(nil)
+        end
+
+        it "raises error message as expected" do
+          expect do
+            workspace.workspaces_agent_config
+          end.to raise_error(RuntimeError,
+            "#workspaces_agent_config cannot be called until #workspaces_agent_config_version is set. " \
+              "Call set_workspaces_agent_config_version first to automatically set it.")
         end
       end
     end
   end
 end
-# rubocop:enable RSpec/ MultipleMemoizedHelpers

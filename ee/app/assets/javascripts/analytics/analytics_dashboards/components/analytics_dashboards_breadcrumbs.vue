@@ -5,6 +5,12 @@ export default {
   components: {
     GlBreadcrumb,
   },
+  props: {
+    staticBreadcrumbs: {
+      type: Array,
+      required: true,
+    },
+  },
   computed: {
     rootRoute() {
       return this.$router.options.routes.find((r) => r.meta.root);
@@ -38,7 +44,7 @@ export default {
         });
       }
 
-      return crumbs;
+      return [...this.staticBreadcrumbs, ...crumbs];
     },
   },
 };

@@ -75,6 +75,11 @@ module EE
       super.merge(banzai_epic_context_params)
     end
 
+    override :store_mentions?
+    def store_mentions?
+      noteable_type != 'ComplianceManagement::Projects::ComplianceViolation'
+    end
+
     override :store_mentions_after_commit?
     def store_mentions_after_commit?
       user_mention_class == VulnerabilityUserMention
@@ -158,6 +163,13 @@ module EE
       return false if authored_by_duo_bot?
 
       mentioned_users.include?(duo_code_review_bot)
+    end
+
+    override :human_max_access
+    def human_max_access
+      return super unless project.blank? && for_group_wiki?
+
+      ::Gitlab::Access.human_access(namespace.max_member_access_for_user(author))
     end
 
     private

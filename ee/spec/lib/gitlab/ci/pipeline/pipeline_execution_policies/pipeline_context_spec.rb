@@ -70,6 +70,17 @@ RSpec.describe Gitlab::Ci::Pipeline::PipelineExecutionPolicies::PipelineContext,
       end
     end
 
+    it 'passes the right shas to the pipeline' do
+      perform
+
+      context.policy_pipelines.each do |policy_pipeline|
+        expect(policy_pipeline.pipeline.ref).to eq(pipeline.ref)
+        expect(policy_pipeline.pipeline.before_sha).to eq(pipeline.before_sha)
+        expect(policy_pipeline.pipeline.source_sha).to eq(pipeline.source_sha)
+        expect(policy_pipeline.pipeline.target_sha).to eq(pipeline.target_sha)
+      end
+    end
+
     it 'propagates partition_id to policy pipelines' do
       perform
 
@@ -77,6 +88,9 @@ RSpec.describe Gitlab::Ci::Pipeline::PipelineExecutionPolicies::PipelineContext,
         expect(policy.pipeline.partition_id).to eq(ci_testing_partition_id)
       end
     end
+
+    it_behaves_like 'policy metrics histogram', described_class::HISTOGRAMS.fetch(:single_pipeline)
+    it_behaves_like 'policy metrics histogram', described_class::HISTOGRAMS.fetch(:all_pipelines)
 
     context 'with variables_attributes' do
       let(:command_attributes) do
@@ -244,14 +258,6 @@ RSpec.describe Gitlab::Ci::Pipeline::PipelineExecutionPolicies::PipelineContext,
       end
 
       it { is_expected.to eq(true) }
-
-      context 'with feature disabled' do
-        before do
-          stub_feature_flags(scheduled_pipeline_execution_policies: false)
-        end
-
-        it { is_expected.to eq(false) }
-      end
     end
   end
 
@@ -315,20 +321,6 @@ RSpec.describe Gitlab::Ci::Pipeline::PipelineExecutionPolicies::PipelineContext,
 
               it { is_expected.to eq(false) }
             end
-          end
-        end
-
-        context 'when feature flag "policies_always_override_project_ci" is disabled' do
-          before do
-            stub_feature_flags(policies_always_override_project_ci: false)
-          end
-
-          it { is_expected.to eq(false) }
-
-          context 'when overriding policy_pipelines are present' do
-            let(:policy_pipelines) { build_list(:pipeline_execution_policy_pipeline, 2, :override_project_ci) }
-
-            it { is_expected.to eq(true) }
           end
         end
       end
@@ -622,6 +614,36 @@ RSpec.describe Gitlab::Ci::Pipeline::PipelineExecutionPolicies::PipelineContext,
 
         it { is_expected.to eq(false) }
       end
+    end
+  end
+
+  describe '#job_options' do
+    subject(:job_options) { context.job_options }
+
+    include_context 'with mocked current_policy'
+
+    context 'when building policy pipeline' do
+      let(:current_policy) do
+        build(:pipeline_execution_policy_config,
+          policy: build(:pipeline_execution_policy, :variables_override_disallowed, name: 'My policy'))
+      end
+
+      it 'includes policy-specific options' do
+        expect(job_options).to eq(execution_policy_job: true, execution_policy_name: 'My policy',
+          execution_policy_variables_override: { allowed: false })
+      end
+
+      context 'when the feature flag "security_policies_optional_variables_control" is disabled' do
+        before do
+          stub_feature_flags(security_policies_optional_variables_control: false)
+        end
+
+        it { is_expected.to eq({ execution_policy_job: true, execution_policy_name: 'My policy' }) }
+      end
+    end
+
+    context 'when building project pipeline' do
+      it { is_expected.to eq({}) }
     end
   end
 end

@@ -8,7 +8,7 @@ RSpec.describe 'Checking a self-hosted model connection', feature_category: :"se
   let_it_be(:current_user) { create(:admin) }
   let_it_be(:license) { create(:license, plan: License::ULTIMATE_PLAN) }
   let_it_be(:add_on_purchase) do
-    create(:gitlab_subscription_add_on_purchase, :duo_enterprise, :active)
+    create(:gitlab_subscription_add_on_purchase, :duo_enterprise, :active, :self_managed)
   end
 
   let(:input) do
@@ -44,6 +44,12 @@ RSpec.describe 'Checking a self-hosted model connection', feature_category: :"se
 
   context 'when user is allowed to write changes' do
     let(:probe_graphql_result) { mutation_response['result'] }
+
+    before do
+      allow_next_instance_of(Gitlab::Llm::AiGateway::CodeSuggestionsClient) do |client|
+        allow(client).to receive(:test_model_connection).with(any_args)
+      end
+    end
 
     it_behaves_like 'it calls the manage_self_hosted_models_settings policy'
 

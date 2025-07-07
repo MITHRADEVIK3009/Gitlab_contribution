@@ -21,27 +21,6 @@ module EE
       })
     end
 
-    override :remove_group_message
-    def remove_group_message(group, permanently_remove)
-      return super if permanently_remove
-      return super unless group.licensed_feature_available?(:adjourned_deletion_for_projects_and_groups)
-      return super if group.marked_for_deletion?
-      return super unless group.adjourned_deletion?
-
-      date = permanent_deletion_date_formatted(group, Time.now.utc)
-
-      _("The contents of this group, its subgroups and projects will be permanently deleted after %{deletion_adjourned_period} days on %{date}. After this point, your data cannot be recovered.") %
-        { date: date, deletion_adjourned_period: deletion_adjourned_period }
-    end
-
-    def permanent_deletion_date_formatted(group, date)
-      group.permanent_deletion_date(date).strftime('%F')
-    end
-
-    def deletion_adjourned_period
-      ::Gitlab::CurrentSettings.deletion_adjourned_period
-    end
-
     def show_discover_group_security?(group)
       !!current_user &&
         ::Gitlab.com? &&
@@ -81,7 +60,6 @@ module EE
         seat_usage_export_path: group_seat_usage_path(group, format: :csv),
         subscription_history_href: subscription_history_group_usage_quotas_path(group),
         add_seats_href: add_seats_url(group),
-        has_no_subscription: group.has_free_or_no_subscription?.to_s,
         max_free_namespace_seats: ::Namespaces::FreeUserCap.dashboard_limit,
         explore_plans_path: group_billings_path(group),
         enforcement_free_user_cap_enabled: ::Namespaces::FreeUserCap::Enforcement.new(group).enforce_cap?.to_s
@@ -89,12 +67,19 @@ module EE
     end
 
     def duo_home_app_data(group)
+      settings = group.namespace_settings
+
       {
         duo_seat_utilization_path: group_settings_gitlab_duo_seat_utilization_index_path(group),
-        duo_availability: group.namespace_settings.duo_availability.to_s,
-        experiment_features_enabled: group.namespace_settings.experiment_features_enabled.to_s,
+        duo_availability: settings.duo_availability.to_s,
+        experiment_features_enabled: settings.experiment_features_enabled.to_s,
+        prompt_cache_enabled: group.namespace_settings.model_prompt_cache_enabled.to_s,
         are_experiment_settings_allowed: group.experiment_settings_allowed?.to_s,
-        duo_configuration_path: group_settings_gitlab_duo_configuration_index_path(group)
+        are_prompt_cache_settings_allowed: group.prompt_cache_settings_allowed?.to_s,
+        duo_configuration_path: group_settings_gitlab_duo_configuration_index_path(group),
+        are_duo_core_features_enabled: settings.duo_core_features_enabled.to_s,
+        model_switching_enabled: can?(current_user, :admin_group_model_selection, group).to_s,
+        model_switching_path: group_settings_gitlab_duo_model_selection_index_path(group)
       }.merge(code_suggestions_usage_app_data(group))
     end
 

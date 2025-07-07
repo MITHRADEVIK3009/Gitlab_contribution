@@ -1,13 +1,16 @@
 ---
 stage: Platforms
 group: Scalability
-info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/ee/development/development_processes.html#development-guidelines-review.
+info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/development/development_processes/#development-guidelines-review.
 title: Rails request SLIs (service level indicators)
 ---
 
-NOTE:
+{{< alert type="note" >}}
+
 This SLI is used for service monitoring. But not for [error budgets for stage groups](../stage_group_observability/_index.md#error-budget)
 by default.
+
+{{< /alert >}}
 
 The request Apdex SLI and the error rate SLI are [SLIs defined in the application](_index.md).
 
@@ -254,8 +257,11 @@ specify do
 end
 ```
 
-WARNING:
+{{< alert type="warning" >}}
+
 We can't specify the urgency at the namespace level. The directive is ignored when doing so.
+
+{{< /alert >}}
 
 ### Error budget attribution and ownership
 

@@ -45,7 +45,6 @@ export default {
     GlAccordionItem,
   },
   inject: [
-    'featurePipelineMaintenanceModeEnabled',
     'migratePipelineToPolicyPath',
     'pipelineConfigurationFullPathEnabled',
     'pipelineConfigurationEnabled',
@@ -125,7 +124,7 @@ export default {
     },
 
     compliancePipelineConfigurationHelpPath() {
-      return helpPagePath('user/group/compliance_pipelines', {
+      return helpPagePath('user/compliance/compliance_pipelines', {
         anchor: 'example-configuration',
       });
     },
@@ -163,7 +162,7 @@ export default {
       );
     },
     showMaintenanceModeAlert() {
-      return this.featurePipelineMaintenanceModeEnabled && !this.maintenanceModeDismissed;
+      return !this.maintenanceModeDismissed;
     },
     showPostMigrationAlert() {
       return !this.isCreatingNewPolicy && this.hasMigratedPipeline;

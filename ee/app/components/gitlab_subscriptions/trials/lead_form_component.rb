@@ -34,13 +34,13 @@ module GitlabSubscriptions
 
       def group_trial_title
         safe_format(
-          s_('Trial|Start your free Ultimate and GitLab Duo Enterprise trial on %{group_name}'),
+          s_('Trial|Start your free trial on %{group_name}'),
           group_name: group_name
         )
       end
 
       def default_trial_title
-        s_('Trial|Start your free Ultimate and GitLab Duo Enterprise trial')
+        s_('Trial|Start your free trial')
       end
 
       def group_name
@@ -64,6 +64,7 @@ module GitlabSubscriptions
         {
           first_name: user.first_name,
           last_name: user.last_name,
+          show_name_fields: user.last_name.blank?.to_s,
           email_domain: user.email_domain,
           company_name: user.organization,
           submit_button_text: submit_text,
@@ -81,3 +82,5 @@ module GitlabSubscriptions
     end
   end
 end
+
+GitlabSubscriptions::Trials::LeadFormComponent.prepend_mod

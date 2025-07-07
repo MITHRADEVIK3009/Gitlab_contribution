@@ -7,10 +7,10 @@ title: Backport documentation changes
 
 There are two types of backports:
 
-- **Current stable release:** Any maintainer can backport
+- **Current stable release**: Any maintainer can backport
   changes, usually bug fixes but also important documentation changes, into the
   current stable release.
-- **Older stable releases:** To guarantee the
+- **Older stable releases**: To guarantee the
   [maintenance policy](../../policy/maintenance.md) is respected, merging to
   older stable releases is restricted to release managers.
 
@@ -21,8 +21,11 @@ follow the [standard process to contribute to documentation](_index.md).
 
 ## Backport documentation changes to older releases
 
-WARNING:
+{{< alert type="warning" >}}
+
 You should only rarely consider backporting documentation to older stable releases. Legitimate reasons to backport documentation include legal issues, emergency security fixes, and fixes to content that might prevent users from upgrading or cause data loss.
+
+{{< /alert >}}
 
 To backport documentation changes in documentation releases older than the
 current stable branch:
@@ -84,7 +87,7 @@ For the change to appear in:
 - `docs.gitlab.com`, the release manager only has to merge the MR to the stable branch,
   and the technical writer needs to [deploy the backport changes](#deploy-the-backport-changes).
 - `gitlab.com/help`, the change needs to be part of a GitLab release. The release
-  manager can include the change in the next release they create. This is an optional step.
+  manager can include the change in the next release they create. This step is optional.
 
 ### Deploy the backport changes
 
@@ -94,51 +97,33 @@ Prerequisites:
   least the Maintainer role for the [Technical Writing team tasks project](https://gitlab.com/gitlab-org/technical-writing/team-tasks).
 
 After the changes are merged to the appropriate stable branch,
-you must update the Docker image that holds that version's documentation.
+you must deploy the backported changes.
 
-The Docker image determines the contents that are displayed when you select the
-version dropdown list in the upper-right corner of the documentation.
+#### Backport changes made in GitLab 17.9 and later
+
+Run a [new pipeline](https://gitlab.com/gitlab-org/technical-writing/docs-gitlab-com/-/pipelines/new)
+in `docs-gitlab-com`. Choose the branch name that matches the stable version, for example `17.9`.
+
+- A parallel deployment for that branch is run and is deployed automatically.
+- A Docker image is created that contains the versioned documentation and can
+  be used offline.
+
+#### Backport changes made in GitLab 17.8 and earlier
 
 Run a [new pipeline](https://gitlab.com/gitlab-org/gitlab-docs/-/pipelines/new)
-in the `gitlab-docs` repository for every version of the documentation that needs
-an update.
+in `gitlab-docs`. Choose the branch name that matches the stable version, for example `17.8` or `16.0`.
 
-Choose the branch name that matches the stable version, for example `16.11` or `17.0`.
+- A Docker image is created that contains the versioned documentation and can
+  be used offline.
 
-The next step differs depending on which versions the backport change was made to.
-
-#### Backport change made to one of the last three stable branches
-
-If the backport change was made to one of the last three stable branches,
-update the main docs site:
-
-1. After the pipeline finishes and the Docker image is updated, go to the
-   [pipeline schedules](https://gitlab.com/gitlab-org/gitlab-docs/-/pipeline_schedules)
-   and run the **Build Docker images manually** schedule.
-
-1. A dialog with a link to the **pipelines** page appears. Select that link.
-
-1. Open the **Build Docker images** pipeline you just started, find the
-   **image:docs-latest** job, and start it manually.
-
-   You might have to wait for the
-   **test:image:docs-latest** job in the **test** stage to finish first.
-
-1. When the **image:docs-latest** job is finished,
-  [run a new pipeline](https://gitlab.com/gitlab-org/gitlab-docs/-/pipelines/new)
-  that targets the main branch.
-
-1. After the pipeline finishes, go to `https://docs.gitlab.com` and verify that
-   the changes are available for the correct version.
-
-#### Backport change made to a version other than the last three stable branches
+#### Backport changes made to a version other than the last three stable branches
 
 If the backport change was made to a version other than the last three stable
 branches, update the docs archives site:
 
+1. Make sure the Docker images from the previous instructions are built.
 1. Run a [new pipeline](https://gitlab.com/gitlab-org/gitlab-docs-archives/-/pipelines/new)
-in the `gitlab-docs-archives` repository.
-
+   in the `gitlab-docs-archives` repository.
 1. After the pipeline finishes, go to `https://archives.docs.gitlab.com` and verify
    that the changes are available for the correct version.
 
@@ -150,7 +135,7 @@ number from the dropdown list.
 
 To view versions that are not available on `docs.gitlab.com`:
 
-- View the [documentation archives](https://docs.gitlab.com/archives/).
+- View the [documentation archives](https://archives.docs.gitlab.com).
 - Go to the GitLab repository and select the version-specific branch. For example,
   the [13.2 branch](https://gitlab.com/gitlab-org/gitlab/-/tree/13-2-stable-ee/doc) has the
   documentation for GitLab 13.2.

@@ -7,7 +7,14 @@ RSpec.describe Projects::DeployTokens::CreateService, feature_category: :continu
   let_it_be(:entity) { create(:project, group: group) }
   let_it_be(:user) { create(:user) }
 
-  let(:deploy_token_params) { attributes_for(:deploy_token) }
+  let(:deploy_token_params) { default_attributes }
+
+  def default_attributes(overrides = {})
+    {
+      name: 'Deploy Token',
+      read_repository: true
+    }.merge(overrides)
+  end
 
   describe '#execute' do
     subject { described_class.new(entity, user, deploy_token_params).execute }
@@ -27,9 +34,9 @@ RSpec.describe Projects::DeployTokens::CreateService, feature_category: :continu
         MESSAGE
 
         expect(AuditEvent.last.details).to include({
-                                                     custom_message: expected_message,
-                                                     action: :custom
-                                                   })
+          custom_message: expected_message,
+          action: :custom
+        })
       end
 
       it_behaves_like 'sends correct event type in audit event stream' do
@@ -38,7 +45,7 @@ RSpec.describe Projects::DeployTokens::CreateService, feature_category: :continu
     end
 
     context 'when the deploy token is invalid' do
-      let(:deploy_token_params) { attributes_for(:deploy_token, read_repository: false, read_registry: false, write_registry: false) }
+      let(:deploy_token_params) { default_attributes(read_repository: false, read_registry: false, write_registry: false) }
 
       it 'creates an audit event' do
         expect { subject }.to change { AuditEvent.count }.by(1)
@@ -46,9 +53,9 @@ RSpec.describe Projects::DeployTokens::CreateService, feature_category: :continu
         expected_message = "Attempted to create project deploy token but failed with message: Scopes can't be blank"
 
         expect(AuditEvent.last.details).to include({
-                                                     custom_message: expected_message,
-                                                     action: :custom
-                                                   })
+          custom_message: expected_message,
+          action: :custom
+        })
       end
 
       it_behaves_like 'sends correct event type in audit event stream' do

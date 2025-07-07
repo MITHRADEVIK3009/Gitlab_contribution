@@ -8,7 +8,7 @@ module EE
     prepended do
       DORMANT_REVIEW_PERIOD = 18.hours.ago
 
-      cascading_attr :duo_features_enabled
+      cascading_attr :duo_features_enabled, :model_prompt_cache_enabled
 
       scope :requiring_dormant_member_review, ->(limit) do
         # look for settings that have not been reviewed in more than
@@ -41,6 +41,14 @@ module EE
         user_id_existence: true,
         if: :unique_project_download_limit_alertlist_changed?
       validates :experiment_features_enabled, inclusion: { in: [true, false] }
+
+      alias_attribute :duo_core_features_enabled, :duo_nano_features_enabled
+
+      with_options if: :will_save_change_to_duo_core_features_enabled? do
+        validates :duo_core_features_enabled, inclusion: { in: [true, false] }
+        validate :valid_namespace_for_duo_core_features
+      end
+
       validates :new_user_signups_cap,
         numericality: { only_integer: true, greater_than_or_equal_to: 0 },
         if: -> { seat_control_user_cap? }
@@ -50,13 +58,25 @@ module EE
       validates :remove_dormant_members, inclusion: { in: [false] }, if: :subgroup?
       validates :remove_dormant_members_period,
         numericality: { only_integer: true, greater_than_or_equal_to: 90, less_than_or_equal_to: 1827 } # 90d - ~5 years
+      validates :allow_enterprise_bypass_placeholder_confirmation, inclusion: { in: [true, false] }
 
-      enum enterprise_users_extensions_marketplace_opt_in_status:
-        ::Enums::WebIde::ExtensionsMarketplaceOptInStatus.statuses, _prefix: :enterprise_users_extensions_marketplace
+      enum :enterprise_users_extensions_marketplace_opt_in_status,
+        ::Enums::WebIde::ExtensionsMarketplaceOptInStatus.statuses, prefix: :enterprise_users_extensions_marketplace
+
+      attribute :security_policies, default: -> { {} }
+      validates :security_policies, json_schema: { filename: "application_setting_security_policies" }
+      validates :pipeline_execution_policies_per_configuration_limit,
+        numericality: {
+          only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: 20, allow_nil: true
+        }
+
+      jsonb_accessor :security_policies, pipeline_execution_policies_per_configuration_limit: [:integer, { default: 0 }]
 
       before_save :clear_new_user_signups_cap, unless: -> { seat_control_user_cap? }
       before_save :set_prevent_sharing_groups_outside_hierarchy
       after_save :disable_project_sharing!, if: -> { user_cap_enabled? || seat_control_block_overages? }
+
+      after_commit :trigger_todo_creation, on: :update, if: :saved_change_to_duo_core_features_enabled?
 
       delegate :root_ancestor, to: :namespace
 
@@ -112,6 +132,10 @@ module EE
         namespace.root?
       end
 
+      def prompt_cache_settings_allowed?
+        namespace.root?
+      end
+
       def user_cap_enabled?
         seat_control_user_cap? && namespace.root?
       end
@@ -142,6 +166,14 @@ module EE
 
       private
 
+      def trigger_todo_creation
+        return unless ::Gitlab::Saas.feature_available?(:gitlab_duo_saas_only)
+        return unless duo_core_features_enabled
+
+        GitlabSubscriptions::GitlabCom::DuoCoreTodoNotificationWorker
+          .perform_in(GitlabSubscriptions::DuoCore::DELAY_TODO_NOTIFICATION, namespace_id)
+      end
+
       def enabling_user_cap?
         return false unless persisted? && seat_control_changed?
 
@@ -151,7 +183,7 @@ module EE
       def user_cap_allowed
         return if namespace.user_cap_available? && namespace.root? && !namespace.shared_externally?
 
-        errors.add(:new_user_signups_cap, _("cannot be enabled"))
+        errors.add(:seat_control, _("cannot be set to user cap"))
       end
 
       def clear_new_user_signups_cap
@@ -172,6 +204,12 @@ module EE
         return [] unless namespace&.group_namespace?
 
         namespace.non_invite_owner_members.where(user: ::User.active).distinct(:user_id).pluck_user_ids
+      end
+
+      def valid_namespace_for_duo_core_features
+        return if namespace&.root? && namespace.group_namespace?
+
+        errors.add(:duo_core_features_enabled, _('can only be set for root group namespace'))
       end
 
       def experiment_features_allowed
@@ -198,9 +236,13 @@ module EE
         only_allow_merge_if_all_discussions_are_resolved
         experiment_features_enabled
         service_access_tokens_expiration_enforced
+        duo_core_features_enabled
         duo_features_enabled
         lock_duo_features_enabled
         enterprise_users_extensions_marketplace_opt_in_status
+        allow_enterprise_bypass_placeholder_confirmation
+        web_based_commit_signing_enabled
+        lock_web_based_commit_signing_enabled
       ].freeze
 
       override :allowed_namespace_settings_params

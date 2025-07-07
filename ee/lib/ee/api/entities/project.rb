@@ -24,10 +24,6 @@ module EE
           expose :mirror_overwrites_diverged_branches, if: ->(project, _) { project.mirror? }
           expose :external_authorization_classification_label,
             if: ->(_, _) { License.feature_available?(:external_authorization_service_api_management) }
-          expose :marked_for_deletion_at, if: ->(project, _) { project.feature_available?(:adjourned_deletion_for_projects_and_groups) }
-          expose :marked_for_deletion_on, if: ->(project, _) { project.feature_available?(:adjourned_deletion_for_projects_and_groups) } do |project, _|
-            project.marked_for_deletion_at
-          end
           # Expose old field names with the new permissions methods to keep API compatible
           # TODO: remove in API v5, replaced by *_access_level
           expose :requirements_enabled do |project, options|
@@ -68,6 +64,11 @@ module EE
           expose :only_allow_merge_if_all_status_checks_passed, if: ->(project, _) { project.feature_available?(:external_status_checks) }
           expose :allow_pipeline_trigger_approve_deployment, documentation: { type: 'boolean' }, if: ->(project, _) { project.feature_available?(:protected_environments) }
           expose :prevent_merge_without_jira_issue, if: ->(project, _) { project.feature_available?(:jira_issue_association_enforcement) }
+          expose :auto_duo_code_review_enabled, if: ->(project, _) { project.namespace.has_active_add_on_purchase?(:duo_enterprise) }
+          expose :web_based_commit_signing_enabled, if: ->(project, options) do
+            ::Gitlab::Saas.feature_available?(:repositories_web_based_commit_signing) &&
+              Ability.allowed?(options[:current_user], :admin_project, project)
+          end
         end
       end
     end

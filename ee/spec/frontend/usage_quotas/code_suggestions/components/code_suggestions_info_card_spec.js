@@ -1,4 +1,4 @@
-import { GlSprintf, GlButton, GlSkeletonLoader } from '@gitlab/ui';
+import { GlSprintf, GlButton, GlIcon, GlSkeletonLoader } from '@gitlab/ui';
 import VueApollo from 'vue-apollo';
 import Vue, { nextTick } from 'vue';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
@@ -11,10 +11,9 @@ import { createMockClient } from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 import LimitedAccessModal from 'ee/usage_quotas/components/limited_access_modal.vue';
 import { ADD_ON_PURCHASE_FETCH_ERROR_CODE } from 'ee/usage_quotas/error_constants';
-import getGitlabSubscriptionQuery from 'ee/fulfillment/shared_queries/gitlab_subscription.query.graphql';
-import { getMockSubscriptionData } from 'ee_jest/usage_quotas/seats/mock_data';
 import HandRaiseLeadButton from 'ee/hand_raise_leads/hand_raise_lead/components/hand_raise_lead_button.vue';
 import { useMockInternalEventsTracking } from 'helpers/tracking_internal_events_helper';
+import { DUO_PRO, DUO_ENTERPRISE, DUO_AMAZON_Q } from 'ee/constants/duo';
 
 Vue.use(VueApollo);
 
@@ -28,17 +27,19 @@ const defaultProvide = {
   addDuoProHref: 'http://customers.gitlab.com/namespaces/10/duo_pro_seats',
   isSaaS: true,
   subscriptionName: null,
-  subscriptionStartDate: '2023-03-16',
-  subscriptionEndDate: '2024-03-16',
   duoAddOnIsTrial: false,
-  duoAddOnStartDate: null,
-  duoAddOnEndDate: null,
+  duoAddOnStartDate: '2023-03-16',
+  duoAddOnEndDate: '2024-03-16',
 };
 
 describe('CodeSuggestionsInfoCard', () => {
   let wrapper;
 
-  const defaultProps = { groupId: 4321 };
+  const defaultProps = {
+    groupId: 4321,
+    activeDuoTier: DUO_PRO,
+  };
+
   const defaultApolloData = {
     subscription: {
       canAddSeats: false,
@@ -49,9 +50,8 @@ describe('CodeSuggestionsInfoCard', () => {
     userActionAccess: { limitedAccessReason: 'INVALID_REASON' },
   };
 
-  let queryHandlerMock = jest.fn().mockResolvedValue({
-    data: defaultApolloData,
-  });
+  /** @type {jest.Mock} */
+  let queryHandlerMock;
 
   const findCodeSuggestionsDescription = () => wrapper.findByTestId('description');
   const findCodeSuggestionsSubscriptionInfo = () => wrapper.findByTestId('subscription-info');
@@ -64,26 +64,19 @@ describe('CodeSuggestionsInfoCard', () => {
     wrapper.findByTestId('usage-quotas-gitlab-duo-tab-active-trial-purchase-seats-button');
   const findContactSalesButton = () => wrapper.findComponent(HandRaiseLeadButton);
 
-  const createMockApolloProvider = ({ subscriptionData }) => {
+  const createMockApolloProvider = () => {
     const mockCustomersDotClient = createMockClient([
       [getSubscriptionPermissionsData, queryHandlerMock],
     ]);
-    const mockGitlabClient = createMockClient();
     const mockApollo = new VueApollo({
-      defaultClient: mockGitlabClient,
-      clients: { customersDotClient: mockCustomersDotClient, gitlabClient: mockGitlabClient },
+      clients: { customersDotClient: mockCustomersDotClient },
     });
 
-    mockApollo.clients.defaultClient.cache.writeQuery({
-      query: getGitlabSubscriptionQuery,
-      data: subscriptionData,
-    });
     return mockApollo;
   };
 
-  const createComponent = (options = {}) => {
-    const { props = {}, provide = {}, subscriptionData = {} } = options;
-    const apolloProvider = createMockApolloProvider(subscriptionData);
+  const createComponent = ({ props = {}, provide = {} } = {}) => {
+    const apolloProvider = createMockApolloProvider();
 
     wrapper = shallowMountExtended(CodeSuggestionsInfoCard, {
       propsData: { ...defaultProps, ...props },
@@ -107,6 +100,12 @@ describe('CodeSuggestionsInfoCard', () => {
 
   const { bindInternalEventDocument } = useMockInternalEventsTracking();
 
+  beforeEach(() => {
+    queryHandlerMock = jest.fn().mockResolvedValueOnce({
+      data: defaultApolloData,
+    });
+  });
+
   describe('when `isLoading` computed value is `true`', () => {
     beforeEach(() => {
       createComponent();
@@ -127,7 +126,6 @@ describe('CodeSuggestionsInfoCard', () => {
     beforeEach(async () => {
       createComponent();
 
-      // wait for apollo to load
       await waitForPromises();
     });
 
@@ -137,9 +135,8 @@ describe('CodeSuggestionsInfoCard', () => {
 
     describe('with Duo Pro add-on enabled', () => {
       beforeEach(async () => {
-        createComponent({ props: { duoTier: 'pro' } });
+        createComponent({ props: { activeDuoTier: DUO_PRO } });
 
-        // wait for apollo to load
         await waitForPromises();
       });
 
@@ -161,9 +158,8 @@ describe('CodeSuggestionsInfoCard', () => {
 
     describe('with Duo Enterprise add-on enabled', () => {
       beforeEach(async () => {
-        createComponent({ props: { duoTier: 'enterprise' } });
+        createComponent({ props: { activeDuoTier: DUO_ENTERPRISE } });
 
-        // wait for apollo to load
         await waitForPromises();
       });
 
@@ -184,6 +180,30 @@ describe('CodeSuggestionsInfoCard', () => {
       });
     });
 
+    describe('with Duo Amazon Q add-on enabled', () => {
+      beforeEach(async () => {
+        createComponent({ props: { activeDuoTier: DUO_AMAZON_Q } });
+
+        await waitForPromises();
+      });
+
+      it('renders the title text', () => {
+        expect(findCodeSuggestionsInfoTitle().text()).toBe('Subscription');
+      });
+
+      it('tracks the page view correctly', () => {
+        const { trackEventSpy } = bindInternalEventDocument(wrapper.element);
+
+        expect(trackEventSpy).toHaveBeenCalledWith(
+          'view_group_duo_usage_pageload',
+          {
+            label: 'duo_amazon_q_add_on_tab',
+          },
+          'groups:usage_quotas:index',
+        );
+      });
+    });
+
     it('renders the description text', () => {
       expect(findCodeSuggestionsDescription().text()).toBe(
         "Code Suggestions uses generative AI to suggest code while you're developing.",
@@ -196,11 +216,8 @@ describe('CodeSuggestionsInfoCard', () => {
 
       describe('with Saas', () => {
         beforeEach(async () => {
-          createComponent({
-            subscriptionData: getMockSubscriptionData({ code: 'premium', name: 'Premium' }),
-          });
+          createComponent();
 
-          // wait for apollo to load
           await waitForPromises();
         });
         it('renders the correct start date text', () => {
@@ -213,9 +230,8 @@ describe('CodeSuggestionsInfoCard', () => {
       });
       describe('with SM', () => {
         beforeEach(async () => {
-          createComponent({ subscriptionData: {} });
+          createComponent();
 
-          // wait for apollo to load
           await waitForPromises();
         });
         it('renders the correct start date text', () => {
@@ -229,11 +245,9 @@ describe('CodeSuggestionsInfoCard', () => {
       describe('with subscription dates not available', () => {
         beforeEach(async () => {
           createComponent({
-            subscriptionData: { subscription: { endDate: null, startDate: null } },
-            provide: { subscriptionStartDate: null, subscriptionEndDate: null },
+            provide: { duoAddOnStartDate: null, duoAddOnEndDate: null },
           });
 
-          // wait for apollo to load
           await waitForPromises();
         });
         it('renders the correct start date text', () => {
@@ -253,7 +267,7 @@ describe('CodeSuggestionsInfoCard', () => {
       beforeEach(async () => {
         createComponent({
           props: {
-            duoTier: 'pro',
+            activeDuoTier: DUO_PRO,
           },
           provide: {
             duoAddOnIsTrial: true,
@@ -293,7 +307,7 @@ describe('CodeSuggestionsInfoCard', () => {
       beforeEach(async () => {
         createComponent({
           props: {
-            duoTier: 'enterprise',
+            activeDuoTier: DUO_ENTERPRISE,
           },
           provide: {
             duoAddOnIsTrial: true,
@@ -302,7 +316,6 @@ describe('CodeSuggestionsInfoCard', () => {
           },
         });
 
-        // wait for apollo to load
         await waitForPromises();
       });
 
@@ -325,7 +338,7 @@ describe('CodeSuggestionsInfoCard', () => {
           beforeEach(async () => {
             createComponent({
               props: {
-                duoTier: 'pro',
+                activeDuoTier: DUO_PRO,
               },
               provide: {
                 duoAddOnIsTrial: true,
@@ -385,7 +398,7 @@ describe('CodeSuggestionsInfoCard', () => {
           beforeEach(async () => {
             createComponent({
               props: {
-                duoTier: 'enterprise',
+                activeDuoTier: DUO_ENTERPRISE,
               },
               provide: {
                 duoAddOnIsTrial: true,
@@ -437,14 +450,23 @@ describe('CodeSuggestionsInfoCard', () => {
 
       describe('when add on is not a trial', () => {
         describe('when add on is duo enterprise', () => {
+          it('does not render the purchase seats button', async () => {
+            createComponent({
+              props: { activeDuoTier: DUO_ENTERPRISE },
+              provide: { duoAddOnIsTrial: false },
+            });
+            await waitForPromises();
+
+            expect(findPurchaseSeatsButton().exists()).toBe(false);
+          });
+
           describe('contact sales button', () => {
             it('is rendered after apollo is loaded with the correct props', async () => {
               createComponent({
-                props: { duoTier: 'enterprise' },
+                props: { activeDuoTier: DUO_ENTERPRISE },
                 provide: { duoAddOnIsTrial: false },
               });
 
-              // wait for apollo to load
               await waitForPromises();
               expect(findContactSalesButton().exists()).toBe(true);
               expect(findContactSalesButton().props()).toMatchObject({
@@ -461,7 +483,7 @@ describe('CodeSuggestionsInfoCard', () => {
               const mockError = new Error('Woops, error in permissions call');
               beforeEach(async () => {
                 queryHandlerMock = jest.fn().mockRejectedValueOnce(mockError);
-                createComponent({ props: { duoTier: 'enterprise' } });
+                createComponent({ props: { activeDuoTier: DUO_ENTERPRISE } });
 
                 await waitForPromises();
               });
@@ -484,96 +506,92 @@ describe('CodeSuggestionsInfoCard', () => {
               });
             });
 
-            describe('limited access modal', () => {
-              describe.each`
-                canAddDuoProSeats | limitedAccessReason
-                ${false}          | ${'MANAGED_BY_RESELLER'}
-                ${false}          | ${'RAMP_SUBSCRIPTION'}
-              `(
-                'when canAddDuoProSeats=$canAddDuoProSeats and limitedAccessReason=$limitedAccessReason',
-                ({ canAddDuoProSeats, limitedAccessReason }) => {
-                  beforeEach(async () => {
-                    queryHandlerMock = jest.fn().mockResolvedValue({
-                      data: {
-                        subscription: {
-                          canAddSeats: false,
-                          canRenew: false,
-                          communityPlan: false,
-                          canAddDuoProSeats,
-                        },
-                        userActionAccess: { limitedAccessReason },
+            describe('limited access modal when subscription is managed by reseller', () => {
+              describe('when user cannot add Duo Pro seats', () => {
+                beforeEach(async () => {
+                  queryHandlerMock = jest.fn().mockResolvedValue({
+                    data: {
+                      subscription: {
+                        canAddSeats: false,
+                        canRenew: false,
+                        communityPlan: false,
+                        canAddDuoProSeats: false,
                       },
-                    });
-                    createComponent({ props: { duoTier: 'enterprise' } });
-                    await waitForPromises();
-
-                    findContactSalesButton().vm.$emit('click');
-
-                    await nextTick();
+                      userActionAccess: { limitedAccessReason: 'MANAGED_BY_RESELLER' },
+                    },
                   });
+                  createComponent({ props: { activeDuoTier: DUO_ENTERPRISE } });
+                  await waitForPromises();
 
-                  it('shows modal', () => {
-                    expect(findLimitedAccessModal().isVisible()).toBe(true);
-                  });
+                  findContactSalesButton().vm.$emit('click');
 
-                  it('sends correct props', () => {
-                    expect(findLimitedAccessModal().props('limitedAccessReason')).toBe(
-                      limitedAccessReason,
-                    );
-                  });
-                },
-              );
+                  await nextTick();
+                });
 
-              describe.each`
-                canAddDuoProSeats | limitedAccessReason
-                ${true}           | ${'MANAGED_BY_RESELLER'}
-                ${true}           | ${'RAMP_SUBSCRIPTION'}
-              `(
-                'when canAddDuoProSeats=$canAddDuoProSeats and limitedAccessReason=$limitedAccessReason',
-                ({ canAddDuoProSeats, limitedAccessReason }) => {
-                  beforeEach(async () => {
-                    queryHandlerMock = jest.fn().mockResolvedValue({
-                      data: {
-                        subscription: {
-                          canAddSeats: false,
-                          canRenew: false,
-                          communityPlan: false,
-                          canAddDuoProSeats,
-                        },
-                        userActionAccess: { limitedAccessReason },
+                it('displays the limited access modal', () => {
+                  expect(findLimitedAccessModal().isVisible()).toBe(true);
+                });
+
+                it('passes the correct limitedAccessReason to the modal', () => {
+                  expect(findLimitedAccessModal().props('limitedAccessReason')).toBe(
+                    'MANAGED_BY_RESELLER',
+                  );
+                });
+              });
+
+              describe('when user can add Duo Pro seats', () => {
+                beforeEach(async () => {
+                  queryHandlerMock = jest.fn().mockResolvedValue({
+                    data: {
+                      subscription: {
+                        canAddSeats: false,
+                        canRenew: false,
+                        communityPlan: false,
+                        canAddDuoProSeats: true,
                       },
-                    });
-                    createComponent({ props: { duoTier: 'enterprise' } });
-                    await waitForPromises();
-
-                    findContactSalesButton().vm.$emit('click');
-                    await nextTick();
+                      userActionAccess: { limitedAccessReason: 'MANAGED_BY_RESELLER' },
+                    },
                   });
+                  createComponent({ props: { activeDuoTier: DUO_ENTERPRISE } });
+                  await waitForPromises();
 
-                  it('does not show modal', () => {
-                    expect(findLimitedAccessModal().exists()).toBe(false);
-                  });
-                },
-              );
+                  findContactSalesButton().vm.$emit('click');
+                  await nextTick();
+                });
+
+                it('does not show modal', () => {
+                  expect(findLimitedAccessModal().exists()).toBe(false);
+                });
+              });
             });
           });
         });
 
         describe('when add on is duo pro (code suggestions)', () => {
+          it('does not render the hand raise lead button', async () => {
+            createComponent();
+
+            await waitForPromises();
+            expect(findContactSalesButton().exists()).toBe(false);
+          });
+
           describe('add seats button', () => {
             it('is rendered after apollo is loaded', async () => {
               createComponent();
 
-              // wait for apollo to load
               await waitForPromises();
               expect(findAddSeatsButton().exists()).toBe(true);
+              expect(findAddSeatsButton().text()).toBe('Purchase seats');
+              expect(findAddSeatsButton().findComponent(GlIcon).props('name')).toBe(
+                'external-link',
+              );
             });
 
             describe('when subscriptionPermissions returns error', () => {
               const mockError = new Error('Woops, error in permissions call');
               beforeEach(async () => {
                 queryHandlerMock = jest.fn().mockRejectedValueOnce(mockError);
-                createComponent({ props: { duoTier: 'pro' } });
+                createComponent({ props: { activeDuoTier: DUO_PRO } });
 
                 await waitForPromises();
               });
@@ -593,6 +611,10 @@ describe('CodeSuggestionsInfoCard', () => {
               it('shows the button', () => {
                 // When clicked the button will redirect a customer and we will handle the error on CustomersPortal side
                 expect(findAddSeatsButton().exists()).toBe(true);
+                expect(findAddSeatsButton().text()).toBe('Purchase seats');
+                expect(findAddSeatsButton().findComponent(GlIcon).props('name')).toBe(
+                  'external-link',
+                );
               });
             });
 
@@ -602,7 +624,7 @@ describe('CodeSuggestionsInfoCard', () => {
                 ${true}  | ${'add_duo_pro_saas'}
                 ${false} | ${'add_duo_pro_sm'}
               `('tracks the click with correct labels', async ({ isSaaS, label }) => {
-                createComponent({ props: { duoTier: 'pro' }, provide: { isSaaS } });
+                createComponent({ props: { activeDuoTier: DUO_PRO }, provide: { isSaaS } });
                 await waitForPromises();
 
                 const { trackEventSpy } = bindInternalEventDocument(wrapper.element);
@@ -619,86 +641,91 @@ describe('CodeSuggestionsInfoCard', () => {
               });
             });
 
-            describe('limited access modal', () => {
-              describe.each`
-                canAddDuoProSeats | limitedAccessReason
-                ${false}          | ${'MANAGED_BY_RESELLER'}
-                ${false}          | ${'RAMP_SUBSCRIPTION'}
-              `(
-                'when canAddDuoProSeats=$canAddDuoProSeats and limitedAccessReason=$limitedAccessReason',
-                ({ canAddDuoProSeats, limitedAccessReason }) => {
-                  beforeEach(async () => {
-                    queryHandlerMock = jest.fn().mockResolvedValue({
-                      data: {
-                        subscription: {
-                          canAddSeats: false,
-                          canRenew: false,
-                          communityPlan: false,
-                          canAddDuoProSeats,
-                        },
-                        userActionAccess: { limitedAccessReason },
+            describe('limited access modal when subscription is managed by reseller', () => {
+              describe('when user cannot add Duo Pro seats', () => {
+                beforeEach(async () => {
+                  queryHandlerMock = jest.fn().mockResolvedValue({
+                    data: {
+                      subscription: {
+                        canAddSeats: false,
+                        canRenew: false,
+                        communityPlan: false,
+                        canAddDuoProSeats: false,
                       },
-                    });
-                    createComponent({ props: { duoTier: 'pro' } });
-                    await waitForPromises();
-
-                    findAddSeatsButton().vm.$emit('click');
-
-                    await nextTick();
+                      userActionAccess: { limitedAccessReason: 'MANAGED_BY_RESELLER' },
+                    },
                   });
+                  createComponent({ props: { activeDuoTier: DUO_PRO } });
+                  await waitForPromises();
 
-                  it('shows modal', () => {
-                    expect(findLimitedAccessModal().isVisible()).toBe(true);
-                  });
+                  findAddSeatsButton().vm.$emit('click');
 
-                  it('sends correct props', () => {
-                    expect(findLimitedAccessModal().props('limitedAccessReason')).toBe(
-                      limitedAccessReason,
-                    );
-                  });
+                  await nextTick();
+                });
 
-                  it('does not navigate to URL', () => {
-                    expect(visitUrl).not.toHaveBeenCalled();
-                  });
-                },
-              );
+                it('displays the limited access modal', () => {
+                  expect(findLimitedAccessModal().isVisible()).toBe(true);
+                });
 
-              describe.each`
-                canAddDuoProSeats | limitedAccessReason
-                ${true}           | ${'MANAGED_BY_RESELLER'}
-                ${true}           | ${'RAMP_SUBSCRIPTION'}
-              `(
-                'when canAddDuoProSeats=$canAddDuoProSeats and limitedAccessReason=$limitedAccessReason',
-                ({ canAddDuoProSeats, limitedAccessReason }) => {
-                  beforeEach(async () => {
-                    queryHandlerMock = jest.fn().mockResolvedValue({
-                      data: {
-                        subscription: {
-                          canAddSeats: false,
-                          canRenew: false,
-                          communityPlan: false,
-                          canAddDuoProSeats,
-                        },
-                        userActionAccess: { limitedAccessReason },
+                it('passes the correct limitedAccessReason to the modal', () => {
+                  expect(findLimitedAccessModal().props('limitedAccessReason')).toBe(
+                    'MANAGED_BY_RESELLER',
+                  );
+                });
+
+                it('does not navigate to URL', () => {
+                  expect(visitUrl).not.toHaveBeenCalled();
+                });
+              });
+
+              describe('when user can add Duo Pro seats', () => {
+                beforeEach(async () => {
+                  queryHandlerMock = jest.fn().mockResolvedValue({
+                    data: {
+                      subscription: {
+                        canAddSeats: false,
+                        canRenew: false,
+                        communityPlan: false,
+                        canAddDuoProSeats: true,
                       },
-                    });
-                    createComponent({ props: { duoTier: 'pro' } });
-                    await waitForPromises();
-
-                    findAddSeatsButton().vm.$emit('click');
-                    await nextTick();
+                      userActionAccess: { limitedAccessReason: 'MANAGED_BY_RESELLER' },
+                    },
                   });
+                  createComponent({ props: { activeDuoTier: DUO_PRO } });
+                  await waitForPromises();
 
-                  it('does not show modal', () => {
-                    expect(findLimitedAccessModal().exists()).toBe(false);
-                  });
+                  findAddSeatsButton().vm.$emit('click');
+                  await nextTick();
+                });
 
-                  it('navigates to URL', () => {
-                    expect(visitUrl).toHaveBeenCalledWith(defaultProvide.addDuoProHref);
-                  });
-                },
-              );
+                it('does not show modal', () => {
+                  expect(findLimitedAccessModal().exists()).toBe(false);
+                });
+
+                it('navigates to URL', () => {
+                  expect(visitUrl).toHaveBeenCalledWith(defaultProvide.addDuoProHref);
+                });
+              });
             });
+          });
+        });
+
+        describe('when add on is Duo with Amazon Q', () => {
+          beforeEach(async () => {
+            createComponent({
+              props: { activeDuoTier: DUO_AMAZON_Q },
+              provide: { duoAddOnIsTrial: false },
+            });
+
+            await waitForPromises();
+          });
+
+          it('does not render the hand raise lead button', () => {
+            expect(findContactSalesButton().exists()).toBe(false);
+          });
+
+          it('does not render the purchase seats button', () => {
+            expect(findPurchaseSeatsButton().exists()).toBe(false);
           });
         });
       });

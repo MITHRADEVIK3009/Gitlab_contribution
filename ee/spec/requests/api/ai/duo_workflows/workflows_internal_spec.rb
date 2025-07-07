@@ -5,12 +5,22 @@ require 'spec_helper'
 RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_workflow do
   include HttpBasicAuthHelpers
 
-  let_it_be(:group) { create(:group) }
+  let_it_be(:ai_settings) { create(:namespace_ai_settings, duo_workflow_mcp_enabled: true) }
+  let_it_be(:group) { create(:group, ai_settings: ai_settings) }
   let_it_be(:project) { create(:project, :repository, group: group) }
   let_it_be(:user) { create(:user, maintainer_of: project) }
-  let_it_be(:workflow) { create(:duo_workflows_workflow, user: user, project: project) }
+
   let_it_be(:duo_workflow_service_url) { 'duo-workflow-service.example.com:50052' }
   let_it_be(:ai_workflows_oauth_token) { create(:oauth_access_token, user: user, scopes: [:ai_workflows]) }
+  let_it_be(:workflow) do
+    create(
+      :duo_workflows_workflow,
+      user: user,
+      project: project,
+      pre_approved_agent_privileges: [Ai::DuoWorkflows::Workflow::AgentPrivileges::READ_WRITE_FILES],
+      agent_privileges: [Ai::DuoWorkflows::Workflow::AgentPrivileges::READ_WRITE_FILES]
+    )
+  end
 
   before do
     allow(::Gitlab::Llm::StageCheck).to receive(:available?).with(project, :duo_workflow).and_return(true)
@@ -70,6 +80,37 @@ RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_
       expect(json_response.pluck('parent_ts')).to eq([checkpoint2.parent_ts, checkpoint1.parent_ts])
       expect(json_response[0]).to have_key('checkpoint')
       expect(json_response[0]).to have_key('metadata')
+    end
+  end
+
+  describe 'GET /ai/duo_workflows/workflows/:id/checkpoints/:checkpoint_id' do
+    it 'returns the checkpoint' do
+      checkpoint = create(:duo_workflows_checkpoint, workflow: workflow)
+      checkpoint_write = create(:duo_workflows_checkpoint_write, thread_ts: checkpoint.thread_ts,
+        workflow: checkpoint.workflow)
+      path = "/ai/duo_workflows/workflows/#{workflow.id}/checkpoints/#{checkpoint.id}"
+
+      get api(path, user)
+      expect(response).to have_gitlab_http_status(:ok)
+      expect(json_response['id']).to eq(checkpoint.id)
+      expect(json_response['thread_ts']).to eq(checkpoint.thread_ts)
+      expect(json_response['parent_ts']).to eq(checkpoint.parent_ts)
+      expect(json_response).to have_key('checkpoint')
+      expect(json_response).to have_key('metadata')
+      expect(json_response['checkpoint_writes'][0]['id']).to eq(checkpoint_write.id)
+    end
+
+    context 'when a checkpoint from a workflow belongs to a different user' do
+      it 'returns 404' do
+        workflow = create(:duo_workflows_workflow, project: project)
+        checkpoint = create(:duo_workflows_checkpoint, workflow: workflow)
+        create(:duo_workflows_checkpoint_write, thread_ts: checkpoint.thread_ts,
+          workflow: checkpoint.workflow)
+        path = "/ai/duo_workflows/workflows/#{workflow.id}/checkpoints/#{checkpoint.id}"
+        get api(path, user)
+
+        expect(response).to have_gitlab_http_status(:not_found)
+      end
     end
   end
 
@@ -299,6 +340,13 @@ RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_
   describe 'GET /ai/duo_workflows/workflows/:id' do
     let(:path) { "/ai/duo_workflows/workflows/#{workflow.id}" }
 
+    before do
+      allow(Gitlab::AiGateway)
+        .to receive(:public_headers)
+        .with(user: user, service_name: :duo_workflow)
+        .and_return({ 'x-gitlab-enabled-feature-flags' => 'test-feature' })
+    end
+
     it 'returns the Ai::DuoWorkflows::Workflow' do
       get api(path, user)
 
@@ -307,12 +355,41 @@ RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_
       expect(json_response['project_id']).to eq(project.id)
       expect(json_response['agent_privileges']).to eq(workflow.agent_privileges)
       expect(json_response['agent_privileges_names']).to eq(["read_write_files"])
+      expect(json_response['pre_approved_agent_privileges']).to eq(workflow.pre_approved_agent_privileges)
+      expect(json_response['pre_approved_agent_privileges_names']).to eq(["read_write_files"])
+      expect(json_response['allow_agent_to_request_user']).to be(true)
+      expect(json_response['mcp_enabled']).to be(true)
+      expect(json_response['gitlab_url']).to eq(Gitlab.config.gitlab.url)
       expect(json_response['status']).to eq("created")
+      expect(response.headers['X-Gitlab-Enabled-Feature-Flags']).to include('test-feature')
     end
 
     context 'when authenticated with a token that has the ai_workflows scope' do
       it 'returns the Ai::DuoWorkflows::Workflow' do
         get api(path, oauth_access_token: ai_workflows_oauth_token)
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response['id']).to eq(workflow.id)
+      end
+    end
+
+    context 'when authenticated with a composite identity token' do
+      let_it_be(:service_account) do
+        create(:user, :service_account, developer_of: workflow.project, composite_identity_enforced: true)
+      end
+
+      let_it_be(:composite_oauth_token) do
+        create(:oauth_access_token, user: service_account, scopes: ['ai_workflows', "user:#{user.id}"])
+      end
+
+      before do
+        allow(Gitlab::AiGateway).to receive(:public_headers)
+          .with(user: service_account, service_name: :duo_workflow)
+          .and_return({})
+      end
+
+      it 'returns the Ai::DuoWorkflows::Workflow' do
+        get api(path, oauth_access_token: composite_oauth_token)
 
         expect(response).to have_gitlab_http_status(:ok)
         expect(json_response['id']).to eq(workflow.id)

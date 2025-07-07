@@ -2,13 +2,16 @@
 stage: Create
 group: Source Code
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
-description: "Cherry-pick a Git commit when you want to add a single commit from one branch to another."
+description: Cherry-pick a Git commit when you want to add a single commit from one branch to another.
 title: Cherry-pick changes
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 In Git, *cherry-picking* is taking a single commit from one branch and adding it
 as the latest commit on another branch. The rest of the commits in the source branch
@@ -96,7 +99,7 @@ when you view that file in your project's Git repository:
 
 1. On the left sidebar, select **Search or go to** and find your project.
 1. Select **Code > Repository**.
-1. Go to the file changed by the commit. In the upper-right corner, select **History**.
+1. Go to the file changed by the commit. In the last commit block, select **History**.
 1. Select the [title](https://git-scm.com/docs/git-commit#_discussion)
    of the commit you want to cherry-pick.
 1. In the upper-right corner, select **Options > Cherry-pick**.
@@ -107,8 +110,8 @@ when you view that file in your project's Git repository:
 ## View system notes for cherry-picked commits
 
 When you cherry-pick a merge commit in the GitLab UI or API, GitLab adds a [system note](../system_notes.md)
-to the related merge request thread. The format is **{cherry-pick-commit}**
-`[USER]` **picked the changes into the branch** `[BRANCHNAME]` with commit** `[SHA]` `[DATE]`:
+to the related merge request thread. The format is {{< icon name="cherry-pick-commit" >}}
+`[USER]` **picked the changes into the branch** `[BRANCHNAME]` with commit `[SHA]` `[DATE]`:
 
 ![Cherry-pick tracking in merge request timeline](img/cherry_pick_mr_timeline_v15_4.png)
 

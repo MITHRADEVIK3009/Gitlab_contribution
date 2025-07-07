@@ -53,7 +53,9 @@ RSpec.shared_examples 'code generation AI Gateway request params' do
     }
   end
 
-  subject { described_class.new(params, current_user) }
+  let(:feature_setting) { nil }
+
+  subject { described_class.new(params, current_user, feature_setting) }
 
   # rubocop:disable RSpec/MultipleMemoizedHelpers -- We need extra helpers to define tables
   describe '#request_params' do
@@ -135,14 +137,14 @@ RSpec.shared_examples 'code generation AI Gateway request params' do
         end
       end
 
-      context 'when using claude_3_5_sonnet_20241022_for_code_gen' do
+      context 'when using default' do
         let(:expected_saas) { true }
         let(:expected_prompt_id) { "code_suggestions/generations" }
-        let(:expected_prompt_version) { "1.0.1-dev" }
+        let(:expected_prompt_version) { "^1.0.0" }
 
         before do
           stub_feature_flags(incident_fail_over_generation_provider: false)
-          stub_feature_flags(claude_3_5_sonnet_20241022_for_code_gen: true)
+          stub_feature_flags(use_gemini_2_5_flash_in_code_generation: false)
         end
 
         it 'returns expected request params' do
@@ -150,18 +152,24 @@ RSpec.shared_examples 'code generation AI Gateway request params' do
         end
       end
 
-      context 'when using claude_3_5_sonnet_20240620_for_code_gen' do
-        let(:expected_saas) { true }
-        let(:expected_prompt_id) { "code_suggestions/generations" }
-        let(:expected_prompt_version) { "^1.0.0" }
-
-        before do
-          stub_feature_flags(incident_fail_over_generation_provider: false)
-          stub_feature_flags(claude_3_5_sonnet_20241022_for_code_gen: false)
+      context 'if feature setting is configured for a self-hosted model' do
+        let_it_be(:feature_setting) do
+          create(:ai_feature_setting, feature: :code_generations, provider: :self_hosted)
         end
 
         it 'returns expected request params' do
-          expect(subject.request_params).to eq(expected_request_params)
+          expect(subject.request_params).to eq(
+            {
+              **expected_request_params,
+              model_metadata: {
+                api_key: "token",
+                endpoint: "http://localhost:11434/v1",
+                identifier: "provider/some-model",
+                name: "mistral",
+                provider: :openai
+              }
+            }
+          )
         end
       end
 
@@ -172,6 +180,23 @@ RSpec.shared_examples 'code generation AI Gateway request params' do
 
         before do
           stub_feature_flags(incident_fail_over_generation_provider: true)
+          stub_feature_flags(use_gemini_2_5_flash_in_code_generation: true)
+        end
+
+        it 'returns expected request params' do
+          expect(subject.request_params).to eq(expected_request_params)
+        end
+      end
+
+      context 'when opted in to Gemini 2.5 Flash' do
+        let(:expected_saas) { true }
+        let(:expected_prompt_id) { "code_suggestions/generations" }
+        let(:expected_prompt_version) { "1.2.0-dev" }
+
+        before do
+          stub_feature_flags(incident_fail_over_generation_provider: false)
+          stub_feature_flags(code_generation_claude_4_0_rollout: true)
+          stub_feature_flags(use_gemini_2_5_flash_in_code_generation: true)
         end
 
         it 'returns expected request params' do

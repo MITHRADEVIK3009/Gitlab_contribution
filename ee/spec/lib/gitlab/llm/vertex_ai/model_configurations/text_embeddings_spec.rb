@@ -18,11 +18,26 @@ RSpec.describe Gitlab::Llm::VertexAi::ModelConfigurations::TextEmbeddings, featu
 
   describe '#payload' do
     it 'returns default payload' do
-      expect(subject.payload('some content')).to eq(
+      expect(subject.payload(['some content'])).to eq(
         {
           instances: [
             {
               content: 'some content'
+            }
+          ]
+        }
+      )
+    end
+
+    it 'returns default payload for multiple contents' do
+      expect(subject.payload(['some content', 'other content'])).to eq(
+        {
+          instances: [
+            {
+              content: 'some content'
+            },
+            {
+              content: 'other content'
             }
           ]
         }
@@ -33,7 +48,13 @@ RSpec.describe Gitlab::Llm::VertexAi::ModelConfigurations::TextEmbeddings, featu
   describe '#url' do
     it 'returns correct url replacing default value' do
       expect(subject.url).to eq(
-        'https://cloud.gitlab.com/ai/v1/proxy/vertex-ai/v1/projects/PROJECT/locations/LOCATION/publishers/google/models/textembedding-gecko@003:predict'
+        'https://cloud.gitlab.com/ai/v1/proxy/vertex-ai/v1/projects/PROJECT/locations/LOCATION/publishers/google/models/text-embedding-005:predict'
+      )
+    end
+
+    it 'returns correct url with custom model' do
+      expect(described_class.new(user: user, options: { model: 'textembedding-custom-model' }).url).to eq(
+        'https://cloud.gitlab.com/ai/v1/proxy/vertex-ai/v1/projects/PROJECT/locations/LOCATION/publishers/google/models/textembedding-custom-model:predict'
       )
     end
   end

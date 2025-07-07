@@ -43,6 +43,7 @@ module EE
       after_create :perform_user_cap_check
       after_create :associate_with_enterprise_group
       after_update :email_changed_hook, if: :saved_change_to_email?
+      after_update :dismiss_compromised_password_detection_alerts, if: :saved_change_to_encrypted_password?
 
       delegate :shared_runners_minutes_limit, :shared_runners_minutes_limit=,
         :extra_shared_runners_minutes_limit, :extra_shared_runners_minutes_limit=,
@@ -51,13 +52,15 @@ module EE
         :provisioned_by_group_id, :provisioned_by_group_id=,
         :onboarding_status_step_url, :onboarding_status_step_url=,
         :onboarding_status_registration_objective, :onboarding_status_registration_objective=,
+        :onboarding_status_registration_objective_name,
+        :onboarding_status_setup_for_company, :onboarding_status_setup_for_company=,
         :onboarding_status_registration_type, :onboarding_status_registration_type=,
         :onboarding_status_email_opt_in, :onboarding_status_email_opt_in=, :onboarding_status, :onboarding_status=,
         :onboarding_status_initial_registration_type, :onboarding_status_initial_registration_type=,
         :onboarding_status_glm_content, :onboarding_status_glm_content=,
         :onboarding_status_glm_source, :onboarding_status_glm_source=,
-        :onboarding_status_joining_project, :onboarding_status_joining_project=,
-        :onboarding_status_role, :onboarding_status_role=,
+        :onboarding_status_version, :onboarding_status_version=,
+        :onboarding_status_joining_project, :onboarding_status_joining_project=, :onboarding_status_role, :onboarding_status_role=, :onboarding_status_role_name,
         :enterprise_group, :enterprise_group=,
         :enterprise_group_id, :enterprise_group_id=, :enterprise_group_associated_at, :enterprise_group_associated_at=,
         to: :user_detail, allow_nil: true
@@ -75,7 +78,6 @@ module EE
       has_many :commented_vulnerability_feedback, foreign_key: :comment_author_id, class_name: 'Vulnerabilities::Feedback'
       has_many :boards_epic_user_preferences, class_name: 'Boards::EpicUserPreference', inverse_of: :user
       has_many :epic_board_recent_visits, class_name: 'Boards::EpicBoardRecentVisit', inverse_of: :user
-      has_many :project_deletion_schedules, class_name: '::Projects::DeletionSchedule', inverse_of: :deleting_user
 
       has_many :approvals,                dependent: :destroy # rubocop:disable Cop/ActiveRecordDependent -- legacy usage
       has_many :approvers,                dependent: :destroy # rubocop:disable Cop/ActiveRecordDependent -- legacy usage
@@ -83,6 +85,9 @@ module EE
       has_many :minimal_access_group_members, -> { where(access_level: [::Gitlab::Access::MINIMAL_ACCESS]) }, class_name: 'GroupMember'
       has_many :minimal_access_groups, through: :minimal_access_group_members, source: :group
       has_many :elevated_members, -> { elevated_guests }, class_name: 'Member'
+
+      has_many :requested_member_approvals, class_name: '::GitlabSubscriptions::MemberManagement::MemberApproval', foreign_key: 'requested_by_id'
+      has_many :reviewed_member_approvals, class_name: '::GitlabSubscriptions::MemberManagement::MemberApproval', foreign_key: 'reviewed_by_id'
 
       has_many :users_ops_dashboard_projects
       has_many :ops_dashboard_projects, through: :users_ops_dashboard_projects, source: :project
@@ -107,9 +112,9 @@ module EE
 
       has_many :smartcard_identities
 
-      # extra association can be removed with deletion of feature flag separate_group_scim_table
-      has_many :instance_scim_identities, class_name: 'ScimIdentity'
-      has_many :group_scim_identities
+      has_many :group_scim_identities, class_name: 'GroupScimIdentity'
+      has_many :instance_scim_identities, -> { where(group_id: nil) }, class_name: 'ScimIdentity'
+      has_many :scim_group_memberships, -> { where(group_id: nil) }, class_name: 'Authn::ScimGroupMembership'
 
       has_many :board_preferences, class_name: 'BoardUserPreference', inverse_of: :user
 
@@ -133,29 +138,47 @@ module EE
       has_many :assigned_add_ons, class_name: 'GitlabSubscriptions::UserAddOnAssignment', inverse_of: :user, dependent: :destroy
       # rubocop:enable Cop/ActiveRecordDependent -- legacy usage
 
-      has_many :created_remote_development_namespace_cluster_agent_mappings,
-        class_name: 'RemoteDevelopment::RemoteDevelopmentNamespaceClusterAgentMapping',
+      has_many :created_namespace_cluster_agent_mappings,
+        class_name: 'RemoteDevelopment::NamespaceClusterAgentMapping',
+        inverse_of: :user
+
+      has_many :created_organization_cluster_agent_mappings,
+        class_name: 'RemoteDevelopment::OrganizationClusterAgentMapping',
+        foreign_key: 'creator_id',
         inverse_of: :user
 
       has_many :country_access_logs, class_name: 'Users::CountryAccessLog', inverse_of: :user
 
       has_one :pipl_user, class_name: 'ComplianceManagement::PiplUser'
 
-      has_many :user_member_roles, class_name: 'Users::UserMemberRole'
+      has_one :user_admin_role, class_name: 'Authz::UserAdminRole'
+      has_one :admin_role, through: :user_admin_role
+
+      # TODO: remove as part of https://gitlab.com/groups/gitlab-org/-/epics/17390
+      has_one :user_member_role, class_name: 'Users::UserMemberRole'
+      has_one :member_role, class_name: 'MemberRole', through: :user_member_role
+
+      has_many :user_group_member_roles, inverse_of: :user, class_name: 'Authz::UserGroupMemberRole'
 
       has_many :ai_conversation_threads, class_name: 'Ai::Conversation::Thread', foreign_key: :user_id
       has_many :ai_conversation_messages, class_name: 'Ai::Conversation::Message', through: :ai_conversation_threads, source: :messages
 
+      has_many :subscription_seat_assignments, class_name: 'GitlabSubscriptions::SeatAssignment'
+
+      has_many :compromised_password_detections, class_name: 'Users::CompromisedPasswordDetection', inverse_of: :user
+
+      has_many :arkose_sessions, class_name: 'Users::ArkoseSession', inverse_of: :user
+
       scope :auditors, -> { where('auditor IS true') }
       scope :managed_by, ->(group) { where(managing_group: group) }
 
-      scope :excluding_guests_and_optionally_requests, ->(include_requests = false) do
+      scope :excluding_guests_and_requests, -> do
         subquery = ::Member
           .select(1)
           .where(::Member.arel_table[:user_id].eq(::User.arel_table[:id]))
           .with_elevated_guests
 
-        subquery = subquery.non_request unless include_requests
+        subquery = subquery.non_request
 
         where('EXISTS (?)', subquery)
           .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/422405')
@@ -167,8 +190,13 @@ module EE
           .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/422405')
       end
 
+      scope :with_admin_role, ->(admin_role_id) do
+        joins(:user_member_role)
+          .where(user_member_role: { member_role_id: admin_role_id })
+      end
+
       scope :subscribed_for_admin_email, -> { where(admin_email_unsubscribed_at: nil) }
-      scope :ldap, -> { joins(:identities).where('identities.provider LIKE ?', 'ldap%') }
+
       scope :with_provider, ->(provider) do
         joins(:identities).where(identities: { provider: provider })
       end
@@ -201,11 +229,11 @@ module EE
       accepts_nested_attributes_for :namespace
       accepts_nested_attributes_for :custom_attributes
 
-      enum roadmap_layout: { weeks: 1, months: 4, quarters: 12 }
+      enum :roadmap_layout, { weeks: 1, months: 4, quarters: 12 }
 
       # User's Group preference
       # Note: When adding an option, it's value MUST equal to the last value + 1.
-      enum group_view: { details: 1, security_dashboard: 2 }, _prefix: true
+      enum :group_view, { details: 1, security_dashboard: 2 }, prefix: true
       scope :group_view_details, -> { where('group_view = ? OR group_view IS NULL', group_view[:details]) }
       scope :unconfirmed_and_created_before, ->(created_cut_off) { human.with_state(:active).where(confirmed_at: nil).where('created_at < ?', created_cut_off).where(sign_in_count: 0) }
 
@@ -231,27 +259,11 @@ module EE
           .find_by(smartcard_identities: { subject: certificate_subject, issuer: certificate_issuer })
       end
 
-      # Limits the users to those who have an identity that belongs to
-      # the given SAML Provider
-      def limit_to_saml_provider(saml_provider_id)
-        if saml_provider_id
-          group_id = SamlProvider.select(:group_id).find(saml_provider_id).group_id
-          saml_users = joins(:identities).where(identities: { saml_provider_id: saml_provider_id })
-          service_accounts =
-            service_account.joins(:user_detail).where(user_detail: { provisioned_by_group_id: group_id })
-
-          union = ::Gitlab::SQL::Union.new([saml_users, service_accounts]).to_sql
-          ::User.from("(#{union}) #{::User.table_name}")
-        else
-          all
-        end
-      end
-
       def billable
         scope = active.without_bots
 
         if License.current&.exclude_guests_from_active_count?
-          scope = scope.excluding_guests_and_optionally_requests
+          scope = scope.excluding_guests_and_requests
         end
 
         scope
@@ -262,9 +274,9 @@ module EE
         return ::User.none unless License.current&.exclude_guests_from_active_count?
 
         scope = active.without_bots
-        billable_user_ids_excluding_lte_guests = ::User.select(:id).where(id: user_ids)
-                                                       .excluding_guests_and_optionally_requests(true)
-        scope.where(id: user_ids).where.not(id: billable_user_ids_excluding_lte_guests)
+        billable_user_ids_excluding_lte_guests_and_requests = ::User.select(:id).where(id: user_ids)
+                                                       .excluding_guests_and_requests
+        scope.where(id: user_ids).where.not(id: billable_user_ids_excluding_lte_guests_and_requests)
       end
 
       def user_cap_reached?
@@ -291,6 +303,15 @@ module EE
       def use_separate_indices?
         true
       end
+
+      def filter_items(filter_name)
+        case filter_name
+        when 'auditors'
+          auditors
+        else
+          super
+        end
+      end
     end
 
     def should_use_security_policy_bot_avatar?
@@ -310,6 +331,12 @@ module EE
     def toggle_star(project)
       super
       project.maintain_elasticsearch_update if self.active? && project.maintaining_elasticsearch?
+    end
+
+    def expired_sso_session_saml_providers_with_access_restricted
+      expired_sso_session_saml_providers.select do |saml_provider|
+        ::Gitlab::Auth::GroupSaml::SsoEnforcer.new(saml_provider, user: self).access_restricted?
+      end
     end
 
     def expired_sso_session_saml_providers
@@ -450,10 +477,8 @@ module EE
         .any?
     end
 
-    # Returns true if the user is a Reporter or higher on any namespace
-    # that is associated as a Zoekt::EnabledNamespace
-    def has_zoekt_indexed_namespace?
-      zoekt_indexed_namespaces.any?
+    def has_exact_code_search?
+      ::Gitlab::CurrentSettings.zoekt_search_enabled?
     end
 
     def zoekt_indexed_namespaces
@@ -602,6 +627,14 @@ module EE
       bot? && gitlab_com_member?
     end
 
+    override :can_access_admin_area?
+    def can_access_admin_area?
+      return true if super
+
+      has_admin_custom_permissions?
+    end
+    strong_memoize_attr :can_access_admin_area?
+
     def security_dashboard
       InstanceSecurityDashboard.new(self)
     end
@@ -685,31 +718,18 @@ module EE
       ::Group.where(id: contributed_group_ids).not_aimed_for_deletion
     end
 
-    def scim_identities
-      return group_scim_identities if ::Gitlab.com? && ::Feature.enabled?(:separate_group_scim_table, :instance)
+    def contributed_note_groups
+      contributed_group_ids = ::Event.select(:group_id)
+        .group_note_contributions
+        .where(author_id: self)
+        .created_after(Time.current - 1.year)
+        .distinct
+        .reorder(nil)
 
-      instance_scim_identities
+      ::Group.where(id: contributed_group_ids).not_aimed_for_deletion
     end
 
     protected
-
-    override :ci_owned_group_runners
-    def ci_owned_group_runners
-      return super unless ::Feature.enabled?(:owned_runners_via_admin_runners, self)
-
-      cte_namespace_ids = ::Gitlab::SQL::CTE.new(
-        :cte_namespace_ids,
-        ::Ci::NamespaceMirror.from_union([
-          ci_namespace_mirrors_for_group_members(::Gitlab::Access::OWNER).select(:namespace_id),
-          ci_namespace_mirrors_permitted_to(:admin_runners).select(:namespace_id)
-        ])
-      )
-
-      ::Ci::Runner
-        .with(cte_namespace_ids.to_arel)
-        .joins(:runner_namespaces)
-        .where('ci_runner_namespaces.namespace_id IN (SELECT namespace_id FROM cte_namespace_ids)')
-    end
 
     override :password_required?
     def password_required?(*)
@@ -829,6 +849,7 @@ module EE
     end
 
     def associate_with_enterprise_group
+      # see callback reasoning: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/130735#note_1556734817
       run_after_commit do
         ::Groups::EnterpriseUsers::AssociateWorker.perform_async(id)
       end
@@ -839,6 +860,12 @@ module EE
         if enterprise_user?
           ::Groups::EnterpriseUsers::DisassociateWorker.perform_async(id)
         end
+      end
+    end
+
+    def dismiss_compromised_password_detection_alerts
+      run_after_commit do
+        ::Users::CompromisedPasswords::ResolveDetectionForUserService.new(self).execute
       end
     end
 
@@ -879,6 +906,10 @@ module EE
         target: self,
         message: 'User access unlocked'
       )
+    end
+
+    def has_admin_custom_permissions?
+      Authz::Admin.new(self).available_permissions_for_user.present?
     end
   end
 end

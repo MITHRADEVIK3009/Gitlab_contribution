@@ -23,13 +23,21 @@ RSpec.describe Security::ScanResultPolicies::UpdateApprovalsService, feature_cat
         ref: merge_request.source_branch, sha: merge_request.diff_head_sha)
     end
 
-    let_it_be(:target_pipeline) do
+    let_it_be_with_refind(:target_pipeline) do
       create(:ee_ci_pipeline, :success, :with_dependency_scanning_report, project: project,
         ref: merge_request.target_branch, sha: merge_request.diff_base_sha)
     end
 
+    let_it_be(:ds_build) do
+      create(:ci_build, :success, name: 'ds_1', pipeline: pipeline, project: project)
+    end
+
     let_it_be(:pipeline_scan) do
-      create(:security_scan, :succeeded, project: project, pipeline: pipeline, scan_type: 'dependency_scanning')
+      create(:security_scan, :succeeded, project: project, build: ds_build, scan_type: 'dependency_scanning')
+    end
+
+    let_it_be(:scan_artifact) do
+      create(:ee_ci_job_artifact, :dependency_scanning, job: ds_build, project: project)
     end
 
     let_it_be(:target_scan) do
@@ -61,13 +69,16 @@ RSpec.describe Security::ScanResultPolicies::UpdateApprovalsService, feature_cat
       )
     end
 
+    let(:service) { described_class.new(merge_request: merge_request, pipeline: pipeline) }
+
     before do
       allow(pipeline).to receive(:can_store_security_reports?).and_return(true)
+      allow_next_found_instance_of(Ci::Pipeline) do |instance|
+        allow(instance).to receive(:can_store_security_reports?).and_return(true)
+      end
     end
 
-    subject(:execute) do
-      described_class.new(merge_request: merge_request, pipeline: pipeline).execute
-    end
+    subject(:execute) { service.execute }
 
     shared_examples_for 'does not update approvals_required' do
       it do
@@ -149,26 +160,38 @@ RSpec.describe Security::ScanResultPolicies::UpdateApprovalsService, feature_cat
 
     context 'when security scan is removed in current pipeline' do
       let_it_be(:pipeline) { create(:ee_ci_pipeline, :success, project: project, ref: merge_request.source_branch) }
+      let_it_be(:cs_build) do
+        create(:ci_build, :success, name: 'cs_1', pipeline: pipeline, project: project)
+      end
+
+      let_it_be(:pipeline_scan) do
+        create(:security_scan, :succeeded, project: project, build: cs_build, scan_type: 'container_scanning')
+      end
+
+      let_it_be(:scan_artifact) do
+        create(:ee_ci_job_artifact, :container_scanning, job: cs_build, project: project)
+      end
 
       context 'when approval rule scanners is empty' do
         let(:scanners) { [] }
 
         it_behaves_like 'does not update approvals_required'
-        it_behaves_like 'triggers policy bot comment', :scan_finding, true
+        it_behaves_like 'triggers policy bot comment', true
       end
 
       context 'when scan type matches the approval rule scanners' do
         it_behaves_like 'does not update approvals_required'
-        it_behaves_like 'triggers policy bot comment', :scan_finding, true
+        it_behaves_like 'triggers policy bot comment', true
 
         it 'logs update' do
           expect(::Gitlab::AppJsonLogger)
             .to receive(:info).once.ordered
             .with(
+              workflow: 'approval_policy_evaluation',
               event: 'update_approvals',
               merge_request_id: merge_request.id,
               merge_request_iid: merge_request.iid,
-              message: 'Evaluating MR approval rules from scan result policies',
+              message: 'Evaluating scan_finding rules from approval policies',
               pipeline_ids: [pipeline.id],
               target_pipeline_ids: [target_pipeline.id],
               project_path: project.full_path
@@ -177,6 +200,7 @@ RSpec.describe Security::ScanResultPolicies::UpdateApprovalsService, feature_cat
           expect(::Gitlab::AppJsonLogger)
             .to receive(:info).once.ordered
             .with(
+              workflow: 'approval_policy_evaluation',
               event: 'update_approvals',
               approval_rule_id: report_approver_rule.id,
               approval_rule_name: report_approver_rule.name,
@@ -278,7 +302,7 @@ RSpec.describe Security::ScanResultPolicies::UpdateApprovalsService, feature_cat
         let(:scanners) { %w[container_scanning] }
 
         it_behaves_like 'sets approvals_required to 0'
-        it_behaves_like 'triggers policy bot comment', :scan_finding, false
+        it_behaves_like 'triggers policy bot comment', false
       end
     end
 
@@ -286,7 +310,7 @@ RSpec.describe Security::ScanResultPolicies::UpdateApprovalsService, feature_cat
       let(:vulnerabilities_allowed) { 100 }
 
       it_behaves_like 'sets approvals_required to 0'
-      it_behaves_like 'triggers policy bot comment', :scan_finding, false
+      it_behaves_like 'triggers policy bot comment', false
       it_behaves_like 'merge request without scan result violations'
 
       context 'when there are other scan_finding violations' do
@@ -310,7 +334,7 @@ RSpec.describe Security::ScanResultPolicies::UpdateApprovalsService, feature_cat
             merge_request: merge_request)
         end
 
-        it_behaves_like 'triggers policy bot comment', :scan_finding, true
+        it_behaves_like 'triggers policy bot comment', true
 
         context 'when other violation has not been evaluated yet and has no data' do
           before do
@@ -325,7 +349,7 @@ RSpec.describe Security::ScanResultPolicies::UpdateApprovalsService, feature_cat
     context 'when there are no required approvals' do
       let(:approvals_required) { 0 }
 
-      it_behaves_like 'triggers policy bot comment', :scan_finding, true, requires_approval: false
+      it_behaves_like 'triggers policy bot comment', true
       it_behaves_like 'persists violation details' do
         let(:expected_violations) { { 'newly_detected' => array_including(uuids) } }
       end
@@ -349,20 +373,39 @@ RSpec.describe Security::ScanResultPolicies::UpdateApprovalsService, feature_cat
         merge_request.update!(target_branch: 'non-protected')
       end
 
-      it_behaves_like 'triggers policy bot comment', :scan_finding, false, requires_approval: false
+      it_behaves_like 'triggers policy bot comment', false
     end
 
     context 'when target pipeline is nil' do
-      let_it_be(:merge_request) do
+      let_it_be_with_refind(:merge_request) do
         create(:merge_request, source_project: project, target_project: project,
           source_branch: 'feature', target_branch: 'target-branch')
       end
 
       it_behaves_like 'does not update approvals_required'
-      it_behaves_like 'triggers policy bot comment', :scan_finding, true
+      it_behaves_like 'triggers policy bot comment', true
       it_behaves_like 'persists violation details' do
         let(:expected_violations) { { 'newly_detected' => array_including(uuids) } }
         let(:expected_context) { { 'pipeline_ids' => [pipeline.id], 'target_pipeline_ids' => [] } }
+      end
+
+      context 'when there are no newly detected findings' do
+        let_it_be_with_refind(:pipeline) do
+          create(:ee_ci_pipeline, :with_dependency_scanning_report,
+            project: project,
+            ref: merge_request.source_branch,
+            sha: merge_request.diff_head_sha)
+        end
+
+        before do
+          create(:security_scan, :succeeded,
+            project: project,
+            pipeline: pipeline,
+            scan_type: 'dependency_scanning'
+          )
+        end
+
+        it_behaves_like 'sets approvals_required to 0'
       end
 
       context 'with missing scan' do
@@ -371,7 +414,7 @@ RSpec.describe Security::ScanResultPolicies::UpdateApprovalsService, feature_cat
         end
 
         it_behaves_like 'does not update approvals_required'
-        it_behaves_like 'triggers policy bot comment', :scan_finding, true
+        it_behaves_like 'triggers policy bot comment', true
 
         it 'persists the error in violation data' do
           execute
@@ -431,14 +474,14 @@ RSpec.describe Security::ScanResultPolicies::UpdateApprovalsService, feature_cat
 
       context 'when there are no violated approval rules' do
         it_behaves_like 'sets approvals_required to 0'
-        it_behaves_like 'triggers policy bot comment', :scan_finding, false
+        it_behaves_like 'triggers policy bot comment', false
       end
 
       context 'when there are violated approval rules' do
         let(:existing_uuid) { SecureRandom.uuid }
 
         it_behaves_like 'does not update approvals_required'
-        it_behaves_like 'triggers policy bot comment', :scan_finding, true
+        it_behaves_like 'triggers policy bot comment', true
 
         context 'when no common ancestor pipeline has security reports' do
           before do
@@ -446,7 +489,101 @@ RSpec.describe Security::ScanResultPolicies::UpdateApprovalsService, feature_cat
           end
 
           it_behaves_like 'does not update approvals_required'
-          it_behaves_like 'triggers policy bot comment', :scan_finding, true
+          it_behaves_like 'triggers policy bot comment', true
+        end
+      end
+    end
+
+    context 'when there is no target pipeline with the common ancestor' do
+      let(:vulnerability_states) { %w[new_needs_triage new_dismissed] }
+      let(:vulnerabilities_allowed) { uuids.count - 1 }
+
+      before do
+        target_pipeline.delete
+      end
+
+      context 'with a fallback target branch pipeline' do
+        let_it_be(:latest_target_branch_pipeline) do
+          create(
+            :ee_ci_pipeline,
+            :success,
+            merge_request: merge_request,
+            project: project,
+            ref: merge_request.target_branch,
+            sha: merge_request.diff_base_sha)
+        end
+
+        let_it_be(:diff_start_sha_pipeline_scan) do
+          create(:security_scan, :succeeded, project: project, pipeline: latest_target_branch_pipeline,
+            scan_type: 'dependency_scanning')
+        end
+
+        let!(:diff_start_sha_pipeline_finding) do
+          create(:security_finding, scan: diff_start_sha_pipeline_scan, severity: 'high', scanner: scanner,
+            uuid: existing_uuid)
+        end
+
+        context 'when there are no violated approval rules' do
+          let(:existing_uuid) { uuids.first }
+
+          it_behaves_like 'sets approvals_required to 0'
+          it_behaves_like 'triggers policy bot comment', false
+        end
+
+        context 'when there are violated approval rules' do
+          let(:existing_uuid) { SecureRandom.uuid }
+
+          it_behaves_like 'does not update approvals_required'
+          it_behaves_like 'triggers policy bot comment', true
+        end
+      end
+
+      context 'with a target pipeline matching diff_start_sha' do
+        let_it_be(:diff_start_sha_target_pipeline) do
+          create(
+            :ee_ci_pipeline,
+            :success,
+            :with_sast_report,
+            merge_request: merge_request,
+            project: project,
+            ref: merge_request.target_branch,
+            merge_requests_as_head_pipeline: [merge_request],
+            sha: merge_request.diff_start_sha)
+        end
+
+        # Created to ensure we compare with diff_start_sha and not with a fallback pipeline for the target branch
+        let_it_be(:latest_target_branch_pipeline) do
+          create(
+            :ee_ci_pipeline,
+            :success,
+            merge_request: merge_request,
+            project: project,
+            ref: merge_request.target_branch,
+            sha: merge_request.diff_base_sha)
+        end
+
+        let_it_be(:diff_start_sha_pipeline_scan) do
+          create(:security_scan, :succeeded, project: project, pipeline: diff_start_sha_target_pipeline,
+            scan_type: 'dependency_scanning')
+        end
+
+        let!(:diff_start_sha_pipeline_finding) do
+          create(:security_finding, scan: diff_start_sha_pipeline_scan, severity: 'high', scanner: scanner,
+            uuid: existing_uuid)
+        end
+
+        context 'when there are no violated approval rules' do
+          let(:existing_uuid) { uuids.first }
+
+          it_behaves_like 'sets approvals_required to 0'
+          it_behaves_like 'triggers policy bot comment', false
+        end
+
+        context 'when there are violated approval rules' do
+          let(:existing_uuid) { SecureRandom.uuid }
+
+          it_behaves_like 'does not update approvals_required'
+          it_behaves_like 'triggers policy bot comment', true
         end
       end
     end
@@ -457,7 +594,7 @@ RSpec.describe Security::ScanResultPolicies::UpdateApprovalsService, feature_cat
       it_behaves_like 'new vulnerability_states', %w[new_dismissed new_needs_triage]
 
       it_behaves_like 'does not update approvals_required'
-      it_behaves_like 'triggers policy bot comment', :scan_finding, true
+      it_behaves_like 'triggers policy bot comment', true
 
       it_behaves_like 'persists violation details' do
         let(:expected_violations) { { 'newly_detected' => array_including(uuids) } }
@@ -467,14 +604,14 @@ RSpec.describe Security::ScanResultPolicies::UpdateApprovalsService, feature_cat
         let(:vulnerability_states) { %w[new_dismissed] }
 
         it_behaves_like 'sets approvals_required to 0'
-        it_behaves_like 'triggers policy bot comment', :scan_finding, false
+        it_behaves_like 'triggers policy bot comment', false
       end
 
       context 'when vulnerability_states are new_needs_triage' do
         let(:vulnerability_states) { %w[new_needs_triage] }
 
         it_behaves_like 'does not update approvals_required'
-        it_behaves_like 'triggers policy bot comment', :scan_finding, true
+        it_behaves_like 'triggers policy bot comment', true
       end
 
       context 'when new findings are introduced to previously existing findings and it exceeds the allowed limit' do
@@ -489,10 +626,11 @@ RSpec.describe Security::ScanResultPolicies::UpdateApprovalsService, feature_cat
           expect(::Gitlab::AppJsonLogger)
             .to receive(:info).once.ordered
             .with(
+              workflow: 'approval_policy_evaluation',
               event: 'update_approvals',
               merge_request_id: merge_request.id,
               merge_request_iid: merge_request.iid,
-              message: 'Evaluating MR approval rules from scan result policies',
+              message: 'Evaluating scan_finding rules from approval policies',
               pipeline_ids: [pipeline.id],
               target_pipeline_ids: [target_pipeline.id],
               project_path: project.full_path
@@ -501,6 +639,7 @@ RSpec.describe Security::ScanResultPolicies::UpdateApprovalsService, feature_cat
           expect(::Gitlab::AppJsonLogger)
             .to receive(:info).once.ordered
             .with(
+              workflow: 'approval_policy_evaluation',
               event: 'update_approvals',
               approval_rule_id: report_approver_rule.id,
               approval_rule_name: report_approver_rule.name,
@@ -515,7 +654,7 @@ RSpec.describe Security::ScanResultPolicies::UpdateApprovalsService, feature_cat
         end
 
         it_behaves_like 'does not update approvals_required'
-        it_behaves_like 'triggers policy bot comment', :scan_finding, true
+        it_behaves_like 'triggers policy bot comment', true
 
         it_behaves_like 'persists violation details' do
           let(:expected_violations) do
@@ -644,11 +783,6 @@ RSpec.describe Security::ScanResultPolicies::UpdateApprovalsService, feature_cat
 
     context 'when there are preexisting findings that exceed the allowed limit' do
       context 'when target pipeline is not empty' do
-        let_it_be(:pipeline) { create(:ee_ci_pipeline, :success, project: project, ref: merge_request.source_branch) }
-        let_it_be(:pipeline_scan) do
-          create(:security_scan, :succeeded, pipeline: pipeline, scan_type: 'dependency_scanning')
-        end
-
         let_it_be(:target_pipeline_findings) { create_findings_with_vulnerabilities(target_scan, uuids) }
         let(:vulnerability_states) { %w[detected] }
 
@@ -676,7 +810,7 @@ RSpec.describe Security::ScanResultPolicies::UpdateApprovalsService, feature_cat
           let(:vulnerability_states) { %w[new_needs_triage new_dismissed] }
 
           it_behaves_like 'sets approvals_required to 0'
-          it_behaves_like 'triggers policy bot comment', :scan_finding, false
+          it_behaves_like 'triggers policy bot comment', false
           it_behaves_like 'merge request without scan result violations'
         end
 
@@ -684,7 +818,7 @@ RSpec.describe Security::ScanResultPolicies::UpdateApprovalsService, feature_cat
           let(:vulnerability_states) { [] }
 
           it_behaves_like 'sets approvals_required to 0'
-          it_behaves_like 'triggers policy bot comment', :scan_finding, false
+          it_behaves_like 'triggers policy bot comment', false
           it_behaves_like 'merge request without scan result violations'
         end
 
@@ -700,7 +834,7 @@ RSpec.describe Security::ScanResultPolicies::UpdateApprovalsService, feature_cat
               let(:vulnerability_states) { base_states + states }
 
               it_behaves_like 'does not update approvals_required'
-              it_behaves_like 'triggers policy bot comment', :scan_finding, true
+              it_behaves_like 'triggers policy bot comment', true
               it_behaves_like 'persists violation details' do
                 let(:expected_violations) { { 'previously_existing' => array_including(uuids) } }
               end
@@ -716,7 +850,7 @@ RSpec.describe Security::ScanResultPolicies::UpdateApprovalsService, feature_cat
         end
 
         it_behaves_like 'does not update approvals_required'
-        it_behaves_like 'triggers policy bot comment', :scan_finding, true
+        it_behaves_like 'triggers policy bot comment', true
         it_behaves_like 'persists violation details' do
           let(:expected_violations) { { 'newly_detected' => array_including(uuids) } }
           let(:expected_context) { { 'pipeline_ids' => [pipeline.id], 'target_pipeline_ids' => [] } }
@@ -752,12 +886,6 @@ RSpec.describe Security::ScanResultPolicies::UpdateApprovalsService, feature_cat
         )
       end
 
-      let_it_be(:related_pipeline_findings) do
-        related_uuids.each do |uuid|
-          create(:security_finding, scan: related_pipeline_scan, scanner: scanner, severity: 'high', uuid: uuid)
-        end
-      end
-
       let_it_be(:related_target_scan) do
         create(:security_scan, :succeeded,
           project: project,
@@ -766,34 +894,84 @@ RSpec.describe Security::ScanResultPolicies::UpdateApprovalsService, feature_cat
         )
       end
 
-      before_all do
-        related_uuids.each do |uuid|
-          create(:security_finding, scan: related_target_scan, scanner: scanner, severity: 'high', uuid: uuid)
-
-          vulnerability = create(:vulnerability, project: project)
-          create(:vulnerabilities_finding, project: project, uuid: uuid, vulnerability: vulnerability)
-        end
+      context 'when findings in the main pipeline violate the policy' do
+        it_behaves_like 'does not update approvals_required'
+        it_behaves_like 'triggers policy bot comment', true
       end
 
-      context 'when pipeline cannot store security reports' do
+      context 'when no pipeline can store security reports' do
         before do
           allow(pipeline).to receive(:can_store_security_reports?).and_return(false)
+          allow(service).to receive(:related_pipeline_with_security_reports_exists?).and_return(false)
         end
 
         it_behaves_like 'does not update approvals_required'
+        it_behaves_like 'does not trigger policy bot comment'
+
+        it 'logs a message' do
+          expect(::Gitlab::AppJsonLogger).to receive(:info).with(a_hash_including(
+            workflow: 'approval_policy_evaluation',
+            event: 'update_approvals',
+            message: 'No security reports found for the pipeline'))
+
+          execute
+        end
       end
 
-      context 'when security scan is removed in related pipeline' do
-        let_it_be(:pipeline) do
-          create(:ee_ci_pipeline, :success,
-            project: project,
-            ref: merge_request.source_branch
-          )
+      context 'when findings in the main pipeline do not violate the policy' do
+        let(:severity_levels) { %w[medium] }
+
+        context 'without findings in the related pipelines' do
+          it_behaves_like 'sets approvals_required to 0'
+          it_behaves_like 'triggers policy bot comment', false
+
+          context 'when main pipeline cannot store security reports and a related pipeline can' do
+            before do
+              allow(pipeline).to receive(:can_store_security_reports?).and_return(false)
+              allow(service).to receive(:related_pipeline_with_security_reports_exists?).and_return(true)
+            end
+
+            it_behaves_like 'sets approvals_required to 0'
+            it_behaves_like 'triggers policy bot comment', false
+          end
         end
 
-        it_behaves_like 'does not update approvals_required'
+        context 'with findings in the related pipelines violating the policy' do
+          before_all do
+            related_uuids.each do |uuid|
+              create(:security_finding, scan: related_pipeline_scan, scanner: scanner, severity: 'medium', uuid: uuid)
+              create(:security_finding, scan: related_target_scan, scanner: scanner, severity: 'medium', uuid: uuid)
 
-        it_behaves_like 'triggers policy bot comment', :scan_finding, true
+              vulnerability = create(:vulnerability, project: project)
+              create(:vulnerabilities_finding, project: project, uuid: uuid, vulnerability: vulnerability)
+            end
+          end
+
+          it_behaves_like 'does not update approvals_required'
+          it_behaves_like 'triggers policy bot comment', true
+
+          context 'when main pipeline cannot store security reports and a related pipeline can' do
+            before do
+              allow(pipeline).to receive(:can_store_security_reports?).and_return(false)
+              allow(service).to receive(:related_pipeline_with_security_reports_exists?).and_return(true)
+            end
+
+            it_behaves_like 'does not update approvals_required'
+            it_behaves_like 'triggers policy bot comment', true
+          end
+
+          context 'when security scan is removed in related pipeline' do
+            let_it_be(:pipeline) do
+              create(:ee_ci_pipeline, :success,
+                project: project,
+                ref: merge_request.source_branch
+              )
+            end
+
+            it_behaves_like 'does not update approvals_required'
+            it_behaves_like 'triggers policy bot comment', true
+          end
+        end
       end
     end
 

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Milestone, feature_category: :shared do
+RSpec.describe Milestone, :elastic_helpers, feature_category: :shared do
   describe "Associations" do
     it { is_expected.to have_many(:boards) }
   end
@@ -46,6 +46,101 @@ RSpec.describe Milestone, feature_category: :shared do
 
         milestone.update!(due_date: milestone.due_date + 2.days)
         another_milestone.update!(title: "another milestone")
+      end
+    end
+
+    describe 'elastic_index_dependant_association' do
+      let_it_be(:milestone) { create(:milestone, project: project, issues: project.issues) }
+
+      it 'contains the correct array for elastic_index_dependants' do
+        expect(described_class.elastic_index_dependants).to contain_exactly(
+          {
+            association_name: :issues,
+            on_change: :title,
+            depends_on_finished_migration: :add_work_item_milestone_data
+          },
+          {
+            association_name: :issues,
+            on_change: :due_date,
+            depends_on_finished_migration: :add_extra_fields_to_work_items
+          },
+          {
+            association_name: :issues,
+            on_change: :start_date,
+            depends_on_finished_migration: :add_extra_fields_to_work_items
+          }
+        )
+      end
+
+      shared_examples 'tracks ES changes' do |attribute, value|
+        it "tracks changes to #{attribute} in ES" do
+          expect(ElasticAssociationIndexerWorker)
+            .to receive(:perform_async)
+            .with('Milestone', milestone.id, ['issues'])
+
+          milestone.reload.update!(attribute => value)
+        end
+      end
+
+      shared_examples 'does not track ES changes' do |attribute, value|
+        it "does not track changes to #{attribute} in ES" do
+          expect(ElasticAssociationIndexerWorker).not_to receive(:perform_async)
+
+          milestone.reload.update!(attribute => value)
+        end
+      end
+
+      context 'when ES is enabled' do
+        before do
+          allow(milestone).to receive(:use_elasticsearch?).and_return(true)
+          allow(Gitlab::CurrentSettings).to receive(:elasticsearch_indexing?).and_return(true)
+        end
+
+        context 'when add_work_item_milestone_data migration finished' do
+          before do
+            set_elasticsearch_migration_to(:add_work_item_milestone_data, including: true)
+          end
+
+          include_examples 'tracks ES changes', :title, 'new title'
+          include_examples 'does not track ES changes', :description, 'new description'
+        end
+
+        context 'when add_extra_fields_to_work_items migration finished' do
+          before do
+            set_elasticsearch_migration_to(:add_extra_fields_to_work_items, including: true)
+          end
+
+          include_examples 'tracks ES changes', :start_date, Date.tomorrow
+          include_examples 'tracks ES changes', :due_date, 1.week.from_now
+          include_examples 'does not track ES changes', :description, 'new description'
+        end
+      end
+
+      context 'when ES is not enabled' do
+        before do
+          allow(milestone).to receive(:use_elasticsearch?).and_return(false)
+        end
+
+        include_examples 'does not track ES changes', :title, 'new title'
+        include_examples 'does not track ES changes', :start_date, Date.tomorrow
+        include_examples 'does not track ES changes', :due_date, 1.week.from_now
+      end
+
+      context 'when add_work_item_milestone_data migration has not finished' do
+        before do
+          set_elasticsearch_migration_to(:add_work_item_milestone_data, including: false)
+        end
+
+        include_examples 'does not track ES changes', :title, 'new title'
+      end
+
+      context 'when add_extra_fields_to_work_items migration has not finished' do
+        before do
+          set_elasticsearch_migration_to(:add_extra_fields_to_work_items, including: false)
+        end
+
+        include_examples 'does not track ES changes', :start_date, Date.tomorrow
+        include_examples 'does not track ES changes', :due_date, 1.week.from_now
       end
     end
   end

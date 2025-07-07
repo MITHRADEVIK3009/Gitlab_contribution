@@ -4,6 +4,8 @@ module Security
   class PipelineExecutionProjectSchedule < ApplicationRecord
     include EachBatch
 
+    MAX_TIME_WINDOW = 1.month.freeze
+
     before_create :set_next_run_at
 
     self.table_name = 'security_pipeline_execution_project_schedules'
@@ -11,28 +13,20 @@ module Security
     belongs_to :project
     belongs_to :security_policy, class_name: 'Security::Policy'
 
-    validates :security_policy, uniqueness: { scope: :project_id }
-    validates :security_policy, :project, presence: true
+    validates :security_policy, :project, :cron, :cron_timezone, :time_window_seconds, presence: true
+    validates :cron, cron: true
+    validates :cron_timezone, cron_timezone: true
+    validates :time_window_seconds,
+      numericality: { greater_than_or_equal_to: 10.minutes.to_i, less_than_or_equal_to: MAX_TIME_WINDOW.to_i,
+                      only_integer: true }
+
     validate :security_policy_is_pipeline_execution_schedule_policy
 
     scope :for_project, ->(project) { where(project: project) }
     scope :runnable_schedules, -> { where(next_run_at: ...Time.zone.now) }
     scope :ordered_by_next_run_at, -> { order(:next_run_at, :id) }
     scope :including_security_policy_and_project, -> { includes(:security_policy, :project) }
-
-    def cron_timezone
-      # ActiveSupport::TimeZone.new will return nil if timezone is invalid
-      # https://github.com/rails/rails/blob/dd8f7185faeca6ee968a6e9367f6d8601a83b8db/activesupport/lib/active_support/values/time_zone.rb#L309-L312
-
-      ActiveSupport::TimeZone.new(timezone)&.name || Time.zone.name
-    rescue ArgumentError
-      # In case self.timezone is nil
-      Time.zone.name
-    end
-
-    def cron
-      security_policy.content.dig('schedule', 'cadence')
-    end
+    scope :for_policy, ->(policy) { where(security_policy: policy) }
 
     def schedule_next_run!
       set_next_run_at
@@ -43,7 +37,36 @@ module Security
       security_policy.content["content"]
     end
 
+    def next_run_in
+      time_now = Time.zone.now
+
+      (calculate_next_run_at(time_now) - time_now).to_i
+    end
+
+    def snoozed?
+      return false unless snoozed_until
+
+      snoozed_until.future?
+    end
+
+    def branches
+      return [project.default_branch_or_main] if branches_content.nil?
+
+      branches_content
+    end
+
     private
+
+    def branches_content
+      # Using the first schedule because we only support one schedule per policy right now.
+      # We might want to support multiple schedules in the future, which would require
+      # changes to this code.
+      schedule_content = security_policy.content['schedules']&.first
+
+      return unless schedule_content['branches'].present?
+
+      schedule_content['branches'].uniq
+    end
 
     def timezone
       security_policy.content.dig('schedule', 'timezone')

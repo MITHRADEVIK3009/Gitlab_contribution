@@ -32,12 +32,12 @@ export default {
       type: String,
       required: true,
     },
-    groupCounts: {
+    membershipCounts: {
       type: Object,
       required: false,
       default: () => ({}),
     },
-    groupCountsLoading: {
+    membershipCountsLoading: {
       type: Boolean,
       required: false,
       default: false,
@@ -78,42 +78,57 @@ export default {
           key: FIELD_NAME,
           label: __('Name'),
           thClass: this.columnWidths[FIELD_NAME],
+          tdClass: '!gl-align-middle',
           isRowHeader: true,
         },
         {
           key: FIELD_ORGANIZATION_ROLE,
           label: s__('Organization|Organization role'),
           thClass: this.columnWidths[FIELD_ORGANIZATION_ROLE],
+          tdClass: '!gl-align-middle',
         },
         {
           key: FIELD_PROJECTS_COUNT,
           label: __('Projects'),
           thClass: this.columnWidths[FIELD_PROJECTS_COUNT],
+          tdClass: '!gl-align-middle',
         },
         {
           key: FIELD_GROUP_COUNT,
           label: __('Groups'),
           thClass: this.columnWidths[FIELD_GROUP_COUNT],
+          tdClass: '!gl-align-middle',
         },
         {
           key: FIELD_CREATED_AT,
           label: __('Created on'),
           thClass: this.columnWidths[FIELD_CREATED_AT],
+          tdClass: '!gl-align-middle',
         },
         {
           key: FIELD_LAST_ACTIVITY_ON,
           label: __('Last activity'),
           thClass: this.columnWidths[FIELD_LAST_ACTIVITY_ON],
+          tdClass: '!gl-align-middle',
         },
         {
           key: FIELD_SETTINGS,
           label: '',
           thClass: this.columnWidths[FIELD_SETTINGS],
+          tdClass: '!gl-align-middle',
         },
       ];
     },
     fields() {
       return this.availableFields.filter((field) => this.fieldsToRender.includes(field.key));
+    },
+  },
+  methods: {
+    groupCount(id) {
+      return this.membershipCounts[id]?.groupCount || 0;
+    },
+    projectCount(id) {
+      return this.membershipCounts[id]?.projectCount || 0;
     },
   },
   NO_USERS_SVG,
@@ -146,14 +161,15 @@ export default {
 
     <template #cell(groupCount)="{ item: { id } }">
       <div :data-testid="`user-group-count-${id}`">
-        <gl-skeleton-loader v-if="groupCountsLoading" :width="40" :lines="1" />
-        <span v-else>{{ groupCounts[id] || 0 }}</span>
+        <gl-skeleton-loader v-if="membershipCountsLoading" :width="40" :lines="1" />
+        <span v-else>{{ groupCount(id) }}</span>
       </div>
     </template>
 
-    <template #cell(projectsCount)="{ item: { id, projectsCount } }">
+    <template #cell(projectsCount)="{ item: { id } }">
       <div :data-testid="`user-project-count-${id}`">
-        {{ projectsCount || 0 }}
+        <gl-skeleton-loader v-if="membershipCountsLoading" :width="40" :lines="1" />
+        <span v-else>{{ projectCount(id) }}</span>
       </div>
     </template>
 

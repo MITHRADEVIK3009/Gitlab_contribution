@@ -5,21 +5,27 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 title: Downstream pipelines
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 A downstream pipeline is any GitLab CI/CD pipeline triggered by another pipeline.
 Downstream pipelines run independently and concurrently to the upstream pipeline
 that triggered them.
 
 - A [parent-child pipeline](downstream_pipelines.md#parent-child-pipelines) is a downstream pipeline
-  triggered in the *same* project as the first pipeline.
+  triggered in the same project as the first pipeline.
 - A [multi-project pipeline](#multi-project-pipelines) is a downstream pipeline triggered
-  in a *different* project than the first pipeline.
+  in a different project than the first pipeline.
 
 You can sometimes use parent-child pipelines and multi-project pipelines for similar purposes,
 but there are [key differences](pipeline_architectures.md).
+
+A pipeline hierarchy can contain up to 1000 downstream pipelines by default.
+For more information about this limit and how to change it, see [Limit pipeline hierarchy size](../../administration/instance_limits.md#limit-pipeline-hierarchy-size).
 
 ## Parent-child pipelines
 
@@ -82,9 +88,9 @@ to create a job that triggers a downstream pipeline. This job is called a trigge
 
 For example:
 
-::Tabs
+{{< tabs >}}
 
-:::TabTitle Parent-child pipeline
+{{< tab title="Parent-child pipeline" >}}
 
 ```yaml
 trigger_job:
@@ -93,7 +99,9 @@ trigger_job:
       - local: path/to/child-pipeline.yml
 ```
 
-:::TabTitle Multi-project pipeline
+{{< /tab >}}
+
+{{< tab title="Multi-project pipeline" >}}
 
 ```yaml
 trigger_job:
@@ -101,7 +109,9 @@ trigger_job:
     project: project-group/my-downstream-project
 ```
 
-::EndTabs
+{{< /tab >}}
+
+{{< /tabs >}}
 
 After the trigger job starts, the initial status of the job is `pending` while GitLab
 attempts to create the downstream pipeline. The trigger job shows `passed` if the
@@ -178,7 +188,7 @@ You can trigger a child pipeline from a YAML file generated in a job, instead of
 static file saved in your project. This technique can be very powerful for generating pipelines
 targeting content that changed or to build a matrix of targets and architectures.
 
-The artifact containing the generated YAML file must not be [larger than 5 MB](https://gitlab.com/gitlab-org/gitlab/-/issues/249140).
+The artifact containing the generated YAML file must be within [instance limits](../../administration/instance_limits.md#maximum-size-of-the-ci-artifacts-archive).
 
 <i class="fa fa-youtube-play youtube" aria-hidden="true"></i>
 For an overview, see [Create child pipelines using dynamically generated configurations](https://youtu.be/nMdfus2JWHM).
@@ -223,7 +233,7 @@ with the CI/CD configuration in that file.
 The artifact path is parsed by GitLab, not the runner, so the path must match the
 syntax for the OS running GitLab. If GitLab is running on Linux but using a Windows
 runner for testing, the path separator for the trigger job is `/`. Other CI/CD
-configuration for jobs that use the Windows runner, like scripts, use <code>&#92;</code>.
+configuration for jobs that use the Windows runner, like scripts, use ` \ `.
 
 You cannot use CI/CD variables in an `include` section in a dynamic child pipeline's configuration.
 [Issue 378717](https://gitlab.com/gitlab-org/gitlab/-/issues/378717) proposes fixing
@@ -263,7 +273,7 @@ For example, using `rules`:
 In child pipelines, `$CI_PIPELINE_SOURCE` always has a value of `parent_pipeline`, so:
 
 - You can use `if: $CI_PIPELINE_SOURCE == "parent_pipeline"` to ensure child pipeline jobs always run.
-- You _can't_ use `if: $CI_PIPELINE_SOURCE == "merge_request_event"` to configure child pipeline
+- You can't use `if: $CI_PIPELINE_SOURCE == "merge_request_event"` to configure child pipeline
   jobs to run for merge request pipelines. Instead, use `if: $CI_MERGE_REQUEST_ID`
   to set child pipeline jobs to run only when the parent pipeline is a merge request pipeline. The parent pipeline's
   [`CI_MERGE_REQUEST_*` predefined variables](../variables/predefined_variables.md#predefined-variables-for-merge-request-pipelines)
@@ -287,7 +297,7 @@ Use:
 - The `project` keyword to specify the full path to the downstream project.
   In [GitLab 15.3 and later](https://gitlab.com/gitlab-org/gitlab/-/issues/367660),
   you can use [variable expansion](../variables/where_variables_can_be_used.md#gitlab-ciyml-file).
-- The `branch` keyword to specify the name of a branch or [tag](../../user/project/repository/tags/index.md)
+- The `branch` keyword to specify the name of a branch or [tag](../../user/project/repository/tags/_index.md)
   in the project specified by `project`. You can use variable expansion.
 
 ## Trigger a multi-project pipeline by using the API
@@ -316,37 +326,49 @@ In the [pipeline details page](_index.md#pipeline-details), downstream pipelines
 as a list of cards on the right of the graph. From this view, you can:
 
 - Select a trigger job to see the triggered downstream pipeline's jobs.
-- Select **Expand jobs** **{chevron-lg-right}** on a pipeline card to expand the view
+- Select **Expand jobs** {{< icon name="chevron-lg-right" >}} on a pipeline card to expand the view
   with the downstream pipeline's jobs. You can view one downstream pipeline at a time.
 - Hover over a pipeline card to have the job that triggered the downstream pipeline highlighted.
 
 ### Retry failed and canceled jobs in a downstream pipeline
 
-> - Retry from graph view [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/354974) in GitLab 15.0 [with a flag](../../administration/feature_flags.md) named `downstream_retry_action`. Disabled by default.
-> - Retry from graph view [generally available and feature flag removed](https://gitlab.com/gitlab-org/gitlab/-/issues/357406) in GitLab 15.1.
+{{< history >}}
 
-To retry failed and canceled jobs, select **Retry** (**{retry}**):
+- Retry from graph view [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/354974) in GitLab 15.0 [with a flag](../../administration/feature_flags/_index.md) named `downstream_retry_action`. Disabled by default.
+- Retry from graph view [generally available and feature flag removed](https://gitlab.com/gitlab-org/gitlab/-/issues/357406) in GitLab 15.1.
+
+{{< /history >}}
+
+To retry failed and canceled jobs, select **Retry** ({{< icon name="retry" >}}):
 
 - From the downstream pipeline's details page.
 - On the pipeline's card in the pipeline graph view.
 
 ### Recreate a downstream pipeline
 
-> - Retry trigger job from graph view [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/367547) in GitLab 15.10 [with a flag](../../administration/feature_flags.md) named `ci_recreate_downstream_pipeline`. Disabled by default.
-> - [Generally available](https://gitlab.com/groups/gitlab-org/-/epics/6947) in GitLab 15.11. Feature flag `ci_recreate_downstream_pipeline` removed.
+{{< history >}}
+
+- Retry trigger job from graph view [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/367547) in GitLab 15.10 [with a flag](../../administration/feature_flags/_index.md) named `ci_recreate_downstream_pipeline`. Disabled by default.
+- [Generally available](https://gitlab.com/groups/gitlab-org/-/epics/6947) in GitLab 15.11. Feature flag `ci_recreate_downstream_pipeline` removed.
+
+{{< /history >}}
 
 You can recreate a downstream pipeline by retrying its corresponding trigger job. The newly created downstream pipeline replaces the current downstream pipeline in the pipeline graph.
 
 To recreate a downstream pipeline:
 
-- Select **Run again** (**{retry}**) on the trigger job's card in the pipeline graph view.
+- Select **Run again** ({{< icon name="retry" >}}) on the trigger job's card in the pipeline graph view.
 
 ### Cancel a downstream pipeline
 
-> - Retry from graph view [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/354974) in GitLab 15.0 [with a flag](../../administration/feature_flags.md) named `downstream_retry_action`. Disabled by default.
-> - Retry from graph view [generally available and feature flag removed](https://gitlab.com/gitlab-org/gitlab/-/issues/357406) in GitLab 15.1.
+{{< history >}}
 
-To cancel a downstream pipeline that is still running, select **Cancel** (**{cancel}**):
+- Retry from graph view [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/354974) in GitLab 15.0 [with a flag](../../administration/feature_flags/_index.md) named `downstream_retry_action`. Disabled by default.
+- Retry from graph view [generally available and feature flag removed](https://gitlab.com/gitlab-org/gitlab/-/issues/357406) in GitLab 15.1.
+
+{{< /history >}}
+
+To cancel a downstream pipeline that is still running, select **Cancel** ({{< icon name="cancel" >}}):
 
 - From the downstream pipeline's details page.
 - On the pipeline's card in the pipeline graph view.
@@ -408,9 +430,9 @@ In this example:
 You can mirror the status of the downstream pipeline in the trigger job
 by using [`strategy: depend`](../yaml/_index.md#triggerstrategy):
 
-::Tabs
+{{< tabs >}}
 
-:::TabTitle Parent-child pipeline
+{{< tab title="Parent-child pipeline" >}}
 
 ```yaml
 trigger_job:
@@ -420,7 +442,9 @@ trigger_job:
     strategy: depend
 ```
 
-:::TabTitle Multi-project pipeline
+{{< /tab >}}
+
+{{< tab title="Multi-project pipeline" >}}
 
 ```yaml
 trigger_job:
@@ -429,11 +453,17 @@ trigger_job:
     strategy: depend
 ```
 
-::EndTabs
+{{< /tab >}}
+
+{{< /tabs >}}
 
 ### View multi-project pipelines in pipeline graphs
 
-> - [Moved](https://gitlab.com/gitlab-org/gitlab/-/issues/422282) from GitLab Premium to GitLab Free in 16.8.
+{{< history >}}
+
+- [Moved](https://gitlab.com/gitlab-org/gitlab/-/issues/422282) from GitLab Premium to GitLab Free in 16.8.
+
+{{< /history >}}
 
 After you trigger a multi-project pipeline, the downstream pipeline displays
 to the right of the [pipeline graph](_index.md#view-pipelines).
@@ -443,13 +473,16 @@ displays to the right of the mini graph.
 
 ## Fetch artifacts from an upstream pipeline
 
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
 
-::Tabs
+- Tier: Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
 
-:::TabTitle Parent-child pipeline
+{{< /details >}}
+
+{{< tabs >}}
+
+{{< tab title="Parent-child pipeline" >}}
 
 Use [`needs:pipeline:job`](../yaml/_index.md#needspipelinejob) to fetch artifacts from an
 upstream pipeline:
@@ -489,7 +522,9 @@ upstream pipeline:
 
    Set `job` to the job in the upstream pipeline that created the artifacts.
 
-:::TabTitle Multi-project pipeline
+{{< /tab >}}
+
+{{< tab title="Multi-project pipeline" >}}
 
 Use [`needs:project`](../yaml/_index.md#needsproject) to fetch artifacts from an
 upstream pipeline:
@@ -532,7 +567,9 @@ upstream pipeline:
    - `ref` to the branch.
    - `artifacts` to `true`.
 
-::EndTabs
+{{< /tab >}}
+
+{{< /tabs >}}
 
 ### Fetch artifacts from an upstream merge request pipeline
 
@@ -590,6 +627,59 @@ pass `CI_MERGE_REQUEST_REF_PATH` to the downstream pipeline using [variable inhe
 You can use this method to fetch artifacts from upstream merge request pipelines,
 but not from [merged results pipelines](merged_results_pipelines.md).
 
+## Pass inputs to a downstream pipeline
+
+You can use the [`inputs`](../yaml/inputs.md) keyword to pass input values to downstream pipelines.
+Inputs provide advantages over variables including type checking, validation through options,
+descriptions, and default values.
+
+First, define input parameters in the target configuration file using `spec:inputs`:
+
+```yaml
+# Target pipeline configuration
+spec:
+  inputs:
+    environment:
+      description: "Deployment environment"
+      options: [staging, production]
+    version:
+      type: string
+      description: "Application version"
+```
+
+Then provide values when triggering the pipeline:
+
+{{< tabs >}}
+
+{{< tab title="Parent-child pipeline" >}}
+
+```yaml
+staging:
+  trigger:
+    include:
+      - local: path/to/child-pipeline.yml
+        inputs:
+          environment: staging
+          version: "1.0.0"
+```
+
+{{< /tab >}}
+
+{{< tab title="Multi-project pipeline" >}}
+
+```yaml
+staging:
+  trigger:
+    project: my-group/my-deployment-project
+    inputs:
+      environment: staging
+      version: "1.0.0"
+```
+
+{{< /tab >}}
+
+{{< /tabs >}}
+
 ## Pass CI/CD variables to a downstream pipeline
 
 You can pass [CI/CD variables](../variables/_index.md) to a downstream pipeline with
@@ -597,14 +687,16 @@ a few different methods, based on where the variable is created or defined.
 
 ### Pass YAML-defined CI/CD variables
 
+_Note: Inputs are recommended for pipeline configuration instead of variables as they offer improved security and flexibility._
+
 You can use the `variables` keyword to pass CI/CD variables to a downstream pipeline.
-These variables are "trigger variables" for [variable precedence](../variables/_index.md#cicd-variable-precedence).
+These variables are pipeline variables for [variable precedence](../variables/_index.md#cicd-variable-precedence).
 
 For example:
 
-::Tabs
+{{< tabs >}}
 
-:::TabTitle Parent-child pipeline
+{{< tab title="Parent-child pipeline" >}}
 
 ```yaml
 variables:
@@ -619,7 +711,9 @@ staging:
       - local: path/to/child-pipeline.yml
 ```
 
-:::TabTitle Multi-project pipeline
+{{< /tab >}}
+
+{{< tab title="Multi-project pipeline" >}}
 
 ```yaml
 variables:
@@ -632,7 +726,9 @@ staging:
   trigger: my-group/my-deployment-project
 ```
 
-::EndTabs
+{{< /tab >}}
+
+{{< /tabs >}}
 
 The `ENVIRONMENT` variable is available in every job defined in the downstream pipeline.
 
@@ -642,13 +738,14 @@ all jobs in a pipeline, including trigger jobs, inherit [default `variables`](..
 #### Prevent default variables from being passed
 
 You can stop default CI/CD variables from reaching the downstream pipeline with
-[`inherit:variables:false`](../yaml/_index.md#inheritvariables).
+[`inherit:variables`](../yaml/_index.md#inheritvariables). You can list specific variables to inherit,
+or block all default variables.
 
 For example:
 
-::Tabs
+{{< tabs >}}
 
-:::TabTitle Parent-child pipeline
+{{< tab title="Parent-child pipeline" >}}
 
 ```yaml
 variables:
@@ -664,7 +761,9 @@ trigger-job:
       - local: path/to/child-pipeline.yml
 ```
 
-:::TabTitle Multi-project pipeline
+{{< /tab >}}
+
+{{< tab title="Multi-project pipeline" >}}
 
 ```yaml
 variables:
@@ -678,7 +777,9 @@ trigger-job:
   trigger: my-group/my-project
 ```
 
-::EndTabs
+{{< /tab >}}
+
+{{< /tabs >}}
 
 The `DEFAULT_VAR` variable is not available in the triggered pipeline, but `JOB_VAR`
 is available.
@@ -689,9 +790,9 @@ To pass information about the upstream pipeline using [predefined CI/CD variable
 use interpolation. Save the predefined variable as a new job variable in the trigger
 job, which is passed to the downstream pipeline. For example:
 
-::Tabs
+{{< tabs >}}
 
-:::TabTitle Parent-child pipeline
+{{< tab title="Parent-child pipeline" >}}
 
 ```yaml
 trigger-job:
@@ -702,7 +803,9 @@ trigger-job:
       - local: path/to/child-pipeline.yml
 ```
 
-:::TabTitle Multi-project pipeline
+{{< /tab >}}
+
+{{< tab title="Multi-project pipeline" >}}
 
 ```yaml
 trigger-job:
@@ -711,7 +814,9 @@ trigger-job:
   trigger: my-group/my-project
 ```
 
-::EndTabs
+{{< /tab >}}
+
+{{< /tabs >}}
 
 The `UPSTREAM_BRANCH` variable, which contains the value of the upstream pipeline's `$CI_COMMIT_REF_NAME`
 predefined CI/CD variable, is available in the downstream pipeline.
@@ -729,11 +834,14 @@ the ones defined in the upstream project take precedence.
 
 ### Pass dotenv variables created in a job
 
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
 
-You can pass variables to a downstream pipeline with [`dotenv` variable inheritance](../variables/_index.md#pass-an-environment-variable-to-another-job).
+- Tier: Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
+
+You can pass variables to a downstream pipeline with [`dotenv` variable inheritance](../variables/job_scripts.md#pass-an-environment-variable-to-another-job).
 
 For example, in a [multi-project pipeline](#multi-project-pipelines):
 
@@ -779,7 +887,11 @@ are considered trigger variables, which have the [highest precedence](../variabl
 
 ## Downstream pipelines for deployments
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/369061) in GitLab 16.4.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/369061) in GitLab 16.4.
+
+{{< /history >}}
 
 You can use the [`environment`](../yaml/_index.md#environment) keyword with [`trigger`](../yaml/_index.md#trigger).
 You might want to use `environment` from a trigger job if your deployment and application projects are separately managed.

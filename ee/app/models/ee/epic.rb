@@ -3,6 +3,7 @@
 module EE
   module Epic
     extend ActiveSupport::Concern
+    extend ::Gitlab::Utils::Override
 
     prepended do
       include AtomicInternalId
@@ -23,7 +24,7 @@ module EE
       include EachBatch
       include ::Exportable
       include Epics::MetadataCacheUpdate
-      include ::Search::Elastic::EpicsSearch
+      include ::Elastic::ApplicationVersionedSearch
       include Elastic::UpdateAssociatedEpicsOnDateChange
 
       # we'd need to make sure these override the existing associations so we prepend this.
@@ -37,7 +38,7 @@ module EE
       validates :color, color: true, presence: true
 
       belongs_to :closed_by, class_name: 'User'
-      belongs_to :work_item_parent_link, class_name: 'WorkItems::ParentLink', inverse_of: :epic, optional: true
+      belongs_to :work_item_parent_link, class_name: 'WorkItems::ParentLink', inverse_of: :epic
 
       state_machine :state_id, initial: :opened, initialize: false do
         event :close do
@@ -99,9 +100,12 @@ module EE
 
       validates :work_item, presence: true
 
+      validates :work_item_parent_link, presence: true, on: :create, if: -> { parent.present? }
+      validate :validate_same_work_item_parent_link, on: :create, if: -> { parent.present? }
+
       alias_attribute :parent_ids, :parent_id
       alias_attribute :issuing_parent_id, :group_id
-      alias_attribute :issue, :work_item
+      alias_method :issue, :work_item
       alias_method :issuing_parent, :group
       alias_method :namespace, :group
 
@@ -118,10 +122,10 @@ module EE
 
       scope :with_web_entity_associations, -> { preload(:author, group: [:ip_restrictions, :route]) }
       scope :with_api_entity_associations, -> do
-        preload(:author, :sync_object, { work_item: :dates_source }, :labels, :parent, group: [:saml_provider, :route])
+        preload(:author, :sync_object, :labels, :parent, group: [:saml_provider, :route])
       end
       scope :preload_for_indexing, -> do
-        includes(:author, :sync_object, { work_item: :dates_source }, :group, :start_date_sourcing_epic, :due_date_sourcing_epic,
+        includes(:author, :sync_object, :group, :start_date_sourcing_epic, :due_date_sourcing_epic,
           :start_date_sourcing_milestone, :due_date_sourcing_milestone)
       end
       scope :preload_group_and_routables, -> { preload(group: [:route, :ip_restrictions, :saml_provider]) }
@@ -558,8 +562,31 @@ module EE
       validate_parent_epic
     end
 
+    def validate_same_work_item_parent_link
+      return unless parent_id
+      return unless work_item_parent_link
+
+      return if work_item_parent_link.work_item_parent_id == parent.issue_id
+
+      ::Gitlab::EpicWorkItemSync::Logger.error(
+        message: 'Work item epic parent mismatch',
+        work_item_parent_link_id: work_item_parent_link.id,
+        epic_parent_id: parent.id
+      )
+      errors.add :parent, _("Epic and its work item parent must be the same")
+    end
+
     def use_elasticsearch?
       group.use_elasticsearch?
+    end
+
+    def es_parent
+      "group_#{group.root_ancestor.id}"
+    end
+
+    override :elastic_reference
+    def elastic_reference
+      ::Search::Elastic::References::WorkItem.new(issue_id, es_parent).serialize
     end
 
     def issues_readable_by(current_user, preload: nil)

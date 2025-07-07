@@ -6,12 +6,75 @@ RSpec.describe Projects::PipelinesController do
   let_it_be(:user) { create(:user) }
   let_it_be(:project) { create(:project, :repository) }
   let_it_be(:pipeline) { create(:ci_pipeline, project: project, ref: 'master', sha: project.commit.id) }
-  let_it_be(:mit) { create(:software_license, :mit) }
+  let_it_be(:mit_spdx_identifier) { 'MIT' }
 
   before do
     project.add_developer(user)
 
     sign_in(user)
+  end
+
+  describe 'frontend abilities', feature_category: :vulnerability_management do
+    context 'when accessing show action' do
+      subject(:request) do
+        get :show, params: { namespace_id: project.namespace, project_id: project, id: pipeline }
+      end
+
+      it 'pushes the resolve_vulnerability_with_ai ability to the frontend' do
+        expect(controller).to receive(:push_frontend_ability).with(
+          ability: :resolve_vulnerability_with_ai,
+          resource: project,
+          user: user
+        )
+
+        request
+      end
+
+      context 'when pipeline_security_ai_vr feature flag is disabled' do
+        before do
+          stub_feature_flags(pipeline_security_ai_vr: false)
+        end
+
+        it 'does not push the resolve_vulnerability_with_ai ability to the frontend' do
+          expect(controller).not_to receive(:push_frontend_ability)
+
+          request
+        end
+      end
+    end
+
+    context 'when accessing security action' do
+      subject(:request) do
+        get :security, params: { namespace_id: project.namespace, project_id: project, id: pipeline }
+      end
+
+      before do
+        create(:ee_ci_build, :sast, pipeline: pipeline)
+        stub_licensed_features(sast: true, security_dashboard: true)
+      end
+
+      it 'pushes the resolve_vulnerability_with_ai ability to the frontend' do
+        expect(controller).to receive(:push_frontend_ability).with(
+          ability: :resolve_vulnerability_with_ai,
+          resource: project,
+          user: user
+        )
+
+        request
+      end
+
+      context 'when pipeline_security_ai_vr feature flag is disabled' do
+        before do
+          stub_feature_flags(pipeline_security_ai_vr: false)
+        end
+
+        it 'does not push the resolve_vulnerability_with_ai ability to the frontend' do
+          expect(controller).not_to receive(:push_frontend_ability)
+
+          request
+        end
+      end
+    end
   end
 
   describe 'GET security', feature_category: :vulnerability_management do
@@ -34,7 +97,7 @@ RSpec.describe Projects::PipelinesController do
           expect(response).to render_template :show
         end
 
-        it_behaves_like 'tracks govern usage event', 'users_visiting_pipeline_security'
+        it_behaves_like 'tracks govern usage event', 'pipeline_security'
       end
 
       context 'with feature disabled' do
@@ -44,7 +107,7 @@ RSpec.describe Projects::PipelinesController do
           expect(response).to redirect_to(pipeline_path(pipeline))
         end
 
-        it_behaves_like "doesn't track govern usage event", 'users_visiting_pipeline_security'
+        it_behaves_like "doesn't track govern usage event", 'pipeline_security'
       end
     end
 
@@ -87,7 +150,7 @@ RSpec.describe Projects::PipelinesController do
   describe 'GET licenses', feature_category: :software_composition_analysis do
     let(:licenses_with_html) { get :licenses, format: :html, params: { namespace_id: project.namespace, project_id: project, id: pipeline } }
     let(:licenses_with_json) { get :licenses, format: :json, params: { namespace_id: project.namespace, project_id: project, id: pipeline } }
-    let!(:software_license_policy) { create(:software_license_policy, software_license: mit, project: project) }
+    let!(:software_license_policy) { create(:software_license_policy, :with_mit_license, project: project) }
 
     let(:payload) { Gitlab::Json.parse(licenses_with_json.body) }
 
@@ -98,7 +161,7 @@ RSpec.describe Projects::PipelinesController do
       context 'with feature enabled' do
         before do
           stub_licensed_features(license_scanning: true)
-          create(:pm_package, name: "esutils", purl_type: "npm",
+          create(:pm_package, name: "esutils", purl_type: "npm", default_license_names: ['OLDAP-1.1'],
             other_licenses: [{ license_names: ["BSD-2-Clause"], versions: ["2.0.3"] }])
           create(:pm_package, name: "github.com/astaxie/beego", purl_type: "golang",
             other_licenses: [{ license_names: ["Apache-2.0"], versions: ["v1.10.0"] }])
@@ -127,7 +190,7 @@ RSpec.describe Projects::PipelinesController do
 
           it 'returns MIT license allowed status' do
             payload_mit = payload.find { |l| l['name'] == 'MIT License' }
-            expect(payload_mit['count']).to eq(scanner.report.licenses.find { |x| x.name == 'MIT' }.count)
+            expect(payload_mit['count']).to eq(scanner.report.licenses.find { |x| x.name == 'MIT License' }.count)
             expect(payload_mit['url']).to eq("https://spdx.org/licenses/MIT.html")
             expect(payload_mit['classification']['approval_status']).to eq('allowed')
           end
@@ -139,10 +202,10 @@ RSpec.describe Projects::PipelinesController do
           end
 
           it 'returns the JSON license data sorted by license name' do
-            expect(payload.pluck('name')).to eq([
-              'Apache 2.0 License',
-              'BSD-2-Clause',
-              'Default License 2.1',
+            expect(payload.pluck('name')).to match_array([
+              'Apache License 2.0',
+              'BSD 2-Clause "Simplified" License',
+              'Open LDAP Public License v1.1',
               'MIT License',
               'unknown'
             ])
@@ -215,7 +278,7 @@ RSpec.describe Projects::PipelinesController do
 
   describe 'GET license_count', :use_clean_rails_memory_store_caching, feature_category: :software_composition_analysis do
     let(:license_count_request) { get :license_count, format: :json, params: { namespace_id: project.namespace, project_id: project, id: pipeline } }
-    let!(:software_license_policy) { create(:software_license_policy, software_license: mit, project: project) }
+    let!(:software_license_policy) { create(:software_license_policy, :with_mit_license, project: project) }
     let(:cache_key) { ['license_count', project.cache_key_with_version, pipeline.cache_key_with_version] }
 
     context 'with a cyclonedx report' do

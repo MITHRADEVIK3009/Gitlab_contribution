@@ -6,21 +6,12 @@ module Search
       include EachBatch
 
       HUMAN_STATES = {
-        "initial" => "starting",
-        "indexing_paused" => "in progress",
-        "reindexing" => "reindexing",
-        "success" => "successfully indexed",
-        "failure" => "indexing failed",
-        "original_index_deleted" => "original index deleted"
-      }.freeze
-
-      HUMAN_STATE_COLORS = {
-        "initial" => "tip",
-        "indexing_paused" => "info",
-        "reindexing" => "info",
-        "success" => "success",
-        "failure" => "danger",
-        "original_index_deleted" => "info"
+        "initial" => { message: "starting", color: "tip" },
+        "indexing_paused" => { message: "in progress", color: "info" },
+        "reindexing" => { message: "reindexing", color: "info" },
+        "success" => { message: "successfully indexed", color: "success" },
+        "failure" => { message: "indexing failed", color: "danger" },
+        "original_index_deleted" => { message: "original index deleted", color: "info" }
       }.freeze
 
       self.table_name = 'elastic_reindexing_tasks'
@@ -34,7 +25,7 @@ module Search
       has_many :subtasks, class_name: 'Search::Elastic::ReindexingSubtask',
         foreign_key: :elastic_reindexing_task_id, inverse_of: :elastic_reindexing_task
 
-      enum state: {
+      enum :state, {
         initial: 0,
         indexing_paused: 1,
         reindexing: 2,
@@ -43,7 +34,9 @@ module Search
         original_index_deleted: 12
       }
 
-      scope :old_indices_scheduled_for_deletion, -> { where(state: :success).where.not(delete_original_index_at: nil) }
+      scope :old_indices_scheduled_for_deletion, -> do
+        where(state: %i[success failure]).where.not(delete_original_index_at: nil)
+      end
       scope :old_indices_to_be_deleted, -> do
         old_indices_scheduled_for_deletion.where('delete_original_index_at < NOW()')
       end

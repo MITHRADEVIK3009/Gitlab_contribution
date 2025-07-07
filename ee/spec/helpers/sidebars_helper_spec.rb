@@ -3,7 +3,6 @@
 require 'spec_helper'
 
 RSpec.describe ::SidebarsHelper, feature_category: :navigation do
-  using RSpec::Parameterized::TableSyntax
   include Devise::Test::ControllerHelpers
 
   describe '#super_sidebar_context' do
@@ -95,7 +94,7 @@ RSpec.describe ::SidebarsHelper, feature_category: :navigation do
       describe 'duo pro trial status', :saas do
         let(:root_group) { namespace }
         let(:add_on_purchase) do
-          build(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro, :trial, namespace: root_group)
+          build(:gitlab_subscription_add_on_purchase, :duo_pro, :trial, namespace: root_group)
         end
 
         before do
@@ -274,18 +273,13 @@ RSpec.describe ::SidebarsHelper, feature_category: :navigation do
   end
 
   describe '#context_switcher_links' do
-    let_it_be(:user) { build_stubbed(:user) }
+    let_it_be(:user) { create(:user) } # rubocop:disable RSpec/FactoryBot/AvoidCreate -- Persisted user needed for admin_member_role
     let_it_be(:panel) { {} }
     let_it_be(:panel_type) { 'default' }
     let_it_be(:current_user_mode) { Gitlab::Auth::CurrentUserMode.new(user) }
 
-    let_it_be(:public_links_for_user) do
-      [
-        { title: s_('Navigation|Your work'), link: '/', icon: 'work' },
-        { title: s_('Navigation|Explore'), link: '/explore', icon: 'compass' },
-        { title: s_('Navigation|Profile'), link: '/-/user_settings/profile', icon: 'profile' },
-        { title: s_('Navigation|Preferences'), link: '/-/profile/preferences', icon: 'preferences' }
-      ]
+    let_it_be(:admin_area_link) do
+      { title: s_('Navigation|Admin area'), link: '/admin', icon: 'admin' }
     end
 
     subject(:sidebar_context) do
@@ -299,40 +293,263 @@ RSpec.describe ::SidebarsHelper, feature_category: :navigation do
       allow(helper).to receive(:current_user_mode).and_return(current_user_mode)
     end
 
-    context 'when user is not an admin' do
-      it 'returns only the public links for a user' do
-        expect(sidebar_context[:context_switcher_links]).to eq(public_links_for_user)
+    context 'when user is assigned a custom admin role' do
+      before do
+        stub_licensed_features(custom_roles: true)
       end
 
-      context 'when user is allowed to access_admin_area' do
-        where(:admin_ability, :link) do
-          nil                      | nil
-          :admin_unknown           | '/admin'
-          :read_admin_cicd         | '/admin/runners'
-          :read_admin_dashboard    | '/admin'
-          :read_admin_subscription | '/admin/subscription'
-          :read_admin_users        | ref(:admin_users_path)
-        end
-
-        with_them do
+      MemberRole.all_customizable_admin_permission_keys.each do |ability|
+        context "with #{ability} ability" do
           before do
-            allow_next_instance_of(::Authz::Admin) do |instance|
-              allow(instance).to receive(:permitted).and_return([admin_ability]) if admin_ability
-            end
-
-            allow(user).to receive(:can?).and_call_original
-            allow(user).to receive(:can?).with(admin_ability).and_return(true) if admin_ability
-            allow(user).to receive(:can_admin_all_resources?).and_return(false)
+            create(:admin_member_role, ability, user: user) # rubocop:disable RSpec/FactoryBot/AvoidCreate -- Persisted records needed
           end
 
-          it 'returns the correct links' do
-            if link
-              expect(sidebar_context[:context_switcher_links]).to include(hash_including(link: link))
-            else
-              expect(sidebar_context[:context_switcher_links]).not_to include(hash_including(link: '/admin'))
+          context 'when application setting :admin_mode is enabled' do
+            before do
+              stub_application_setting(admin_mode: true)
+            end
+
+            context 'when admin mode is on', :enable_admin_mode do
+              it 'returns admin area link' do
+                expect(sidebar_context[:context_switcher_links]).to include(admin_area_link)
+              end
+            end
+
+            context 'when admin mode is off' do
+              it 'does not return admin area link' do
+                expect(sidebar_context[:context_switcher_links]).not_to include(admin_area_link)
+              end
+            end
+          end
+
+          context 'when application setting :admin_mode is disabled' do
+            before do
+              stub_application_setting(admin_mode: false)
+            end
+
+            it 'returns admin area link' do
+              expect(sidebar_context[:context_switcher_links]).to include(admin_area_link)
             end
           end
         end
+      end
+    end
+  end
+
+  describe '#compare_plans_url' do
+    let(:promo_url) { 'https://about.gitlab.com' }
+
+    before do
+      allow(helper).to receive(:promo_url).and_return(promo_url)
+      allow(helper).to receive(:group_billings_path) { |group| "/groups/#{group.full_path}/-/billings" }
+    end
+
+    context 'when user is nil' do
+      it 'returns promo pricing URL' do
+        result = helper.compare_plans_url(user: nil)
+
+        expect(result).to eq("#{promo_url}/pricing")
+      end
+
+      it 'returns promo pricing URL even when project and group are present' do
+        group = build_stubbed(:group)
+        project = build(:project, namespace: group)
+
+        result = helper.compare_plans_url(user: nil, project: project, group: group)
+
+        expect(result).to eq("#{promo_url}/pricing")
+      end
+    end
+
+    context 'when user is present' do
+      let(:user) { build_stubbed(:user) }
+
+      context 'when group is present and persisted' do
+        let(:group) { build_stubbed(:group) }
+
+        context 'when user can read billing for the group' do
+          before do
+            allow(helper).to receive(:can?).with(user, :read_billing, group).and_return(true)
+          end
+
+          it 'returns group billings path' do
+            result = helper.compare_plans_url(user: user, group: group)
+
+            expect(result).to eq("/groups/#{group.full_path}/-/billings")
+          end
+
+          it 'prioritizes group over project when both are present' do
+            project = build_stubbed(:project)
+
+            result = helper.compare_plans_url(user: user, project: project, group: group)
+
+            expect(result).to eq("/groups/#{group.full_path}/-/billings")
+          end
+        end
+
+        context 'when user cannot read billing for the group' do
+          before do
+            allow(helper).to receive(:can?).with(user, :read_billing, group).and_return(false)
+          end
+
+          it 'returns promo pricing URL' do
+            result = helper.compare_plans_url(user: user, group: group)
+
+            expect(result).to eq("#{promo_url}/pricing")
+          end
+        end
+      end
+
+      context 'when group is not persisted' do
+        let(:group) { build(:group) }
+
+        it 'returns promo pricing URL' do
+          result = helper.compare_plans_url(user: user, group: group)
+
+          expect(result).to eq("#{promo_url}/pricing")
+        end
+      end
+
+      context 'when project is present and persisted with a Group namespace' do
+        let(:group) { build_stubbed(:group) }
+        let(:project) { build_stubbed(:project, namespace: group) }
+
+        context 'when user can read billing for the project namespace' do
+          before do
+            allow(helper).to receive(:can?).with(user, :read_billing, group).and_return(true)
+          end
+
+          it 'returns project namespace billings path' do
+            result = helper.compare_plans_url(user: user, project: project)
+
+            expect(result).to eq("/groups/#{group.full_path}/-/billings")
+          end
+        end
+
+        context 'when user cannot read billing for the project namespace' do
+          before do
+            allow(helper).to receive(:can?).with(user, :read_billing, group).and_return(false)
+          end
+
+          it 'returns promo pricing URL' do
+            result = helper.compare_plans_url(user: user, project: project)
+
+            expect(result).to eq("#{promo_url}/pricing")
+          end
+        end
+      end
+
+      context 'when project is present and persisted with a User namespace' do
+        let(:project_owner_namespace) { build_stubbed(:user_namespace) }
+        let(:project) { build_stubbed(:project, namespace: project_owner_namespace) }
+
+        it 'returns promo pricing URL since user namespaces are not Groups' do
+          result = helper.compare_plans_url(user: user, project: project)
+
+          expect(result).to eq("#{promo_url}/pricing")
+        end
+      end
+
+      context 'when project is not persisted' do
+        let(:project) { build(:project) }
+
+        it 'returns promo pricing URL' do
+          result = helper.compare_plans_url(user: user, project: project)
+
+          expect(result).to eq("#{promo_url}/pricing")
+        end
+      end
+
+      context 'when no group or project is provided' do
+        it 'returns promo pricing URL' do
+          result = helper.compare_plans_url(user: user)
+
+          expect(result).to eq("#{promo_url}/pricing")
+        end
+      end
+
+      context 'when dealing with edge cases' do
+        it 'handles nil values gracefully' do
+          result = helper.compare_plans_url(user: user, project: nil, group: nil)
+
+          expect(result).to eq("#{promo_url}/pricing")
+        end
+
+        it 'handles authorization check with nil target_group' do
+          result = helper.compare_plans_url(user: user)
+
+          expect(result).to eq("#{promo_url}/pricing")
+        end
+      end
+
+      context 'when order priority is important' do
+        let(:group) { build_stubbed(:group) }
+        let(:project_group) { build_stubbed(:group) }
+        let(:project) { build_stubbed(:project, namespace: project_group) }
+
+        before do
+          allow(helper).to receive(:can?).with(user, :read_billing, group).and_return(true)
+          allow(helper).to receive(:can?).with(user, :read_billing, project_group).and_return(true)
+        end
+
+        it 'prioritizes group over project namespace' do
+          result = helper.compare_plans_url(user: user, project: project, group: group)
+
+          expect(result).to eq("/groups/#{group.full_path}/-/billings")
+        end
+
+        it 'uses project namespace when no group is provided' do
+          result = helper.compare_plans_url(user: user, project: project)
+
+          expect(result).to eq("/groups/#{project_group.full_path}/-/billings")
+        end
+      end
+    end
+  end
+
+  describe '#project_sidebar_context_data' do
+    let(:project) { build(:project) }
+    let(:user) { build(:user) }
+
+    before do
+      allow(helper).to receive(:project_jira_issues_integration?).and_return(false)
+      allow(helper).to receive(:can_view_pipeline_editor?).with(project).and_return(true)
+      allow(helper).to receive(:show_gke_cluster_integration_callout?).with(project).and_return(false)
+    end
+
+    it 'returns the correct context data hash' do
+      current_ref = 'main'
+
+      expected_hash = {
+        current_user: user,
+        container: project,
+        current_ref: current_ref,
+        ref_type: nil,
+        jira_issues_integration: false,
+        can_view_pipeline_editor: true,
+        show_cluster_hint: false,
+        learn_gitlab_enabled: false,
+        show_get_started_menu: false,
+        show_discover_project_security: false,
+        show_promotions: false
+      }
+
+      expect(helper.project_sidebar_context_data(project, user, current_ref)).to eq(expected_hash)
+    end
+
+    context 'when learn_gitlab is available' do
+      it 'sets learn_gitlab_enabled to true' do
+        allow(::Onboarding::LearnGitlab).to receive(:available?).with(project.namespace, user).and_return(true)
+
+        expect(helper.project_sidebar_context_data(project, user, nil)[:learn_gitlab_enabled]).to be true
+      end
+    end
+
+    context 'when show_get_started_menu is available' do
+      it 'sets show_get_started_menu to true' do
+        allow(helper).to receive(:current_path?).with('projects/get_started#show').and_return(true)
+
+        expect(helper.project_sidebar_context_data(project, user, nil)[:show_get_started_menu]).to be true
       end
     end
   end

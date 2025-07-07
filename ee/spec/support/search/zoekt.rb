@@ -1,14 +1,19 @@
 # frozen_string_literal: true
 
+require_relative 'zoekt_process_manager'
+
 module Search
   module Zoekt
     module TestHelpers
       def ensure_zoekt_node!
-        index_base_url = ENV.fetch('ZOEKT_INDEX_BASE_URL', 'http://127.0.0.1:6060')
-        search_base_url = ENV.fetch('ZOEKT_SEARCH_BASE_URL', 'http://127.0.0.1:6070')
+        # Start zoekt processes if they're not already running
+        process_manager = ::Search::Zoekt::ZoektProcessManager.instance
+        process_manager.start
+
+        # Create or find node using the URLs from process manager
         ::Search::Zoekt::Node.find_or_create_by!(
-          index_base_url: index_base_url,
-          search_base_url: search_base_url
+          index_base_url: process_manager.index_base_url,
+          search_base_url: process_manager.search_base_url
         ) do |node|
           node.uuid = SecureRandom.uuid
           node.last_seen_at = Time.zone.now
@@ -17,12 +22,13 @@ module Search
       module_function :ensure_zoekt_node!
 
       def zoekt_node
-        ensure_zoekt_node!
+        @zoekt_node ||= ensure_zoekt_node!
       end
       module_function :zoekt_node
 
       def zoekt_truncate_index!
-        ::Gitlab::Search::Zoekt::Client.truncate
+        index_dir = Search::Zoekt::ZoektProcessManager::INDEX_DIR
+        Dir.glob(File.join(index_dir, '*')).each { |file_path| FileUtils.rm_rf(file_path) }
       end
       module_function :zoekt_truncate_index!
 
@@ -78,17 +84,18 @@ module Search
         url = ::Gitlab::Search::Zoekt::Client.new.send(:join_url, node.index_base_url, '/indexer/index')
         ::Gitlab::HTTP.post(url, defaults)
         # Add delay to allow Zoekt webserver to finish the indexing
-        10.times do
+        all_files_count = project.repository.ls_files('HEAD').count
+        1000.times do
           results = Gitlab::Search::Zoekt::Client.new.search('.*', num: 1, project_ids: [project.id],
             node_id: node.id, search_mode: :regex)
 
-          if results.file_count > 0
+          if results.file_count == all_files_count
             Search::Zoekt::Task.index_repo.where(project_identifier: project.id).update_all(state: :done)
             project.zoekt_repositories.update_all(state: :ready)
             break
           end
 
-          sleep 0.01
+          sleep 0.1
         end
       end
     end
@@ -96,14 +103,14 @@ module Search
 
   RSpec.configure do |config|
     config.before do
+      # The Default threshold is 1 minute; This is to ensure nodes are always online in tests.
+      stub_const('Search::Zoekt::Node::ONLINE_DURATION_THRESHOLD', 1.day)
       # This feature flag is by default disabled and should be used to disable Zoekt search for SaaS customers on demand
       stub_feature_flags(disable_zoekt_search_for_saas: false)
     end
 
     config.around(:each, :zoekt) do |example|
-      node = Search::Zoekt::TestHelpers.ensure_zoekt_node!
-      node.backoff.remove_backoff!
-
+      zoekt_node
       Search::Zoekt::TestHelpers.zoekt_truncate_index!
 
       example.run
@@ -116,7 +123,20 @@ module Search
     end
 
     config.before(:each, :zoekt_settings_enabled) do
+      stub_licensed_features(zoekt_code_search: true)
       stub_ee_application_setting(zoekt_indexing_enabled: true, zoekt_search_enabled: true)
+    end
+
+    config.before(:each, :zoekt_cache_disabled) do
+      stub_ee_application_setting(zoekt_cache_response: false)
+    end
+
+    # Make sure we clean up Zoekt processes after all tests are done
+    config.after(:suite) do
+      if defined?(Search::Zoekt::ZoektProcessManager)
+        zoekt_manager = Search::Zoekt::ZoektProcessManager.instance
+        zoekt_manager.stop if zoekt_manager
+      end
     end
 
     config.include Search::Zoekt::TestHelpers

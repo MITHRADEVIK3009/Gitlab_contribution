@@ -5,6 +5,28 @@ require 'spec_helper'
 RSpec.describe SystemAccess::GroupSamlMicrosoftGroupSyncWorker, :aggregate_failures, feature_category: :system_access do
   include ::SystemAccess::GroupSyncHelpers
 
+  def perform
+    worker.perform(user.id, top_level_group.id)
+  end
+
+  def top_level_member
+    top_level_group.member(user)
+  end
+
+  def top_level_member_access_level
+    top_level_member.access_level
+  end
+
+  def group_member_access_level
+    group.members.find_by(user_id: user.id).access_level
+  end
+
+  def stub_microsoft_groups(groups)
+    allow_next_instance_of(::Microsoft::GraphClient) do |instance|
+      allow(instance).to receive_messages(user_group_membership_object_ids: groups)
+    end
+  end
+
   describe '#perform' do
     let(:worker) { described_class.new }
     let_it_be(:user) { create(:user) }
@@ -34,7 +56,7 @@ RSpec.describe SystemAccess::GroupSamlMicrosoftGroupSyncWorker, :aggregate_failu
     end
 
     let_it_be(:application) do
-      create(:system_access_microsoft_application, namespace: top_level_group)
+      create(:system_access_group_microsoft_application, group: top_level_group)
     end
 
     shared_examples 'sync unavailable' do
@@ -100,7 +122,9 @@ RSpec.describe SystemAccess::GroupSamlMicrosoftGroupSyncWorker, :aggregate_failu
 
         context 'when the Microsoft application is enabled' do
           before do
-            create(:system_access_microsoft_graph_access_token, system_access_microsoft_application: application)
+            create(:system_access_group_microsoft_graph_access_token,
+              system_access_group_microsoft_application: application
+            )
             application.update!(enabled: true)
           end
 
@@ -249,28 +273,6 @@ RSpec.describe SystemAccess::GroupSamlMicrosoftGroupSyncWorker, :aggregate_failu
             end
           end
         end
-      end
-    end
-
-    def perform
-      worker.perform(user.id, top_level_group.id)
-    end
-
-    def top_level_member
-      top_level_group.member(user)
-    end
-
-    def top_level_member_access_level
-      top_level_member.access_level
-    end
-
-    def group_member_access_level
-      group.members.find_by(user_id: user.id).access_level
-    end
-
-    def stub_microsoft_groups(groups)
-      allow_next_instance_of(::Microsoft::GraphClient) do |instance|
-        allow(instance).to receive_messages(user_group_membership_object_ids: groups)
       end
     end
   end

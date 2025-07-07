@@ -1,13 +1,16 @@
 ---
-stage: Systems
-group: Distribution
+stage: GitLab Delivery
+group: Self Managed
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 title: Environment variables
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab Self-Managed
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab Self-Managed
+
+{{< /details >}}
 
 GitLab exposes certain environment variables which can be used to override
 their defaults values.
@@ -33,6 +36,7 @@ You can use the following environment variables to override certain values:
 | `GITLAB_EMAIL_DISPLAY_NAME`                | string  | The name used in the **From** field in emails sent by GitLab. |
 | `GITLAB_EMAIL_FROM`                        | string  | The email address used in the **From** field in emails sent by GitLab. |
 | `GITLAB_EMAIL_REPLY_TO`                    | string  | The email address used in the **Reply-To** field in emails sent by GitLab. |
+| `GITLAB_EMAIL_SUBJECT_PREFIX`              | string  | The email subject prefix used in emails sent by GitLab. |
 | `GITLAB_EMAIL_SUBJECT_SUFFIX`              | string  | The email subject suffix used in emails sent by GitLab. |
 | `GITLAB_HOST`                              | string  | The full URL of the GitLab server (including `http://` or `https://`). |
 | `GITLAB_MARKUP_TIMEOUT`                    | string  | Timeout, in seconds, for `rest2html` and `pod2html` commands executed by the [`gitlab-markup` gem](https://gitlab.com/gitlab-org/gitlab-markup/). Default is `10`. |
@@ -45,6 +49,7 @@ You can use the following environment variables to override certain values:
 | `GITLAB_LFS_LINK_BATCH_SIZE`               | integer | Sets the batch size for linking LFS files. Default is `1000`. |
 | `GITLAB_LFS_MAX_OID_TO_FETCH`              | integer | Sets the maximum number of LFS objects to link. Default is `100,000`. |
 | `SIDEKIQ_SEMI_RELIABLE_FETCH_TIMEOUT`      | integer | Sets the timeout for Sidekiq semi-reliable fetch. Default is `5`. [Before GitLab 16.7](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/139583), default was `3`. If you experience high Redis CPU consumption on GitLab 16.6 and earlier, or if you have customized this variable, you should update this variable to `5`. |
+| `SSL_IGNORE_UNEXPECTED_EOF`                | string  | OpenSSL 3.0 requires servers to send a close_notify before shutting down an SSL connection. Setting this to `true` will disable this. See the [OpenSSL documentation](https://docs.openssl.org/3.0/man3/SSL_CTX_set_options/#notes) for more details. Default is `false`. |
 
 ## Adding more variables
 

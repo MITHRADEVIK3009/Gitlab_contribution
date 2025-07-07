@@ -2,6 +2,8 @@
 
 module Ai
   class SelfHostedModel < ApplicationRecord
+    include Gitlab::EncryptedAttribute
+
     self.table_name = "ai_self_hosted_models"
 
     RELEASE_STATE_GA = 'GA'
@@ -17,7 +19,7 @@ module Ai
       deepseekcoder: RELEASE_STATE_BETA,
       claude_3: RELEASE_STATE_GA,
       gpt: RELEASE_STATE_GA,
-      mixtral: RELEASE_STATE_BETA
+      mixtral: RELEASE_STATE_GA
     }.freeze
 
     validates :model, presence: true
@@ -31,11 +33,11 @@ module Ai
 
     attr_encrypted :api_token,
       mode: :per_attribute_iv,
-      key: Settings.attr_encrypted_db_key_base_32,
+      key: :db_key_base_32,
       algorithm: 'aes-256-gcm',
       encode: true
 
-    enum model: {
+    enum :model, {
       mistral: 0,
       llama3: 1,
       codegemma: 2,

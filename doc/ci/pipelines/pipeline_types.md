@@ -5,9 +5,12 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 title: Types of pipelines
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 Multiple types of pipelines can run in a project, including:
 
@@ -24,6 +27,7 @@ These types of pipelines all appear on the **Pipelines** tab of a merge request.
 Your pipeline can run every time you commit changes to a branch.
 
 This type of pipeline is called a *branch pipeline*.
+They display a `branch` label in pipeline lists.
 
 This pipeline runs by default. No configuration is required.
 
@@ -37,9 +41,10 @@ Branch pipelines:
 
 ## Tag pipeline
 
-A pipeline can run every time you create or push a new [tag](../../user/project/repository/tags/index.md).
+A pipeline can run every time you create or push a new [tag](../../user/project/repository/tags/_index.md).
 
 This type of pipeline is called a *tag pipeline*.
+They display a `tag` label in pipeline lists.
 
 This pipeline runs by default. No configuration is required.
 
@@ -57,6 +62,7 @@ Instead of a branch pipeline, you can configure your pipeline to run every time 
 source branch in a merge request.
 
 This type of pipeline is called a *merge request pipeline*.
+They display a `merge request` label in pipeline lists.
 
 Merge request pipelines do not run by default. You must configure
 the jobs in the `.gitlab-ci.yml` file to run as merge request pipelines.
@@ -65,7 +71,11 @@ For more information, see [merge request pipelines](merge_request_pipelines.md).
 
 ## Merged results pipeline
 
-> - The `merged results` label was [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/132975) in GitLab 16.5.
+{{< history >}}
+
+- The `merged results` label was [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/132975) in GitLab 16.5.
+
+{{< /history >}}
 
 A *merged results pipeline* runs on the result of the source and target branches merged together.
 It's a type of merge request pipeline.

@@ -19,6 +19,7 @@ import {
   mockJobsResponseEmpty,
   mockFailedSearchToken,
   mockJobsCountResponse,
+  mockPushSourceToken,
 } from 'jest/ci/jobs_mock_data';
 import { RAW_TEXT_WARNING, DEFAULT_PAGINATION, JOBS_PER_PAGE } from '~/ci/jobs_page/constants';
 
@@ -29,6 +30,7 @@ jest.mock('~/alert');
 jest.mock('~/graphql_shared/utils');
 
 const mockJobName = 'rspec-job';
+const mockJobSource = mockPushSourceToken.value.data;
 
 describe('Job table app', () => {
   let wrapper;
@@ -60,13 +62,13 @@ describe('Job table app', () => {
     handler = successHandler,
     countHandler = countSuccessHandler,
     mountFn = shallowMount,
-    flagState = false,
+    feSearchBuildByName = false,
   } = {}) => {
     wrapper = mountFn(JobsTableApp, {
       provide: {
         fullPath: projectPath,
         glFeatures: {
-          feSearchBuildByName: flagState,
+          feSearchBuildByName,
         },
       },
       apolloProvider: createMockApolloProvider(handler, countHandler),
@@ -227,11 +229,13 @@ describe('Job table app', () => {
       expect(successHandler).toHaveBeenCalledWith({
         fullPath: 'gitlab-org/gitlab',
         statuses: 'FAILED',
+        sources: null,
         ...DEFAULT_PAGINATION,
       });
       expect(countSuccessHandler).toHaveBeenCalledWith({
         fullPath: 'gitlab-org/gitlab',
         statuses: 'FAILED',
+        sources: null,
       });
     });
 
@@ -285,19 +289,24 @@ describe('Job table app', () => {
 
       jest.spyOn(urlUtils, 'updateHistory');
 
-      findFilteredSearch().vm.$emit('filterJobsBySearch', [mockFailedSearchToken]);
+      findFilteredSearch().vm.$emit('filterJobsBySearch', [
+        mockFailedSearchToken,
+        mockPushSourceToken,
+      ]);
 
       expect(successHandler).toHaveBeenCalledWith({
         fullPath: 'gitlab-org/gitlab',
         statuses: 'FAILED',
+        sources: mockJobSource,
         ...DEFAULT_PAGINATION,
       });
       expect(countSuccessHandler).toHaveBeenCalledWith({
         fullPath: 'gitlab-org/gitlab',
         statuses: 'FAILED',
+        sources: mockJobSource,
       });
       expect(urlUtils.updateHistory).toHaveBeenCalledWith({
-        url: `${TEST_HOST}/?statuses=FAILED`,
+        url: `${TEST_HOST}/?statuses=FAILED&sources=${mockJobSource}`,
       });
 
       findFilteredSearch().vm.$emit('filterJobsBySearch', []);
@@ -309,17 +318,99 @@ describe('Job table app', () => {
       expect(successHandler).toHaveBeenCalledWith({
         fullPath: 'gitlab-org/gitlab',
         statuses: null,
+        sources: null,
         ...DEFAULT_PAGINATION,
       });
       expect(countSuccessHandler).toHaveBeenCalledWith({
         fullPath: 'gitlab-org/gitlab',
         statuses: null,
+        sources: null,
+      });
+    });
+
+    it('filters jobs by source', async () => {
+      createComponent();
+
+      await findFilteredSearch().vm.$emit('filterJobsBySearch', [mockPushSourceToken]);
+
+      expect(successHandler).toHaveBeenCalledWith({
+        fullPath: 'gitlab-org/gitlab',
+        sources: mockJobSource,
+        statuses: null,
+        ...DEFAULT_PAGINATION,
+      });
+      expect(countSuccessHandler).toHaveBeenCalledWith({
+        fullPath: 'gitlab-org/gitlab',
+        sources: mockJobSource,
+        statuses: null,
+      });
+    });
+
+    it('filters only by source after removing status filter', async () => {
+      createComponent();
+
+      await findFilteredSearch().vm.$emit('filterJobsBySearch', [
+        mockFailedSearchToken,
+        mockPushSourceToken,
+      ]);
+
+      expect(successHandler).toHaveBeenCalledWith({
+        fullPath: 'gitlab-org/gitlab',
+        sources: mockJobSource,
+        statuses: 'FAILED',
+        ...DEFAULT_PAGINATION,
+      });
+      expect(countSuccessHandler).toHaveBeenCalledWith({
+        fullPath: 'gitlab-org/gitlab',
+        sources: mockJobSource,
+        statuses: 'FAILED',
+      });
+
+      await findFilteredSearch().vm.$emit('filterJobsBySearch', [mockPushSourceToken]);
+
+      expect(successHandler).toHaveBeenCalledWith({
+        fullPath: 'gitlab-org/gitlab',
+        sources: mockJobSource,
+        statuses: null,
+        ...DEFAULT_PAGINATION,
+      });
+      expect(countSuccessHandler).toHaveBeenCalledWith({
+        fullPath: 'gitlab-org/gitlab',
+        sources: mockJobSource,
+        statuses: null,
+      });
+    });
+
+    it('updates URL query string when filtering jobs by source', async () => {
+      createComponent();
+
+      jest.spyOn(urlUtils, 'updateHistory');
+
+      await findFilteredSearch().vm.$emit('filterJobsBySearch', [mockPushSourceToken]);
+
+      expect(urlUtils.updateHistory).toHaveBeenCalledWith({
+        url: `${TEST_HOST}/?sources=${mockJobSource}`,
+      });
+    });
+
+    it('updates URL query string when filtering jobs by source and status', async () => {
+      createComponent();
+
+      jest.spyOn(urlUtils, 'updateHistory');
+
+      await findFilteredSearch().vm.$emit('filterJobsBySearch', [
+        mockFailedSearchToken,
+        mockPushSourceToken,
+      ]);
+
+      expect(urlUtils.updateHistory).toHaveBeenCalledWith({
+        url: `${TEST_HOST}/?statuses=FAILED&sources=${mockJobSource}`,
       });
     });
 
     describe('with feature flag feSearchBuildByName enabled', () => {
       beforeEach(() => {
-        createComponent({ flagState: true });
+        createComponent({ feSearchBuildByName: true });
       });
 
       it('filters jobs by name', async () => {
@@ -329,12 +420,14 @@ describe('Job table app', () => {
           fullPath: 'gitlab-org/gitlab',
           name: mockJobName,
           statuses: null,
+          sources: null,
           ...DEFAULT_PAGINATION,
         });
         expect(countSuccessHandler).toHaveBeenCalledWith({
           fullPath: 'gitlab-org/gitlab',
           name: mockJobName,
           statuses: null,
+          sources: null,
         });
       });
 
@@ -348,12 +441,14 @@ describe('Job table app', () => {
           fullPath: 'gitlab-org/gitlab',
           name: mockJobName,
           statuses: 'FAILED',
+          sources: null,
           ...DEFAULT_PAGINATION,
         });
         expect(countSuccessHandler).toHaveBeenCalledWith({
           fullPath: 'gitlab-org/gitlab',
           name: mockJobName,
           statuses: 'FAILED',
+          sources: null,
         });
 
         await findFilteredSearch().vm.$emit('filterJobsBySearch', [mockJobName]);
@@ -362,12 +457,14 @@ describe('Job table app', () => {
           fullPath: 'gitlab-org/gitlab',
           name: mockJobName,
           statuses: null,
+          sources: null,
           ...DEFAULT_PAGINATION,
         });
         expect(countSuccessHandler).toHaveBeenCalledWith({
           fullPath: 'gitlab-org/gitlab',
           name: mockJobName,
           statuses: null,
+          sources: null,
         });
       });
 
@@ -402,12 +499,14 @@ describe('Job table app', () => {
         expect(successHandler).toHaveBeenCalledWith({
           fullPath: 'gitlab-org/gitlab',
           statuses: 'FAILED',
+          sources: null,
           name: mockJobName,
           ...DEFAULT_PAGINATION,
         });
         expect(countSuccessHandler).toHaveBeenCalledWith({
           fullPath: 'gitlab-org/gitlab',
           statuses: 'FAILED',
+          sources: null,
           name: mockJobName,
         });
         expect(urlUtils.updateHistory).toHaveBeenCalledWith({
@@ -423,12 +522,14 @@ describe('Job table app', () => {
         expect(successHandler).toHaveBeenCalledWith({
           fullPath: 'gitlab-org/gitlab',
           statuses: null,
+          sources: null,
           name: null,
           ...DEFAULT_PAGINATION,
         });
         expect(countSuccessHandler).toHaveBeenCalledWith({
           fullPath: 'gitlab-org/gitlab',
           statuses: null,
+          sources: null,
           name: null,
         });
       });
@@ -533,6 +634,7 @@ describe('Job table app', () => {
       expect(successHandler).toHaveBeenCalledWith({
         fullPath: 'gitlab-org/gitlab',
         statuses: 'FAILED',
+        sources: null,
         ...DEFAULT_PAGINATION,
       });
     });

@@ -18,34 +18,47 @@ module Ci
 
     extend ::Gitlab::Utils::Override
 
+    self.primary_key = :id
+
     add_authentication_token_field :token,
       encrypted: :optional,
       expires_at: :compute_token_expiration,
-      format_with_prefix: :prefix_for_new_and_legacy_runner
+      format_with_prefix: :prefix_for_new_and_legacy_runner,
+      routable_token: {
+        if: ->(token_owner_record) { token_owner_record.owner },
+        payload: {
+          o: ->(token_owner_record) { token_owner_record.owner.try(:organization_id) },
+          g: ->(token_owner_record) { token_owner_record.group_type? ? token_owner_record.sharding_key_id : nil },
+          p: ->(token_owner_record) { token_owner_record.project_type? ? token_owner_record.sharding_key_id : nil },
+          u: ->(token_owner_record) { token_owner_record.creator_id },
+          t: ->(token_owner_record) { token_owner_record.partition_id }
+        }
+      }
 
-    enum access_level: {
+    enum :access_level, {
       not_protected: 0,
       ref_protected: 1
     }
 
-    enum runner_type: {
+    enum :runner_type, {
       instance_type: 1,
       group_type: 2,
       project_type: 3
     }
 
-    enum creation_state: {
+    enum :creation_state, {
       started: 0,
       finished: 100
-    }, _suffix: true
+    }, suffix: true
 
-    enum registration_type: {
+    enum :registration_type, {
       registration_token: 0,
       authenticated_user: 1
-    }, _suffix: true
+    }, suffix: true
 
     # Prefix assigned to runners created from the UI, instead of registered via the command line
     CREATED_RUNNER_TOKEN_PREFIX = 'glrt-'
+    REGISTRATION_RUNNER_TOKEN_PREFIX = 'glrtr-'
 
     RUNNER_SHORT_SHA_LENGTH = 8
 
@@ -97,6 +110,7 @@ module Ci
 
     belongs_to :creator, class_name: 'User', optional: true
 
+    before_validation :ensure_organization_id, on: :update
     before_save :ensure_token
     after_destroy :cleanup_runner_queue
 
@@ -214,8 +228,10 @@ module Ci
         .project_type
     end
 
-    scope :order_contacted_at_asc, -> { order(contacted_at: :asc) }
-    scope :order_contacted_at_desc, -> { order(contacted_at: :desc) }
+    # Never contacted runners (NULL contacted_at) appear first when sorting ascending
+    scope :order_contacted_at_asc, -> { order(arel_table[:contacted_at].asc.nulls_first) }
+    # Never contacted runners (NULL contacted_at) appear last when sorting descending
+    scope :order_contacted_at_desc, -> { order(arel_table[:contacted_at].desc.nulls_last) }
     scope :order_created_at_asc, -> { order(created_at: :asc) }
     scope :order_created_at_desc, -> { order(created_at: :desc) }
     scope :order_token_expires_at_asc, -> { order(token_expires_at: :asc) }
@@ -224,8 +240,11 @@ module Ci
     scope :with_tags, -> { preload(:tags) }
     scope :with_creator, -> { preload(:creator) }
 
+    scope :with_api_entity_associations, -> { preload(:creator) }
+
     validate :tag_constraints
     validates :sharding_key_id, presence: true, unless: :instance_type?
+    validates :organization_id, presence: true, on: [:create, :update], unless: :instance_type?
     validates :name, length: { maximum: 256 }, if: :name_changed?
     validates :description, length: { maximum: 1024 }, if: :description_changed?
     validates :access_level, presence: true
@@ -234,6 +253,7 @@ module Ci
 
     validate :no_projects, unless: :project_type?
     validate :no_sharding_key_id, if: :instance_type?
+    validate :no_organization_id, if: :instance_type?
     validate :no_groups, unless: :group_type?
     validate :any_project, if: :project_type?
     validate :exactly_one_group, if: :group_type?
@@ -246,7 +266,7 @@ module Ci
       where(runner_type: runner_type)
     end
 
-    cached_attr_reader :contacted_at
+    cached_attr_reader :contacted_at, :creation_state
 
     chronic_duration_attr :maximum_timeout_human_readable, :maximum_timeout,
       error_message: 'Maximum job timeout has a value which could not be accepted'
@@ -331,14 +351,6 @@ module Ci
       end
     end
 
-    # TODO: Remove once https://gitlab.com/gitlab-org/gitlab/-/issues/516929 is closed.
-    def self.sharded_table_proxy_model
-      @sharded_table_proxy_class ||= Class.new(self) do
-        self.table_name = :ci_runners_e59bb2812d
-        self.primary_key = :id
-      end
-    end
-
     def self.taggings_join_model
       ::Ci::RunnerTagging
     end
@@ -364,11 +376,16 @@ module Ci
         raise ArgumentError, 'Transitioning a group runner to a project runner is not supported'
       end
 
+      if self.runner_projects.empty?
+        self.errors.add(:assign_to, 'Taking over an orphaned project runner is not allowed')
+        return false
+      end
+
       begin
         transaction do
-          if ::Project.id_in(sharding_key_id).empty?
-            self.clear_memoization(:owner)
-            self.sharding_key_id = fallback_owner_project&.id || project.id
+          if projects.id_in(sharding_key_id).empty? && !update_project_id
+            self.errors.add(:assign_to, 'Runner is orphaned and no fallback owner exists')
+            next false
           end
 
           self.runner_projects << ::Ci::RunnerProject.new(project: project, runner: self)
@@ -405,11 +422,11 @@ module Ci
       when 'instance_type'
         ::User.find_by_id(creator_id)
       when 'group_type'
-        ::Group.find_by_id(sharding_key_id)
+        runner_namespaces.first&.namespace
       when 'project_type'
-        owner_project = ::Project.find_by_id(sharding_key_id)
-
-        owner_project || fallback_owner_project
+        # If runner projects are not yet saved (e.g. when calculating `routable_token`), use in-memory collection
+        candidates = persisted? ? runner_projects.order(:id) : runner_projects
+        candidates.first&.project
       end
     end
     strong_memoize_attr :owner
@@ -433,24 +450,24 @@ module Ci
     def short_sha
       return unless token
 
-      # We want to show the first characters of the hash, so we need to bypass any fixed components of the token,
-      # such as CREATED_RUNNER_TOKEN_PREFIX or partition_id_prefix_in_16_bit_encode
-      partition_prefix = partition_id_prefix_in_16_bit_encode
-      start_index = authenticated_user_registration_type? ? CREATED_RUNNER_TOKEN_PREFIX.length : 0
-      start_index += partition_prefix.length if token[start_index..].start_with?(partition_prefix)
+      # We want to show the first characters of the hash, so we need to bypass any fixed components of the token, such
+      # as CREATED_RUNNER_TOKEN_PREFIX, REGISTRATION_RUNNER_TOKEN_PREFIX or legacy_partition_id_prefix_in_16_bit_encode
+      legacy_partition_prefix = legacy_partition_id_prefix_in_16_bit_encode
+      start_index = if authenticated_user_registration_type?
+                      CREATED_RUNNER_TOKEN_PREFIX.length
+                    elsif token.start_with?(REGISTRATION_RUNNER_TOKEN_PREFIX)
+                      REGISTRATION_RUNNER_TOKEN_PREFIX.length
+                    else
+                      0
+                    end
+
+      start_index += legacy_partition_prefix.length if token[start_index..].start_with?(legacy_partition_prefix)
+
       token[start_index..start_index + RUNNER_SHORT_SHA_LENGTH - 1]
     end
 
     def has_tags?
       tag_list.any?
-    end
-
-    # TODO: Remove once https://gitlab.com/gitlab-org/gitlab/-/issues/516929 is closed.
-    def ensure_partitioned_runner_record_exists
-      self.class.sharded_table_proxy_model.insert_all(
-        [attributes.except('tag_list')], unique_by: [:id, :runner_type],
-        returning: false, record_timestamps: false
-      )
     end
 
     def predefined_variables
@@ -485,27 +502,21 @@ module Ci
       ensure_runner_queue_value == value if value.present?
     end
 
-    def heartbeat
+    def heartbeat(creation_state: nil)
       ##
       # We can safely ignore writes performed by a runner heartbeat. We do
       # not want to upgrade database connection proxy to use the primary
       # database after heartbeat write happens.
       #
       ::Gitlab::Database::LoadBalancing::SessionMap.current(load_balancer).without_sticky_writes do
-        values = { contacted_at: Time.current, creation_state: :finished }
+        values = { contacted_at: Time.current }
+        values[:creation_state] = creation_state if creation_state.present?
 
         merge_cache_attributes(values)
 
         # We save data without validation, it will always change due to `contacted_at`
         update_columns(values) if persist_cached_data?
       end
-    end
-
-    def clear_heartbeat
-      cleared_attributes = { contacted_at: nil }
-
-      merge_cache_attributes(cleared_attributes)
-      update_columns(cleared_attributes)
     end
 
     def pick_build!(build)
@@ -539,12 +550,11 @@ module Ci
     def ensure_manager(system_xid)
       # rubocop: disable Performance/ActiveRecordSubtransactionMethods -- This is used only in API endpoints outside of transactions
       RunnerManager.safe_find_or_create_by!(runner_id: id, system_xid: system_xid.to_s) do |m|
-        # Avoid inserting partitioned runner managers that refer to a missing ci_runners partitioned record, since
-        # the backfill is not yet finalized.
-        ensure_partitioned_runner_record_exists if Feature.disabled?(:reject_orphaned_runners, Feature.current_request)
+        ensure_organization_id # TODO: Remove in https://gitlab.com/gitlab-org/gitlab/-/issues/523850
 
         m.runner_type = runner_type
         m.sharding_key_id = sharding_key_id
+        m.organization_id = organization_id
       end
       # rubocop: enable Performance/ActiveRecordSubtransactionMethods
     end
@@ -552,11 +562,23 @@ module Ci
     def registration_available?
       authenticated_user_registration_type? &&
         created_at > REGISTRATION_AVAILABILITY_TIME.ago &&
-        !runner_managers.any?
+        creation_state == 'started' # NOTE: We can't use started_creation_state? here as we need to check cached value
     end
 
-    def gitlab_hosted?
+    # CI_JOB_JWT_V2 that uses this method is deprecated
+    #
+    # On .com all instance runners are hosted so instance_type is used to distingish hosted from non-hosted
+    def dot_com_gitlab_hosted?
       Gitlab.com? && instance_type?
+    end
+
+    # false in FOSS
+    def dedicated_gitlab_hosted?
+      false
+    end
+
+    def partition_id
+      self.class.runner_types[runner_type]
     end
 
     private
@@ -573,6 +595,20 @@ module Ci
       Project.order(projects_added_to_runner_asc).find_by_id(project_ids)
     end
 
+    # Ensure we have a valid sharding_key_id. Logic is similar to the one used in
+    # Ci::Runners::UpdateProjectRunnersOwnerService when a project is deleted
+    def update_project_id
+      project_id = fallback_owner_project&.id
+
+      return if project_id.nil?
+
+      self.clear_memoization(:owner)
+      self.sharding_key_id = project_id
+
+      runner_managers.where(runner_type: :project_type).each_batch { |batch| batch.update_all(sharding_key_id: project_id) }
+      taggings.where(runner_type: :project_type).update_all(sharding_key_id: project_id)
+    end
+
     def compute_token_expiration_instance
       return unless expiration_interval = Gitlab::CurrentSettings.runner_token_expiration_interval
 
@@ -581,14 +617,21 @@ module Ci
 
     def compute_token_expiration_group
       ::Group.id_in(runner_namespaces.map(&:namespace_id))
-        .map(&:effective_runner_token_expiration_interval)
-        .compact.min&.from_now
+        .filter_map(&:effective_runner_token_expiration_interval)
+        .min&.from_now
     end
 
     def compute_token_expiration_project
       Project.id_in(runner_projects.map(&:project_id))
-        .map(&:effective_runner_token_expiration_interval)
-        .compact.min&.from_now
+        .filter_map(&:effective_runner_token_expiration_interval)
+        .min&.from_now
+    end
+
+    # TODO: Remove with https://gitlab.com/gitlab-org/gitlab/-/issues/523851
+    def ensure_organization_id
+      return if instance_type?
+
+      self.organization_id ||= owner&.organization_id
     end
 
     def cleanup_runner_queue
@@ -624,6 +667,10 @@ module Ci
       errors.add(:runner, 'cannot have sharding_key_id assigned') if sharding_key_id
     end
 
+    def no_organization_id
+      errors.add(:runner, 'cannot have organization_id assigned') if organization_id
+    end
+
     def no_projects
       errors.add(:runner, 'cannot have projects assigned') if runner_projects.any?
     end
@@ -633,7 +680,7 @@ module Ci
     end
 
     def any_project
-      errors.add(:runner, 'needs to be assigned to at least one project') unless runner_projects.any?
+      errors.add(:runner, 'needs to be assigned to at least one project') if runner_projects.empty?
     end
 
     def exactly_one_group
@@ -644,17 +691,17 @@ module Ci
       errors.add(:runner, 'cannot have allowed plans assigned') unless allowed_plan_ids.empty?
     end
 
-    def partition_id_prefix_in_16_bit_encode
+    def legacy_partition_id_prefix_in_16_bit_encode
       # Prefix with t1 / t2 / t3 (`t` as in runner type, to allow us to easily detect how a token got prefixed).
       # This is needed in order to ensure that tokens have unique values across partitions
-      # in the new ci_runners_e59bb2812d partitioned table.
-      "t#{self.class.runner_types[runner_type].to_s(16)}_"
+      # in the new ci_runners partitioned table.
+      "t#{partition_id.to_s(16)}_"
     end
 
     def prefix_for_new_and_legacy_runner
-      return partition_id_prefix_in_16_bit_encode if registration_token_registration_type?
+      return REGISTRATION_RUNNER_TOKEN_PREFIX if registration_token_registration_type?
 
-      "#{CREATED_RUNNER_TOKEN_PREFIX}#{partition_id_prefix_in_16_bit_encode}"
+      CREATED_RUNNER_TOKEN_PREFIX
     end
   end
 end

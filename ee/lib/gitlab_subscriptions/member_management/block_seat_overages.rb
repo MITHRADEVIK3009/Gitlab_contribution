@@ -6,32 +6,71 @@ module GitlabSubscriptions
       class << self
         def block_seat_overages?(source)
           root_namespace = source.root_ancestor
-          return root_namespace.block_seat_overages? if gitlab_com_subscription?
+          return root_namespace.block_seat_overages? if gitlab_com_subscriptions?
 
           block_seat_overages_for_self_managed?
         end
 
         def seats_available_for?(source, invites, access_level, member_role_id)
-          root_namespace = source.root_ancestor
           parsed_invites = process_invites(source, invites)
-          if gitlab_com_subscription?
-            return root_namespace.seats_available_for?(parsed_invites, access_level, member_role_id)
+
+          if gitlab_com_subscriptions?
+            return seats_available_for_group?(source.root_ancestor, parsed_invites, access_level, member_role_id)
           end
 
           seats_available_for_self_managed?(parsed_invites, access_level, member_role_id)
         end
 
-        def non_billable_member?(access_level, member_role_id, exclude_guests)
+        def seats_available_for_group?(root_group, invites, access_level, member_role_id)
+          return true unless root_group.gitlab_subscription&.has_a_paid_hosted_plan?
+
+          return true if saas_non_billable_member?(root_group, access_level, member_role_id)
+
+          billable_ids = root_group.billed_user_ids[:user_ids].map(&:to_s)
+
+          new_invites = invites.map(&:to_s) - billable_ids
+
+          return true if new_invites.empty?
+
+          root_group.gitlab_subscription.seats >= (billable_ids.count + new_invites.count)
+        end
+
+        def block_seat_overages_for_self_managed?
+          ::Gitlab::CurrentSettings.seat_control_block_overages?
+        end
+
+        def seats_available_for_self_managed?(invites, access_level, member_role_id)
+          return true if sm_non_billable_member?(access_level, member_role_id)
+
+          billable_ids = get_billable_user_ids
+          new_invites = invites - billable_ids
+
+          return true if new_invites.empty?
+
+          ::License.current.seats >= (billable_ids.count + new_invites.count)
+        end
+
+        private
+
+        def saas_non_billable_member?(root_namespace, access_level, member_role_id)
           if member_role_id
             custom_role = MemberRole.find_by_id(member_role_id)
             custom_role && !custom_role.occupies_seat?
           else
             access_level == ::Gitlab::Access::MINIMAL_ACCESS ||
-              (access_level == ::Gitlab::Access::GUEST && exclude_guests)
+              (access_level == ::Gitlab::Access::GUEST && root_namespace.exclude_guests?)
           end
         end
 
-        private
+        def sm_non_billable_member?(access_level, member_role_id)
+          if member_role_id
+            custom_role = MemberRole.find_by_id(member_role_id)
+            custom_role && !custom_role.occupies_seat?
+          else
+            (access_level == ::Gitlab::Access::MINIMAL_ACCESS || access_level == ::Gitlab::Access::GUEST) &&
+              ::License.current.exclude_guests_from_active_count?
+          end
+        end
 
         def process_invites(source, list)
           emails, user_ids = parse_input_list(list)
@@ -76,27 +115,11 @@ module GitlabSubscriptions
           human_users.map { |user| user.id.to_s }
         end
 
-        def block_seat_overages_for_self_managed?
-          ::Gitlab::CurrentSettings.seat_control_block_overages?
-        end
-
-        def seats_available_for_self_managed?(invites, access_level, member_role_id)
-          exclude_guests = ::License.current.exclude_guests_from_active_count?
-          return true if non_billable_member?(access_level, member_role_id, exclude_guests)
-
-          billable_ids = get_billable_user_ids
-          new_invites = invites - billable_ids
-
-          return true if new_invites.empty?
-
-          ::License.current.seats >= (billable_ids.count + new_invites.count)
-        end
-
         def get_billable_user_ids
           ::User.billable.select(:id).map { |user| user.id.to_s }
         end
 
-        def gitlab_com_subscription?
+        def gitlab_com_subscriptions?
           ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions)
         end
       end

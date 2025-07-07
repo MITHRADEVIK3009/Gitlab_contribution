@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+# This concern provides shared functionality to the various approval rule models like
+# ApprovalProjectRule, ApprovalGroupRule, and ApprovalMergeRequestRule.
 module ApprovalRuleLike
   extend ActiveSupport::Concern
   include EachBatch
@@ -13,6 +15,7 @@ module ApprovalRuleLike
   NEWLY_DETECTED = 'newly_detected'
   NEW_NEEDS_TRIAGE = 'new_needs_triage'
   NEW_DISMISSED = 'new_dismissed'
+  NAME_LENGTH_LIMIT = 1024
 
   NEWLY_DETECTED_STATUSES = [NEW_NEEDS_TRIAGE, NEW_DISMISSED].freeze
   DEFAULT_VULNERABILITY_STATUSES = [NEW_NEEDS_TRIAGE, NEW_DISMISSED].freeze
@@ -37,7 +40,7 @@ module ApprovalRuleLike
 
     belongs_to :approval_policy_rule, class_name: 'Security::ApprovalPolicyRule', optional: true
 
-    enum report_type: {
+    enum :report_type, {
       vulnerability: 1, # To be removed after all MRs (related to https://gitlab.com/gitlab-org/gitlab/-/issues/356996) get merged
       license_scanning: 2,
       code_coverage: 3,
@@ -46,6 +49,7 @@ module ApprovalRuleLike
     }
 
     validates :name, presence: true
+    validates :name, length: { maximum: NAME_LENGTH_LIMIT }, if: -> { new_record? || name_changed? }
     validates :approvals_required, numericality: { less_than_or_equal_to: APPROVALS_REQUIRED_MAX, greater_than_or_equal_to: 0 }
     validates :report_type, presence: true, if: :report_approver?
 
@@ -140,11 +144,7 @@ module ApprovalRuleLike
   end
 
   def from_scan_result_policy?
-    return true if scan_finding?
-    return true if license_scanning? && scan_result_policy_id.present?
-    return true if any_merge_request?
-
-    false
+    scan_finding? || license_scanning? || any_merge_request?
   end
 
   def policy_name
@@ -174,14 +174,10 @@ module ApprovalRuleLike
   def scan_result_policy_read_role_approvers
     return User.none unless scan_result_policy_read
 
-    if Feature.enabled?(:security_policy_custom_roles, project)
-      project.team.members_with_access_level_or_custom_roles(
-        levels: scan_result_policy_read.role_approvers,
-        member_role_ids: scan_result_policy_read.custom_role_ids_with_permission
-      )
-    else
-      project.team.members_with_access_levels(scan_result_policy_read.role_approvers)
-    end
+    project.team.members_with_access_level_or_custom_roles(
+      levels: scan_result_policy_read.role_approvers,
+      member_role_ids: scan_result_policy_read.custom_role_ids_with_permission
+    )
   end
 
   def filter_inactive_approvers(approvers)

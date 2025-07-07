@@ -40,11 +40,6 @@ export default {
     DastVariablesModal,
   },
   props: {
-    stacked: {
-      type: Boolean,
-      required: false,
-      default: true,
-    },
     value: {
       type: Array,
       required: false,
@@ -114,9 +109,7 @@ export default {
       return {
         text: __('Delete'),
         action: () => this.deleteVariableFromList(item),
-        extraAttrs: {
-          class: '!gl-text-danger',
-        },
+        variant: 'danger',
       };
     },
   },

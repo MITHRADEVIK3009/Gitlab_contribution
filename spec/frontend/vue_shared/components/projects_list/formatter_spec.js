@@ -5,7 +5,7 @@ import { ACTION_EDIT, ACTION_DELETE } from '~/vue_shared/components/list_actions
 
 const MOCK_AVAILABLE_ACTIONS = [ACTION_EDIT, ACTION_DELETE];
 
-jest.mock('ee_else_ce/vue_shared/components/projects_list/utils', () => ({
+jest.mock('~/vue_shared/components/projects_list/utils', () => ({
   availableGraphQLProjectActions: jest.fn(() => MOCK_AVAILABLE_ACTIONS),
 }));
 
@@ -27,7 +27,6 @@ describe('formatGraphQLProjects', () => {
 
     expect(firstFormattedProject).toMatchObject({
       id: getIdFromGraphQLId(firstMockProject.id),
-      name: firstMockProject.nameWithNamespace,
       nameWithNamespace: firstMockProject.nameWithNamespace,
       avatarLabel: firstMockProject.nameWithNamespace,
       mergeRequestsAccessLevel: firstMockProject.mergeRequestsAccessLevel.stringValue,
@@ -38,6 +37,7 @@ describe('formatGraphQLProjects', () => {
       },
       availableActions: ['edit', 'delete'],
       customProperty: firstMockProject.nameWithNamespace,
+      isPersonal: false,
     });
 
     expect(formattedProjects.length).toBe(projects.length);

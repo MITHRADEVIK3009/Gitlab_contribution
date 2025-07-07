@@ -38,7 +38,15 @@ module Features
     end
 
     def expect_to_be_on_namespace_selection
+      expect(page).to have_content('Apply your trial to a new or existing group')
       expect(page).to have_content('This trial is for')
+    end
+
+    def expect_to_be_on_lead_form_with_name_fields
+      within_testid('lead-form') do
+        expect(find_by_testid('first-name-field').value).to have_content(user.first_name)
+        expect(find_by_testid('last-name-field').value).to have_content(user.last_name)
+      end
     end
 
     def expect_to_have_namespace_creation_errors(group_name: '_invalid group name_', error_message: 'Group URL can')
@@ -52,7 +60,6 @@ module Features
     def expect_to_be_on_lead_form_with_errors
       expect(page).to have_content('could not be created because our system did not respond successfully')
       expect(page).to have_content('_lead_fail_')
-      expect(page).to have_content('Number of employees')
 
       # This is needed to ensure the countries and regions selector has time to populate
       # This only happens on the duo trial and not the regular trial. Probably due to the added time for full page
@@ -89,7 +96,6 @@ module Features
     def form_data
       {
         phone_number: '+1 23 456-78-90',
-        company_size: '1 - 99',
         company_name: 'GitLab',
         country: { id: 'US', name: 'United States of America' },
         state: { id: 'CA', name: 'California' }
@@ -98,10 +104,100 @@ module Features
 
     def fill_in_company_information
       fill_in 'company_name', with: form_data[:company_name]
-      select form_data[:company_size], from: 'company_size'
       fill_in 'phone_number', with: form_data[:phone_number]
       select form_data.dig(:country, :name), from: 'country'
       select form_data.dig(:state, :name), from: 'state'
+    end
+
+    def fill_in_company_information_single_step
+      fill_in 'company_name', with: form_data[:company_name]
+      fill_in 'phone_number', with: form_data[:phone_number]
+      select_from_listbox form_data.dig(:country, :name), from: 'Select a country or region'
+      select_from_listbox form_data.dig(:state, :name), from: 'Select state or province'
+    end
+
+    def fill_in_company_information_with_last_name(last_name)
+      fill_in 'last_name', with: last_name
+      fill_in_company_information
+    end
+
+    def fill_in_company_information_single_step_with_last_name(last_name)
+      fill_in 'last_name', with: last_name
+      fill_in_company_information_single_step
+    end
+
+    def resubmit_full_request(
+      lead_result: ServiceResponse.success,
+      trial_result: ServiceResponse.success,
+      glm: {}
+    )
+      # lead
+      expect_lead_submission(lead_result, last_name: user.last_name, glm: glm)
+
+      # trial
+      if lead_result.success?
+        stub_apply_trial(namespace_id: group.id, result: trial_result, extra_params: existing_group_attrs)
+        stub_duo_landing_page_data
+      end
+
+      click_button 'Resubmit request'
+
+      wait_for_requests
+    end
+
+    def resubmit_trial_request(result: ServiceResponse.success)
+      stub_apply_trial(namespace_id: group.id, result: result, extra_params: existing_group_attrs)
+      stub_duo_landing_page_data
+
+      click_button 'Resubmit request'
+
+      wait_for_requests
+    end
+
+    def expect_to_be_on_form_with_trial_submission_error
+      expect(page).to have_content('your trial could not be created')
+      expect(page).to have_button('Resubmit request')
+    end
+
+    def expect_lead_submission(lead_result, glm:, last_name: user.last_name)
+      trial_user_params = {
+        company_name: form_data[:company_name],
+        first_name: user.first_name,
+        last_name: last_name,
+        phone_number: form_data[:phone_number],
+        country: form_data.dig(:country, :id),
+        work_email: user.email,
+        uid: user.id,
+        setup_for_company: user.onboarding_status_setup_for_company,
+        skip_email_confirmation: true,
+        gitlab_com_trial: true,
+        provider: 'gitlab',
+        state: form_data.dig(:state, :id)
+      }.merge(glm)
+
+      expect_next_instance_of(GitlabSubscriptions::CreateLeadService) do |service|
+        expect(service).to receive(:execute).with({ trial_user: trial_user_params }).and_return(lead_result)
+      end
+    end
+
+    def submit_new_group_trial_form(
+      lead_result: ServiceResponse.success,
+      trial_result: ServiceResponse.success,
+      glm: {},
+      extra_params: {}
+    )
+      # lead
+      expect_lead_submission(lead_result, glm: glm)
+
+      # trial
+      if lead_result.success?
+        stub_apply_trial(result: trial_result, extra_params: extra_params.merge(glm))
+        stub_duo_landing_page_data
+      end
+
+      click_button 'Activate my trial'
+
+      wait_for_requests
     end
 
     def submit_company_information_form(
@@ -109,19 +205,19 @@ module Features
       lead_result: ServiceResponse.success,
       trial_result: ServiceResponse.success,
       with_trial: false,
+      last_name: user.last_name,
       extra_params: {}
     )
       # lead
       trial_user_params = {
         company_name: form_data[:company_name],
-        company_size: form_data[:company_size].delete(' '),
         first_name: user.first_name,
-        last_name: user.last_name,
+        last_name: last_name,
         phone_number: form_data[:phone_number],
         country: form_data.dig(:country, :id),
         work_email: user.email,
         uid: user.id,
-        setup_for_company: user.setup_for_company,
+        setup_for_company: user.onboarding_status_setup_for_company,
         skip_email_confirmation: true,
         gitlab_com_trial: true,
         provider: 'gitlab',
@@ -196,13 +292,11 @@ module Features
     end
 
     def stub_apply_trial(namespace_id: anything, result: ServiceResponse.success, extra_params: {})
-      appended_extra_params = { organization_id: anything }.merge(extra_params)
-
       trial_user_params = {
         namespace_id: namespace_id,
         gitlab_com_trial: true,
         sync_to_gl: true
-      }.merge(appended_extra_params)
+      }.merge(extra_params)
 
       service_params = {
         trial_user_information: trial_user_params,
@@ -225,19 +319,19 @@ module Features
       lead_result: ServiceResponse.success,
       trial_result: ServiceResponse.success,
       with_trial: false,
+      last_name: user.last_name,
       button_text: 'Continue'
     )
       # lead
       trial_user_params = {
         company_name: form_data[:company_name],
-        company_size: form_data[:company_size].delete(' '),
         first_name: user.first_name,
-        last_name: user.last_name,
+        last_name: last_name,
         phone_number: form_data[:phone_number],
         country: form_data.dig(:country, :id),
         work_email: user.email,
         uid: user.id,
-        setup_for_company: user.setup_for_company,
+        setup_for_company: user.onboarding_status_setup_for_company,
         skip_email_confirmation: true,
         gitlab_com_trial: true,
         provider: 'gitlab',
@@ -346,19 +440,19 @@ module Features
       lead_result: ServiceResponse.success,
       trial_result: ServiceResponse.success,
       with_trial: false,
+      last_name: user.last_name,
       button_text: 'Continue'
     )
       # lead
       trial_user_params = {
         company_name: form_data[:company_name],
-        company_size: form_data[:company_size].delete(' '),
         first_name: user.first_name,
-        last_name: user.last_name,
+        last_name: last_name,
         phone_number: form_data[:phone_number],
         country: form_data.dig(:country, :id),
         work_email: user.email,
         uid: user.id,
-        setup_for_company: user.setup_for_company,
+        setup_for_company: user.onboarding_status_setup_for_company,
         skip_email_confirmation: true,
         gitlab_com_trial: true,
         provider: 'gitlab',
@@ -396,6 +490,14 @@ module Features
       stub_duo_landing_page_data
 
       click_button 'Activate my trial'
+    end
+
+    def stub_cdot_namespace_eligible_trials
+      allow(Gitlab::SubscriptionPortal::Client).to receive(:namespace_eligible_trials) do |params|
+        namespaces_response = params[:namespace_ids].to_h { |id| [id.to_s, GitlabSubscriptions::Trials::TRIAL_TYPES] }
+
+        { success: true, data: { namespaces: namespaces_response } }
+      end
     end
   end
 end

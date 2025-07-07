@@ -20,8 +20,8 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     it { is_expected.to delegate_method(:prevent_merge_without_jira_issue=).to(:project_setting).with_arguments(true) }
     it { is_expected.to delegate_method(:only_allow_merge_if_all_status_checks_passed).to(:project_setting) }
     it { is_expected.to delegate_method(:security_policy_management_project).to(:security_orchestration_policy_configuration) }
-
-    it { is_expected.to belong_to(:deleting_user) }
+    it { is_expected.to delegate_method(:auto_duo_code_review_enabled).to(:project_setting) }
+    it { is_expected.to delegate_method(:auto_duo_code_review_enabled=).to(:project_setting).with_arguments(true) }
 
     it { is_expected.to have_one(:import_state).class_name('ProjectImportState') }
     it { is_expected.to have_one(:wiki_repository).class_name('Projects::WikiRepository').inverse_of(:project) }
@@ -37,6 +37,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     it { is_expected.to have_one(:dependency_proxy_packages_setting).class_name('DependencyProxy::Packages::Setting').inverse_of(:project) }
 
     it { is_expected.to have_many(:path_locks) }
+    it { is_expected.to have_many(:vulnerability_archives).class_name('Vulnerabilities::Archive') }
     it { is_expected.to have_many(:vulnerability_feedback) }
     it { is_expected.to have_many(:vulnerability_exports) }
     it { is_expected.to have_many(:vulnerability_scanners) }
@@ -72,6 +73,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     it { is_expected.to have_many(:security_pipeline_execution_config_links).class_name('Security::PipelineExecutionPolicyConfigLink') }
 
     it { is_expected.to have_one(:github_integration) }
+    it { is_expected.to have_one(:amazon_q_integration) }
     it { is_expected.to have_many(:zoekt_repositories) }
     it { is_expected.to have_one(:google_cloud_platform_artifact_registry_integration) }
     it { is_expected.to have_one(:google_cloud_platform_workload_identity_federation_integration) }
@@ -96,26 +98,30 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     it { is_expected.to have_many(:targeting_dashboards_pointers).class_name('Analytics::DashboardsPointer') }
     it { is_expected.to have_many(:targeting_dashboards_pointer_projects).through(:targeting_dashboards_pointers).source(:project) }
 
-    it { is_expected.to have_many(:software_licenses) }
     it { is_expected.to have_many(:custom_software_licenses) }
     it { is_expected.to have_many(:approval_policies).through(:security_policy_project_links).source(:security_policy) }
 
     it { is_expected.to have_many(:security_exclusions).class_name('Security::ProjectSecurityExclusion') }
+    it { is_expected.to have_many(:analyzer_statuses).class_name('Security::AnalyzerProjectStatus') }
 
     it { is_expected.to have_many(:project_control_compliance_statuses) }
+    it { is_expected.to have_many(:project_requirement_compliance_statuses) }
 
     it { is_expected.to have_many(:instance_runner_monthly_usages).class_name('Ci::Minutes::InstanceRunnerMonthlyUsage') }
     it { is_expected.to have_many(:hosted_runner_monthly_usages).class_name('Ci::Minutes::GitlabHostedRunnerMonthlyUsage') }
 
+    it { is_expected.to have_many(:workspaces).class_name('RemoteDevelopment::Workspace') }
+    it { is_expected.to have_many(:workspace_agentk_states).class_name('RemoteDevelopment::WorkspaceAgentkState') }
+
     include_examples 'ci_cd_settings delegation' do
       let(:attributes_with_prefix) do
         {
+          'allow_composite_identities_to_run_pipelines' => '',
           'group_runners_enabled' => '',
           'default_git_depth' => 'ci_',
           'forward_deployment_enabled' => 'ci_',
           'forward_deployment_rollback_allowed' => 'ci_',
           'keep_latest_artifact' => '',
-          'restrict_user_defined_variables' => '',
           'pipeline_variables_minimum_override_role' => 'ci_',
           'runner_token_expiration_interval' => '',
           'separated_caches' => 'ci_',
@@ -231,6 +237,34 @@ RSpec.describe Project, feature_category: :groups_and_projects do
             jira_integration_licensed && jira_integration_active && jira_enforcement_licensed
           )
         end
+      end
+    end
+
+    describe '#work_item_status_feature_available?' do
+      subject { project.work_item_status_feature_available? }
+
+      context 'when work_item_status licensed feature is enabled' do
+        before do
+          stub_licensed_features(work_item_status: true)
+        end
+
+        it { is_expected.to be true }
+      end
+
+      context 'when work_item_status licensed feature is disabled' do
+        before do
+          stub_licensed_features(work_item_status: false)
+        end
+
+        it { is_expected.to be false }
+      end
+
+      context 'when work_item_status_feature_flag is disabled' do
+        before do
+          stub_feature_flags(work_item_status_feature_flag: false)
+        end
+
+        it { is_expected.to be false }
       end
     end
 
@@ -521,32 +555,6 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       end
     end
 
-    describe '.not_aimed_for_deletion' do
-      let_it_be(:project) { create(:project) }
-      let_it_be(:delayed_deletion_project) { create(:project, marked_for_deletion_at: Date.current) }
-
-      it do
-        expect(described_class.not_aimed_for_deletion).to contain_exactly(project)
-      end
-    end
-
-    describe '.by_marked_for_deletion_on' do
-      let_it_be(:project) { create(:project) }
-      let_it_be(:marked_for_deletion_project) { create(:project, marked_for_deletion_at: Date.parse('2024-01-01')) }
-
-      context 'when marked_for_deletion_on is present' do
-        it 'return projects marked for deletion' do
-          expect(described_class.by_marked_for_deletion_on(Date.parse('2024-01-01'))).to contain_exactly(marked_for_deletion_project)
-        end
-      end
-
-      context 'when marked_for_deletion_on is not present' do
-        it 'return projects not marked for deletion' do
-          expect(described_class.by_marked_for_deletion_on(nil)).to contain_exactly(project)
-        end
-      end
-    end
-
     describe '.order_by_excess_repo_storage_size_desc' do
       let_it_be(:project_1) { create(:project_statistics, lfs_objects_size: 10, repository_size: 10).project }
       let_it_be(:project_2) { create(:project_statistics, lfs_objects_size: 5, repository_size: 55).project }
@@ -591,6 +599,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     end
 
     describe '.with_feature_available', :saas do
+      let(:premium_feature) { GitlabSubscriptions::Features::PREMIUM_FEATURES.first }
       let_it_be(:user) { create(:user) }
 
       let_it_be(:ultimate_group) { create(:group_with_plan, :private, plan: :ultimate_plan) }
@@ -610,7 +619,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       let_it_be(:no_plan_private_project) { create(:project, :private, :archived, creator: user, namespace: no_plan_group) }
       let_it_be(:no_plan_subgroup_private_project) { create(:project, :private, :archived, creator: user, namespace: no_plan_subgroup) }
 
-      subject(:result) { described_class.with_feature_available(:adjourned_deletion_for_projects_and_groups) }
+      subject(:result) { described_class.with_feature_available(premium_feature) }
 
       it 'lists projects with the feature available' do
         is_expected.to contain_exactly(
@@ -792,13 +801,43 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       end
     end
 
-    describe '.without_zoekt_repositories' do
+    describe '.without_zoekt_repositories_for_index' do
       let_it_be(:not_indexed_project) { create(:project) }
-      let_it_be(:zoekt_repository) { create(:zoekt_repository) }
-      let_it_be(:indexed_project) { zoekt_repository.project }
+      let_it_be(:zoekt_index_1) { create(:zoekt_index) }
+      let_it_be(:zoekt_index_2) { create(:zoekt_index) }
+      let_it_be(:zoekt_repository_1) { create(:zoekt_repository, zoekt_index: zoekt_index_1) }
+      let_it_be(:indexed_project_1) { zoekt_repository_1.project }
 
-      it 'only matches indexed projects' do
-        expect(described_class.without_zoekt_repositories).to contain_exactly(not_indexed_project)
+      # Project indexed in a different index but not in index_1
+      let_it_be(:zoekt_repository_2) { create(:zoekt_repository, zoekt_index: zoekt_index_2) }
+      let_it_be(:indexed_project_2) { zoekt_repository_2.project }
+
+      # Project indexed in both indices
+      let_it_be(:zoekt_repository_3) do
+        create(:zoekt_repository, project: indexed_project_2, zoekt_index: zoekt_index_1)
+      end
+
+      context 'when checking for index_1' do
+        it 'returns projects not indexed in the specified index' do
+          expect(described_class.without_zoekt_repositories_for_index(zoekt_index_1.id))
+            .to contain_exactly(not_indexed_project)
+        end
+      end
+
+      context 'when checking for index_2' do
+        it 'returns projects not indexed in the specified index' do
+          expect(described_class.without_zoekt_repositories_for_index(zoekt_index_2.id))
+            .to contain_exactly(not_indexed_project, indexed_project_1)
+        end
+      end
+
+      context 'with multiple projects' do
+        let_it_be(:additional_projects) { create_list(:project, 3) }
+
+        it 'returns all projects not indexed in the specified index' do
+          expect(described_class.without_zoekt_repositories_for_index(zoekt_index_1.id).count)
+            .to eq(1 + additional_projects.size)
+        end
       end
     end
 
@@ -1080,6 +1119,18 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       it 'returns records matching applied limit' do
         expect(described_class.stuck_mirrors(time_threshold, limit).count).to eq(1)
       end
+    end
+  end
+
+  describe '.with_existing_dora_records' do
+    it 'returns projects with existing DORA records for given timeframe' do
+      create(:dora_daily_metrics, date: 3.years.ago)
+      matched_dora = create(:dora_daily_metrics, date: 2.years.ago)
+      create(:dora_daily_metrics, date: 1.year.ago)
+      create(:project)
+
+      expect(described_class.with_existing_dora_records(2.years.ago - 1.day, 2.years.ago + 1.day))
+        .to contain_exactly(matched_dora.environment.project)
     end
   end
 
@@ -1391,7 +1442,9 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       end
 
       it 'returns true when the resolver returns true' do
-        expect(ComplianceManagement::MergeRequestApprovalSettings::Resolver).to receive(:new).with(root_ancestor, project: project)
+        expect(ComplianceManagement::MergeRequestApprovalSettings::Resolver)
+          .to receive(:new)
+          .with(root_ancestor, project: project)
 
         allow_next_instance_of(ComplianceManagement::MergeRequestApprovalSettings::Resolver) do |resolver|
           # internally still maps to require_password_to_approve so mock that call
@@ -1407,7 +1460,9 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       end
 
       it 'returns false when the resolver returns false' do
-        expect(ComplianceManagement::MergeRequestApprovalSettings::Resolver).to receive(:new).with(root_ancestor, project: project)
+        expect(ComplianceManagement::MergeRequestApprovalSettings::Resolver)
+          .to receive(:new)
+          .with(root_ancestor, project: project)
 
         allow_next_instance_of(ComplianceManagement::MergeRequestApprovalSettings::Resolver) do |resolver|
           # internally still maps to require_password_to_approve so mock that call
@@ -1432,7 +1487,9 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       end
 
       it 'returns true when the resolver returns true' do
-        expect(ComplianceManagement::MergeRequestApprovalSettings::Resolver).to receive(:new).with(root_ancestor, project: project)
+        expect(ComplianceManagement::MergeRequestApprovalSettings::Resolver)
+          .to receive(:new)
+          .with(root_ancestor, project: project)
 
         allow_next_instance_of(ComplianceManagement::MergeRequestApprovalSettings::Resolver) do |resolver|
           allow(resolver).to receive(:require_password_to_approve)
@@ -1447,7 +1504,9 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       end
 
       it 'returns false when the resolver returns false' do
-        expect(ComplianceManagement::MergeRequestApprovalSettings::Resolver).to receive(:new).with(root_ancestor, project: project)
+        expect(ComplianceManagement::MergeRequestApprovalSettings::Resolver)
+          .to receive(:new)
+          .with(root_ancestor, project: project)
 
         allow_next_instance_of(ComplianceManagement::MergeRequestApprovalSettings::Resolver) do |resolver|
           allow(resolver).to receive(:require_password_to_approve)
@@ -1638,9 +1697,9 @@ RSpec.describe Project, feature_category: :groups_and_projects do
 
   describe "#execute_hooks" do
     context "group hooks" do
-      let(:group) { create(:group) }
-      let(:project) { create(:project, namespace: group) }
-      let(:group_hook) { create(:group_hook, group: group, push_events: true) }
+      let_it_be_with_reload(:group) { create(:group) }
+      let_it_be_with_reload(:project) { create(:project, namespace: group) }
+      let_it_be_with_reload(:group_hook) { create(:group_hook, group: group, resource_access_token_events: true) }
 
       it 'does not execute the hook when the feature is disabled' do
         stub_licensed_features(group_webhooks: false)
@@ -1672,6 +1731,81 @@ RSpec.describe Project, feature_category: :groups_and_projects do
               ) { fake_wh_service }
 
             project.execute_hooks(some: 'info')
+          end
+        end
+
+        context 'when resource access token hooks for expiry notification' do
+          let(:wh_service) { double(async_execute: true) }
+
+          context 'when interval is seven days' do
+            let(:data) { { interval: :seven_days } }
+
+            it 'executes webhook' do
+              expect(WebHookService)
+                .to receive(:new)
+                .with(group_hook, data, 'resource_access_token_hooks', idempotency_key: anything)
+                .and_return(wh_service)
+
+              project.execute_hooks(data, :resource_access_token_hooks)
+            end
+          end
+
+          context 'when setting extended_grat_expiry_webhooks_execute is disabled' do
+            before do
+              group.namespace_settings.update!(extended_grat_expiry_webhooks_execute: false)
+            end
+
+            context 'when interval is thirty days' do
+              let(:data) { { interval: :thirty_days } }
+
+              it 'does not execute the hook' do
+                expect(WebHookService).not_to receive(:new)
+
+                project.execute_hooks(data, :resource_access_token_hooks)
+              end
+            end
+
+            context 'when interval is sixty days' do
+              let(:data) { { interval: :sixty_days } }
+
+              it 'does not execute the hook' do
+                expect(WebHookService).not_to receive(:new)
+
+                project.execute_hooks(data, :resource_access_token_hooks)
+              end
+            end
+          end
+
+          context 'when setting extended_grat_expiry_webhooks_execute is enabled' do
+            before do
+              group.namespace_settings.update!(extended_grat_expiry_webhooks_execute: true)
+            end
+
+            context 'when interval is thirty days' do
+              let(:data) { { interval: :thirty_days } }
+
+              it 'executes webhook' do
+                expect(WebHookService)
+                  .to receive(:new)
+                  .with(group_hook, data, 'resource_access_token_hooks', idempotency_key: anything)
+                  .and_return(wh_service)
+
+                project.execute_hooks(data, :resource_access_token_hooks)
+              end
+            end
+
+            context 'when interval is sixty days' do
+              let(:data) { { interval: :sixty_days } }
+
+              it 'executes webhook' do
+                expect(WebHookService)
+                  .to receive(:new)
+                  .with(group_hook, data, 'resource_access_token_hooks', idempotency_key: anything)
+                  .and_return(wh_service)
+
+                project.execute_hooks(data, :resource_access_token_hooks)
+              end
+            end
           end
         end
 
@@ -1964,7 +2098,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       let(:project) { build(:project, :mirror, import_url: import_url, import_data_attributes: { auth_method: auth_method }) }
 
       specify do
-        expect(project.repository).to receive(:fetch_upstream).with(expected, forced: false, check_tags_changed: false)
+        expect(project.repository).to receive(:fetch_upstream).with(expected, forced: false)
         project.fetch_mirror
       end
     end
@@ -2134,7 +2268,9 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     end
 
     it 'returns false when the resolver returns true' do
-      expect(ComplianceManagement::MergeRequestApprovalSettings::Resolver).to receive(:new).with(root_ancestor, project: project)
+      expect(ComplianceManagement::MergeRequestApprovalSettings::Resolver)
+        .to receive(:new)
+        .with(root_ancestor, project: project)
 
       allow_next_instance_of(ComplianceManagement::MergeRequestApprovalSettings::Resolver) do |resolver|
         allow(resolver).to receive(:retain_approvals_on_push)
@@ -2149,7 +2285,9 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     end
 
     it 'returns true when the resolver returns false' do
-      expect(ComplianceManagement::MergeRequestApprovalSettings::Resolver).to receive(:new).with(root_ancestor, project: project)
+      expect(ComplianceManagement::MergeRequestApprovalSettings::Resolver)
+        .to receive(:new)
+        .with(root_ancestor, project: project)
 
       allow_next_instance_of(ComplianceManagement::MergeRequestApprovalSettings::Resolver) do |resolver|
         allow(resolver).to receive(:retain_approvals_on_push)
@@ -3415,7 +3553,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
         it 'returns nil' do
           project = create(:project)
 
-          expect(project.add_import_job).to be nil
+          expect(project.add_import_job).to be_nil
         end
       end
 
@@ -3449,14 +3587,14 @@ RSpec.describe Project, feature_category: :groups_and_projects do
 
       it 'returns the projects matching the paths' do
         projects = described_class.where_full_path_in([project1.full_path,
-                                                       project2.full_path])
+          project2.full_path])
 
         expect(projects).to contain_exactly(project1, project2)
       end
 
       it 'returns projects regardless of the casing of paths' do
         projects = described_class.where_full_path_in([project1.full_path.upcase,
-                                                       project2.full_path.upcase])
+          project2.full_path.upcase])
 
         expect(projects).to contain_exactly(project1, project2)
       end
@@ -3566,175 +3704,6 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     allow(Rails.application.routes)
       .to receive(:default_url_options)
       .and_return(host: host)
-  end
-
-  describe '#self_or_ancestor_marked_for_deletion' do
-    context 'delayed deletion feature is not available' do
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: false)
-      end
-
-      context 'the parent namespace has been marked for deletion' do
-        let_it_be(:parent_group) do
-          create(:group_with_deletion_schedule, marked_for_deletion_on: 1.day.ago)
-        end
-
-        let_it_be(:project) { create(:project, namespace: parent_group) }
-
-        it 'returns nil' do
-          expect(project.self_or_ancestor_marked_for_deletion).to be_nil
-        end
-      end
-
-      context 'the project has been marked for deletion' do
-        let_it_be(:project) { create(:project, marked_for_deletion_at: Date.parse('2024-01-01')) }
-
-        it 'returns nil' do
-          expect(project.self_or_ancestor_marked_for_deletion).to be_nil
-        end
-      end
-    end
-
-    context 'delayed deletion feature is available' do
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
-      end
-
-      context 'the parent namespace has been marked for deletion' do
-        let_it_be(:parent_group) do
-          create(:group_with_deletion_schedule, marked_for_deletion_on: 1.day.ago)
-        end
-
-        let_it_be(:project) { create(:project, namespace: parent_group) }
-
-        it 'returns the parent namespace' do
-          expect(project.self_or_ancestor_marked_for_deletion).to eq(parent_group)
-        end
-      end
-
-      context "project or its parent group has not been marked for deletion" do
-        let_it_be(:parent_group) { create(:group) }
-        let_it_be(:project) { create(:project, namespace: parent_group) }
-
-        it 'returns nil' do
-          expect(project.self_or_ancestor_marked_for_deletion).to be_nil
-        end
-      end
-
-      context 'the project has been marked for deletion' do
-        let_it_be(:project) { create(:project, marked_for_deletion_at: Date.parse('2024-01-01')) }
-
-        it 'returns the project' do
-          expect(project.self_or_ancestor_marked_for_deletion).to eq(project)
-        end
-      end
-
-      context 'ordering when project is not marked for deletion' do
-        let_it_be(:group_a) { create(:group_with_deletion_schedule, marked_for_deletion_on: 1.day.ago) }
-        let_it_be(:subgroup_a) { create(:group_with_deletion_schedule, marked_for_deletion_on: 1.day.ago, parent: group_a) }
-        let_it_be(:project) { create(:project, namespace: subgroup_a) }
-
-        it 'returns the first group that is marked for deletion, up its ancestry chain' do
-          expect(project.self_or_ancestor_marked_for_deletion).to eq(subgroup_a)
-        end
-      end
-
-      context 'ordering when project is marked for deletion' do
-        let_it_be(:group_a) { create(:group_with_deletion_schedule, marked_for_deletion_on: 1.day.ago) }
-        let_it_be(:subgroup_a) { create(:group_with_deletion_schedule, marked_for_deletion_on: 1.day.ago, parent: group_a) }
-        let_it_be(:project) { create(:project, namespace: subgroup_a, marked_for_deletion_at: Date.parse('2024-01-01')) }
-
-        it 'returns the project itself rather than the ancestory chain' do
-          expect(project.self_or_ancestor_marked_for_deletion).to eq(project)
-        end
-      end
-    end
-  end
-
-  describe '#adjourned_deletion?' do
-    subject { project.adjourned_deletion? }
-
-    where(:licensed?, :adjourned_period, :result) do
-      true    | 0 | false
-      true    | 1 | true
-      false   | 0 | false
-      false   | 1 | false
-    end
-
-    with_them do
-      let_it_be(:group) { create(:group) }
-      let_it_be(:project) { create(:project, group: group) }
-
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: licensed?)
-        stub_application_setting(deletion_adjourned_period: adjourned_period)
-      end
-
-      it { is_expected.to be result }
-    end
-
-    context 'when project belongs to user namespace' do
-      let_it_be(:user) { create(:user) }
-      let_it_be(:user_project) { create(:project, namespace: user.namespace) }
-
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
-        stub_application_setting(deletion_adjourned_period: 7)
-      end
-
-      it 'deletes immediately' do
-        expect(user_project.adjourned_deletion?).to be_falsey
-      end
-    end
-  end
-
-  describe '#adjourned_deletion_configured?' do
-    subject { project.adjourned_deletion_configured? }
-
-    where(:adjourned_period, :result) do
-      0 | false
-      1 | true
-    end
-
-    with_them do
-      let_it_be(:group) { create(:group) }
-      let_it_be(:project) { create(:project, group: group) }
-
-      before do
-        stub_application_setting(deletion_adjourned_period: adjourned_period)
-      end
-
-      it { is_expected.to be result }
-    end
-
-    context 'when project belongs to user namespace' do
-      let_it_be(:user) { create(:user) }
-      let_it_be(:user_project) { create(:project, namespace: user.namespace) }
-
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
-        stub_application_setting(deletion_adjourned_period: 7)
-      end
-
-      it 'deletes immediately' do
-        expect(subject).to eq(false)
-      end
-    end
-  end
-
-  describe '#permanent_deletion_date' do
-    let(:project) { create(:project) }
-    let(:date) { 2.days.from_now }
-
-    before do
-      stub_application_setting(deletion_adjourned_period: 5)
-    end
-
-    it 'returns the sum of the date passed as argument and the deletion_adjourned_period set in application setting' do
-      expected_date = date + 5.days
-
-      expect(project.permanent_deletion_date(date)).to eq(expected_date)
-    end
   end
 
   describe 'calculate template repositories' do
@@ -3860,18 +3829,6 @@ RSpec.describe Project, feature_category: :groups_and_projects do
             .with('Project', project.id, %w[issues work_items merge_requests notes milestones])
 
           project.update!(visibility_level: Gitlab::VisibilityLevel::PRIVATE)
-        end
-
-        it 'ensures all visibility_level updates are correctly applied in issue searches', :sidekiq_inline do
-          ensure_elasticsearch_index!
-          results = Issue.elastic_search('*', options: { search_level: 'global', public_and_internal_projects: true })
-          expect(results.count).to eq(1)
-
-          project.update!(visibility_level: Gitlab::VisibilityLevel::INTERNAL)
-          ensure_elasticsearch_index!
-
-          results = Issue.elastic_search('*', options: { search_level: 'global', public_and_internal_projects: true })
-          expect(results.count).to eq(0)
         end
 
         it 'ensures all visibility_level updates are correctly applied in merge_request searches', :sidekiq_inline do
@@ -4068,8 +4025,14 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     end
   end
 
+  describe '#designated_as_csp?' do
+    subject { project.designated_as_csp? }
+
+    it { is_expected.to be(false) }
+  end
+
   describe '#all_security_orchestration_policy_configurations' do
-    subject { project.all_security_orchestration_policy_configurations }
+    subject(:configurations) { project.all_security_orchestration_policy_configurations }
 
     context 'when security orchestration policy is configured for project only' do
       let!(:project_security_orchestration_policy_configuration) do
@@ -4093,23 +4056,47 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       context 'when configuration is valid' do
         before do
           allow(project_security_orchestration_policy_configuration).to receive(:policy_configuration_valid?).and_return(true)
+          allow_next_found_instance_of(Security::OrchestrationPolicyConfiguration) do |configuration|
+            allow(configuration).to receive(:policy_configuration_valid?).and_return(true)
+          end
         end
 
-        it { is_expected.to match_array([project_security_orchestration_policy_configuration]) }
+        it { is_expected.to contain_exactly(project_security_orchestration_policy_configuration) }
+
+        context 'with a designated CSP group' do
+          include_context 'with csp group configuration'
+
+          it 'returns security policy configurations including the CSP configuration' do
+            expect(configurations).to contain_exactly(
+              csp_security_orchestration_policy_configuration,
+              project_security_orchestration_policy_configuration
+            )
+          end
+
+          context 'when feature flag "security_policies_csp" is disabled' do
+            before do
+              stub_feature_flags(security_policies_csp: false)
+            end
+
+            it 'does not include the CSP configuration' do
+              expect(configurations).to contain_exactly(project_security_orchestration_policy_configuration)
+            end
+          end
+        end
       end
     end
 
     context 'when security orchestration policy is configured for namespaces and project' do
-      let!(:parent_group) { create(:group) }
-      let!(:child_group) { create(:group, parent: parent_group) }
-      let!(:child_group_2) { create(:group, parent: child_group) }
-      let!(:project) { create(:project, group: child_group_2) }
+      let_it_be(:parent_group) { create(:group) }
+      let_it_be(:child_group) { create(:group, parent: parent_group) }
+      let_it_be(:child_group_2) { create(:group, parent: child_group) }
+      let_it_be_with_refind(:project) { create(:project, group: child_group_2) }
 
-      let!(:parent_security_orchestration_policy_configuration) { create(:security_orchestration_policy_configuration, :namespace, namespace: parent_group) }
-      let!(:child_security_orchestration_policy_configuration) { create(:security_orchestration_policy_configuration, :namespace, namespace: child_group) }
-      let!(:child_security_orchestration_policy_configuration_2) { create(:security_orchestration_policy_configuration, :namespace, namespace: child_group_2) }
+      let_it_be(:parent_security_orchestration_policy_configuration) { create(:security_orchestration_policy_configuration, :namespace, namespace: parent_group) }
+      let_it_be(:child_security_orchestration_policy_configuration) { create(:security_orchestration_policy_configuration, :namespace, namespace: child_group) }
+      let_it_be(:child_security_orchestration_policy_configuration_2) { create(:security_orchestration_policy_configuration, :namespace, namespace: child_group_2) }
 
-      let!(:project_security_orchestration_policy_configuration) do
+      let_it_be(:project_security_orchestration_policy_configuration) do
         create(:security_orchestration_policy_configuration, project: project)
       end
 
@@ -4121,19 +4108,19 @@ RSpec.describe Project, feature_category: :groups_and_projects do
         end
 
         it 'returns security policy configurations for all valid parent groups and project' do
-          expect(subject).to be_empty
+          expect(configurations).to be_empty
         end
       end
 
       context 'when configuration is valid' do
         before do
-          allow_next_found_instances_of(Security::OrchestrationPolicyConfiguration, 4) do |configuration|
+          allow_next_found_instances_of(Security::OrchestrationPolicyConfiguration, 5) do |configuration|
             allow(configuration).to receive(:policy_configuration_valid?).and_return(true)
           end
         end
 
         it 'returns security policy configurations for all valid parent groups and project' do
-          expect(subject).to match_array(
+          expect(configurations).to match_array(
             [
               parent_security_orchestration_policy_configuration,
               child_security_orchestration_policy_configuration,
@@ -4142,17 +4129,46 @@ RSpec.describe Project, feature_category: :groups_and_projects do
             ]
           )
         end
+
+        context 'with a designated CSP group' do
+          include_context 'with csp group configuration'
+
+          it 'returns security policy configurations including the CSP configuration' do
+            expect(configurations).to contain_exactly(
+              csp_security_orchestration_policy_configuration,
+              parent_security_orchestration_policy_configuration,
+              child_security_orchestration_policy_configuration,
+              child_security_orchestration_policy_configuration_2,
+              project_security_orchestration_policy_configuration
+            )
+          end
+
+          context 'when feature flag "security_policies_csp" is disabled' do
+            before do
+              stub_feature_flags(security_policies_csp: false)
+            end
+
+            it 'does not include the CSP configuration' do
+              expect(configurations).to contain_exactly(
+                parent_security_orchestration_policy_configuration,
+                child_security_orchestration_policy_configuration,
+                child_security_orchestration_policy_configuration_2,
+                project_security_orchestration_policy_configuration
+              )
+            end
+          end
+        end
       end
     end
   end
 
   describe '#all_inherited_security_orchestration_policy_configurations' do
-    subject { project.all_inherited_security_orchestration_policy_configurations }
+    subject(:configurations) { project.all_inherited_security_orchestration_policy_configurations }
 
     let_it_be(:parent_group) { create(:group) }
     let_it_be(:child_group) { create(:group, parent: parent_group) }
     let_it_be(:child_group_2) { create(:group, parent: child_group) }
-    let_it_be(:project) { create(:project, group: child_group_2) }
+    let_it_be_with_refind(:project) { create(:project, group: child_group_2) }
 
     let_it_be(:parent_security_orchestration_policy_configuration) { create(:security_orchestration_policy_configuration, :namespace, namespace: parent_group) }
     let_it_be(:child_security_orchestration_policy_configuration) { create(:security_orchestration_policy_configuration, :namespace, namespace: child_group) }
@@ -4170,7 +4186,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       end
 
       it 'returns security policy configurations for all valid parent groups and project' do
-        expect(subject).to be_empty
+        expect(configurations).to be_empty
       end
     end
 
@@ -4182,13 +4198,40 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       end
 
       it 'returns security policy configurations for all valid parent groups only' do
-        expect(subject).to match_array(
+        expect(configurations).to match_array(
           [
             parent_security_orchestration_policy_configuration,
             child_security_orchestration_policy_configuration,
             child_security_orchestration_policy_configuration_2
           ]
         )
+      end
+
+      context 'with a designated CSP group' do
+        include_context 'with csp group configuration'
+
+        it 'returns security policy configurations including the CSP configuration' do
+          expect(configurations).to contain_exactly(
+            csp_security_orchestration_policy_configuration,
+            parent_security_orchestration_policy_configuration,
+            child_security_orchestration_policy_configuration,
+            child_security_orchestration_policy_configuration_2
+          )
+        end
+
+        context 'when feature flag "security_policies_csp" is disabled' do
+          before do
+            stub_feature_flags(security_policies_csp: false)
+          end
+
+          it 'does not include the CSP configuration' do
+            expect(configurations).to contain_exactly(
+              parent_security_orchestration_policy_configuration,
+              child_security_orchestration_policy_configuration,
+              child_security_orchestration_policy_configuration_2
+            )
+          end
+        end
       end
     end
   end
@@ -4632,6 +4675,48 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     end
   end
 
+  describe '#project_epics_enabled?' do
+    context 'project belongs to group' do
+      let_it_be(:project) { create(:project, :in_group) }
+
+      context 'root ancestor has project epics available' do
+        it 'returns true' do
+          allow(project.group).to receive(:project_epics_enabled?).and_return(true)
+
+          expect(project.project_epics_enabled?).to be true
+        end
+      end
+
+      context 'when feature flag project_work_item_epics is disabled' do
+        before do
+          stub_feature_flags(project_work_item_epics: false)
+        end
+
+        it 'returns false' do
+          expect(project.project_epics_enabled?).to be false
+        end
+      end
+    end
+
+    context 'project belongs to user' do
+      let(:project) { build_stubbed(:project) }
+
+      it 'returns true' do
+        expect(project.project_epics_enabled?).to be true
+      end
+
+      context 'when feature flag project_work_item_epics is disabled' do
+        before do
+          stub_feature_flags(project_work_item_epics: false)
+        end
+
+        it 'returns false' do
+          expect(project.project_epics_enabled?).to be false
+        end
+      end
+    end
+  end
+
   describe '#mirror_branches_setting' do
     it 'mirror all branches' do
       project = build(:project, only_mirror_protected_branches: false, mirror_branch_regex: nil)
@@ -4783,13 +4868,6 @@ RSpec.describe Project, feature_category: :groups_and_projects do
 
     context 'when product analytics is not enabled' do
       it { is_expected.to be_nil }
-    end
-  end
-
-  context 'with loose foreign key on projects.marked_for_deletion_by_user_id' do
-    it_behaves_like 'cleanup by a loose foreign key' do
-      let_it_be(:parent) { create(:user) }
-      let_it_be(:model) { create(:project, deleting_user: parent) }
     end
   end
 
@@ -5147,6 +5225,198 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       node.update_attribute(:selective_sync_type, 'unknown')
 
       expect(described_class.selective_sync_scope(node)).to be_empty
+    end
+  end
+
+  describe '#vulnerability_archival_enabled?' do
+    let_it_be(:root_ancestor) { create(:group) }
+    let_it_be(:group) { create(:group, parent: root_ancestor) }
+    let_it_be_with_refind(:project) { create(:project, group: group) }
+
+    subject { project.vulnerability_archival_enabled? }
+
+    it { is_expected.to be_truthy }
+
+    context 'when the feature is disabled for the direct parent' do
+      before do
+        stub_feature_flags(vulnerability_archival: false)
+      end
+
+      context 'when the feature is disabled for the root ancestor' do
+        it { is_expected.to be_falsey }
+      end
+
+      context 'when the feature is enabled for the root ancestor' do
+        before do
+          stub_feature_flags(vulnerability_archival: root_ancestor)
+        end
+
+        it { is_expected.to be_truthy }
+      end
+    end
+
+    context 'when the feature is disabled for the direct parent' do
+      before do
+        stub_feature_flags(vulnerability_archival: group)
+      end
+
+      context 'when the feature is disabled for the root ancestor' do
+        it { is_expected.to be_truthy }
+      end
+
+      context 'when the feature is enabled for the root ancestor' do
+        before do
+          stub_feature_flags(vulnerability_archival: root_ancestor)
+        end
+
+        it { is_expected.to be_truthy }
+      end
+    end
+  end
+
+  describe '#duo_enterprise_features_available?' do
+    let(:project) { create(:project, group: namespace) }
+    let(:parent) { create(:group) }
+    let(:namespace) { create(:group, parent: parent) }
+    let!(:duo_add_on) { create(:gitlab_subscription_add_on, :duo_enterprise) }
+
+    context "duo_feature enabled" do
+      before do
+        allow(project.project_setting).to receive(:duo_features_enabled?).and_return(true)
+      end
+
+      context "duo_enterprise purchased" do
+        before do
+          create(:gitlab_subscription_add_on_purchase,
+            namespace: parent,
+            add_on: duo_add_on)
+        end
+
+        it 'enables duo_enterprise_features_available?' do
+          expect(project).to be_duo_enterprise_features_available
+        end
+      end
+
+      context "duo_enterprise not purchased" do
+        it 'disables duo_enterprise_features_available?' do
+          expect(project).not_to be_duo_enterprise_features_available
+        end
+      end
+    end
+
+    context "duo_feature not enabled" do
+      before do
+        allow(project.project_setting).to receive(:duo_features_enabled?).and_return(false)
+      end
+
+      it 'disables duo_enterprise_features_available?' do
+        expect(project).not_to be_duo_enterprise_features_available
+      end
+    end
+  end
+
+  describe '#container_scanning_for_registry_enabled' do
+    context 'when security_setting exists' do
+      context 'when container_scanning_for_registry_enabled is true' do
+        let_it_be(:security_setting) { create(:project_security_setting, container_scanning_for_registry_enabled: true) }
+
+        it 'returns true' do
+          expect(security_setting.project.container_scanning_for_registry_enabled).to be true
+        end
+      end
+
+      context 'when container_scanning_for_registry_enabled is false' do
+        let_it_be(:security_setting) { create(:project_security_setting, container_scanning_for_registry_enabled: false) }
+
+        it 'returns false' do
+          expect(security_setting.project.container_scanning_for_registry_enabled).to be false
+        end
+      end
+    end
+
+    context 'when security_setting does not exist' do
+      let_it_be(:project) { create(:project, name: 'project-without-security-setting') }
+
+      before do
+        project.security_setting.delete
+      end
+
+      it 'returns nil' do
+        expect(project.reload.container_scanning_for_registry_enabled).to be_nil
+      end
+    end
+  end
+
+  describe '#has_container_registry_immutable_tag_rules?' do
+    let_it_be_with_refind(:project) { create(:project) }
+
+    subject { project.has_container_registry_immutable_tag_rules? }
+
+    before_all do
+      create(:container_registry_protection_tag_rule, project: project)
+    end
+
+    context 'when there is no immutable tag rule' do
+      it { is_expected.to be false }
+    end
+
+    context 'when there is an immutable tag rule' do
+      before_all do
+        create(:container_registry_protection_tag_rule, :immutable, tag_name_pattern: 'immutable', project: project)
+      end
+
+      it { is_expected.to be true }
+    end
+
+    it 'memoizes calls with the same parameters' do
+      allow(project.container_registry_protection_tag_rules).to receive(:immutable).and_call_original
+
+      2.times do
+        project.has_container_registry_immutable_tag_rules?
+      end
+
+      expect(project.container_registry_protection_tag_rules).to have_received(:immutable).once
+    end
+  end
+
+  describe '#has_linked_configurations?' do
+    let(:project) { build_stubbed(:project) }
+    let(:assoc) { instance_double(ActiveRecord::Associations::Association) }
+    let(:target) { double('target') }
+    let(:scope) { double('scope') }
+    let(:loaded) { true }
+
+    before do
+      allow(project)
+        .to receive(:association)
+        .with(:security_policy_management_project_linked_configurations)
+        .and_return(assoc)
+
+      allow(assoc).to receive(:loaded?).and_return(loaded)
+      allow(assoc).to receive(:target).and_return(target)
+      allow(assoc).to receive(:scope).and_return(scope)
+      allow(scope).to receive(:exists?).and_return(true)
+      allow(target).to receive(:any?).and_return(true)
+    end
+
+    context 'when the association is already loaded' do
+      it 'calls #any? on the target' do
+        expect(target).to receive(:any?)
+        expect(scope).not_to receive(:exists?)
+
+        project.has_linked_configurations?
+      end
+    end
+
+    context 'when the association is not loaded' do
+      let(:loaded) { false }
+
+      it 'calls #exists? on the scope' do
+        expect(scope).to receive(:exists?)
+        expect(target).not_to receive(:any?)
+
+        project.has_linked_configurations?
+      end
     end
   end
 end

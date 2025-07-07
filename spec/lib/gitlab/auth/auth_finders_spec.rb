@@ -706,6 +706,14 @@ RSpec.describe Gitlab::Auth::AuthFinders, feature_category: :system_access do
       expect(find_personal_access_token).to be_nil
     end
 
+    it 'returns nil if PAT looks like a build token' do
+      set_header('SCRIPT_NAME', nil)
+      set_header('PATH_INFO', '/api/v4/jobs/1')
+      set_header(described_class::PRIVATE_TOKEN_HEADER, "#{::Ci::Build::TOKEN_PREFIX}ABCD")
+
+      expect(find_personal_access_token).to be_nil
+    end
+
     it 'returns exception if invalid personal_access_token' do
       set_header(described_class::PRIVATE_TOKEN_HEADER, 'invalid_token')
 
@@ -757,18 +765,15 @@ RSpec.describe Gitlab::Auth::AuthFinders, feature_category: :system_access do
     end
 
     context 'with composite identity', :request_store do
-      let_it_be(:user) { create(:user, username: 'user-with-composite-identity') }
+      let_it_be(:user) { create(:user, :service_account, composite_identity_enforced: true) }
 
       before do
-        allow_any_instance_of(::User).to receive(:composite_identity_enforced) do |user|
-          user.username == 'user-with-composite-identity'
-        end
-
         set_bearer_token(oauth_access_token.plaintext_token)
       end
 
       context 'when scoped user is specified' do
-        let(:scopes) { "user:#{user.id}" }
+        let(:scoped_user) { create(:user) }
+        let(:scopes) { "user:#{scoped_user.id}" }
 
         context 'when linking composite identitiy succeeds' do
           it 'returns the oauth token' do
@@ -1095,6 +1100,96 @@ RSpec.describe Gitlab::Auth::AuthFinders, feature_category: :system_access do
     end
   end
 
+  describe '#validate_and_save_access_token!' do
+    context 'when token is a personal access token' do
+      let(:personal_access_token) { create(:personal_access_token, user: user) }
+
+      before do
+        allow_any_instance_of(described_class).to receive(:access_token).and_return(personal_access_token)
+      end
+
+      context 'when reset_token is true' do
+        it 'reloads the access token before validation' do
+          expect(personal_access_token).to receive(:reload)
+
+          validate_and_save_access_token!(reset_token: true)
+        end
+
+        it 'uses the reloaded token for validation' do
+          allow(personal_access_token).to receive(:reload) do
+            personal_access_token.expires_at = 1.day.ago
+          end
+
+          expect { validate_and_save_access_token!(reset_token: true) }.to raise_error(Gitlab::Auth::ExpiredError)
+        end
+      end
+
+      context 'when reset_token is false' do
+        it 'does not reload the access token before validation' do
+          expect(personal_access_token).not_to receive(:reload)
+
+          validate_and_save_access_token!(reset_token: false)
+        end
+      end
+
+      context 'when reset_token is not specified' do
+        it 'does not reload the access token before validation' do
+          expect(personal_access_token).not_to receive(:reload)
+
+          validate_and_save_access_token!
+        end
+      end
+    end
+
+    context 'when token is a OAuth access token' do
+      let!(:oauth_access_token) { create(:oauth_access_token, resource_owner: user) }
+
+      before do
+        allow_any_instance_of(described_class).to receive(:access_token).and_return(oauth_access_token)
+      end
+
+      it 'includes the OAuth application ID in the token info' do
+        validate_and_save_access_token!(reset_token: true)
+
+        expect(::Current.token_info).to match(a_hash_including({
+          token_application_id: oauth_access_token.application_id
+        }))
+      end
+
+      context 'when reset_token is true' do
+        it 'reloads the access token before validation' do
+          expect(oauth_access_token).to receive(:reload)
+
+          validate_and_save_access_token!(reset_token: true)
+        end
+
+        it 'uses the reloaded token for validation' do
+          allow(oauth_access_token).to receive(:reload) do
+            allow(oauth_access_token).to receive(:expired?).and_return(true)
+          end
+
+          expect { validate_and_save_access_token!(reset_token: true) }.to raise_error(Gitlab::Auth::ExpiredError)
+        end
+      end
+
+      context 'when reset_token is false' do
+        it 'does not reload the access token before validation' do
+          expect(oauth_access_token).not_to receive(:reload)
+
+          validate_and_save_access_token!(reset_token: false)
+        end
+      end
+
+      context 'when reset_token is not specified' do
+        it 'does not reload the access token before validation' do
+          expect(oauth_access_token).not_to receive(:reload)
+
+          validate_and_save_access_token!
+        end
+      end
+    end
+  end
+
   describe '#find_user_from_job_token' do
     let(:token) { job.token }
 
@@ -1227,29 +1322,21 @@ RSpec.describe Gitlab::Auth::AuthFinders, feature_category: :system_access do
     context 'when route_setting allows cluster agent token' do
       let(:route_authentication_setting) { { cluster_agent_token_allowed: true } }
 
-      context 'Authorization header is empty' do
+      context 'Gitlab-Agent-Api-Request header is empty' do
         it { is_expected.to be_nil }
       end
 
-      context 'Authorization header is incorrect' do
+      context 'Gitlab-Agent-Api-Request header does not matches the agent token' do
         before do
-          request.headers['Authorization'] = 'Bearer ABCD'
+          request.headers['Gitlab-Agent-Api-Request'] = 'ABCD'
         end
 
         it { is_expected.to be_nil }
       end
 
-      context 'Authorization header is malformed' do
+      context 'Gitlab-Agent-Api-Request header matches agent token' do
         before do
-          request.headers['Authorization'] = 'Bearer'
-        end
-
-        it { is_expected.to be_nil }
-      end
-
-      context 'Authorization header matches agent token' do
-        before do
-          request.headers['Authorization'] = "Bearer #{agent_token.token}"
+          request.headers['Gitlab-Agent-Api-Request'] = agent_token.token
         end
 
         it { is_expected.to eq(agent_token) }

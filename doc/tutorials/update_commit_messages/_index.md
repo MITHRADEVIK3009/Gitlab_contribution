@@ -1,18 +1,21 @@
 ---
 stage: Create
 group: Source Code
-info: "To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments"
+info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 title: 'Tutorial: Update Git commit messages'
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 Occasionally, after you've made a few commits to your branch, you realize you need
 to update one or more commit messages. Perhaps you found a typo, or some automation warned you
 that your commit message didn't completely align with a project's
-[commit message guidelines](../../development/contributing/merge_request_workflow.md#commit-messages-guidelines).
+[commit message guidelines](../../topics/git/commit.md#write-a-good-commit-message).
 
 Updating the message can be tricky if you don't have much practice using Git
 from the command-line interface (CLI). But don't worry, even if you have only ever worked in
@@ -36,7 +39,7 @@ You must have:
 
 - A GitLab project with a Git branch containing commits that you want to update.
 - Git [installed on your local machine](../../topics/git/how_to_install_git/_index.md).
-- The ability to get to your local machine's command-line interface (CLI). In macOS,
+- Access to your local machine's command-line interface (CLI). In macOS,
   you can use Terminal. In Windows, you can use PowerShell. Linux users are probably
   already familiar with their system's CLI.
 - Familiarity with your system's default editor. This tutorial assumes your editor is Vim,
@@ -57,7 +60,7 @@ disabled to authenticate from the CLI. Alternatively, you can [use an SSH key to
 The first step is to get a clone of the repository on your local machine:
 
 1. In GitLab, on your project's overview page, in the upper-right corner, select **Code**.
-1. In the dropdown list, copy the URL for your repository by selecting **{copy-to-clipboard}** next to:
+1. In the dropdown list, copy the URL for your repository by selecting {{< icon name="copy-to-clipboard" >}} next to:
    - **Clone with HTTPS** if your GitLab account uses basic username and password authentication.
    - **Clone with SSH** if you use SSH to authenticate with GitLab.
 1. Now switch to the CLI (Terminal, PowerShell, or similar) on your local machine, and go to
@@ -148,7 +151,7 @@ Now you are ready to update the commit messages:
    the command from `pick` to `reword` for the commits you want to update.
    Type `i` to enter `INSERT` mode, and then start editing the text.
 
-   For example, to update the text of the second and fourth commits in the sample above,
+   For example, to update the text of the second and fourth commits in the previous sample,
    edit it to look like:
 
    ```shell

@@ -5,11 +5,14 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 title: Container registry API
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
 
-Use these API endpoints to work with the [GitLab container registry](../user/packages/container_registry/index.md).
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
+
+Use these API endpoints to work with the [GitLab container registry](../user/packages/container_registry/_index.md).
 
 You can authenticate with these endpoints from a CI/CD job by passing the [`$CI_JOB_TOKEN`](../ci/jobs/ci_job_token.md)
 variable as the `JOB-TOKEN` header. The job token only has access to the container registry
@@ -38,17 +41,17 @@ Descriptions of the possible values for `container_registry_access_level`:
   to **enabled**.
 - **disabled**: The container registry is disabled.
 
-See the [container registry visibility permissions](../user/packages/container_registry/index.md#container-registry-visibility-permissions)
+See the [container registry visibility permissions](../user/packages/container_registry/_index.md#container-registry-visibility-permissions)
 for more details about the permissions that this setting grants to users.
 
 ```shell
 curl --request PUT "https://gitlab.example.com/api/v4/projects/5/" \
-     --header 'PRIVATE-TOKEN: <your_access_token>' \
-     --header 'Accept: application/json' \
-     --header 'Content-Type: application/json' \
-     --data-raw '{
-         "container_registry_access_level": "private"
-     }'
+  --header 'PRIVATE-TOKEN: <your_access_token>' \
+  --header 'Accept: application/json' \
+  --header 'Content-Type: application/json' \
+  --data-raw '{
+      "container_registry_access_level": "private"
+  }'
 ```
 
 Example response:
@@ -84,7 +87,8 @@ GET /projects/:id/registry/repositories
 | `tags_count` | boolean        | no       | If the parameter is included as true, each repository includes `"tags_count"` in the response . |
 
 ```shell
-curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/projects/5/registry/repositories"
+curl --header "PRIVATE-TOKEN: <your_access_token>" \
+  --url "https://gitlab.example.com/api/v4/projects/5/registry/repositories"
 ```
 
 Example response:
@@ -116,7 +120,11 @@ Example response:
 
 ### Within a group
 
-> - [Removed](https://gitlab.com/gitlab-org/gitlab/-/issues/336912) the `tags` and `tag_count` attributes in GitLab 15.0.
+{{< history >}}
+
+- [Removed](https://gitlab.com/gitlab-org/gitlab/-/issues/336912) the `tags` and `tag_count` attributes in GitLab 15.0.
+
+{{< /history >}}
 
 Get a list of registry repositories in a group.
 
@@ -130,7 +138,7 @@ GET /groups/:id/registry/repositories
 
 ```shell
 curl --header "PRIVATE-TOKEN: <your_access_token>" \
-     "https://gitlab.example.com/api/v4/groups/2/registry/repositories"
+  --url "https://gitlab.example.com/api/v4/groups/2/registry/repositories"
 ```
 
 Example response:
@@ -175,7 +183,7 @@ GET /registry/repositories/:id
 
 ```shell
 curl --header "PRIVATE-TOKEN: <your_access_token>" \
-     "https://gitlab.example.com/api/v4/registry/repositories/2?tags=true&tags_count=true&size=true"
+  --url "https://gitlab.example.com/api/v4/registry/repositories/2?tags=true&tags_count=true&size=true"
 ```
 
 Example response:
@@ -218,20 +226,28 @@ DELETE /projects/:id/registry/repositories/:repository_id
 | `repository_id` | integer        | yes      | The ID of registry repository. |
 
 ```shell
-curl --request DELETE --header "PRIVATE-TOKEN: <your_access_token>" \
-     "https://gitlab.example.com/api/v4/projects/5/registry/repositories/2"
+curl --request DELETE \
+  --header "PRIVATE-TOKEN: <your_access_token>" \
+  --url "https://gitlab.example.com/api/v4/projects/5/registry/repositories/2"
 ```
 
 ## List registry repository tags
 
 ### Within a project
 
-> - Keyset pagination [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/432470) in GitLab 16.10 for GitLab.com only.
+{{< history >}}
+
+- Keyset pagination [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/432470) in GitLab 16.10 for GitLab.com only.
+
+{{< /history >}}
 
 Get a list of tags for given registry repository.
 
-NOTE:
+{{< alert type="note" >}}
+
 Offset pagination is deprecated and keyset pagination is now the preferred pagination method.
+
+{{< /alert >}}
 
 ```plaintext
 GET /projects/:id/registry/repositories/:repository_id/tags
@@ -244,7 +260,7 @@ GET /projects/:id/registry/repositories/:repository_id/tags
 
 ```shell
 curl --header "PRIVATE-TOKEN: <your_access_token>" \
-     "https://gitlab.example.com/api/v4/projects/5/registry/repositories/2/tags"
+  --url "https://gitlab.example.com/api/v4/projects/5/registry/repositories/2/tags"
 ```
 
 Example response:
@@ -280,7 +296,7 @@ GET /projects/:id/registry/repositories/:repository_id/tags/:tag_name
 
 ```shell
 curl --header "PRIVATE-TOKEN: <your_access_token>" \
-     "https://gitlab.example.com/api/v4/projects/5/registry/repositories/2/tags/v10.0.0"
+  --url "https://gitlab.example.com/api/v4/projects/5/registry/repositories/2/tags/v10.0.0"
 ```
 
 Example response:
@@ -300,7 +316,10 @@ Example response:
 
 ## Delete a registry repository tag
 
-Delete a registry repository tag.
+Delete a container registry repository tag.
+
+The endpoint returns a 403 error if the tag matches any protection rules in the project.
+For more information about tag protection rules, see [Protected container tags](../user/packages/container_registry/protected_container_tags.md).
 
 ```plaintext
 DELETE /projects/:id/registry/repositories/:repository_id/tags/:tag_name
@@ -313,12 +332,12 @@ DELETE /projects/:id/registry/repositories/:repository_id/tags/:tag_name
 | `tag_name`      | string         | yes      | The name of tag. |
 
 ```shell
-curl --request DELETE --header "PRIVATE-TOKEN: <your_access_token>" \
-     "https://gitlab.example.com/api/v4/projects/5/registry/repositories/2/tags/v10.0.0"
+curl --request DELETE \
+  --header "PRIVATE-TOKEN: <your_access_token>" \
+  --url "https://gitlab.example.com/api/v4/projects/5/registry/repositories/2/tags/v10.0.0"
 ```
 
-This action doesn't delete blobs. To delete them and recycle disk space,
-[run the garbage collection](../administration/packages/container_registry.md#container-registry-garbage-collection).
+This operation does not delete blobs. To reclaim disk space, [run garbage collection](../administration/packages/container_registry.md#container-registry-garbage-collection).
 
 ## Delete registry repository tags in bulk
 
@@ -335,7 +354,7 @@ DELETE /projects/:id/registry/repositories/:repository_id/tags
 |---------------------|----------------|----------|-------------|
 | `id`                | integer/string | yes      | The ID or [URL-encoded path of the project](rest/_index.md#namespaced-paths). |
 | `repository_id`     | integer        | yes      | The ID of registry repository. |
-| `name_regex`        | string         | no       | The [re2](https://github.com/google/re2/wiki/Syntax) regex of the name to delete. To delete all tags specify `.*`. **Note:** `name_regex` is deprecated in favor of `name_regex_delete`. This field is validated. |
+| `name_regex`        | string         | no       | The [re2](https://github.com/google/re2/wiki/Syntax) regex of the name to delete. To delete all tags specify `.*`. **Note**: `name_regex` is deprecated in favor of `name_regex_delete`. This field is validated. |
 | `name_regex_delete` | string         | yes      | The [re2](https://github.com/google/re2/wiki/Syntax) regex of the name to delete. To delete all tags specify `.*`. This field is validated. |
 | `name_regex_keep`   | string         | no       | The [re2](https://github.com/google/re2/wiki/Syntax) regex of the name to keep. This value overrides any matches from `name_regex_delete`. This field is validated. Note: setting to `.*` results in a no-op. |
 | `keep_n`            | integer        | no       | The amount of latest tags of given name to keep. |
@@ -352,19 +371,23 @@ if successful, and performs the following operations:
 - It keeps N latest matching tags (if `keep_n` is specified).
 - It only removes tags that are older than X amount of time (if `older_than` is
   specified).
+- It excludes [protected tags](../user/packages/container_registry/protected_container_tags.md).
 - It schedules the asynchronous job to be executed in the background.
 
 These operations are executed asynchronously and can take time to get executed.
-You can run this at most once an hour for a given container repository. This
-action doesn't delete blobs. To delete them and recycle disk space,
-[run the garbage collection](../administration/packages/container_registry.md#container-registry-garbage-collection).
+You can run this at most once an hour for a given container repository.
 
-WARNING:
+This operation does not delete blobs. To reclaim disk space, [run garbage collection](../administration/packages/container_registry.md#container-registry-garbage-collection).
+
+{{< alert type="warning" >}}
+
 The number of tags deleted by this API is limited on GitLab.com
 because of the scale of the container registry there.
 If your container registry has a large number of tags to delete,
 only some of them are deleted, and you might need to call this API multiple times.
 To schedule tags for automatic deletion, use a [cleanup policy](../user/packages/container_registry/reduce_container_registry_storage.md#cleanup-policy) instead.
+
+{{< /alert >}}
 
 Examples:
 
@@ -372,29 +395,42 @@ Examples:
   and remove ones that are older than 2 days:
 
   ```shell
-  curl --request DELETE --data 'name_regex_delete=[0-9a-z]{40}' --data 'keep_n=5' --data 'older_than=2d' \
-       --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/projects/5/registry/repositories/2/tags"
+  curl --request DELETE \
+    --data 'name_regex_delete=[0-9a-z]{40}' \
+    --data 'keep_n=5' \
+    --data 'older_than=2d' \
+    --header "PRIVATE-TOKEN: <your_access_token>" \
+    --url "https://gitlab.example.com/api/v4/projects/5/registry/repositories/2/tags"
   ```
 
 - Remove all tags, but keep always the latest 5:
 
   ```shell
-  curl --request DELETE --data 'name_regex_delete=.*' --data 'keep_n=5' \
-       --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/projects/5/registry/repositories/2/tags"
+  curl --request DELETE \
+    --data 'name_regex_delete=.*' \
+    --data 'keep_n=5' \
+    --header "PRIVATE-TOKEN: <your_access_token>" \
+    --url "https://gitlab.example.com/api/v4/projects/5/registry/repositories/2/tags"
   ```
 
 - Remove all tags, but keep always tags beginning with `stable`:
 
   ```shell
-  curl --request DELETE --data 'name_regex_delete=.*' --data 'name_regex_keep=stable.*' \
-       --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/projects/5/registry/repositories/2/tags"
+  curl --request DELETE \
+    --data 'name_regex_delete=.*' \
+    --data 'name_regex_keep=stable.*' \
+    --header "PRIVATE-TOKEN: <your_access_token>" \
+    --url "https://gitlab.example.com/api/v4/projects/5/registry/repositories/2/tags"
   ```
 
 - Remove all tags that are older than 1 month:
 
   ```shell
-  curl --request DELETE --data 'name_regex_delete=.*' --data 'older_than=1month' \
-       --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/projects/5/registry/repositories/2/tags"
+  curl --request DELETE \
+    --data 'name_regex_delete=.*' \
+    --data 'older_than=1month' \
+    --header "PRIVATE-TOKEN: <your_access_token>" \
+    --url "https://gitlab.example.com/api/v4/projects/5/registry/repositories/2/tags"
   ```
 
 ### Use cURL with a regular expression that contains `+`
@@ -404,19 +440,24 @@ When using cURL, the `+` character in regular expressions must be
 to be processed correctly by the GitLab Rails backend. For example:
 
 ```shell
-curl --request DELETE --data-urlencode 'name_regex_delete=dev-.+' \
-     --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/projects/5/registry/repositories/2/tags"
+curl --request DELETE \
+  --data-urlencode 'name_regex_delete=dev-.+' \
+  --header "PRIVATE-TOKEN: <your_access_token>" \
+  --url "https://gitlab.example.com/api/v4/projects/5/registry/repositories/2/tags"
 ```
 
 ## Instance-wide endpoints
 
-Beside the group- and project-specific GitLab APIs explained above,
+Beside the group- and project-specific GitLab APIs explained previously,
 the container registry has its own endpoints.
 To query those, follow the Registry's built-in mechanism to obtain and use an
 [authentication token](https://distribution.github.io/distribution/spec/auth/token/).
 
-NOTE:
+{{< alert type="note" >}}
+
 These are different from project or personal access tokens in the GitLab application.
+
+{{< /alert >}}
 
 ### Obtain token from GitLab
 
@@ -429,14 +470,19 @@ You must specify the correct [scopes and actions](https://distribution.github.io
 ```shell
 $ SCOPE="repository:${CI_REGISTRY_IMAGE}:delete" #or push,pull
 
-$ curl  --request GET --user "${CI_REGISTRY_USER}:${CI_REGISTRY_PASSWORD}" \
-        "https://gitlab.example.com/jwt/auth?service=container_registry&scope=${SCOPE}"
+$ curl --request GET \
+    --user "${CI_REGISTRY_USER}:${CI_REGISTRY_PASSWORD}" \
+    --url "https://gitlab.example.com/jwt/auth?service=container_registry&scope=${SCOPE}"
 {"token":" ... "}
 ```
 
 ### Delete image tags by reference
 
-> - Endpoint `v2/<name>/manifests/<tag>` [introduced](https://gitlab.com/gitlab-org/container-registry/-/issues/1091) and endpoint `v2/<name>/tags/reference/<tag>` [deprecated](https://gitlab.com/gitlab-org/container-registry/-/issues/1094) in GitLab 16.4.
+{{< history >}}
+
+- Endpoint `v2/<name>/manifests/<tag>` [introduced](https://gitlab.com/gitlab-org/container-registry/-/issues/1091) and endpoint `v2/<name>/tags/reference/<tag>` [deprecated](https://gitlab.com/gitlab-org/container-registry/-/issues/1094) in GitLab 16.4.
+
+{{< /history >}}
 
 ```plaintext
 DELETE http(s)://${CI_REGISTRY}/v2/${CI_REGISTRY_IMAGE}/tags/reference/${CI_COMMIT_SHORT_SHA}
@@ -446,9 +492,10 @@ You can use the token retrieved with the predefined `CI_REGISTRY_USER` and `CI_R
 The `tag_delete` [Container-Registry-Feature](https://gitlab.com/gitlab-org/container-registry/-/blob/master/docs/spec/docker/v2/api.md#delete-tag) must be enabled.
 
 ```shell
-$ curl  --request DELETE --header "Authorization: Bearer <token_from_above>" \
-        --header "Accept: application/vnd.docker.distribution.manifest.v2+json" \
-        "https://gitlab.example.com:5050/v2/${CI_REGISTRY_IMAGE}/manifests/${CI_COMMIT_SHORT_SHA}"
+$ curl --request DELETE \
+    --header "Authorization: Bearer <token_from_above>" \
+    --header "Accept: application/vnd.docker.distribution.manifest.v2+json" \
+    --url "https://gitlab.example.com:5050/v2/${CI_REGISTRY_IMAGE}/manifests/${CI_COMMIT_SHORT_SHA}"
 ```
 
 ### Listing all container repositories
@@ -462,9 +509,11 @@ To list all container repositories on your GitLab instance, administrator creden
 ```shell
 $ SCOPE="registry:catalog:*"
 
-$ curl  --request GET --user "<admin-username>:<admin-password>" \
-        "https://gitlab.example.com/jwt/auth?service=container_registry&scope=${SCOPE}"
+$ curl --request GET \
+    --user "<admin-username>:<admin-password>" \
+    --url "https://gitlab.example.com/jwt/auth?service=container_registry&scope=${SCOPE}"
 {"token":" ... "}
 
-$ curl --header "Authorization: Bearer <token_from_above>" https://gitlab.example.com:5050/v2/_catalog
+$ curl --header "Authorization: Bearer <token_from_above>" \
+    --url "https://gitlab.example.com:5050/v2/_catalog"
 ```

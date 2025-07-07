@@ -2,9 +2,11 @@
 import { GlSprintf, GlLink, GlToggle } from '@gitlab/ui';
 import { s__ } from '~/locale';
 import { helpPagePath } from '~/helpers/help_page_helper';
-import { isNumeric } from '~/lib/utils/number_utils';
-import { getIdFromGraphQLId } from '~/graphql_shared/utils';
-import UserSelect from 'ee/security_orchestration/components/policy_editor/scan_result/action/user_select.vue';
+import UserSelect from 'ee/security_orchestration/components/shared/user_select.vue';
+import {
+  DEFAULT_REVERSED_SKIP_SI_CONFIGURATION,
+  DEFAULT_SKIP_SI_CONFIGURATION,
+} from 'ee/security_orchestration/components/constants';
 
 export default {
   SKIP_CI_PATH: helpPagePath('ci/pipelines/_index.md', { anchor: 'skip-a-pipeline' }),
@@ -26,16 +28,29 @@ export default {
     skipCiConfiguration: {
       type: Object,
       required: false,
-      default: () => ({}),
+      default: undefined,
+    },
+    isReversed: {
+      type: Boolean,
+      required: false,
+      default: false,
     },
   },
   computed: {
+    configuration() {
+      return this.skipCiConfiguration || this.fallbackValue;
+    },
+    fallbackValue() {
+      return this.isReversed
+        ? DEFAULT_REVERSED_SKIP_SI_CONFIGURATION
+        : DEFAULT_SKIP_SI_CONFIGURATION;
+    },
     enabled() {
-      return Boolean(this.skipCiConfiguration?.allowed);
+      return Boolean(this.configuration?.allowed);
     },
     selectedUsers() {
-      const { allowlist: { users = [] } = {} } = this.skipCiConfiguration || {};
-      return users.map(({ id }) => this.mapUserId(id)) || [];
+      const { allowlist: { users = [] } = {} } = this.configuration || {};
+      return users.map(({ id }) => id) || [];
     },
   },
   methods: {
@@ -44,15 +59,12 @@ export default {
         allowed: !value,
       });
     },
-    updateUsers(users) {
+    updateUsers({ user_approvers_ids: users = [] }) {
       this.$emit('changed', 'skip_ci', {
-        ...this.skipCiConfiguration,
+        ...this.configuration,
         allowed: false,
-        allowlist: { users: users?.map(({ id }) => ({ id: this.mapUserId(id) })) },
+        allowlist: { users: users?.map((id) => ({ id })) },
       });
-    },
-    mapUserId(id) {
-      return isNumeric(id) ? id : getIdFromGraphQLId(id);
     },
   },
 };
@@ -69,7 +81,7 @@ export default {
         </template>
       </gl-sprintf>
     </p>
-    <div class="gl-flex gl-items-center">
+    <div class="gl-flex gl-flex-wrap gl-items-center gl-gap-3 lg:gl-flex-nowrap lg:gl-gap-0">
       <gl-toggle
         :value="!enabled"
         :label="$options.i18n.skipCiConfigurationLabel"
@@ -85,9 +97,9 @@ export default {
         <user-select
           reset-on-empty
           :disabled="enabled"
-          :existing-approvers="selectedUsers"
+          :selected="selectedUsers"
           class="gl-ml-3"
-          @updateSelectedApprovers="updateUsers"
+          @select-items="updateUsers"
         />
       </div>
     </div>

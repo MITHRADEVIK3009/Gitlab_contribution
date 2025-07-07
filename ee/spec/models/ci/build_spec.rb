@@ -51,7 +51,7 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
 
     shared_examples 'it only includes builds of provided report type' do |report_type|
       let(:report_to_filter) { report_type }
-      let(:result) { builds.flat_map { |b| b.job_artifacts.security_reports(project: project).flat_map(&:file_type) } }
+      let(:result) { builds.flat_map { |b| b.job_artifacts.security_reports.flat_map(&:file_type) } }
 
       it "filters by the given report type: #{report_type}" do
         expect(result).to contain_exactly(report_type)
@@ -145,8 +145,8 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
         expect(Ci::Minutes::UpdateBuildMinutesService)
           .to receive(:new).and_call_original
 
-        job.public_send(:cancel)
-        job.public_send(:drop)
+        job.cancel
+        job.drop
       end
     end
   end
@@ -861,6 +861,13 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
               name: 'my-secret'
             }
           }
+        },
+        aws_secrets_manager: {
+          PASSWORD_4: {
+            aws_secrets_manager: {
+              secret_id: 'my-secret'
+            }
+          }
         }
       }
     end
@@ -1060,6 +1067,17 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
     end
   end
 
+  describe '#secrets_integration' do
+    it 'instantiates ::Ci::Secrets::Integration only with variables of the build related to secrets integration' do
+      expect(job).not_to receive(:job_jwt_variables)
+      expect(job).not_to receive(:variables)
+      expect(job).to receive(:scoped_variables).and_call_original
+      expect(job).to receive(:job_variables).and_call_original
+
+      expect(job.secrets_integration).to be_a(::Ci::Secrets::Integration)
+    end
+  end
+
   describe '#secrets_provider?' do
     it 'delegates to secrets_integration' do
       expect(job).to delegate_method(:secrets_provider?).to(:secrets_integration)
@@ -1152,6 +1170,7 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
       true | { pages: { path_prefix: 'foo', expire_in: '1d' } } | { path_prefix: 'foo', expire_in: '1d' }
       true | { pages: { path_prefix: 'foo', expire_in: '1d', publish: '$CUSTOM_FOLDER' } } | { path_prefix: 'foo', expire_in: '1d', publish: 'custom_folder' }
       true | { pages: { path_prefix: 'foo', expire_in: '1d', publish: 'public' } } | { path_prefix: 'foo', expire_in: '1d', publish: 'public' }
+      true | { pages: { path_prefix: 'foo', expire_in: '$DURATION', publish: '$CUSTOM_FOLDER' } } | { path_prefix: 'foo', expire_in: '2d', publish: 'custom_folder' }
       true | { pages: { path_prefix: 'foo', expire_in: 'never' } } | { path_prefix: 'foo', expire_in: 'never' }
     end
 
@@ -1160,6 +1179,7 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
         allow(job).to receive(:pages_generator?).and_return(pages_generator)
         allow(job).to receive(:options).and_return(options)
         create(:ci_job_variable, key: 'CUSTOM_FOLDER', value: 'custom_folder', job: job)
+        create(:ci_job_variable, key: 'DURATION', value: '2d', job: job)
       end
 
       subject(:pages_options) { job.pages }
@@ -1212,6 +1232,36 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
             })
           end
         end
+      end
+    end
+  end
+
+  describe "license management metrics for after_commit callbacks" do
+    subject(:create_ci_build) { create(:ci_build, project: project, name: name) }
+
+    let(:metrics) do
+      [
+        'counts.count_total_license_management_ci_builds_weekly',
+        'counts.count_total_license_management_ci_builds_monthly'
+      ]
+    end
+
+    context "with license_scanning ci build" do
+      let(:name) { 'license_scanning' }
+
+      it "increments license management metrics" do
+        expect { create_ci_build }
+          .to trigger_internal_events('create_ci_build')
+          .and increment_usage_metrics(*metrics)
+      end
+    end
+
+    context "with a different build name" do
+      let(:name) { 'test123' }
+
+      it "doesn't increment license management metrics" do
+        expect { create_ci_build }
+          .not_to increment_usage_metrics(*metrics)
       end
     end
   end

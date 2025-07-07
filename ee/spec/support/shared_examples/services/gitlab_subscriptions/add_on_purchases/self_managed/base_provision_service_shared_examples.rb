@@ -140,3 +140,11 @@ RSpec.shared_examples 'provision service creates add-on purchase' do
     )
   end
 end
+
+RSpec.shared_examples 'delegates add_on params to license_add_on' do
+  it { is_expected.to delegate_method(:add_on).to(:license_add_on) }
+  it { is_expected.to delegate_method(:quantity).to(:license_add_on) }
+  it { is_expected.to delegate_method(:starts_at).to(:license_add_on) }
+  it { is_expected.to delegate_method(:expires_on).to(:license_add_on) }
+  it { is_expected.to delegate_method(:purchase_xid).to(:license_add_on) }
+end

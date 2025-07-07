@@ -16,7 +16,7 @@ RSpec.describe LabelNote do
   let(:resource_key) { resource.class.name.underscore.to_s }
   let(:events) { [create(:resource_label_event, label: label, resource_key => resource)] }
 
-  subject { described_class.from_events(events) }
+  subject { described_class.from_events(events, resource: resource, resource_parent: resource_parent) }
 
   context 'when resource is epic' do
     it_behaves_like 'label note created from events'

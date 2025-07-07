@@ -1,44 +1,43 @@
 import * as getters from 'ee/dependencies/store/getters';
 
 describe('Dependencies getters', () => {
-  describe.each`
-    getterName         | propertyName
-    ${'isInitialized'} | ${'initialized'}
-  `('$getterName', ({ getterName, propertyName }) => {
-    it(`returns the value from the current list module's state`, () => {
-      const mockValue = {};
+  describe('totals', () => {
+    it('should return the total from pageInfo', () => {
       const state = {
-        listFoo: {
-          [propertyName]: mockValue,
+        pageInfo: {
+          total: 42,
         },
-        currentList: 'listFoo',
       };
 
-      expect(getters[getterName](state)).toBe(mockValue);
+      expect(getters.totals(state)).toBe(42);
+    });
+
+    it('should return 0 when total is not defined', () => {
+      const state = {
+        pageInfo: {},
+      };
+
+      expect(getters.totals(state)).toBe(0);
     });
   });
 
-  describe('totals', () => {
-    it('returns a map of list module namespaces to total counts', () => {
+  describe('componentNames', () => {
+    it('should return the component names in searchFilterParameters', () => {
       const state = {
-        listTypes: [
-          { namespace: 'foo' },
-          { namespace: 'bar' },
-          { namespace: 'qux' },
-          { namespace: 'foobar' },
-        ],
-        foo: { pageInfo: { total: 1 } },
-        bar: { pageInfo: { total: 2 } },
-        qux: { pageInfo: { total: NaN } },
-        foobar: { pageInfo: {} },
+        searchFilterParameters: {
+          component_names: ['git', 'lodash'],
+        },
       };
 
-      expect(getters.totals(state)).toEqual({
-        foo: 1,
-        bar: 2,
-        qux: 0,
-        foobar: 0,
-      });
+      expect(getters.componentNames(state)).toEqual(['git', 'lodash']);
+    });
+
+    it('should return an empty array when there are no component names', () => {
+      const state = {
+        searchFilterParameters: {},
+      };
+
+      expect(getters.componentNames(state)).toEqual([]);
     });
   });
 });

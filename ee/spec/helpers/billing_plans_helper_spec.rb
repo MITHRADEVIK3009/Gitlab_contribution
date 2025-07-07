@@ -163,7 +163,7 @@ RSpec.describe BillingPlansHelper, :saas, feature_category: :subscription_manage
       end
 
       context 'when no last_seat_refresh_at is available' do
-        it { is_expected.to be nil }
+        it { is_expected.to be_nil }
       end
     end
   end
@@ -469,20 +469,6 @@ RSpec.describe BillingPlansHelper, :saas, feature_category: :subscription_manage
     end
   end
 
-  describe '#start_free_trial_data' do
-    let(:data) do
-      {
-        track_action: 'click_button',
-        track_label: 'start_trial',
-        testid: 'start-your-free-trial-button'
-      }
-    end
-
-    it 'has expected data' do
-      expect(helper.start_free_trial_data).to eq data
-    end
-  end
-
   describe '#add_namespace_plan_to_group_instructions' do
     let_it_be(:current_user) { create :user }
 
@@ -494,13 +480,13 @@ RSpec.describe BillingPlansHelper, :saas, feature_category: :subscription_manage
       it 'instructs to move the project to a group' do
         create(:group).add_owner current_user
 
-        expect(helper.add_namespace_plan_to_group_instructions).to eq 'Then <a href="/help/user/project/settings/migrate_projects.md#transfer-a-project-to-another-namespace" target="_blank" rel="noopener noreferrer">move any projects</a> you wish to use with your subscription to that group.'
+        expect(helper.add_namespace_plan_to_group_instructions).to eq 'Then <a href="/help/user/project/working_with_projects.md#transfer-a-project" target="_blank" rel="noopener noreferrer">move any projects</a> you wish to use with your subscription to that group.'
       end
     end
 
     context 'without a group' do
       it 'instructs to create a group then move the project to a group' do
-        expect(helper.add_namespace_plan_to_group_instructions).to eq 'You don&#39;t have any groups. You&#39;ll need to <a href="/groups/new#create-group-pane">create one</a> and <a href="/help/user/project/settings/migrate_projects.md#transfer-a-project-to-another-namespace" target="_blank" rel="noopener noreferrer">move your projects to it</a>.'
+        expect(helper.add_namespace_plan_to_group_instructions).to eq 'You don&#39;t have any groups. You&#39;ll need to <a href="/groups/new#create-group-pane">create one</a> and <a href="/help/user/project/working_with_projects.md#transfer-a-project" target="_blank" rel="noopener noreferrer">move your projects to it</a>.'
       end
     end
   end

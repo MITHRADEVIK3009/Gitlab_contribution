@@ -5,11 +5,14 @@ info: For assistance with this tutorial, see https://handbook.gitlab.com/handboo
 title: 'Tutorial: Move your personal project to a group'
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com
+{{< details >}}
 
-If you created a project under a [personal namespace](../../user/namespace/index.md),
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com
+
+{{< /details >}}
+
+If you created a project under a [personal namespace](../../user/namespace/_index.md),
 you can perform common tasks, like managing issues, merge requests,
 source control, and CI/CD.
 
@@ -43,7 +46,7 @@ Maintainer role for the group.
 
 If you don't have a group, create one:
 
-1. On the left sidebar, at the top, select **Create new** (**{plus}**) and **New group**.
+1. On the left sidebar, at the top, select **Create new** ({{< icon name="plus" >}}) and **New group**.
 1. In **Group name**, enter a name for the group.
 1. In **Group URL**, enter a path for the group, which is used as the namespace.
 1. Choose the [visibility level](../../user/public_access.md).
@@ -55,7 +58,7 @@ If you don't have a group, create one:
 Before you move your project to a group:
 
 - You must have the Owner role for the project.
-- Remove any [container images](../../user/packages/container_registry/index.md#move-or-rename-container-registry-repositories)
+- Remove any [container images](../../user/packages/container_registry/_index.md#move-or-rename-container-registry-repositories)
 - Remove any npm packages. If you transfer a project to a different root namespace, the project must not contain any npm packages. When you update the path of a user or group, or transfer a subgroup or project, you must remove any npm packages first. You cannot update the root namespace of a project with npm packages. Make sure you update your .npmrc files to follow the naming convention and run npm publish if necessary.
 
 Now you're ready to move your project:
@@ -71,11 +74,14 @@ You are redirected to the project's new page.
 If you have more than one personal project, you can repeat these steps for each
 project.
 
-NOTE:
+{{< alert type="note" >}}
+
 For more information about these migration steps,
-see [Transferring your project into another namespace](../../user/project/settings/migrate_projects.md#transfer-a-project-to-another-namespace).
+see [Transferring your project into another namespace](../../user/project/working_with_projects.md#transfer-a-project).
 A migration might result in follow-up work to update the project path in
 your related resources and tools, such as websites and package managers.
+
+{{< /alert >}}
 
 ### Work with your group
 

@@ -16,24 +16,14 @@ RSpec.describe EE::Gitlab::Checks::PushRuleCheck, feature_category: :source_code
 
   shared_examples "push checks" do
     before do
-      allow_any_instance_of(EE::Gitlab::Checks::PushRules::FileSizeCheck)
-        .to receive(:validate!).and_return(nil)
       allow_any_instance_of(EE::Gitlab::Checks::PushRules::TagCheck)
         .to receive(:validate!).and_return(nil)
       allow_any_instance_of(EE::Gitlab::Checks::PushRules::BranchCheck)
         .to receive(:validate!).and_return(nil)
     end
 
-    it_behaves_like 'use predefined push rules'
-
     it "returns nil on success" do
       expect(subject.validate!).to be_nil
-    end
-
-    it "raises an error on failure" do
-      expect_any_instance_of(EE::Gitlab::Checks::PushRules::FileSizeCheck).to receive(:validate!).and_raise(Gitlab::GitAccess::ForbiddenError)
-
-      expect { subject.validate! }.to raise_error(Gitlab::GitAccess::ForbiddenError)
     end
 
     context 'when tag name exists' do

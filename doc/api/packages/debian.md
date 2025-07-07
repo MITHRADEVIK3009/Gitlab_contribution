@@ -5,49 +5,66 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 title: Debian API
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab Self-Managed
+{{< details >}}
 
-> - [Deployed behind a feature flag](../../user/feature_flags.md), disabled by default.
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab Self-Managed
 
-This is the API documentation for [Debian](../../user/packages/debian_repository/index.md).
+{{< /details >}}
 
-WARNING:
+{{< history >}}
+
+- [Deployed behind a feature flag](../../administration/feature_flags/_index.md), disabled by default.
+
+{{< /history >}}
+
+This is the API documentation for [Debian](../../user/packages/debian_repository/_index.md).
+
+{{< alert type="warning" >}}
+
 This API is used by the Debian related package clients such as [dput](https://manpages.debian.org/stable/dput-ng/dput.1.en.html)
 and [apt-get](https://manpages.debian.org/stable/apt/apt-get.8.en.html),
 and is generally not meant for manual consumption. This API is under development and is not ready
 for production use due to limited functionality.
 
-For instructions on how to upload and install Debian packages from the GitLab
-package registry, see the [Debian registry documentation](../../user/packages/debian_repository/index.md).
+{{< /alert >}}
 
-NOTE:
+For instructions on how to upload and install Debian packages from the GitLab
+package registry, see the [Debian registry documentation](../../user/packages/debian_repository/_index.md).
+
+{{< alert type="note" >}}
+
 These endpoints do not adhere to the standard API authentication methods.
-See the [Debian registry documentation](../../user/packages/debian_repository/index.md)
+See the [Debian registry documentation](../../user/packages/debian_repository/_index.md)
 for details on which headers and token types are supported. Undocumented authentication methods might be removed in the future.
+
+{{< /alert >}}
 
 ## Enable the Debian API
 
 The Debian API is behind a feature flag that is disabled by default.
-[GitLab administrators with access to the GitLab Rails console](../../administration/feature_flags.md)
+[GitLab administrators with access to the GitLab Rails console](../../administration/feature_flags/_index.md)
 can opt to enable it. To enable it, follow the instructions in
-[Enable the Debian API](../../user/packages/debian_repository/index.md#enable-the-debian-api).
+[Enable the Debian API](../../user/packages/debian_repository/_index.md#enable-the-debian-api).
 
 ## Enable the Debian group API
 
 The Debian group API is behind a feature flag that is disabled by default.
-[GitLab administrators with access to the GitLab Rails console](../../administration/feature_flags.md)
+[GitLab administrators with access to the GitLab Rails console](../../administration/feature_flags/_index.md)
 can opt to enable it. To enable it, follow the instructions in
-[Enable the Debian group API](../../user/packages/debian_repository/index.md#enable-the-debian-group-api).
+[Enable the Debian group API](../../user/packages/debian_repository/_index.md#enable-the-debian-group-api).
 
 ### Authenticate to the Debian Package Repositories
 
-See [Authenticate to the Debian Package Repositories](../../user/packages/debian_repository/index.md#authenticate-to-the-debian-package-repositories).
+See [Authenticate to the Debian Package Repositories](../../user/packages/debian_repository/_index.md#authenticate-to-the-debian-package-repositories).
 
 ## Upload a package file
 
-> - Upload with explicit distribution and component [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/101838) in GitLab 15.9.
+{{< history >}}
+
+- Upload with explicit distribution and component [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/101838) in GitLab 15.9.
+
+{{< /history >}}
 
 Upload a Debian package file:
 
@@ -246,7 +263,11 @@ This writes the downloaded file using the remote filename in the current directo
 
 ## Download a packages index by hash
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/96947) in GitLab 15.4.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/96947) in GitLab 15.4.
+
+{{< /history >}}
 
 Download a packages index by hash.
 
@@ -277,7 +298,11 @@ This writes the downloaded file using the remote filename in the current directo
 
 ## Download a Debian Installer packages index
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/71918) in GitLab 15.4.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/71918) in GitLab 15.4.
+
+{{< /history >}}
 
 Download a Debian Installer packages index.
 
@@ -307,7 +332,11 @@ This writes the downloaded file using the remote filename in the current directo
 
 ## Download a Debian Installer packages index by hash
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/96947) in GitLab 15.4.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/96947) in GitLab 15.4.
+
+{{< /history >}}
 
 Download a Debian Installer packages index by hash.
 
@@ -337,7 +366,11 @@ This writes the downloaded file using the remote filename in the current directo
 
 ## Download a source packages index
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/71918) in GitLab 15.4.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/71918) in GitLab 15.4.
+
+{{< /history >}}
 
 Download a source packages index.
 
@@ -366,7 +399,11 @@ This writes the downloaded file using the remote filename in the current directo
 
 ## Download a source packages index by hash
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/96947) in GitLab 15.4.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/96947) in GitLab 15.4.
+
+{{< /history >}}
 
 Download a source packages index by hash.
 

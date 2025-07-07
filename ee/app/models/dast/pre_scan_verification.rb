@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module Dast
-  class PreScanVerification < Gitlab::Database::SecApplicationRecord
+  class PreScanVerification < ::SecApplicationRecord
     self.table_name = 'dast_pre_scan_verifications'
 
     belongs_to :ci_pipeline, class_name: 'Ci::Pipeline', optional: true
@@ -12,7 +12,7 @@ module Dast
 
     delegate :project, :dast_site_profile, to: :dast_profile, allow_nil: true
 
-    enum status: { running: 0, complete: 1, complete_with_errors: 2, failed: 3 }
+    enum :status, { running: 0, complete: 1, complete_with_errors: 2, failed: 3 }
 
     validates :dast_profile_id, :status, presence: true
 

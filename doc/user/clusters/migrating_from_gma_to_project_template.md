@@ -5,9 +5,12 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 title: Migrate from GitLab Managed Apps to Cluster Management Projects (deprecated)
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 The GitLab Managed Apps were deprecated in GitLab 14.0
 in favor of user-controlled Cluster Management projects.
@@ -66,7 +69,7 @@ See also [video walk-throughs](#video-walk-throughs) with examples.
    Take the version from the `CHART` column which is in the format `{release}-v{chart_version}`,
    then edit the `version:` attribute in the `./applications/gitlab-runner/helmfile.yaml`, so that it matches the version
    you have deployed. This is a safe step to avoid upgrading versions during this migration.
-   Make sure you replace `gitlab-managed-apps` from the above command if you have your apps deployed to a different
+   Make sure you replace `gitlab-managed-apps` from the previous command if you have your apps deployed to a different
    namespace.
 
 1. Edit the `applications/{app}/values.yaml` associated with your app to match the
@@ -98,7 +101,7 @@ See also [video walk-throughs](#video-walk-throughs) with examples.
 
    - Cert-manager:
 
-     - For users on Kubernetes version 1.20 or above, the deprecated cert-manager v0.10 is no longer valid
+     - For users on Kubernetes version 1.20 or later, the deprecated cert-manager v0.10 is no longer valid
        and the upgrade includes a breaking change. So we suggest that you [backup and uninstall cert-manager v0.10](#backup-and-uninstall-cert-manager-v010),
        and install the latest cert-manager instead. To install this version, uncomment `applications/cert-manager/helmfile.yaml`
        from [`./helmfile.yaml`](management_project_template.md#the-main-helmfileyml-file).
@@ -107,8 +110,11 @@ See also [video walk-throughs](#video-walk-throughs) with examples.
        `applications/cert-manager-legacy/helmfile.yaml`
        in your project's main Helmfile ([`./helmfile.yaml`](management_project_template.md#the-main-helmfileyml-file)).
 
-       WARNING:
+       {{< alert type="warning" >}}
+
        Cert-manager v0.10 breaks when Kubernetes is upgraded to version 1.20 or later.
+
+       {{< /alert >}}
 
 1. After following all the previous steps, [run a pipeline manually](../../ci/pipelines/_index.md#run-a-pipeline-manually)
    and watch the `apply` job logs to see if any of your applications were successfully detected, installed, and whether they got any

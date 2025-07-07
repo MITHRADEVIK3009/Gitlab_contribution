@@ -1,6 +1,7 @@
 query getProjectMergeRequestsCount(
   $fullPath: ID!
   $search: String
+  $in: [IssuableSearchableField!]
   $approvedBy: [String!]
   $assigneeUsernames: String
   $assigneeWildcardId: AssigneeWildcardId
@@ -19,6 +20,7 @@ query getProjectMergeRequestsCount(
   $deployedBefore: Time
   $deployedAfter: Time
   $environmentName: String
+  $subscribed: SubscriptionStatus
   $not: MergeRequestsResolverNegatedParams
 ) {
   namespace: project(fullPath: $fullPath) {
@@ -26,6 +28,7 @@ query getProjectMergeRequestsCount(
     openedMergeRequests: mergeRequests(
       state: opened
       search: $search
+      in: $in
       approvedBy: $approvedBy
       assigneeUsername: $assigneeUsernames
       assigneeWildcardId: $assigneeWildcardId
@@ -44,6 +47,7 @@ query getProjectMergeRequestsCount(
       deployedBefore: $deployedBefore
       deployedAfter: $deployedAfter
       environmentName: $environmentName
+      subscribed: $subscribed
       not: $not
     ) {
       count
@@ -51,6 +55,7 @@ query getProjectMergeRequestsCount(
     mergedMergeRequests: mergeRequests(
       state: merged
       search: $search
+      in: $in
       approvedBy: $approvedBy
       assigneeUsername: $assigneeUsernames
       assigneeWildcardId: $assigneeWildcardId
@@ -69,6 +74,7 @@ query getProjectMergeRequestsCount(
       deployedBefore: $deployedBefore
       deployedAfter: $deployedAfter
       environmentName: $environmentName
+      subscribed: $subscribed
       not: $not
     ) {
       count
@@ -76,6 +82,7 @@ query getProjectMergeRequestsCount(
     closedMergeRequests: mergeRequests(
       state: closed
       search: $search
+      in: $in
       approvedBy: $approvedBy
       assigneeUsername: $assigneeUsernames
       assigneeWildcardId: $assigneeWildcardId
@@ -94,6 +101,7 @@ query getProjectMergeRequestsCount(
       deployedBefore: $deployedBefore
       deployedAfter: $deployedAfter
       environmentName: $environmentName
+      subscribed: $subscribed
       not: $not
     ) {
       count
@@ -101,6 +109,7 @@ query getProjectMergeRequestsCount(
     allMergeRequests: mergeRequests(
       state: all
       search: $search
+      in: $in
       approvedBy: $approvedBy
       assigneeUsername: $assigneeUsernames
       assigneeWildcardId: $assigneeWildcardId
@@ -119,6 +128,7 @@ query getProjectMergeRequestsCount(
       deployedBefore: $deployedBefore
       deployedAfter: $deployedAfter
       environmentName: $environmentName
+      subscribed: $subscribed
       not: $not
     ) {
       count

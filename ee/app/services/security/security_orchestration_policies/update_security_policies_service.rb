@@ -8,13 +8,15 @@ module Security
       end
 
       def execute
-        policies_changes.each do |policy_changes|
+        policies_changes.each_with_object([]) do |policy_changes, updated_policies|
           # diff should be computed before updating policy attributes
           diff = policy_changes.diff
           policy = update_policy_attributes!(policy_changes.db_policy, policy_changes.yaml_policy)
 
           update_policy_rules(policy, diff.rules_diff)
           policy.update_pipeline_execution_policy_config_link! if policy_changes.diff.content_project_changed?
+
+          updated_policies << policy
         end
       end
 
@@ -33,12 +35,9 @@ module Security
       def update_policy_rules(policy, rules_diff)
         return unless rules_diff
 
-        if rules_diff.deleted.any?
-          mark_rules_for_deletion(rules_diff.deleted, rules_diff.deleted.count + rules_diff.updated.count)
-        end
-
+        mark_rules_for_deletion(policy, rules_diff.deleted)
         update_existing_rules(policy, rules_diff.updated)
-        create_new_rules(policy, rules_diff.created, rules_diff.updated.count)
+        create_new_rules(policy, rules_diff.created)
       end
 
       def update_existing_rules(policy, updated_rules)
@@ -48,19 +47,20 @@ module Security
         end
       end
 
-      def create_new_rules(policy, created_rules, existing_rules_count)
-        created_rules.each_with_index do |rule_hash, index|
-          new_index = existing_rules_count + index
-          policy.upsert_rule(new_index, rule_hash)
+      def create_new_rules(policy, created_rules)
+        new_index = policy.next_rule_index
+        created_rules.each_with_index do |rule_diff, index|
+          rule_hash = rule_diff.to
+          rule = policy.upsert_rule(new_index + index, rule_hash)
+          rule_diff.id = rule.id
         end
       end
 
-      def mark_rules_for_deletion(deleted_rules, old_rules_count)
+      def mark_rules_for_deletion(policy, deleted_rules)
+        new_index = policy.max_rule_index || 1
         deleted_rules.each_with_index do |rule_diff, index|
           rule_record = rule_diff.from
-
-          new_index = old_rules_count + index
-          rule_record.update!(rule_index: -new_index)
+          rule_record.update!(rule_index: -(new_index + index))
         end
       end
     end

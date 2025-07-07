@@ -1,14 +1,17 @@
 # frozen_string_literal: true
 
 module Vulnerabilities
-  class Statistic < Gitlab::Database::SecApplicationRecord
+  class Statistic < ::SecApplicationRecord
     include EachBatch
+    include ::Namespaces::Traversal::Traversable
+
     self.table_name = 'vulnerability_statistics'
 
-    belongs_to :project, optional: false
+    belongs_to :project, optional: false, inverse_of: :vulnerability_statistic
+
     belongs_to :pipeline, class_name: 'Ci::Pipeline', foreign_key: :latest_pipeline_id
 
-    enum letter_grade: { a: 0, b: 1, c: 2, d: 3, f: 4 }
+    enum :letter_grade, { a: 0, b: 1, c: 2, d: 3, f: 4 }
 
     validates :total, numericality: { greater_than_or_equal_to: 0 }
     validates :critical, numericality: { greater_than_or_equal_to: 0 }
@@ -25,11 +28,7 @@ module Vulnerabilities
     scope :by_grade, ->(grade) { where(letter_grade: grade) }
 
     scope :by_group_excluding_subgroups, ->(group) { where(traversal_ids: group.traversal_ids) }
-    scope :by_group, ->(group) do
-      traversal_ids_gteq(group.traversal_ids).traversal_ids_lt(group.next_traversal_ids)
-    end
-    scope :traversal_ids_gteq, ->(traversal_ids) { where(arel_table[:traversal_ids].gteq(traversal_ids)) }
-    scope :traversal_ids_lt, ->(traversal_ids) { where(arel_table[:traversal_ids].lt(traversal_ids)) }
+    scope :by_group, ->(group) { within(group.traversal_ids) }
     scope :unarchived, -> { where(archived: false) }
 
     class << self
@@ -105,21 +104,20 @@ module Vulnerabilities
 
       def upsert_latest_pipeline_id_sql(pipeline)
         project = pipeline.project
-        traversal_ids_sql = "'{#{project.namespace.traversal_ids.join(', ')}}'"
 
         format(
           UPSERT_LATEST_PIPELINE_ID_SQL_TEMPLATE,
           table_name: table_name,
           project_id: project.id,
           archived: project.archived,
-          traversal_ids: traversal_ids_sql,
+          traversal_ids: "'{#{project.namespace.traversal_ids_as_sql}}'",
           latest_pipeline_id: pipeline.id,
           letter_grade: letter_grades[:a]
         )
       end
 
       BULK_UPSERT_LATEST_PIPELINE_ID_SQL_TEMPLATE = <<~SQL
-        INSERT INTO %<table_name>s AS target (project_id, latest_pipeline_id, letter_grade, created_at, updated_at)
+        INSERT INTO %<table_name>s AS target (project_id, archived, traversal_ids, latest_pipeline_id, letter_grade, created_at, updated_at)
           %<values>s
         ON CONFLICT (project_id)
           DO UPDATE SET
@@ -134,7 +132,15 @@ module Vulnerabilities
         now = Arel::Nodes::SqlLiteral.new('now()')
 
         values = pipelines.map do |pipeline|
-          [pipeline.project.id, pipeline.id, letter_grades[:a], now, now]
+          [
+            pipeline.project.id,
+            pipeline.project.archived,
+            Arel::Nodes::SqlLiteral.new("'{#{pipeline.project.namespace.traversal_ids_as_sql}}'"),
+            pipeline.id,
+            letter_grades[:a],
+            now,
+            now
+          ]
         end
 
         values_expression = Arel::Nodes::ValuesList.new(values).to_sql

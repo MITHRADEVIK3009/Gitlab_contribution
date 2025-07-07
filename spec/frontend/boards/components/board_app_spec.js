@@ -53,7 +53,9 @@ describe('BoardApp', () => {
           issuesListDrawer: workItemDrawerEnabled,
           epicsListDrawer: !workItemDrawerEnabled,
         },
+        hasCustomFieldsFeature: false,
       },
+      stubs: ['router-view'],
     });
   };
 

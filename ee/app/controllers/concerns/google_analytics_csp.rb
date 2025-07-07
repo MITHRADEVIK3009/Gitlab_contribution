@@ -5,7 +5,8 @@ module GoogleAnalyticsCSP
 
   included do
     content_security_policy do |policy|
-      next unless helpers.google_tag_manager_enabled? || policy.directives.present?
+      next unless helpers.google_tag_manager_enabled?
+      next unless policy.directives.present?
 
       # Tag Manager with a Content Security Policy for Google Analytics 4
       # https://developers.google.com/tag-platform/security/guides/csp#google_analytics_4_google_analytics
@@ -21,7 +22,8 @@ module GoogleAnalyticsCSP
           '*.google-analytics.com',
           '*.analytics.google.com',
           '*.googletagmanager.com',
-          '*.g.doubleclick.net'
+          '*.g.doubleclick.net',
+          '*.analytics.gitlab.com'
         ]
       policy.img_src(*img_src_values)
 
@@ -32,7 +34,8 @@ module GoogleAnalyticsCSP
           '*.google-analytics.com',
           '*.analytics.google.com',
           '*.googletagmanager.com',
-          '*.g.doubleclick.net'
+          '*.g.doubleclick.net',
+          '*.analytics.gitlab.com'
         ]
       policy.connect_src(*connect_src_values)
     end

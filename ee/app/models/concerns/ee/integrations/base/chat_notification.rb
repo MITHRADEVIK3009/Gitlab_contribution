@@ -11,13 +11,6 @@ module EE
 
         ::Integration.prop_accessor(*EE_SUPPORTED_EVENTS.map { |event| "#{event}_channel" })
 
-        override :get_message
-        def get_message(object_kind, data)
-          return ::Integrations::ChatMessage::VulnerabilityMessage.new(data) if object_kind == 'vulnerability'
-
-          super
-        end
-
         class_methods do
           extend ::Gitlab::Utils::Override
 
@@ -25,6 +18,13 @@ module EE
           def supported_events
             super + EE_SUPPORTED_EVENTS
           end
+        end
+
+        override :get_message
+        def get_message(object_kind, data)
+          return ::Integrations::ChatMessage::VulnerabilityMessage.new(data) if object_kind == 'vulnerability'
+
+          super
         end
       end
     end

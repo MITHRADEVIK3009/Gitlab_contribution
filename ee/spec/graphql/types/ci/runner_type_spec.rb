@@ -29,11 +29,11 @@ RSpec.describe GitlabSchema.types['CiRunner'], feature_category: :runner do
 
     subject(:response) { GitlabSchema.execute(query, context: { current_user: current_user }) }
 
-    context 'when current user is not an admin with read_admin_cicd custom ability' do
+    context 'when current user is not an admin with read_admin_cicd custom ability', :enable_admin_mode do
       let_it_be(:current_user) { create(:user) }
 
       before do
-        create(:admin_role, :read_admin_cicd, user: current_user)
+        create(:admin_member_role, :read_admin_cicd, user: current_user)
 
         stub_licensed_features(custom_roles: true)
       end

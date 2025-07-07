@@ -24,10 +24,9 @@ module Security
     # json_schemer computes an $id fallback property for schemas lacking one.
     # But this schema is kept anonymous on purpose, so the $id is stripped.
     POLICY_SCHEMA_JSON = POLICY_SCHEMA.value.except('$id')
-    AVAILABLE_POLICY_TYPES = (%i[scan_execution_policy pipeline_execution_policy vulnerability_management_policy] +
-      Security::ScanResultPolicy::SCAN_RESULT_POLICY_TYPES).freeze
+    AVAILABLE_POLICY_TYPES = %i[approval_policy scan_execution_policy pipeline_execution_policy pipeline_execution_schedule_policy vulnerability_management_policy].freeze
     JSON_SCHEMA_VALIDATION_TIMEOUT = 5.seconds
-    NAMESPACES_BATCH_SIZE = 1000
+    ALL_PROJECT_IDS_BATCH_SIZE = 1000
 
     belongs_to :project, inverse_of: :security_orchestration_policy_configuration, optional: true
     belongs_to :namespace, inverse_of: :security_orchestration_policy_configuration, optional: true
@@ -43,6 +42,7 @@ module Security
     validates :namespace, uniqueness: true, if: :namespace
     validates :namespace, presence: true, unless: :project
     validates :security_policy_management_project, presence: true
+    validates :experiments, json_schema: { filename: 'security_policy_experiments' }, allow_blank: true
 
     scope :for_project, ->(project_id) { where(project_id: project_id) }
     scope :for_namespace, ->(namespace_id) { where(namespace_id: namespace_id) }
@@ -113,6 +113,19 @@ module Security
       end
     end
 
+    def latest_commit_before_configured_at
+      return if configured_at.nil?
+
+      capture_git_error(:commits) do
+        policy_repo.commits(
+          default_branch_or_main,
+          before: configured_at,
+          limit: 1
+        ).first
+      end
+    end
+    strong_memoize_attr :latest_commit_before_configured_at
+
     def policy_by_type(type_or_types)
       return [] if policy_hash.blank?
 
@@ -153,6 +166,18 @@ module Security
         vulnerability_management_policy
     end
 
+    def all_policies_with_type
+      return [] if policy_hash.blank?
+
+      policy_hash.flat_map do |type, policies|
+        next if available_policy_types.exclude?(type)
+
+        policies.map do |policy|
+          policy.merge(type: type.to_s)
+        end
+      end.compact_blank
+    end
+
     def policies_changed?
       yaml_differs_from_db?(security_policies.type_approval_policy, scan_result_policies) ||
         yaml_differs_from_db?(security_policies.type_scan_execution_policy, scan_execution_policy) ||
@@ -190,21 +215,11 @@ module Security
       [new_policies, deleted_policies, policies_changes, rearranged_policies]
     end
 
-    def all_project_ids
-      if namespace?
-        project_ids = []
-        cursor = { current_id: namespace_id, depth: [namespace_id] }
-        iterator = ::Gitlab::Database::NamespaceEachBatch.new(namespace_class: Namespace, cursor: cursor)
-
-        iterator.each_batch(of: NAMESPACES_BATCH_SIZE) do |ids|
-          namespace_ids = Namespaces::ProjectNamespace.where(id: ids)
-          # rubocop:disable Database/AvoidUsingPluckWithoutLimit -- IDs will not be used in IN queries
-          project_ids.concat(Project.where(project_namespace_id: namespace_ids).pluck(:id))
-          # rubocop: enable Database/AvoidUsingPluckWithoutLimit
-        end
-        project_ids
+    def all_project_ids(&block)
+      if project?
+        yield Array.wrap(project_id)
       else
-        Array.wrap(project_id)
+        collect_all_project_ids_in_batches(&block)
       end
     end
 
@@ -216,7 +231,39 @@ module Security
       end
     end
 
+    def enabled_experiments
+      return [] if experiments.blank?
+
+      experiments
+        .select { |_experiment, values| values['enabled'] == true }
+        .keys
+    end
+
+    def experiment_enabled?(experimental_feature_name)
+      return false if experiments.blank?
+
+      experiments.dig(experimental_feature_name.to_s, 'enabled') == true
+    end
+
+    def experiment_configuration(experimental_feature_name)
+      return {} if experiments.blank?
+
+      experiments.dig(experimental_feature_name.to_s, 'configuration') || {}
+    end
+
+    def first_configuration_for_the_management_project?
+      self.class.for_management_project(security_policy_management_project_id)
+      .where(self.class.arel_table[:created_at].lt(created_at))
+      .none?
+    end
+
     private
+
+    def available_policy_types
+      policies_to_exclude = experiment_enabled?(:pipeline_execution_schedule_policy) ? [] : [:pipeline_execution_schedule_policy]
+
+      AVAILABLE_POLICY_TYPES - policies_to_exclude
+    end
 
     def yaml_differs_from_db?(policies_persisted_in_database, policies_in_policy_yaml)
       policy_changes(policies_persisted_in_database.undeleted, policies_in_policy_yaml).any?(&:present?)
@@ -260,8 +307,35 @@ module Security
     end
 
     def group_configurations_ids(group)
-      parent_group_ids = group.self_and_ancestor_ids
+      parent_group_ids = group.self_and_ancestor_ids_with_csp
       self.class.for_namespace(parent_group_ids).pluck_primary_key
+    end
+
+    def collect_all_project_ids_in_batches(&block)
+      if namespace.designated_as_csp?
+        collect_csp_project_ids_in_batches(&block)
+      else
+        collect_namespace_project_ids_in_batches(&block)
+      end
+    end
+
+    def collect_csp_project_ids_in_batches
+      namespace.all_project_ids_with_csp_in_batches(of: ALL_PROJECT_IDS_BATCH_SIZE) do |batch|
+        yield batch.pluck_primary_key
+      end
+    end
+
+    def collect_namespace_project_ids_in_batches
+      cursor = { current_id: namespace_id, depth: [namespace_id] }
+      iterator = ::Gitlab::Database::NamespaceEachBatch.new(namespace_class: Namespace, cursor: cursor)
+
+      iterator.each_batch(of: ALL_PROJECT_IDS_BATCH_SIZE) do |ids|
+        namespace_ids = Namespaces::ProjectNamespace.where(id: ids)
+        # rubocop:disable Database/AvoidUsingPluckWithoutLimit -- IDs will not be used in IN queries
+        ids = Project.where(project_namespace_id: namespace_ids).pluck(:id)
+        yield ids if ids.present?
+        # rubocop: enable Database/AvoidUsingPluckWithoutLimit
+      end
     end
   end
 end

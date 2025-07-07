@@ -2,6 +2,7 @@
 
 module API
   class Epics < ::API::Base
+    include ::API::Concerns::AiWorkflowsAccess
     include APIGuard
     include PaginationParams
 
@@ -14,9 +15,7 @@ module API
       authorize_epics_feature!
     end
 
-    allow_access_with_scope :ai_workflows, if: ->(request) do
-      request.get? || request.head? || request.post? || request.put?
-    end
+    allow_ai_workflows_access
 
     helpers ::API::Helpers::EpicsHelpers
 
@@ -152,7 +151,7 @@ module API
         params do
           requires :epic_iid, type: Integer, desc: 'The internal ID of an epic', documentation: { example: 5 }
         end
-        get path do
+        get path, urgency: :low do
           authorize_can_read!
 
           present epic, epic_options.merge(include_subscribed: true)
@@ -233,7 +232,7 @@ module API
         create_params[:start_date_fixed] ||= create_params.delete(:start_date) if create_params.key?(:start_date)
         create_params[:due_date_fixed] ||= create_params.delete(:end_date) if create_params.key?(:end_date)
 
-        epic = ::Epics::CreateService.new(
+        epic = ::WorkItems::LegacyEpics::CreateService.new(
           group: user_group,
           current_user: current_user,
           params: create_params
@@ -317,10 +316,7 @@ module API
           :parent_id, :remove_labels, :start_date_fixed, :start_date_is_fixed, :state_event, :title,
           :start_date, :end_date
       end
-      put ':id/(-/)epics/:epic_iid' do
-        # To present epic dates using WorkItems logic, we need to load the associated WorkItem and
-        # WorkItems::DatesSource
-        Gitlab::QueryLimiting.disable!('https://gitlab.com/gitlab-org/gitlab/-/issues/501712', new_threshold: 200)
+      put ':id/(-/)epics/:epic_iid', urgency: :low do
         authorize_can_admin_epic!
 
         # Setting updated_at is allowed only for admins and owners
@@ -333,7 +329,7 @@ module API
         update_params[:start_date_fixed] ||= update_params.delete(:start_date) if update_params.key?(:start_date)
         update_params[:due_date_fixed] ||= update_params.delete(:end_date) if update_params.key?(:end_date)
 
-        result = ::Epics::UpdateService.new(
+        result = ::WorkItems::LegacyEpics::UpdateService.new(
           group: user_group,
           current_user: current_user,
           params: update_params

@@ -15,16 +15,15 @@ module Mutations
       def resolve(**args)
         raise_resource_not_available_error! unless current_user
 
-        chat_storage = ::Gitlab::Llm::ChatStorage.new(current_user, args[:agent_version_id]&.model_id)
-        message = chat_storage.messages.find { |m| m.id == args[:ai_message_id] }
+        message = ::Ai::Conversation::Message.find_for_user!(args[:ai_message_id], current_user)
 
-        raise_resource_not_available_error! unless message
-
-        chat_storage.set_has_feedback(message)
+        message.update!(has_feedback: true)
 
         track_snowplow_event(args[:tracking_event], message)
 
         { errors: [] }
+      rescue ActiveRecord::RecordNotFound
+        raise_resource_not_available_error!
       end
 
       private

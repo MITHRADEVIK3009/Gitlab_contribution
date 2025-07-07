@@ -22,14 +22,13 @@ import {
   NO_ASSIGNMENTS_FOUND_ERROR_CODE,
   NO_SEATS_AVAILABLE_ERROR_CODE,
   NOT_ENOUGH_SEATS_ERROR_CODE,
-  ADD_ON_PURCHASE_FETCH_ERROR_CODE,
 } from 'ee/usage_quotas/error_constants';
 import PageSizeSelector from '~/vue_shared/components/page_size_selector.vue';
 import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
+import { DUO_IDENTIFIERS } from 'ee/constants/duo';
 import {
-  DUO_PRO,
-  DUO_ENTERPRISE,
+  DUO_ADD_ONS,
   addOnEligibleUserListTableFields,
   ASSIGN_SEATS_BULK_ACTION,
   UNASSIGN_SEATS_BULK_ACTION,
@@ -44,8 +43,6 @@ import userAddOnAssignmentBulkCreateMutation from 'ee/usage_quotas/add_on/graphq
 import userAddOnAssignmentBulkRemoveMutation from 'ee/usage_quotas/add_on/graphql/user_add_on_assignment_bulk_remove.mutation.graphql';
 import { PROMO_URL } from '~/constants';
 import { addSeatsText } from 'ee/usage_quotas/seats/constants';
-import { getSubscriptionPermissionsData } from 'ee/fulfillment/shared_queries/subscription_actions_reason.customer.query.graphql';
-import { LIMITED_ACCESS_KEYS } from 'ee/usage_quotas/components/constants';
 
 const trackingMixin = InternalEvents.mixin();
 
@@ -78,7 +75,6 @@ export default {
     addDuoProHref: { default: null },
     groupId: { default: null },
     isBulkAddOnAssignmentEnabled: { default: false },
-    subscriptionName: { default: null },
   },
   props: {
     addOnPurchaseId: {
@@ -110,11 +106,15 @@ export default {
       required: false,
       default: '',
     },
-    duoTier: {
+    activeDuoTier: {
       type: String,
+      required: true,
+      validator: (val) => DUO_IDENTIFIERS.includes(val),
+    },
+    hideAddButtonSeatOnErrorMessage: {
+      type: Boolean,
       required: false,
-      default: DUO_PRO,
-      validator: (val) => [DUO_PRO, DUO_ENTERPRISE].includes(val),
+      default: true,
     },
   },
   i18n: {
@@ -135,26 +135,6 @@ export default {
   assignSeatsBulkAction: ASSIGN_SEATS_BULK_ACTION,
   unassignSeatsBulkAction: UNASSIGN_SEATS_BULK_ACTION,
   avatarSize: 32,
-  apollo: {
-    // eslint-disable-next-line @gitlab/vue-no-undef-apollo-properties
-    subscriptionPermissions: {
-      query: getSubscriptionPermissionsData,
-      client: 'customersDotClient',
-      variables() {
-        return this.subscriptionPermissionsVariables;
-      },
-      skip() {
-        return this.hasNoRequestInformation;
-      },
-      update: (data) => ({
-        canAddDuoProSeats: data.subscription?.canAddDuoProSeats,
-        reason: data.userActionAccess?.limitedAccessReason,
-      }),
-      error(error) {
-        this.forwardException(Object.assign(error, { cause: ADD_ON_PURCHASE_FETCH_ERROR_CODE }));
-      },
-    },
-  },
   computed: {
     hasMaxRoleField() {
       return this.tableItems?.some(({ maxRole }) => maxRole);
@@ -178,14 +158,28 @@ export default {
       }
       return s__('Billing|No users to display.');
     },
-    duoPlan() {
-      return this.duoTier === DUO_ENTERPRISE ? 'duoEnterpriseAddon' : 'codeSuggestionsAddon';
+    duoAddOn() {
+      return DUO_ADD_ONS[this.activeDuoTier];
     },
     tableFieldsConfiguration() {
-      let fieldConfig = ['user', this.duoPlan, 'emailWide', 'lastActivityTimeWide'];
+      let fieldConfig = [
+        'user',
+        // eslint-disable-next-line @gitlab/require-i18n-strings
+        `${this.duoAddOn}Wide`,
+        'emailWide',
+        'lastActivityTime',
+        'lastDuoActivityTime',
+      ];
 
       if (this.isFilteringEnabled && this.hasMaxRoleField) {
-        fieldConfig = ['user', this.duoPlan, 'email', 'maxRole', 'lastActivityTime'];
+        fieldConfig = [
+          'user',
+          this.duoAddOn,
+          'email',
+          'maxRole',
+          'lastActivityTime',
+          'lastDuoActivityTime',
+        ];
       }
 
       if (this.isBulkAddOnAssignmentEnabled) {
@@ -231,31 +225,11 @@ export default {
       const isErrorKnown =
         this.error === NO_SEATS_AVAILABLE_ERROR_CODE || this.error === NOT_ENOUGH_SEATS_ERROR_CODE;
 
-      if (this.hideAddSeatsButton || !isErrorKnown) {
+      if (this.hideAddButtonSeatOnErrorMessage || !isErrorKnown) {
         return '';
       }
 
       return this.$options.i18n.addSeatsText;
-    },
-    hideAddSeatsButton() {
-      return !this.subscriptionPermissions?.canAddDuoProSeats && this.hasLimitedAccess;
-    },
-    subscriptionPermissionsVariables() {
-      return this.groupId
-        ? { namespaceId: this.parsedGroupId }
-        : { subscriptionName: this.subscriptionName };
-    },
-    hasLimitedAccess() {
-      return LIMITED_ACCESS_KEYS.includes(this.permissionReason);
-    },
-    permissionReason() {
-      return this.subscriptionPermissions?.reason;
-    },
-    hasNoRequestInformation() {
-      return !(this.groupId || this.subscriptionName);
-    },
-    parsedGroupId() {
-      return parseInt(this.groupId, 10);
     },
   },
   methods: {
@@ -416,11 +390,6 @@ export default {
       this.isBulkActionInProgress = false;
       this.isConfirmationModalVisible = false;
     },
-    forwardException(error) {
-      this.$emit('error', error);
-
-      Sentry.captureException(error, { tags: { vue_component: this.$options.name } });
-    },
   },
 };
 </script>
@@ -541,7 +510,7 @@ export default {
           :user-id="item.id"
           :add-on-assignments="item.addOnAssignments"
           :add-on-purchase-id="addOnPurchaseId"
-          :duo-tier="duoTier"
+          :active-duo-tier="activeDuoTier"
           @handleError="handleError"
           @clearError="clearAlerts"
         />
@@ -552,6 +521,11 @@ export default {
       <template #cell(lastActivityTime)="data">
         <span data-testid="last-activity-on">
           {{ data.item.lastActivityOn ? data.item.lastActivityOn : __('Never') }}
+        </span>
+      </template>
+      <template #cell(lastDuoActivityTime)="{ item }">
+        <span data-testid="last-duo-activity-on">
+          {{ item.lastDuoActivityOn ? item.lastDuoActivityOn : __('Never') }}
         </span>
       </template>
     </gl-table>

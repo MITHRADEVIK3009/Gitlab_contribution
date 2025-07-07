@@ -7,7 +7,7 @@ module Gitlab
     DEFAULT_PAGE = 1
     DEFAULT_PER_PAGE = 20
 
-    attr_reader :current_user, :query, :order_by, :sort, :filters
+    attr_reader :current_user, :query, :order_by, :sort, :filters, :source
 
     # Limit search results by passed projects
     # It allows us to search only for projects user has access to
@@ -26,7 +26,9 @@ module Gitlab
       order_by: nil,
       sort: nil,
       default_project_filter: false,
-      filters: {})
+      filters: {},
+      source: nil
+    )
       @current_user = current_user
       @query = query
       @limit_projects = limit_projects || Project.all
@@ -34,6 +36,7 @@ module Gitlab
       @order_by = order_by
       @sort = sort
       @filters = filters
+      @source = source
     end
 
     def objects(scope, page: nil, per_page: DEFAULT_PER_PAGE, without_count: true, preload_method: nil)
@@ -109,7 +112,14 @@ module Gitlab
     def users
       return User.none unless Ability.allowed?(current_user, :read_users_list)
 
-      UsersFinder.new(current_user, { search: query, use_minimum_char_limit: false }).execute
+      params = { search: query, use_minimum_char_limit: false }
+
+      if current_user && filters[:autocomplete]
+        params[:group_member_source_ids] = current_user_authorized_group_ids
+        params[:project_member_source_ids] = current_user_authorized_project_ids
+      end
+
+      UsersFinder.new(current_user, params).execute
     end
 
     # highlighting is only performed by Elasticsearch backed results
@@ -120,6 +130,11 @@ module Gitlab
     # aggregations are only performed by Elasticsearch backed results
     def aggregations(*)
       []
+    end
+
+    # direct counts are only performed by Elasticsearch backed results
+    def counts(*)
+      {}
     end
 
     def failed?(*)
@@ -186,7 +201,7 @@ module Gitlab
 
     def issues(finder_params = {})
       issues = IssuesFinder.new(current_user, issuable_params.merge(finder_params)).execute
-                 .preload(::Gitlab::Issues::TypeAssociationGetter.call) # rubocop: disable CodeReuse/ActiveRecord -- preload for permission checks
+                 .preload(:work_item_type) # rubocop: disable CodeReuse/ActiveRecord -- preload for permission checks
 
       unless default_project_filter
         project_ids = project_ids_relation
@@ -264,6 +279,20 @@ module Gitlab
 
         params[:confidential] = filters[:confidential] if [true, false].include?(filters[:confidential])
       end
+    end
+
+    def current_user_authorized_group_ids
+      GroupsFinder
+        .new(current_user, { all_available: false })
+        .execute
+        .pluck("#{Group.table_name}.#{Group.primary_key}") # rubocop: disable CodeReuse/ActiveRecord -- need to find ids
+    end
+
+    def current_user_authorized_project_ids
+      ProjectsFinder
+        .new(current_user: current_user, params: { non_public: true })
+        .execute
+        .pluck_primary_key
     end
 
     # rubocop: disable CodeReuse/ActiveRecord

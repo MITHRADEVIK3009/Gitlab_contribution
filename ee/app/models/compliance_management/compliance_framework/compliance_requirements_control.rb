@@ -3,10 +3,12 @@
 module ComplianceManagement
   module ComplianceFramework
     class ComplianceRequirementsControl < ApplicationRecord
+      include Gitlab::EncryptedAttribute
+
       self.table_name = 'compliance_requirements_controls'
       attr_encrypted :secret_token,
         mode: :per_attribute_iv,
-        key: Settings.attr_encrypted_db_key_base_32,
+        key: :db_key_base_32,
         algorithm: 'aes-256-gcm',
         encode: false,
         encode_iv: false
@@ -22,17 +24,11 @@ module ComplianceManagement
       has_many :project_control_compliance_statuses,
         class_name: 'ComplianceManagement::ComplianceFramework::ProjectControlComplianceStatus'
 
-      enum name: {
-        scanner_sast_running: 0,
-        minimum_approvals_required_2: 1,
-        merge_request_prevent_author_approval: 2,
-        merge_request_prevent_committers_approval: 3,
-        project_visibility_not_internal: 4,
-        default_branch_protected: 5,
-        external_control: 10000
-      }
+      has_many :project_compliance_violations, class_name: 'ComplianceManagement::Projects::ComplianceViolation'
 
-      enum control_type: {
+      enum :name, ComplianceManagement::ComplianceFramework::Controls::Registry.enum_definitions
+
+      enum :control_type, {
         internal: 0,
         external: 1
       }
@@ -43,18 +39,47 @@ module ComplianceManagement
       validates :expression, length: { maximum: 255 }
       validate :validate_internal_expression, if: :internal?
       validate :controls_count_per_requirement
+      validate :validate_name_with_expression, if: :internal?
 
-      validates :external_url, presence: true, addressable_url: true,
-        uniqueness: { scope: :compliance_requirement_id }, if: :external?
+      validates :external_url, presence: true,
+        # needs to evaluate .com? at runtime for specs to be able to differentiate - there must be a better way
+        addressable_url: { allow_localhost: ->(record) { !record.saas? } },
+        uniqueness: { scope: :compliance_requirement_id },
+        if: :external?
       validates :name, uniqueness: { scope: :compliance_requirement_id }, if: :internal?
       validates :secret_token, presence: true, if: :external?
 
-      def expression_as_hash
-        ::Gitlab::Json.parse(expression)
+      validates :external_control_name, length: { maximum: 255 }
+      validates :external_control_name,
+        uniqueness: { scope: :compliance_requirement_id },
+        allow_blank: true,
+        if: -> { external_control_name.present? }
+
+      scope :for_framework, ->(framework_id) {
+        joins(compliance_requirement: :framework)
+          .where(compliance_management_frameworks: { id: framework_id })
+      }
+
+      scope :for_projects, ->(project_ids) {
+        joins(compliance_requirement: { framework: :projects })
+          .where(projects: { id: project_ids })
+          .select('compliance_requirements_controls.*, projects.id as project_id')
+      }
+
+      def self.grouped_by_project(project_ids)
+        for_projects(project_ids).group_by(&:project_id)
+      end
+
+      def expression_as_hash(symbolize_names: false)
+        ::Gitlab::Json.parse(expression, symbolize_names: symbolize_names)
       rescue JSON::ParserError
         errors.add(:expression, _('should be a valid json object.'))
 
         nil
+      end
+
+      def saas?
+        ::Gitlab::Saas.feature_available? :gitlab_com_subscriptions
       end
 
       private
@@ -81,6 +106,21 @@ module ComplianceManagement
         expression_schema_errors.each do |error|
           errors.add(:expression, JSONSchemer::Errors.pretty(error))
         end
+      end
+
+      def validate_name_with_expression
+        return if expression.blank? || name.blank?
+        return if errors[:expression].any?
+
+        hashed_expression = expression_as_hash(symbolize_names: true)
+        return if errors[:expression].any?
+
+        predefined_control = ComplianceManagement::ControlExpression.find(name.to_s)
+        return errors.add(:name, _("is not valid.")) unless predefined_control
+
+        return if predefined_control.matches_expression?(hashed_expression)
+
+        errors.add(:expression, _("does not match the name of the predefined control."))
       end
     end
   end

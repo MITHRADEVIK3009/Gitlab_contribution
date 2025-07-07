@@ -5,16 +5,19 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 title: Troubleshooting jobs
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 When working with jobs, you might encounter the following issues.
 
 ## Jobs or pipelines run unexpectedly when using `changes:`
 
 You might have jobs or pipelines that run unexpectedly when using [`rules: changes`](../yaml/_index.md#ruleschanges)
-or [`only: changes`](../yaml/_index.md#onlychanges--exceptchanges) without
+or [`only: changes`](../yaml/deprecated_keywords.md#onlychanges--exceptchanges) without
 [merge request pipelines](../pipelines/merge_request_pipelines.md).
 
 Pipelines on branches or tags that don't have an explicit association with a merge request
@@ -166,9 +169,12 @@ The configuration can be added to:
 
 ## Job using `resource_group` gets stuck
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 If a job using [`resource_group`](../yaml/_index.md#resource_group) gets stuck, a
 GitLab administrator can try run the following commands from the [rails console](../../administration/operations/rails_console.md#starting-a-rails-console-session):

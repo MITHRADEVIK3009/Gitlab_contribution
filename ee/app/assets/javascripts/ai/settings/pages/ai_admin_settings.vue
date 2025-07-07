@@ -7,6 +7,7 @@ import { __ } from '~/locale';
 import AiCommonSettings from '../components/ai_common_settings.vue';
 import CodeSuggestionsConnectionForm from '../components/code_suggestions_connection_form.vue';
 import DuoExpandedLoggingForm from '../components/duo_expanded_logging_form.vue';
+import DuoChatHistoryExpirationForm from '../components/duo_chat_history_expiration.vue';
 import AiModelsForm from '../components/ai_models_form.vue';
 import AiGatewayUrlInputForm from '../components/ai_gateway_url_input_form.vue';
 import updateAiSettingsMutation from '../../graphql/update_ai_settings.mutation.graphql';
@@ -19,6 +20,7 @@ export default {
     AiModelsForm,
     CodeSuggestionsConnectionForm,
     DuoExpandedLoggingForm,
+    DuoChatHistoryExpirationForm,
   },
   i18n: {
     successMessage: __('Application settings saved successfully.'),
@@ -33,7 +35,13 @@ export default {
     'canManageSelfHostedModels',
     'aiGatewayUrl',
     'enabledExpandedLogging',
+    'duoChatExpirationDays',
+    'duoChatExpirationColumn',
+    'duoCoreFeaturesEnabled',
   ],
+  provide: {
+    isSaaS: false,
+  },
   props: {
     redirectPath: {
       type: String,
@@ -53,6 +61,9 @@ export default {
       aiModelsEnabled: this.betaSelfHostedModelsEnabled,
       aiGatewayUrlInput: this.aiGatewayUrl,
       expandedLogging: this.enabledExpandedLogging,
+      chatExpirationDays: this.duoChatExpirationDays,
+      chatExpirationColumn: this.duoChatExpirationColumn,
+      areDuoCoreFeaturesEnabled: this.duoCoreFeaturesEnabled,
     };
   },
   computed: {
@@ -60,34 +71,48 @@ export default {
       return (
         this.disabledConnection !== this.disabledDirectConnectionMethod ||
         this.hasAiModelsFormChanged ||
-        this.hasAiGatewayUrlChanged ||
-        this.hasExpandedAiLoggingChanged
+        this.haveAiSettingsChanged ||
+        this.hasExpandedAiLoggingChanged ||
+        this.chatExpirationDays !== this.duoChatExpirationDays ||
+        this.chatExpirationColumn !== this.duoChatExpirationColumn
       );
     },
     hasAiModelsFormChanged() {
       return this.aiModelsEnabled !== this.betaSelfHostedModelsEnabled;
     },
-    hasAiGatewayUrlChanged() {
-      return this.aiGatewayUrlInput !== this.aiGatewayUrl;
+    haveAiSettingsChanged() {
+      return (
+        this.aiGatewayUrlInput !== this.aiGatewayUrl ||
+        this.areDuoCoreFeaturesEnabled !== this.duoCoreFeaturesEnabled
+      );
     },
     hasExpandedAiLoggingChanged() {
       return this.expandedLogging !== this.enabledExpandedLogging;
     },
   },
   methods: {
-    async updateSettings({ duoAvailability, experimentFeaturesEnabled }) {
+    async updateSettings({
+      duoAvailability,
+      experimentFeaturesEnabled,
+      duoCoreFeaturesEnabled,
+      promptCacheEnabled,
+    }) {
       try {
         this.isLoading = true;
+        this.areDuoCoreFeaturesEnabled = duoCoreFeaturesEnabled;
 
-        if (this.hasAiGatewayUrlChanged) {
-          await this.updateAiGatewayUrl();
+        if (this.haveAiSettingsChanged) {
+          await this.updateAiSettings();
         }
 
         await updateApplicationSettings({
           duo_availability: duoAvailability,
           instance_level_ai_beta_features_enabled: experimentFeaturesEnabled,
+          model_prompt_cache_enabled: promptCacheEnabled,
           disabled_direct_code_suggestions: this.disabledConnection,
           enabled_expanded_logging: this.expandedLogging,
+          duo_chat_expiration_days: this.chatExpirationDays,
+          duo_chat_expiration_column: this.chatExpirationColumn,
         });
 
         if (this.hasAiModelsFormChanged) {
@@ -116,14 +141,16 @@ export default {
           this.isLoading = false;
         });
     },
-    async updateAiGatewayUrl() {
+    async updateAiSettings() {
+      const input = { duoCoreFeaturesEnabled: this.areDuoCoreFeaturesEnabled };
+
+      if (this.canManageSelfHostedModels) {
+        input.aiGatewayUrl = this.aiGatewayUrlInput;
+      }
+
       const { data } = await this.$apollo.mutate({
         mutation: updateAiSettingsMutation,
-        variables: {
-          input: {
-            aiGatewayUrl: this.aiGatewayUrlInput,
-          },
-        },
+        variables: { input },
       });
 
       if (data) {
@@ -146,9 +173,15 @@ export default {
     onExpandedLoggingChange(value) {
       this.expandedLogging = value;
     },
+    onDuoChatHistoryExpirationDaysChange(value) {
+      this.chatExpirationDays = value;
+    },
+    onDuoChatHistoryExpirationColumnChange(value) {
+      this.chatExpirationColumn = value;
+    },
     onError(error) {
       createAlert({
-        message: this.$options.i18n.errorMessage,
+        message: error?.message || this.$options.i18n.errorMessage,
         captureError: true,
         error,
       });
@@ -157,12 +190,12 @@ export default {
 };
 </script>
 <template>
-  <ai-common-settings
-    :is-group="false"
-    :has-parent-form-changed="hasFormChanged"
-    @submit="updateSettings"
-  >
+  <ai-common-settings :has-parent-form-changed="hasFormChanged" @submit="updateSettings">
     <template #ai-common-settings-bottom>
+      <duo-chat-history-expiration-form
+        @change-expiration-days="onDuoChatHistoryExpirationDaysChange"
+        @change-expiration-column="onDuoChatHistoryExpirationColumnChange"
+      />
       <code-suggestions-connection-form v-if="duoProVisible" @change="onConnectionFormChange" />
       <template v-if="canManageSelfHostedModels">
         <ai-models-form @change="onAiModelsFormChange" />

@@ -2,7 +2,7 @@
 import { GlLineChart } from '@gitlab/ui/dist/charts';
 import { merge } from 'lodash';
 import dateFormat from '~/lib/dateformat';
-import { __, n__, sprintf } from '~/locale';
+import { __, sprintf } from '~/locale';
 import commonChartOptions from './common_chart_options';
 
 export default {
@@ -69,6 +69,9 @@ export default {
 
       return series;
     },
+    yAxisTitle() {
+      return __('Work items');
+    },
     options() {
       return merge({}, commonChartOptions, {
         xAxis: {
@@ -76,7 +79,7 @@ export default {
           max: this.dueDate,
         },
         yAxis: {
-          name: this.issuesSelected ? __('Issues') : __('Weight'),
+          name: this.issuesSelected ? this.yAxisTitle : __('Weight'),
         },
       });
     },
@@ -101,10 +104,13 @@ export default {
       const count = total.value[1];
       const completedCount = completed.value[1];
 
-      let totalText = n__('%d issue', '%d issues', count);
-      let completedText = n__('%d completed issue', '%d completed issues', completedCount);
+      let totalText;
+      let completedText;
 
-      if (!this.issuesSelected) {
+      if (this.issuesSelected) {
+        totalText = sprintf(__('%{count} total'), { count });
+        completedText = sprintf(__('%{completedCount} completed'), { completedCount });
+      } else {
         totalText = sprintf(__('%{count} total weight'), { count });
         completedText = sprintf(__('%{completedCount} completed weight'), { completedCount });
       }

@@ -6,7 +6,16 @@ module Ai
       class Build < Ai::AiResource::BaseAiResource
         include Ai::AiResource::Concerns::Noteable
 
-        def serialize_for_ai(content_limit:)
+        CHAT_QUESTIONS = [
+          "What errors or warnings appeared in this job?",
+          "What caused any slow or failing steps in this job?",
+          "Were all dependencies available in this job?",
+          "What was each stage's final status?"
+        ].freeze
+
+        CHAT_UNIT_PRIMITIVE = :ask_build
+
+        def serialize_for_ai(content_limit: default_content_limit)
           ::Ci::JobSerializer # rubocop: disable CodeReuse/Serializer -- existing serializer
             .new(current_user: current_user)
             .represent(resource, {
@@ -18,12 +27,6 @@ module Ai
 
         def current_page_type
           "build"
-        end
-
-        def current_page_short_description
-          <<~SENTENCE
-          The user is currently on a page that displays a ci build which the user might refer to, for example, as 'current', 'this' or 'that'.
-          SENTENCE
         end
 
         def current_page_params

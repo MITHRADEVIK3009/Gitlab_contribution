@@ -5,9 +5,12 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 title: Code coverage
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 Configure code coverage to track and visualize how much of your source code is covered by tests. You can:
 
@@ -56,67 +59,83 @@ Test the regex patterns carefully. Tool output formats can change over time, and
 <!-- markdownlint-disable MD056 -->
 <!-- Verify regex patterns on docs.gitlab.com as escape characters render differently than in `.md` files rendered via GitLab code browser -->
 
-::Tabs
+{{< tabs >}}
 
-:::TabTitle Python and Ruby
+{{< tab title="Python and Ruby" >}}
 
 | Tool       | Language | Command        | Regex pattern |
 |------------|----------|----------------|---------------|
-| pytest-cov | Python   | `pytest --cov` | `/TOTAL.*? (100(?:\.0+)?\%|[1-9]?\d(?:\.\d+)?\%)$/` |
+| pytest-cov | Python   | `pytest --cov` | `/TOTAL.*? (100(?:\.0+)?\%\\|[1-9]?\d(?:\.\d+)?\%)$/` |
 | Simplecov  | Ruby     | `rspec spec`   | `/\(\d+.\d+\%\) covered/` |
 
-:::TabTitle C/C++ and Rust
+{{< /tab >}}
+
+{{< tab title="C/C++ and Rust" >}}
 
 | Tool      | Language | Command           | Regex pattern |
 |-----------|----------|-------------------|---------------|
 | gcovr     | C/C++    | `gcovr`           | `/^TOTAL.*\s+(\d+\%)$/` |
 | tarpaulin | Rust     | `cargo tarpaulin` | `/^\d+.\d+% coverage/` |
 
-:::TabTitle Java and JVM
+{{< /tab >}}
+
+{{< tab title="Java and JVM" >}}
 
 | Tool      | Language    | Command                            | Regex pattern |
 |-----------|-------------|------------------------------------|---------------|
 | JaCoCo    | Java/Kotlin | `./gradlew test jacocoTestReport`  | `/Total.*?([0-9]{1,3})%/` |
-| Scoverage | Scala       | `sbt coverage test coverageReport` | `/(?i)total.*? (100(?:\.0+)?\%\|[1-9]?\d(?:\.\d+)?\%)$/` |
+| Scoverage | Scala       | `sbt coverage test coverageReport` | `/(?i)total.*? (100(?:\.0+)?\%\\|[1-9]?\d(?:\.\d+)?\%)$/` |
 
-:::TabTitle Node.js
+{{< /tab >}}
+
+{{< tab title="Node.js" >}}
 
 | Tool | Command                              | Regex pattern |
 |------|--------------------------------------|---------------|
 | tap  | `tap --coverage-report=text-summary` | `/^Statements\s*:\s*([^%]+)/` |
-| nyc  | `nyc npm test`                       | `/All files[^\|]*\|[^\|]*\s+([\d\.]+)/` |
-| jest | `jest --ci --coverage`               | `/All files[^\|]*\|[^\|]*\s+([\d\.]+)/` |
+| nyc  | `nyc npm test`                       | `/All files[^\|]*\\|[^\|]*\s+([\d\.]+)/` |
+| jest | `jest --ci --coverage`               | `/All files[^\|]*\\|[^\|]*\s+([\d\.]+)/` |
 
-:::TabTitle PHP
+{{< /tab >}}
+
+{{< tab title="PHP" >}}
 
 | Tool    | Command                                  | Regex pattern |
 |---------|------------------------------------------|---------------|
 | pest    | `pest --coverage --colors=never`         | `/Statement coverage[A-Za-z\.*]\s*:\s*([^%]+)/` |
 | phpunit | `phpunit --coverage-text --colors=never` | `/^\s*Lines:\s*\d+.\d+\%/` |
 
-:::TabTitle Go
+{{< /tab >}}
+
+{{< tab title="Go" >}}
 
 | Tool              | Command          | Regex pattern |
 |-------------------|------------------|---------------|
 | go test (single)  | `go test -cover` | `/coverage: \d+.\d+% of statements/` |
 | go test (project) | `go test -coverprofile=cover.profile && go tool cover -func cover.profile` | `/total:\s+\(statements\)\s+\d+.\d+%/` |
 
-:::TabTitle .NET and PowerShell
+{{< /tab >}}
+
+{{< tab title=".NET and PowerShell" >}}
 
 | Tool      | Language   | Command | Regex pattern |
 |-----------|------------|---------|---------------|
 | OpenCover | .NET       | None    | `/(Visited Points).*\((.*)\)/` |
-| dotnet test ([MSBuild](https://github.com/coverlet-coverage/coverlet/blob/master/Documentation/MSBuildIntegration.md)) | .NET | `dotnet test` | `/Total\s*\|*\s(\d+(?:\.\d+)?)/` |
+| dotnet test ([MSBuild](https://github.com/coverlet-coverage/coverlet/blob/master/Documentation/MSBuildIntegration.md)) | .NET | `dotnet test` | `/Total\s*\\|*\s(\d+(?:\.\d+)?)/` |
 | Pester    | PowerShell | None    | `/Covered (\d+\.\d+%)/` |
 
-:::TabTitle Elixir
+{{< /tab >}}
+
+{{< tab title="Elixir" >}}
 
 | Tool        | Command            | Regex pattern |
 |-------------|--------------------|---------------|
 | excoveralls | None               | `/\[TOTAL\]\s+(\d+\.\d+)%/` |
-| mix         | `mix test --cover` | `/\d+.\d+\%\s+\|\s+Total/` |
+| mix         | `mix test --cover` | `/\d+.\d+\%\s+\\|\s+Total/` |
 
-::EndTabs
+{{< /tab >}}
+
+{{< /tabs >}}
 
 <!-- vale gitlab_base.Spelling = YES -->
 <!-- markdownlint-enable MD056 -->
@@ -162,27 +181,23 @@ To configure coverage visualization:
 
 For language-specific configuration details see:
 
-- [Cobertura coverage report](../code_coverage/cobertura.md)
-- [JaCoCo coverage report](../code_coverage/jacoco.md)
+- [Cobertura coverage report](cobertura.md)
+- [JaCoCo coverage report](jacoco.md)
 
 ### Coverage reports from child pipelines
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/363301) in GitLab 15.1 [with a flag](../../../administration/feature_flags.md) named `ci_child_pipeline_coverage_reports`. Disabled by default.
-> - [Enabled on GitLab.com and GitLab Self-Managed](https://gitlab.com/gitlab-org/gitlab/-/issues/363557) and feature flag `ci_child_pipeline_coverage_reports` removed in GitLab 15.2.
+Coverage reports from child pipelines appear in merge request diff annotations but not in the merge request widget.
+This happens because parent pipelines cannot access coverage report artifacts generated by child pipelines.
 
-Coverage reports generated in child pipelines are included in the parent pipeline's coverage report. For example:
-
-```yaml
-child_test_pipeline:
-  trigger:
-    include:
-      - local: path/to/child_pipeline_with_coverage.yml
-```
+Support for displaying coverage reports from child pipeline in the merge request widget is proposed in [epic 8205](https://gitlab.com/groups/gitlab-org/-/epics/8205).
 
 ## Add a coverage check approval rule
 
-DETAILS:
-**Tier:** Premium, Ultimate
+{{< details >}}
+
+- Tier: Premium, Ultimate
+
+{{< /details >}}
 
 You can require specific users or a group to approve merge requests that reduce the project's test coverage.
 
@@ -195,7 +210,7 @@ To add a `Coverage-Check` approval rule:
 1. Go to your project and select **Settings > Merge requests**.
 1. Under **Merge request approvals**, do one of the following:
    - Next to the `Coverage-Check` approval rule, select **Enable**.
-   - For manual setup, select **Add approval rule**, then enter the **Rule name**. For example: `Coverage Check`.
+   - For manual setup, select **Add approval rule**, then enter `Coverage-Check` as the **Rule name**.
 1. Select a **Target branch**.
 1. Set the number of **Required number of approvals**.
 1. Select the **Users** or **Groups** to provide approval.
@@ -207,7 +222,7 @@ After a pipeline runs successfully, you can view code coverage results in:
 
 - Merge request widget: See the coverage percentage and changes compared to the target branch.
 
-  ![Merge request widget showing code coverage percentage](../img/pipelines_test_coverage_mr_widget_v17_3.png)
+  ![Merge request widget showing code coverage percentage](img/pipelines_test_coverage_mr_widget_v17_3.png)
 
 - Merge request diff: Review which lines are covered by tests. Available with Cobertura and JaCoCo reports.
 - Pipeline jobs: Monitor coverage results for individual jobs.
@@ -227,8 +242,11 @@ To view the code coverage history for a project:
 
 ### For a group
 
-DETAILS:
-**Tier:** Premium, Ultimate
+{{< details >}}
+
+- Tier: Premium, Ultimate
+
+{{< /details >}}
 
 To view the code coverage history for all projects in a group:
 

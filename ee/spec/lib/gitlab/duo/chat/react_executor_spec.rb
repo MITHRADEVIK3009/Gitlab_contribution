@@ -99,15 +99,36 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
       let(:another_chunk) { create(:final_answer_chunk, chunk: "wer") }
       let(:first_response_double) { double }
       let(:second_response_double) { double }
+      let(:step_params) do
+        {
+          messages: [
+            {
+              role: "user",
+              content: user_input,
+              context: issue_page_params,
+              current_file: nil,
+              additional_context: context.additional_context
+            },
+            {
+              agent_scratchpad: [{ observation: "observation" }],
+              role: "assistant"
+            }
+          ],
+          model_metadata: nil,
+          unavailable_resources: %w[Pipelines Vulnerabilities]
+        }
+      end
+
+      let(:react_agent_double) { instance_double(Gitlab::Duo::Chat::StepExecutor) }
 
       before do
         event_1 = Gitlab::Duo::Chat::AgentEvents::FinalAnswerDelta.new({ "text" => "Ans" })
         event_2 = Gitlab::Duo::Chat::AgentEvents::FinalAnswerDelta.new({ "text" => "wer" })
 
-        allow_next_instance_of(Gitlab::Duo::Chat::StepExecutor) do |react_agent|
-          allow(react_agent).to receive(:step).with(step_params)
-            .and_yield(event_1).and_yield(event_2).and_return([event_1, event_2])
-        end
+        allow(Gitlab::Duo::Chat::StepExecutor).to receive(:new).and_return(react_agent_double)
+        allow(react_agent_double).to receive(:agent_steps).and_return([{ observation: 'observation' }])
+        allow(react_agent_double).to receive(:step).with(step_params)
+          .and_yield(event_1).and_yield(event_2).and_return([event_1, event_2])
 
         allow(Gitlab::Llm::Chain::StreamedResponseModifier).to receive(:new).with(event_1.text, { chunk_id: 1 })
                                                                             .and_return(first_response_double)
@@ -118,6 +139,8 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
       it "streams final answer" do
         expect(agent).to receive(:log_info).with(
           message: "ReAct turn", react_turn: 0, event_name: 'react_turn', ai_component: 'duo_chat')
+
+        expect(react_agent_double).to receive(:step).with(step_params)
 
         expect(stream_response_service_double).to receive(:execute).with(
           response: first_response_double,
@@ -131,6 +154,7 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
 
         expect(answer.is_final?).to be_truthy
         expect(answer.content).to include("Answer")
+        expect(answer.extras).to include(agent_scratchpad: [{ observation: "observation" }])
       end
 
       context 'when started_at was too long ago' do
@@ -197,7 +221,7 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
       end
     end
 
-    context "when tool answer if final" do
+    context "when tool answer is final" do
       let(:tool_answer) { create(:answer, :final, content: 'tool answer') }
 
       before do
@@ -519,32 +543,15 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
 
         agent.execute
       end
-
-      context "with feature flag disabled" do
-        before do
-          stub_feature_flags(current_page_context_prompt_in_aigw: false)
-        end
-
-        it "pass current page description" do
-          params = step_params
-          params[:messages].first[:context] = {
-            type: issue_resource.current_page_type,
-            content: issue_resource.current_page_short_description
-          }
-
-          expect_next_instance_of(Gitlab::Duo::Chat::StepExecutor) do |react_agent|
-            expect(react_agent).to receive(:step).with(params)
-                                                 .and_yield(action_event).and_return([action_event])
-          end
-
-          agent.execute
-        end
-      end
     end
 
     context 'when Duo chat is self-hosted' do
       let_it_be(:self_hosted_model) { create(:ai_self_hosted_model, api_token: 'test_token') }
       let_it_be(:ai_feature) { create(:ai_feature_setting, self_hosted_model: self_hosted_model, feature: :duo_chat) }
+
+      before do
+        stub_feature_flags(ai_model_switching: false)
+      end
 
       it 'sends the self-hosted model metadata' do
         params = step_params
@@ -554,6 +561,99 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
           name: "mistral",
           provider: :openai,
           identifier: "provider/some-model"
+        }
+
+        expect_next_instance_of(Gitlab::Duo::Chat::StepExecutor) do |react_agent|
+          expect(react_agent).to receive(:step).with(params)
+            .and_yield(action_event).and_return([action_event])
+        end
+
+        agent.execute
+      end
+    end
+
+    context 'for model selection at the namespace level' do
+      let_it_be(:root_namespace) { create(:group) }
+      let(:ai_request) { instance_double(::Gitlab::Llm::Chain::Requests::AiGateway, root_namespace: root_namespace) }
+      let(:context) do
+        Gitlab::Llm::Chain::GitlabContext.new(
+          current_user: user,
+          container: nil,
+          resource: resource,
+          ai_request: ai_request,
+          extra_resource: extra_resource,
+          started_at: started_at_timestamp,
+          current_file: current_file,
+          agent_version: nil,
+          additional_context: additional_context
+        )
+      end
+
+      shared_examples_for 'sends a request with identifier and feature_setting' do
+        specify do
+          params = step_params
+          params[:model_metadata] = {
+            provider: 'gitlab',
+            identifier: model_ref,
+            feature_setting: 'duo_chat'
+          }
+
+          expect_next_instance_of(Gitlab::Duo::Chat::StepExecutor) do |react_agent|
+            expect(react_agent).to receive(:step).with(params)
+              .and_yield(action_event).and_return([action_event])
+          end
+
+          agent.execute
+        end
+      end
+
+      context 'when a model is explicitly selected' do
+        let(:model_ref) { 'claude-3-7-sonnet-20250219' }
+
+        before do
+          create(:ai_namespace_feature_setting,
+            namespace: root_namespace,
+            feature: :duo_chat,
+            offered_model_ref: model_ref)
+        end
+
+        it_behaves_like 'sends a request with identifier and feature_setting'
+      end
+
+      context 'when the model is explicitly set to GitLab Default' do
+        let(:model_ref) { nil }
+
+        before do
+          create(:ai_namespace_feature_setting,
+            namespace: root_namespace,
+            feature: :duo_chat,
+            offered_model_ref: model_ref)
+        end
+
+        it_behaves_like 'sends a request with identifier and feature_setting'
+      end
+
+      context 'when no model is explicitly set, and hence the feature should fallback to GitLab Default' do
+        let(:model_ref) { nil }
+
+        it_behaves_like 'sends a request with identifier and feature_setting'
+      end
+    end
+
+    context 'when amazon q is connected' do
+      let_it_be(:add_on_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_amazon_q) }
+
+      before do
+        stub_licensed_features(amazon_q: true)
+        Ai::Setting.instance.update!(amazon_q_ready: true, amazon_q_role_arn: 'role-arn')
+      end
+
+      it 'sends the amazon q model metadata' do
+        params = step_params
+        params[:model_metadata] = {
+          provider: :amazon_q,
+          name: :amazon_q,
+          role_arn: 'role-arn'
         }
 
         expect_next_instance_of(Gitlab::Duo::Chat::StepExecutor) do |react_agent|

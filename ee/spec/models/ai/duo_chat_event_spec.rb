@@ -6,31 +6,25 @@ RSpec.describe Ai::DuoChatEvent, feature_category: :value_stream_management do
   subject(:event) { described_class.new(attributes) }
 
   let(:attributes) { { event: 'request_duo_chat_response' } }
-  let(:personal_namespace) { create(:namespace) }
-  let(:user) { build_stubbed(:user, namespace: personal_namespace) }
-
-  it { is_expected.to belong_to(:user) }
+  let_it_be(:personal_namespace) { create(:namespace) }
+  let_it_be(:user) { create(:user, namespace: personal_namespace, organizations: [personal_namespace.organization]) }
 
   it_behaves_like 'common ai_usage_event'
 
-  describe 'validations' do
-    it { is_expected.to validate_presence_of(:user_id) }
-    it { is_expected.to validate_presence_of(:timestamp) }
-    it { is_expected.to validate_presence_of(:personal_namespace_id) }
-
-    it "allows 3 months old timestamp at the most" do
-      is_expected.not_to allow_value(5.months.ago).for(:timestamp).with_message(_('must be 3 months old at the most'))
+  describe '.payload_attributes' do
+    it 'is empty' do
+      expect(described_class.payload_attributes).to be_empty
     end
   end
 
-  describe '#timestamp', :freeze_time do
-    it 'defaults to current time' do
-      expect(event.timestamp).to eq(DateTime.current)
-    end
+  describe 'validations' do
+    it { is_expected.to validate_presence_of(:organization_id) }
+  end
 
-    it 'properly converts from string' do
-      expect(described_class.new(timestamp: DateTime.current.to_s).timestamp).to eq(DateTime.current)
-    end
+  describe '#organization_id' do
+    subject(:event) { described_class.new(user: user) }
+
+    it { is_expected.to populate_sharding_key(:organization_id).with(personal_namespace.organization.id) }
   end
 
   describe '#personal_namespace_id' do
@@ -50,6 +44,7 @@ RSpec.describe Ai::DuoChatEvent, feature_category: :value_stream_management do
       expect(event.to_clickhouse_csv_row).to eq({
         user_id: user.id,
         event: described_class.events[:request_duo_chat_response],
+        namespace_path: nil,
         timestamp: 1.day.ago.to_f
       })
     end
@@ -75,7 +70,8 @@ RSpec.describe Ai::DuoChatEvent, feature_category: :value_stream_management do
                                                  event: 'request_duo_chat_response',
                                                  timestamp: 1.day.ago,
                                                  user_id: user.id,
-                                                 personal_namespace_id: personal_namespace.id
+                                                 personal_namespace_id: personal_namespace.id,
+                                                 organization_id: user.organizations.first.id
                                                }.with_indifferent_access)
 
         event.store_to_pg

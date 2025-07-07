@@ -5,13 +5,20 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 title: Metadata API
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/357032) in GitLab 15.2.
-> - `enterprise` [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/103969) in GitLab 15.6.
-> - `kas.externalK8sProxyUrl` [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/172373) in GitLab 17.6.
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
+
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/357032) in GitLab 15.2.
+- `enterprise` [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/103969) in GitLab 15.6.
+- `kas.externalK8sProxyUrl` [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/172373) in GitLab 17.6.
+
+{{< /history >}}
 
 Retrieve metadata information for this GitLab instance.
 
@@ -42,13 +49,13 @@ Example response:
 
 ```json
 {
-  "version": "15.2-pre",
-  "revision": "c401a659d0c",
+  "version": "18.1.1-ee",
+  "revision": "ceb07b24cb0",
   "kas": {
     "enabled": true,
     "externalUrl": "grpc://gitlab.example.com:8150",
     "externalK8sProxyUrl": "https://gitlab.example.com:8150/k8s-proxy",
-    "version": "15.0.0"
+    "version": "18.1.1"
   },
   "enterprise": true
 }

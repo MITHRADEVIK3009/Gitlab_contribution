@@ -12,6 +12,7 @@ import {
   GlSegmentedControl,
   GlTooltipDirective,
 } from '@gitlab/ui';
+import { isEmpty } from 'lodash';
 import { __, s__, sprintf } from '~/locale';
 import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import DimDisableContainer from 'ee/security_orchestration/components/policy_editor/dim_disable_container.vue';
@@ -57,10 +58,19 @@ export default {
     description: __('Description'),
     failedValidationText: __('This field is required'),
     name: __('Name'),
+    newProjectInfo: s__(
+      'SecurityOrchestration|A new project will be created to be used to store security policies. If a project already exists with security policies, link it via the policy list page.',
+    ),
     toggleLabel: s__('SecurityOrchestration|Policy status'),
     yamlPreview: s__('SecurityOrchestration|.yaml preview'),
     rulesHeader: s__('SecurityOrchestration|Rules'),
     yamlHeader: s__('SecurityOrchestration|Yaml'),
+    resizerLabel: s__("SecurityOrchestration|Drag with a mouse to adjust editor's width"),
+    saveExistingPolicyText: s__('SecurityOrchestration|Update via merge request'),
+    saveNewPolicyText: __('Configure with a merge request'),
+    saveNewProjectAndPolicyText: s__(
+      'SecurityOrchestration|Create new project with the new policy',
+    ),
   },
   STATUS_OPTIONS: [
     { value: true, text: __('Enabled') },
@@ -85,6 +95,7 @@ export default {
   directives: { GlModal: GlModalDirective, GlTooltip: GlTooltipDirective },
   mixins: [glFeatureFlagsMixin()],
   inject: [
+    'assignedPolicyProject',
     'namespaceType',
     'policiesPath',
     'maxActiveScanExecutionPoliciesReached',
@@ -97,25 +108,10 @@ export default {
     'maxPipelineExecutionPoliciesAllowed',
   ],
   props: {
-    customSaveButtonText: {
-      type: String,
-      required: false,
-      default: '',
-    },
-    customSaveTooltipText: {
-      type: String,
-      required: false,
-      default: '',
-    },
     defaultEditorMode: {
       type: String,
       required: false,
       default: EDITOR_MODE_RULE,
-    },
-    disableTooltip: {
-      type: Boolean,
-      required: false,
-      default: true,
     },
     editorModes: {
       type: Array,
@@ -181,15 +177,15 @@ export default {
     hasNewSplitView() {
       return this.glFeatures.securityPoliciesSplitView;
     },
-    hasNewYamlFormat() {
-      return this.glFeatures.securityPoliciesNewYamlFormat;
+    hasSPP() {
+      return !isEmpty(this.assignedPolicyProject);
     },
     layoutClass() {
       if (this.hasNewSplitView) {
         return 'security-policies-split-view';
       }
 
-      return this.hasNewYamlFormat ? 'security-policies-new-yaml-format' : 'security-policies';
+      return 'security-policies';
     },
     policyType() {
       return Object.values(POLICY_TYPE_COMPONENT_OPTIONS).find(
@@ -240,16 +236,14 @@ export default {
     hasValidName() {
       return this.policy.name !== '';
     },
-    saveTooltipText() {
-      return this.customSaveTooltipText || this.saveButtonText;
-    },
     saveButtonText() {
-      return (
-        this.customSaveButtonText ||
-        (this.isEditing
-          ? s__('SecurityOrchestration|Save changes')
-          : s__('SecurityOrchestration|Create policy'))
-      );
+      if (this.isEditing) {
+        return this.$options.i18n.saveExistingPolicyText;
+      }
+
+      return this.hasSPP
+        ? this.$options.i18n.saveNewPolicyText
+        : this.$options.i18n.saveNewProjectAndPolicyText;
     },
     shouldShowRuleEditor() {
       return this.selectedEditorMode === EDITOR_MODE_RULE;
@@ -274,7 +268,7 @@ export default {
       this.$emit('remove-policy');
     },
     savePolicy() {
-      this.$emit('save-policy', this.selectedEditorMode);
+      this.$emit('save-policy');
     },
     removeProperty(property) {
       this.$emit('remove-property', property);
@@ -453,6 +447,7 @@ export default {
             <template #thumbnail>
               <gl-button
                 class="security-policies-drag-thumbnail !gl-min-h-7 !gl-min-w-5 !gl-rounded-none !gl-border-0 !gl-bg-strong"
+                :aria-label="$options.i18n.resizerLabel"
                 icon="grip"
                 size="small"
               />
@@ -469,6 +464,54 @@ export default {
         <gl-icon v-gl-tooltip="$options.i18n.POLICY_RUN_TIME_TOOLTIP" name="information-o" />
         {{ $options.i18n.POLICY_RUN_TIME_MESSAGE }}
       </p>
+
+      <div
+        class="security-policies-actions gl-flex gl-flex-col gl-flex-wrap gl-items-baseline gl-gap-3"
+        :class="{ 'security-policies-actions-sidebar': ruleCollapsed }"
+      >
+        <p
+          v-if="shouldShowRuntimeMessage && hasNewSplitView"
+          class="gl-mb-0 gl-mt-5"
+          data-testid="scan-result-policy-run-time-info"
+        >
+          <gl-icon v-gl-tooltip="$options.i18n.POLICY_RUN_TIME_TOOLTIP" name="information-o" />
+          {{ $options.i18n.POLICY_RUN_TIME_MESSAGE }}
+        </p>
+
+        <p v-if="!hasSPP" class="gl-mb-0 gl-mt-5" data-testid="no-spp-info">
+          <gl-icon name="information-o" /> {{ $options.i18n.newProjectInfo }}
+        </p>
+
+        <div
+          class="gl-mt-5 gl-flex gl-w-full gl-grow gl-flex-wrap gl-gap-3"
+          :class="{ '!gl-mt-3': shouldShowRuntimeMessage }"
+        >
+          <gl-button
+            type="submit"
+            variant="confirm"
+            data-testid="save-policy"
+            :loading="isUpdatingPolicy"
+            @click="savePolicy"
+          >
+            {{ saveButtonText }}
+          </gl-button>
+          <gl-button category="secondary" :href="policiesPath">
+            {{ __('Cancel') }}
+          </gl-button>
+
+          <gl-button
+            v-if="isEditing"
+            v-gl-modal="'delete-modal'"
+            class="gl-self-end md:gl-ml-auto"
+            category="secondary"
+            variant="danger"
+            data-testid="delete-policy"
+            :loading="isRemovingPolicy"
+          >
+            {{ s__('SecurityOrchestration|Delete policy') }}
+          </gl-button>
+        </div>
+      </div>
     </div>
 
     <aside
@@ -510,47 +553,7 @@ export default {
         />
       </section>
     </aside>
-    <div
-      class="security-policies-actions gl-flex gl-flex-col gl-flex-wrap gl-items-baseline gl-gap-3"
-      :class="{ 'security-policies-actions-sidebar': ruleCollapsed }"
-    >
-      <p
-        v-if="shouldShowRuntimeMessage && hasNewSplitView"
-        class="gl-mb-2"
-        data-testid="scan-result-policy-run-time-info"
-      >
-        <gl-icon v-gl-tooltip="$options.i18n.POLICY_RUN_TIME_TOOLTIP" name="information-o" />
-        {{ $options.i18n.POLICY_RUN_TIME_MESSAGE }}
-      </p>
 
-      <div class="gl-flex gl-grow gl-flex-wrap gl-gap-3">
-        <gl-button
-          v-gl-tooltip
-          type="submit"
-          variant="confirm"
-          data-testid="save-policy"
-          :title="saveTooltipText"
-          :loading="isUpdatingPolicy"
-          @click="savePolicy"
-        >
-          {{ saveButtonText }}
-        </gl-button>
-        <gl-button category="secondary" :href="policiesPath">
-          {{ __('Cancel') }}
-        </gl-button>
-      </div>
-      <gl-button
-        v-if="isEditing"
-        v-gl-modal="'delete-modal'"
-        class="gl-self-end"
-        category="secondary"
-        variant="danger"
-        data-testid="delete-policy"
-        :loading="isRemovingPolicy"
-      >
-        {{ s__('SecurityOrchestration|Delete policy') }}
-      </gl-button>
-    </div>
     <gl-modal
       modal-id="delete-modal"
       :title="deleteModalTitle"

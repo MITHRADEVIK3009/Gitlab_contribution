@@ -5,9 +5,12 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 title: Requirements for Auto DevOps
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 Before enabling [Auto DevOps](_index.md), we recommend you to prepare it for
 deployment. If you don't, you can use it to build and test your apps, and
@@ -34,11 +37,11 @@ When using Auto DevOps to deploy your applications, choose the
 [continuous deployment strategy](../../ci/_index.md)
 that works best for your needs:
 
-| Deployment strategy | Setup | Methodology |
-|--|--|--|
-| **Continuous deployment to production** | Enables [Auto Deploy](stages.md#auto-deploy) with the default branch continuously deployed to production. | Continuous deployment to production.|
+| Deployment strategy                                                     | Setup | Methodology |
+|-------------------------------------------------------------------------|-------|-------------|
+| **Continuous deployment to production**                                 | Enables [Auto Deploy](stages.md#auto-deploy) with the default branch continuously deployed to production. | Continuous deployment to production.|
 | **Continuous deployment to production using timed incremental rollout** | Sets the [`INCREMENTAL_ROLLOUT_MODE`](cicd_variables.md#timed-incremental-rollout-to-production) variable to `timed`. | Continuously deploy to production with a 5 minutes delay between rollouts. |
-| **Automatic deployment to staging, manual deployment to production** | Sets [`STAGING_ENABLED`](cicd_variables.md#deploy-policy-for-staging-and-production-environments) to `1` and [`INCREMENTAL_ROLLOUT_MODE`](cicd_variables.md#incremental-rollout-to-production) to `manual`. | The default branch is continuously deployed to staging and continuously delivered to production. |
+| **Automatic deployment to staging, manual deployment to production**    | Sets [`STAGING_ENABLED`](cicd_variables.md#deploy-policy-for-staging-and-production-environments) to `1` and [`INCREMENTAL_ROLLOUT_MODE`](cicd_variables.md#incremental-rollout-to-production) to `manual`. | The default branch is continuously deployed to staging and continuously delivered to production. |
 
 You can choose the deployment method when enabling Auto DevOps or later:
 
@@ -48,9 +51,12 @@ You can choose the deployment method when enabling Auto DevOps or later:
 1. Choose the deployment strategy.
 1. Select **Save changes**.
 
-NOTE:
+{{< alert type="note" >}}
+
 Use the [blue-green deployment](../../ci/environments/incremental_rollouts.md#blue-green-deployment) technique
 to minimize downtime and risk.
+
+{{< /alert >}}
 
 ## Auto DevOps base domain
 
@@ -96,7 +102,7 @@ To make full use of Auto DevOps with Kubernetes, you need:
 
   To enable deployments, you need:
 
-  1. A [Kubernetes 1.12+ cluster](../../user/infrastructure/clusters/index.md) for your
+  1. A [Kubernetes 1.12+ cluster](../../user/infrastructure/clusters/_index.md) for your
      project.
      For Kubernetes 1.16+ clusters, you must perform additional configuration for
      [Auto Deploy for Kubernetes 1.16+](stages.md#kubernetes-116).
@@ -113,9 +119,12 @@ To make full use of Auto DevOps with Kubernetes, you need:
      the Ingress manifest to be scraped by Prometheus using
      `prometheus.io/scrape: "true"` and `prometheus.io/port: "10254"`.
 
-     NOTE:
+     {{< alert type="note" >}}
+
      If your cluster is installed on bare metal, see
      [Auto DevOps Requirements for bare metal](#auto-devops-requirements-for-bare-metal).
+
+     {{< /alert >}}
 
 - **Base domain** (for [Auto Review Apps](stages.md#auto-review-apps) and
   [Auto Deploy](stages.md#auto-deploy))
@@ -128,7 +137,7 @@ To make full use of Auto DevOps with Kubernetes, you need:
 
   Your runner must be configured to run Docker, usually with either the
   [Docker](https://docs.gitlab.com/runner/executors/docker.html)
-  or [Kubernetes](https://docs.gitlab.com/runner/executors/kubernetes/index.html) executors, with
+  or [Kubernetes](https://docs.gitlab.com/runner/executors/kubernetes/) executors, with
   [privileged mode enabled](https://docs.gitlab.com/runner/executors/docker.html#use-docker-in-docker-with-privileged-mode).
   The runners don't need to be installed in the Kubernetes cluster, but the
   Kubernetes executor is easy to use and automatically autoscales.
@@ -164,7 +173,7 @@ controller to external clients and, indirectly, to any application running insid
 Bare-metal environments lack this commodity, requiring a slightly different setup to offer the
 same kind of access to external consumers.
 
-The docs linked above explain the issue and present possible solutions, for example:
+The documentation linked previously explains the issue and provides possible solutions, for example:
 
 - Through [MetalLB](https://github.com/metallb/metallb).
 - Through [PorterLB](https://github.com/kubesphere/porterlb).

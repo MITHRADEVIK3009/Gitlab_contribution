@@ -184,9 +184,19 @@ RSpec.describe 'GraphQL', feature_category: :shared do
 
   context 'when batching mutations and queries' do
     let(:batched) do
+      single_query = "query A #{graphql_query_for('echo', text: 'Hello world')}"
+      multipart_query = <<-QUERY
+        query B #{graphql_query_for('echo', text: 'Hello world')}
+        mutation C { echoCreate(input: { messages: [\"hello\", \"world\"] }) { echoes } }
+      QUERY
       [
-        { query: "query A #{graphql_query_for('echo', text: 'Hello world')}" },
-        { query: 'mutation B { echoCreate(input: { messages: ["hello", "world"] }) { echoes } }' }
+        {
+          query: single_query
+        },
+        {
+          query: multipart_query,
+          operationName: "C"
+        }
       ]
     end
 
@@ -690,6 +700,34 @@ RSpec.describe 'GraphQL', feature_category: :shared do
 
         expect(graphql_errors).to be_nil
       end
+    end
+  end
+
+  context 'when rate limited' do
+    let_it_be(:project) { create(:project, :public) }
+
+    let(:input) do
+      {
+        'projectPath' => project.full_path,
+        'title' => 'new title',
+        'workItemTypeId' => WorkItems::Type.default_by_type(:task).to_gid.to_s
+      }
+    end
+
+    let(:mutation) { graphql_mutation(:workItemCreate, input) }
+
+    before do
+      allow(::Gitlab::ApplicationRateLimiter).to receive(:throttled?).and_return(true)
+    end
+
+    it 'returns an error' do
+      post_graphql_mutation(mutation, current_user: user)
+
+      expect(response).to have_gitlab_http_status(:too_many_requests)
+
+      expect(graphql_errors.pluck('message')).to include(
+        'This endpoint has been requested too many times. Try again later.'
+      )
     end
   end
 

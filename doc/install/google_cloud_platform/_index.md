@@ -1,24 +1,30 @@
 ---
-stage: Systems
-group: Distribution
+stage: GitLab Delivery
+group: Self Managed
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
-description: 'Learn how to install a GitLab instance on Google Cloud Platform.'
+description: Learn how to install a GitLab instance on Google Cloud Platform.
 title: Installing GitLab on Google Cloud Platform
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab Self-Managed
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab Self-Managed
+
+{{< /details >}}
 
 You can install GitLab on a [Google Cloud Platform (GCP)](https://cloud.google.com/) using the official Linux package. You should customize it to accommodate your needs.
 
-NOTE:
+{{< alert type="note" >}}
+
 To deploy production-ready GitLab on
 Google Kubernetes Engine,
 you can follow Google Cloud Platform's
 [`Click to Deploy` steps](https://github.com/GoogleCloudPlatform/click-to-deploy/blob/master/k8s/gitlab/README.md)
 It's an alternative to using a GCP VM, and uses
 the [Cloud native GitLab Helm chart](https://docs.gitlab.com/charts/).
+
+{{< /alert >}}
 
 ## Prerequisites
 
@@ -37,13 +43,13 @@ To deploy GitLab on GCP you must create a virtual machine:
 1. Go to <https://console.cloud.google.com/compute/instances> and sign in with your Google credentials.
 1. Select **Create**
 
-   ![Search for GitLab](img/launch_vm_v10_6.png)
+   ![Select "Create" to create an instance.](img/launch_vm_v10_6.png)
 
 1. On the next page, you can select the type of VM as well as the
    estimated costs. Provide the name of the instance, desired data center, and machine type.
    Note our [hardware requirements for different user base sizes](../requirements.md).
 
-   ![Launch on Compute Engine](img/vm_details_v13_1.png)
+   ![Configure your instance.](img/vm_details_v13_1.png)
 
 1. To select the size, type, and desired [operating system](../../administration/package_information/supported_os.md),
    select **Change** under `Boot disk`. select **Select** when finished.
@@ -54,19 +60,19 @@ To deploy GitLab on GCP you must create a virtual machine:
 
 After a few seconds, the instance is created and available to sign in. The next step is to install GitLab onto the instance.
 
-![Deploy settings](img/vm_created_v10_6.png)
+![The instance was created successfully.](img/vm_created_v10_6.png)
 
 1. Make a note of the external IP address of the instance, as you will need that in a later step. <!-- using future tense is okay here -->
 1. Select **SSH** under the connect column to connect to the instance.
 1. A new window appears, with you logged into the instance.
 
-   ![GitLab first sign in](img/ssh_terminal_v10_6.png)
+   ![The command line interface of the instance](img/ssh_terminal_v10_6.png)
 
 1. Next, follow the instructions for installing GitLab for the operating system you choose, at <https://about.gitlab.com/install/>. You can use the external IP address you noted before as the hostname.
 
 1. Congratulations! GitLab is now installed and you can access it via your browser. To finish installation, open the URL in your browser and provide the initial administrator password. The username for this account is `root`.
 
-   ![GitLab first sign in](img/first_signin_v10_6.png)
+   ![GitLab first sign in after installation.](img/first_signin_v10_6.png)
 
 ## Next steps
 
@@ -75,9 +81,8 @@ the first time.
 
 ### Assigning a static IP
 
-By default, Google assigns an ephemeral IP to your instance. It is strongly
-recommended to assign a static IP if you are using GitLab in production
-and use a domain name as shown below.
+By default, Google assigns an ephemeral IP to your instance. If you use GitLab in a production
+environment with a domain name, you should assign a static IP.
 
 For more information, see [Promote an ephemeral external IP address](https://cloud.google.com/vpc/docs/reserve-static-external-ip-address#promote_ephemeral_ip).
 
@@ -90,7 +95,7 @@ here's how you configure GitLab to be aware of the change:
 1. SSH into the VM. You can select **SSH** in the Google console
    and a new window pops up.
 
-   ![SSH button](img/vm_created_v10_6.png)
+   ![Instance details with an SSH button to log into it.](img/vm_created_v10_6.png)
 
    In the future you might want to set up [connecting with an SSH key](https://cloud.google.com/compute/docs/connect/standard-ssh)
    instead.
@@ -121,7 +126,7 @@ here's how you configure GitLab to be aware of the change:
 ### Configuring HTTPS with the domain name
 
 Although not needed, it's strongly recommended to secure GitLab with a
-[TLS certificate](https://docs.gitlab.com/omnibus/settings/ssl/index.html).
+[TLS certificate](https://docs.gitlab.com/omnibus/settings/ssl/).
 
 ### Configuring the email SMTP settings
 
@@ -134,18 +139,6 @@ GitLab can be configured to authenticate with other OAuth providers, like LDAP,
 SAML, and Kerberos. Here are some documents you might be interested in reading:
 
 - [Linux package documentation](https://docs.gitlab.com/omnibus/)
-- [Integration documentation](../../integration/index.md)
+- [Integration documentation](../../integration/_index.md)
 - [GitLab Pages configuration](../../administration/pages/_index.md)
 - [GitLab container registry configuration](../../administration/packages/container_registry.md)
-
-<!-- ## Troubleshooting
-
-Include any troubleshooting steps that you can foresee. If you know beforehand what issues
-one might have when setting this up, or when something is changed, or on upgrading, it's
-important to describe those, too. Think of things that may go wrong and include them here.
-This is important to minimize requests for support, and to avoid doc comments with
-questions that you know someone might ask.
-
-Each scenario can be a third-level heading, for example `### Getting error message X`.
-If you have none to add when creating a doc, leave this section in place
-but commented out to help encourage others to add to it in the future. -->

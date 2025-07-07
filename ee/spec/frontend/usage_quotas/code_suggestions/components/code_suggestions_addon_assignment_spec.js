@@ -2,19 +2,12 @@ import { shallowMount } from '@vue/test-utils';
 import { GlToggle } from '@gitlab/ui';
 import Vue from 'vue';
 import VueApollo from 'vue-apollo';
-import { sprintf } from '~/locale';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import Tracking from '~/tracking';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 import CodeSuggestionsAddonAssignment from 'ee/usage_quotas/code_suggestions/components/code_suggestions_addon_assignment.vue';
-import {
-  ADD_ON_CODE_SUGGESTIONS,
-  ADD_ON_DUO_ENTERPRISE,
-  CODE_SUGGESTIONS_TITLE,
-  DUO_ENTERPRISE,
-  DUO_ENTERPRISE_TITLE,
-} from 'ee/usage_quotas/code_suggestions/constants';
+import { DUO_PRO, DUO_ENTERPRISE, DUO_AMAZON_Q } from 'ee/constants/duo';
 import getAddOnEligibleUsers from 'ee/usage_quotas/add_on/graphql/saas_add_on_eligible_users.query.graphql';
 import userAddOnAssignmentCreateMutation from 'ee/usage_quotas/add_on/graphql/user_add_on_assignment_create.mutation.graphql';
 import userAddOnAssignmentRemoveMutation from 'ee/usage_quotas/add_on/graphql/user_add_on_assignment_remove.mutation.graphql';
@@ -34,46 +27,60 @@ describe('CodeSuggestionsAddonAssignment', () => {
   const userIdForAssignment = mockUserWithNoAddOnAssignment.id;
   const userIdForUnassignment = mockUserWithAddOnAssignment.id;
 
-  const addOnPurchaseId = 'gid://gitlab/GitlabSubscriptions::AddOnPurchase/2';
+  const duoProAddOnPurchaseId = 'gid://gitlab/GitlabSubscriptions::AddOnPurchase/2';
   const duoEnterpriseAddOnPurchaseId = 'gid://gitlab/GitlabSubscriptions::AddOnPurchase/3';
+  const duoAmazonQAddOnPurchaseId = 'gid://gitlab/GitlabSubscriptions::AddOnPurchase/4';
 
-  const codeSuggestionsAddOn = { addOnPurchase: { name: ADD_ON_CODE_SUGGESTIONS } };
-  const duoEnterpriseAddOn = { addOnPurchase: { name: ADD_ON_DUO_ENTERPRISE } };
+  const duoProAddOn = { addOnPurchase: { name: DUO_PRO } };
+  const duoEnterpriseAddOn = { addOnPurchase: { name: DUO_ENTERPRISE } };
+  const duoAmazonQAddOn = { addOnPurchase: { name: DUO_AMAZON_Q } };
 
-  const addOnPurchase = {
-    id: addOnPurchaseId,
-    name: ADD_ON_CODE_SUGGESTIONS,
+  const duoProAddOnPurchase = {
+    id: duoProAddOnPurchaseId,
+    name: DUO_PRO,
     purchasedQuantity: 3,
     assignedQuantity: 2,
     __typename: 'AddOnPurchase',
   };
   const duoEnterpriseAddOnPurchase = {
     id: duoEnterpriseAddOnPurchaseId,
-    name: ADD_ON_DUO_ENTERPRISE,
+    name: DUO_ENTERPRISE,
+    purchasedQuantity: 3,
+    assignedQuantity: 2,
+    __typename: 'AddOnPurchase',
+  };
+  const duoAmazonQAddOnPurchase = {
+    id: duoAmazonQAddOnPurchaseId,
+    name: DUO_AMAZON_Q,
     purchasedQuantity: 3,
     assignedQuantity: 2,
     __typename: 'AddOnPurchase',
   };
 
-  const addOnEligibleUsersQueryVariables = {
+  const duoProAddOnEligibleUsersQueryVariables = {
     fullPath: 'namespace/full-path',
-    addOnType: ADD_ON_CODE_SUGGESTIONS,
-    addOnPurchaseIds: [addOnPurchaseId],
+    addOnType: DUO_PRO,
+    addOnPurchaseIds: [duoProAddOnPurchaseId],
   };
   const duoEnterpriseAddOnEligibleUsersQueryVariables = {
     fullPath: 'namespace/full-path',
-    addOnType: ADD_ON_DUO_ENTERPRISE,
+    addOnType: DUO_ENTERPRISE,
     addOnPurchaseIds: [duoEnterpriseAddOnPurchaseId],
   };
+  const duoAmazonQAddOnEligibleUsersQueryVariables = {
+    fullPath: 'namespace/full-path',
+    addOnType: DUO_AMAZON_Q,
+    addOnPurchaseIds: [duoAmazonQAddOnPurchaseId],
+  };
 
-  const addOnAssignmentSuccess = {
+  const duoProAddOnAssignmentSuccess = {
     clientMutationId: '1',
     errors: [],
-    addOnPurchase,
+    addOnPurchase: duoProAddOnPurchase,
     user: {
       id: userIdForAssignment,
       addOnAssignments: {
-        nodes: codeSuggestionsAddOn,
+        nodes: duoProAddOn,
         __typename: 'UserAddOnAssignmentConnection',
       },
       __typename: 'AddOnUser',
@@ -92,11 +99,24 @@ describe('CodeSuggestionsAddonAssignment', () => {
       __typename: 'AddOnUser',
     },
   };
-
-  const addOnUnassignmentSuccess = {
+  const duoAmazonQAddOnAssignmentSuccess = {
     clientMutationId: '1',
     errors: [],
-    addOnPurchase,
+    addOnPurchase: duoAmazonQAddOnPurchase,
+    user: {
+      id: userIdForAssignment,
+      addOnAssignments: {
+        nodes: duoAmazonQAddOn,
+        __typename: 'UserAddOnAssignmentConnection',
+      },
+      __typename: 'AddOnUser',
+    },
+  };
+
+  const duoProAddOnUnassignmentSuccess = {
+    clientMutationId: '1',
+    errors: [],
+    addOnPurchase: duoProAddOnPurchase,
     user: {
       id: userIdForUnassignment,
       addOnAssignments: {
@@ -126,24 +146,27 @@ describe('CodeSuggestionsAddonAssignment', () => {
     user: null,
   };
 
-  const assignAddOnHandler = jest.fn().mockResolvedValue({
-    data: { userAddOnAssignmentCreate: addOnAssignmentSuccess },
+  const duoProAssignAddOnHandler = jest.fn().mockResolvedValue({
+    data: { userAddOnAssignmentCreate: duoProAddOnAssignmentSuccess },
   });
   const duoEnterpriseAssignAddOnHandler = jest.fn().mockResolvedValue({
     data: { userAddOnAssignmentCreate: duoEnterpriseAddOnAssignmentSuccess },
   });
+  const duoAmazonQAssignAddOnHandler = jest.fn().mockResolvedValue({
+    data: { userAddOnAssignmentCreate: duoAmazonQAddOnAssignmentSuccess },
+  });
 
-  const unassignAddOnHandler = jest.fn().mockResolvedValue({
-    data: { userAddOnAssignmentRemove: addOnUnassignmentSuccess },
+  const duoProUnassignAddOnHandler = jest.fn().mockResolvedValue({
+    data: { userAddOnAssignmentRemove: duoProAddOnUnassignmentSuccess },
   });
 
   const createMockApolloProvider = (
-    addonAssignmentCreateHandler,
+    addOnAssignmentCreateHandler,
     addOnAssignmentRemoveHandler,
     addOnAssignmentQueryVariables,
   ) => {
     const mockApollo = createMockApollo([
-      [userAddOnAssignmentCreateMutation, addonAssignmentCreateHandler],
+      [userAddOnAssignmentCreateMutation, addOnAssignmentCreateHandler],
       [userAddOnAssignmentRemoveMutation, addOnAssignmentRemoveHandler],
     ]);
 
@@ -161,12 +184,12 @@ describe('CodeSuggestionsAddonAssignment', () => {
 
   const createComponent = ({
     props = {},
-    addonAssignmentCreateHandler = assignAddOnHandler,
-    addOnAssignmentRemoveHandler = unassignAddOnHandler,
-    addOnAssignmentQueryVariables = addOnEligibleUsersQueryVariables,
+    addOnAssignmentCreateHandler = duoProAssignAddOnHandler,
+    addOnAssignmentRemoveHandler = duoProUnassignAddOnHandler,
+    addOnAssignmentQueryVariables = duoProAddOnEligibleUsersQueryVariables,
   } = {}) => {
     mockApolloClient = createMockApolloProvider(
-      addonAssignmentCreateHandler,
+      addOnAssignmentCreateHandler,
       addOnAssignmentRemoveHandler,
       addOnAssignmentQueryVariables,
     );
@@ -175,7 +198,8 @@ describe('CodeSuggestionsAddonAssignment', () => {
       propsData: {
         addOnAssignments: [],
         userId: userIdForAssignment,
-        addOnPurchaseId,
+        addOnPurchaseId: duoProAddOnPurchaseId,
+        activeDuoTier: DUO_PRO,
         ...props,
       },
     });
@@ -183,7 +207,7 @@ describe('CodeSuggestionsAddonAssignment', () => {
 
   const getAddOnAssignmentStatusForUserFromCache = (
     userId,
-    variables = addOnEligibleUsersQueryVariables,
+    variables = duoProAddOnEligibleUsersQueryVariables,
   ) => {
     return mockApolloClient.clients.defaultClient.cache
       .readQuery({ query: getAddOnEligibleUsers, variables })
@@ -194,27 +218,33 @@ describe('CodeSuggestionsAddonAssignment', () => {
 
   it('shows correct label on the toggle', () => {
     createComponent();
-    expect(findToggle().props('label')).toBe(
-      sprintf('%{addOnName} status', { addOnName: CODE_SUGGESTIONS_TITLE }),
-    );
+    expect(findToggle().props('label')).toBe('GitLab Duo Pro status');
   });
 
   describe('with Duo Enterprise add-on enabled', () => {
     beforeEach(() => {
-      return createComponent({ props: { duoTier: DUO_ENTERPRISE } });
+      return createComponent({ props: { activeDuoTier: DUO_ENTERPRISE } });
     });
 
     it('shows correct label on the toggle', () => {
-      expect(findToggle().props('label')).toBe(
-        sprintf('%{addOnName} status', { addOnName: DUO_ENTERPRISE_TITLE }),
-      );
+      expect(findToggle().props('label')).toBe('GitLab Duo Enterprise status');
+    });
+  });
+
+  describe('with Duo with Amazon Q add-on enabled', () => {
+    beforeEach(() => {
+      return createComponent({ props: { activeDuoTier: DUO_AMAZON_Q } });
+    });
+
+    it('shows correct label on the toggle', () => {
+      expect(findToggle().props('label')).toBe('GitLab Duo with Amazon Q status');
     });
   });
 
   describe.each([
     {
       title: 'when there are assigned add-ons',
-      addOnAssignments: [codeSuggestionsAddOn],
+      addOnAssignments: [duoProAddOn],
       toggleProps: { disabled: false, value: true },
     },
     {
@@ -227,7 +257,7 @@ describe('CodeSuggestionsAddonAssignment', () => {
       createComponent({ props: { addOnAssignments } });
     });
 
-    it('renders addon toggle with appropriate props', () => {
+    it('renders add-on toggle with appropriate props', () => {
       expect(findToggle().props()).toEqual(expect.objectContaining(toggleProps));
     });
   });
@@ -249,9 +279,7 @@ describe('CodeSuggestionsAddonAssignment', () => {
     it('updates the cache with latest add-on assignment status', async () => {
       await waitForPromises();
 
-      expect(getAddOnAssignmentStatusForUserFromCache(userIdForAssignment)).toEqual(
-        codeSuggestionsAddOn,
-      );
+      expect(getAddOnAssignmentStatusForUserFromCache(userIdForAssignment)).toEqual(duoProAddOn);
     });
 
     it('does not show loading state once updated', async () => {
@@ -260,15 +288,15 @@ describe('CodeSuggestionsAddonAssignment', () => {
       expect(findToggle().props('isLoading')).toBe(false);
     });
 
-    it('calls addon assigment mutation with appropriate params', () => {
-      expect(assignAddOnHandler).toHaveBeenCalledWith({
-        addOnPurchaseId,
+    it('calls add-on assigment mutation with appropriate params', () => {
+      expect(duoProAssignAddOnHandler).toHaveBeenCalledWith({
+        addOnPurchaseId: duoProAddOnPurchaseId,
         userId: userIdForAssignment,
       });
     });
 
-    it('does not call addon un-assigment mutation', () => {
-      expect(unassignAddOnHandler).not.toHaveBeenCalled();
+    it('does not call add-on un-assigment mutation', () => {
+      expect(duoProUnassignAddOnHandler).not.toHaveBeenCalled();
     });
 
     it('tracks the `enable_gitlab_duo_pro_for_seat` event', async () => {
@@ -287,11 +315,11 @@ describe('CodeSuggestionsAddonAssignment', () => {
       createComponent({
         props: {
           addOnAssignments: [],
-          duoTier: DUO_ENTERPRISE,
+          activeDuoTier: DUO_ENTERPRISE,
           userId: userIdForAssignment,
           addOnPurchaseId: duoEnterpriseAddOnPurchaseId,
         },
-        addonAssignmentCreateHandler: duoEnterpriseAssignAddOnHandler,
+        addOnAssignmentCreateHandler: duoEnterpriseAssignAddOnHandler,
         addOnAssignmentQueryVariables: duoEnterpriseAddOnEligibleUsersQueryVariables,
       });
 
@@ -309,15 +337,54 @@ describe('CodeSuggestionsAddonAssignment', () => {
       ).toEqual(duoEnterpriseAddOn);
     });
 
-    it('calls addon assigment mutation with appropriate params', () => {
+    it('calls add-on assigment mutation with appropriate params', () => {
       expect(duoEnterpriseAssignAddOnHandler).toHaveBeenCalledWith({
         addOnPurchaseId: duoEnterpriseAddOnPurchaseId,
         userId: userIdForAssignment,
       });
     });
 
-    it('does not call addon un-assigment mutation', () => {
-      expect(unassignAddOnHandler).not.toHaveBeenCalled();
+    it('does not call add-on un-assigment mutation', () => {
+      expect(duoProUnassignAddOnHandler).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('when assigning a Duo with Amazon Q add-on', () => {
+    beforeEach(() => {
+      createComponent({
+        props: {
+          addOnAssignments: [],
+          activeDuoTier: DUO_AMAZON_Q,
+          userId: userIdForAssignment,
+          addOnPurchaseId: duoAmazonQAddOnPurchaseId,
+        },
+        addOnAssignmentCreateHandler: duoAmazonQAssignAddOnHandler,
+        addOnAssignmentQueryVariables: duoAmazonQAddOnEligibleUsersQueryVariables,
+      });
+
+      findToggle().vm.$emit('change', true);
+    });
+
+    it('updates the cache with latest add-on assignment status', async () => {
+      await waitForPromises();
+
+      expect(
+        getAddOnAssignmentStatusForUserFromCache(
+          userIdForAssignment,
+          duoAmazonQAddOnEligibleUsersQueryVariables,
+        ),
+      ).toEqual(duoAmazonQAddOn);
+    });
+
+    it('calls add-on assigment mutation with appropriate params', () => {
+      expect(duoAmazonQAssignAddOnHandler).toHaveBeenCalledWith({
+        addOnPurchaseId: duoAmazonQAddOnPurchaseId,
+        userId: userIdForAssignment,
+      });
+    });
+
+    it('does not call add-on un-assigment mutation', () => {
+      expect(duoProUnassignAddOnHandler).not.toHaveBeenCalled();
     });
   });
 
@@ -327,7 +394,7 @@ describe('CodeSuggestionsAddonAssignment', () => {
     it('emits an event with the error code from response for a known error', async () => {
       createComponent({
         props: { addOnAssignments },
-        addonAssignmentCreateHandler: jest
+        addOnAssignmentCreateHandler: jest
           .fn()
           .mockResolvedValue({ data: { userAddOnAssignmentCreate: knownAddOnAssignmentError } }),
       });
@@ -342,7 +409,7 @@ describe('CodeSuggestionsAddonAssignment', () => {
     it('emits an event with generic error code for a non string error code', async () => {
       createComponent({
         props: { addOnAssignments },
-        addonAssignmentCreateHandler: jest.fn().mockResolvedValue({
+        addOnAssignmentCreateHandler: jest.fn().mockResolvedValue({
           data: { userAddOnAssignmentCreate: nonStringAddOnAssignmentError },
         }),
       });
@@ -357,7 +424,7 @@ describe('CodeSuggestionsAddonAssignment', () => {
     it('emits an event with generic error code for an unknown error', async () => {
       createComponent({
         props: { addOnAssignments },
-        addonAssignmentCreateHandler: jest
+        addOnAssignmentCreateHandler: jest
           .fn()
           .mockResolvedValue({ data: { userAddOnAssignmentCreate: unknownAddOnAssignmentError } }),
       });
@@ -372,7 +439,7 @@ describe('CodeSuggestionsAddonAssignment', () => {
     it('emits an event with the generic error code', async () => {
       createComponent({
         props: { addOnAssignments },
-        addonAssignmentCreateHandler: jest.fn().mockRejectedValue(new Error('An error')),
+        addOnAssignmentCreateHandler: jest.fn().mockRejectedValue(new Error('An error')),
       });
       findToggle().vm.$emit('change', true);
 
@@ -386,7 +453,7 @@ describe('CodeSuggestionsAddonAssignment', () => {
       const error = new Error('An error');
       createComponent({
         props: { addOnAssignments },
-        addonAssignmentCreateHandler: jest.fn().mockRejectedValue(error),
+        addOnAssignmentCreateHandler: jest.fn().mockRejectedValue(error),
       });
       findToggle().vm.$emit('change', true);
 
@@ -396,12 +463,12 @@ describe('CodeSuggestionsAddonAssignment', () => {
     });
   });
 
-  describe('when un-assigning an addon', () => {
+  describe('when un-assigning an add-on', () => {
     beforeEach(() => {
       jest.spyOn(Tracking, 'event');
 
       createComponent({
-        props: { addOnAssignments: [codeSuggestionsAddOn], userId: userIdForUnassignment },
+        props: { addOnAssignments: [duoProAddOn], userId: userIdForUnassignment },
       });
       findToggle().vm.$emit('change', false);
     });
@@ -422,15 +489,15 @@ describe('CodeSuggestionsAddonAssignment', () => {
       expect(findToggle().props('isLoading')).toBe(false);
     });
 
-    it('calls addon un-assigment mutation with appropriate params', () => {
-      expect(unassignAddOnHandler).toHaveBeenCalledWith({
-        addOnPurchaseId,
+    it('calls add-on un-assigment mutation with appropriate params', () => {
+      expect(duoProUnassignAddOnHandler).toHaveBeenCalledWith({
+        addOnPurchaseId: duoProAddOnPurchaseId,
         userId: userIdForUnassignment,
       });
     });
 
-    it('does not call addon assigment mutation', () => {
-      expect(assignAddOnHandler).not.toHaveBeenCalled();
+    it('does not call add-on assigment mutation', () => {
+      expect(duoProAssignAddOnHandler).not.toHaveBeenCalled();
     });
 
     it('tracks the `disable_gitlab_duo_pro_for_seat` event', async () => {
@@ -445,7 +512,7 @@ describe('CodeSuggestionsAddonAssignment', () => {
   });
 
   describe('when error occurs while un-assigning add-on', () => {
-    const addOnAssignments = [codeSuggestionsAddOn];
+    const addOnAssignments = [duoProAddOn];
 
     it('emits an event with the error code from response for a known error', async () => {
       createComponent({

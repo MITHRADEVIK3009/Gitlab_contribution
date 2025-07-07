@@ -118,8 +118,8 @@ describe('GlobalSearchSidebarLanguageFilter', () => {
         createComponent({ sidebarDirty: false });
       });
 
-      it('disables the button', () => {
-        expect(findApplyButton().attributes('disabled')).toBeDefined();
+      it('enables the button', () => {
+        expect(findApplyButton().attributes().disabled).toBeUndefined();
       });
     });
 
@@ -154,18 +154,11 @@ describe('GlobalSearchSidebarLanguageFilter', () => {
         getterSpies.currentScope = jest.fn(() => 'blobs');
         getterSpies.hasMissingProjectContext = jest.fn(() => true);
 
-        createComponent(
-          {
-            query: { scope: 'blobs' },
-            searchType: 'zoekt',
-            sidebarDirty: true,
-          },
-          {
-            glFeatures: {
-              zoektMultimatchFrontend: true,
-            },
-          },
-        );
+        createComponent({
+          query: { scope: 'blobs' },
+          searchType: 'zoekt',
+          sidebarDirty: true,
+        });
       });
 
       it('shows the button', () => {

@@ -15,7 +15,7 @@ RSpec.describe 'Single sign on for signing up through sign in flow for user pick
       ensure_onboarding { expect_to_see_company_form }
 
       fill_in_company_form
-      click_on s_('Trial|Start free Ultimate + GitLab Duo Enterprise trial')
+      click_on s_('Trial|Continue with trial')
 
       ensure_onboarding { expect_to_see_group_and_project_creation_form }
 
@@ -23,7 +23,7 @@ RSpec.describe 'Single sign on for signing up through sign in flow for user pick
       expect_to_apply_trial(glm: false)
       click_on 'Create project'
 
-      expect_to_be_in_learn_gitlab
+      expect_to_be_in_get_started
     end
   end
 
@@ -42,7 +42,7 @@ RSpec.describe 'Single sign on for signing up through sign in flow for user pick
     page.within(welcome_form_selector) do
       expect(page).to have_content('Role')
       expect(page).to have_field('user_onboarding_status_role', valid: false)
-      expect(page).to have_field('user_setup_for_company_true', valid: false)
+      expect(page).to have_field('user_onboarding_status_setup_for_company_true', valid: false)
       expect(page).to have_content('I\'m signing up for GitLab because:')
       expect(page).to have_content('Who will be using GitLab?')
       expect(page)

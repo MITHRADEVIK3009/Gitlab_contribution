@@ -156,7 +156,7 @@ RSpec.describe Vulnerabilities::Read, type: :model, feature_category: :vulnerabi
           )
 
           expect do
-            finding.update!(project_fingerprint: "123qweasdzx")
+            finding.update!(uuid: SecureRandom.uuid)
           end.not_to change { Vulnerabilities::Read.first.location_image }
         end
       end
@@ -422,6 +422,15 @@ RSpec.describe Vulnerabilities::Read, type: :model, feature_category: :vulnerabi
       end
 
       expect(recorder.count).to eq(9)
+    end
+
+    # Generate test for the scope preload_for_es_indexing
+    it '.preload_indexing_data' do
+      recorder = ActiveRecord::QueryRecorder.new do
+        described_class.preload_indexing_data.find_by_vulnerability_id(vulnerability)
+      end
+
+      expect(recorder.count).to eq(8)
     end
   end
 
@@ -841,19 +850,6 @@ RSpec.describe Vulnerabilities::Read, type: :model, feature_category: :vulnerabi
     it { is_expected.to contain_exactly(unarchived_vulnerability_read) }
   end
 
-  describe '.unresolved' do
-    let_it_be(:resolved_vulnerability) { create(:vulnerability_read, state: :resolved, project: project) }
-    let_it_be(:unresolved_vulnerabilities) do
-      ::Enums::Vulnerability.vulnerability_states.except(:resolved).keys.map do |state|
-        create(:vulnerability_read, state: state, project: project)
-      end
-    end
-
-    subject(:unresolved) { described_class.unresolved }
-
-    it { is_expected.to match_array(unresolved_vulnerabilities) }
-  end
-
   describe '.order_traversal_ids_asc' do
     let_it_be(:group_1) { create(:group) }
     let_it_be(:group_3) { create(:group) }
@@ -966,10 +962,134 @@ RSpec.describe Vulnerabilities::Read, type: :model, feature_category: :vulnerabi
     end
   end
 
+  describe '.by_ids_desc' do
+    let_it_be(:vulnerability_read) { create(:vulnerability_read) }
+    let_it_be(:other_vulnerability_read) { create(:vulnerability_read) }
+
+    it 'returns vulnerabilities for given vulnerability ids sorted by vulnerability_id' do
+      results = described_class.by_ids_desc([vulnerability_read.vulnerability_id, other_vulnerability_read.vulnerability_id])
+
+      expect(results).to match_array([vulnerability_read, other_vulnerability_read].sort_by(&:vulnerability_id).reverse)
+    end
+  end
+
   describe '.arel_grouping_by_traversal_ids_and_vulnerability_id' do
     subject { described_class.arel_grouping_by_traversal_ids_and_vulnerability_id.to_sql }
 
     it { is_expected.to eq('("vulnerability_reads"."traversal_ids", "vulnerability_reads"."vulnerability_id")') }
+  end
+
+  describe 'Elastic::ApplicationVersionedSearch' do
+    let(:vulnerability_read) { create(:vulnerability_read) }
+
+    before do
+      stub_ee_application_setting(elasticsearch_indexing: true)
+      allow(Elastic::ProcessBookkeepingService).to receive(:track!)
+    end
+
+    shared_examples 'does not use elasticsearch' do
+      describe '#maintaining_elasticsearch?' do
+        it 'returns false' do
+          expect(vulnerability_read.maintaining_elasticsearch?).to be(false)
+        end
+      end
+    end
+
+    shared_examples 'uses elasticsearch' do
+      describe '#maintaining_elasticsearch?' do
+        it 'returns true' do
+          expect(vulnerability_read.maintaining_elasticsearch?).to be(true)
+        end
+      end
+
+      context 'on create' do
+        it 'tracks vulnerability read creation in elasticsearch' do
+          expect(Elastic::ProcessBookkeepingService)
+            .to have_received(:track!)
+            .with(vulnerability_read)
+            .once
+
+          vulnerability_read
+        end
+      end
+
+      context 'on delete' do
+        it 'tracks vulnerability read deletion in elasticsearch' do
+          expect(Elastic::ProcessBookkeepingService)
+            .to have_received(:track!)
+            .with(vulnerability_read)
+            .once
+
+          vulnerability_read.destroy!
+        end
+      end
+
+      context 'on update' do
+        context 'when an elastic field is updated' do
+          it 'tracks vulnerability read update in elasticsearch' do
+            expect(Elastic::ProcessBookkeepingService).to receive(:track!).with(vulnerability_read).once
+
+            vulnerability_read.update!(resolved_on_default_branch: true)
+          end
+        end
+
+        context 'when a non-elastic field is updated' do
+          it 'does not call track' do
+            expect(Elastic::ProcessBookkeepingService).not_to receive(:track!).with(vulnerability_read)
+
+            vulnerability_read.update!(owasp_top_10: 'A1:2021-Broken Access Control')
+          end
+        end
+      end
+    end
+
+    it 'includes Elastic::ApplicationVersionedSearch' do
+      expect(described_class).to include_module(Elastic::ApplicationVersionedSearch)
+    end
+
+    context 'when vulnerability indexing is allowed' do
+      before do
+        allow(::Search::Elastic::VulnerabilityIndexingHelper).to receive(:vulnerability_indexing_allowed?).and_return(true)
+      end
+
+      it_behaves_like 'uses elasticsearch'
+    end
+
+    context 'when vulnerability indexing is disallowed' do
+      before do
+        allow(::Search::Elastic::VulnerabilityIndexingHelper).to receive(:vulnerability_indexing_allowed?).and_return(false)
+      end
+
+      it_behaves_like 'does not use elasticsearch'
+    end
+
+    context 'when elasticsearch indexing is disabled' do
+      before do
+        stub_ee_application_setting(elasticsearch_indexing: false)
+      end
+
+      it_behaves_like 'does not use elasticsearch'
+    end
+  end
+
+  describe '#es_parent' do
+    let_it_be(:group) { create(:group) }
+    let_it_be(:project) { create(:project, group: group) }
+    let_it_be(:vulnerability_read) { create(:vulnerability_read, project: project) }
+
+    it 'returns the correct es_parent string' do
+      expect(vulnerability_read.es_parent).to eq("group_#{group.id}")
+    end
+  end
+
+  describe '#elastic_reference' do
+    let_it_be(:vulnerability_read) { create(:vulnerability_read) }
+
+    it 'calls serialize on Search::Elastic::References::Vulnerability' do
+      expect(Search::Elastic::References::Vulnerability).to receive(:serialize).with(vulnerability_read)
+
+      vulnerability_read.elastic_reference
+    end
   end
 
   describe '#arel_grouping_by_traversal_ids_and_id' do
@@ -1010,14 +1130,13 @@ RSpec.describe Vulnerabilities::Read, type: :model, feature_category: :vulnerabi
   # rubocop:disable Metrics/ParameterLists
   def create_finding(
     vulnerability: nil, primary_identifier: identifier, severity: 7, report_type: 0,
-    project_fingerprint: '123qweasdzxc', location: { "image" => "alpine:3.4" }, location_fingerprint: 'test',
+    location: { "image" => "alpine:3.4" }, location_fingerprint: 'test',
     metadata_version: 'test', raw_metadata: 'test', uuid: SecureRandom.uuid)
     create(:vulnerabilities_finding,
       vulnerability: vulnerability,
       project: project,
       severity: severity,
       report_type: report_type,
-      project_fingerprint: project_fingerprint,
       scanner: scanner,
       primary_identifier: primary_identifier,
       location: location,

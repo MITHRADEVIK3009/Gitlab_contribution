@@ -74,27 +74,13 @@ export default {
       type: String,
       required: false,
     },
-    pipelineEtag: {
-      type: String,
-      required: false,
-    },
     buildsWithCoverage: {
       type: Array,
       required: false,
       default: () => [],
     },
-    // This prop needs to be camelCase, html attributes are case insensive
-    // https://vuejs.org/v2/guide/components.html#camelCase-vs-kebab-case
-    hasCi: {
-      type: Boolean,
-      required: false,
-    },
     ciStatus: {
       type: String,
-      required: false,
-    },
-    pipelineMustSucceed: {
-      type: Boolean,
       required: false,
     },
     sourceBranchLink: {
@@ -113,11 +99,6 @@ export default {
       type: String,
       required: true,
     },
-    mergeStrategy: {
-      type: String,
-      required: false,
-      default: '',
-    },
     retargeted: {
       type: Boolean,
       required: false,
@@ -126,6 +107,11 @@ export default {
     targetProjectFullPath: {
       type: String,
       required: true,
+    },
+    isPostMerge: {
+      type: Boolean,
+      required: false,
+      default: false,
     },
   },
   data() {
@@ -154,14 +140,8 @@ export default {
     hasArtifacts() {
       return Boolean(this.pipeline?.details?.artifacts?.length);
     },
-    hasStages() {
-      return this.pipeline?.details?.stages?.length > 0;
-    },
     hasCommitInfo() {
       return this.pipeline.commit && Object.keys(this.pipeline.commit).length > 0;
-    },
-    isMergeRequestPipeline() {
-      return Boolean(this.pipeline.flags && this.pipeline.flags.merge_request_pipeline);
     },
     showSourceBranch() {
       return Boolean(this.pipeline.ref.branch);
@@ -322,11 +302,13 @@ export default {
                 <template v-if="showSourceBranch">
                   {{ s__('Pipeline|on') }}
                   <tooltip-on-truncate
-                    v-safe-html="sourceBranchLink"
                     :title="sourceBranch"
                     truncate-target="child"
                     class="label-branch label-truncate ref-container"
-                  />
+                  >
+                    <template v-if="isPostMerge">{{ sourceBranchLink }}</template>
+                    <span v-else v-safe-html="sourceBranchLink"></span>
+                  </tooltip-on-truncate>
                 </template>
                 <template v-if="finishedAt">
                   <time-ago-tooltip

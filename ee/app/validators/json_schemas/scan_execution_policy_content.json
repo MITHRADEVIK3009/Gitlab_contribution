@@ -1,5 +1,5 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "Policy content for scan_execution_policy type",
   "type": "object",
   "properties": {
@@ -19,8 +19,7 @@
               "cluster_image_scanning",
               "sast",
               "dependency_scanning",
-              "sast_iac",
-              "custom"
+              "sast_iac"
             ],
             "type": "string"
           },
@@ -54,23 +53,6 @@
               "type": "string"
             }
           },
-          "ci_configuration": {
-            "type": "string"
-          },
-          "ci_configuration_path": {
-            "type": "object",
-            "properties": {
-              "project": {
-                "type": "string"
-              },
-              "file": {
-                "type": "string"
-              },
-              "ref": {
-                "type": "string"
-              }
-            }
-          },
           "template": {
             "description": "The type of the CI template that should be used to enforce the scan. Available: `default` and `latest`.",
             "enum": [
@@ -78,33 +60,19 @@
               "latest"
             ],
             "type": "string"
+          },
+          "scan_settings": {
+            "description": "The customizable options for enforced scan.",
+            "type": "object",
+            "properties": {
+              "ignore_default_before_after_script": {
+                "description": "Specifies whether to preserve default before_script and after_script values.",
+                "type": "boolean"
+              }
+            }
           }
         },
         "allOf": [
-          {
-            "if": {
-              "properties": {
-                "scan": {
-                  "const": "custom"
-                }
-              }
-            },
-            "then": {
-              "anyOf": [
-                {
-                  "required": [
-                    "ci_configuration"
-                  ]
-                },
-                {
-                  "required": [
-                    "ci_configuration_path"
-                  ]
-                }
-              ],
-              "maxProperties": 2
-            }
-          },
           {
             "if": {
               "properties": {
@@ -117,7 +85,7 @@
               "required": [
                 "site_profile"
               ],
-              "maxProperties": 6
+              "maxProperties": 7
             }
           },
           {
@@ -129,7 +97,7 @@
               }
             },
             "then": {
-              "maxProperties": 4
+              "maxProperties": 5
             }
           },
           {
@@ -141,7 +109,7 @@
               }
             },
             "then": {
-              "maxProperties": 3
+              "maxProperties": 5
             }
           },
           {
@@ -153,7 +121,7 @@
               }
             },
             "then": {
-              "maxProperties": 4
+              "maxProperties": 5
             }
           },
           {
@@ -165,7 +133,7 @@
               }
             },
             "then": {
-              "maxProperties": 4
+              "maxProperties": 5
             }
           }
         ],

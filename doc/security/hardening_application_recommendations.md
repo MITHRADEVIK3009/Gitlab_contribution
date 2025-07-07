@@ -51,8 +51,8 @@ Public deploy keys at are used to give read or read/write access to
 **all** projects on the instance, and are intended for remote automation to access
 projects. Public deploy keys should not be used in a hardened environment. If you
 must use deploy keys, use project deploy keys instead. For more information, refer to
-the documentation on [deploy keys](../user/project/deploy_keys/index.md) and
-[project deploy keys](../user/project/deploy_keys/index.md#create-a-project-deploy-key).
+the documentation on [deploy keys](../user/project/deploy_keys/_index.md) and
+[project deploy keys](../user/project/deploy_keys/_index.md#create-a-project-deploy-key).
 
 ## General
 
@@ -196,9 +196,7 @@ The main focus for hardening is **Usage statistics**:
 
 - If your environment is isolated or one where your organizational requirements
   restrict data gathering and statistics reporting to a software vendor, you may have
-  to disable the **Enable service ping** feature. For more information on what data is collected to
-  help you make an informed decision, see
-  [service ping](../development/internal_analytics/service_ping/_index.md).
+  to turn off the **Enable service ping** feature.
 
 ## Network
 
@@ -220,15 +218,3 @@ accesses. Here are a few notables to keep in mind:
 
 - Under **Notes rate limit** and **Users API rate limit** you can exclude specific users
   from those limits if needed.
-
-<!-- ## Troubleshooting
-
-Include any troubleshooting steps that you can foresee. If you know beforehand what issues
-one might have when setting this up, or when something is changed, or on upgrading, it's
-important to describe those, too. Think of things that may go wrong and include them here.
-This is important to minimize requests for support, and to avoid doc comments with
-questions that you know someone might ask.
-
-Each scenario can be a third-level heading, for example `### Getting error message X`.
-If you have none to add when creating a doc, leave this section in place
-but commented out to help encourage others to add to it in the future. -->

@@ -2,12 +2,16 @@
 stage: Verify
 group: Runner
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
+description: Learn how to run your CI/CD jobs in Docker containers hosted on dedicated CI/CD build servers or your local machine.
 title: Run your CI/CD jobs in Docker containers
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 You can run your CI/CD jobs in Docker containers hosted on dedicated CI/CD build servers or your local machine.
 
@@ -98,7 +102,11 @@ The image name must be in one of the following formats:
 
 ## Extended Docker configuration options
 
-> - Introduced in GitLab and GitLab Runner 9.4.
+{{< history >}}
+
+- Introduced in GitLab and GitLab Runner 9.4.
+
+{{< /history >}}
 
 You can use a string or a map for the `image` or `services` entries:
 
@@ -138,7 +146,11 @@ When a CI job runs in a Docker container, the `before_script`, `script`, and `af
 
 ### Override the entrypoint of an image
 
-> - Introduced in GitLab and GitLab Runner 9.4. Read more about the [extended configuration options](../docker/using_docker_images.md#extended-docker-configuration-options).
+{{< history >}}
+
+- Introduced in GitLab and GitLab Runner 9.4. Read more about the [extended configuration options](using_docker_images.md#extended-docker-configuration-options).
+
+{{< /history >}}
 
 Before explaining the available entrypoint override methods, let's describe
 how the runner starts. It uses a Docker image for the containers used in the
@@ -179,7 +191,7 @@ With the extended Docker configuration options, instead of:
 
 You can now define an `entrypoint` in the `.gitlab-ci.yml` file.
 
-**For Docker 17.06 and later:**
+**For Docker 17.06 and later**:
 
 ```yaml
 image:
@@ -187,7 +199,7 @@ image:
   entrypoint: [""]
 ```
 
-**For Docker 17.03 and earlier:**
+**For Docker 17.03 and earlier**:
 
 ```yaml
 image:
@@ -221,6 +233,12 @@ To access private container registries, the GitLab Runner process can use:
 - [Credentials Store](#use-a-credentials-store). For more information, see [the relevant Docker documentation](https://docs.docker.com/reference/cli/docker/login/#credential-stores).
 - [Credential Helpers](#use-credential-helpers). For more information, see [the relevant Docker documentation](https://docs.docker.com/reference/cli/docker/login/#credential-helpers).
 
+When you use the [GitLab Container Registry](../../user/packages/container_registry/_index.md) on the same GitLab instance,
+GitLab provides default credentials for this registry. With these credentials, the `CI_JOB_TOKEN` is used for authentication.
+To use the job token, the user starting the job must have at least the Developer role for the project where the private image is hosted.
+The project hosting the private image must also allow the other project to authenticate with the job token. This access is disabled by default.
+For more details, see [CI/CD job token](../jobs/ci_job_token.md#control-job-token-access-to-your-project).
+
 To define which option should be used, the runner process reads the configuration in this order:
 
 - A `DOCKER_AUTH_CONFIG` [CI/CD variable](../variables/_index.md).
@@ -231,8 +249,6 @@ To define which option should be used, the runner process reads the configuratio
 
 ### Requirements and limitations
 
-- Available for [Kubernetes executor](https://docs.gitlab.com/runner/executors/kubernetes/index.html)
-  in GitLab Runner 13.1 and later.
 - [Credentials Store](#use-a-credentials-store) and [Credential Helpers](#use-credential-helpers)
   require binaries to be added to the GitLab Runner `$PATH`, and require access to do so. Therefore,
   these features are not available on instance runners, or any other runner where the user does not
@@ -249,7 +265,7 @@ You can access a private registry using two approaches. Both require setting the
    private registry, add `DOCKER_AUTH_CONFIG` as an environment variable in the
    runner's configuration.
 
-See below for examples of each.
+See the following sections for examples of each.
 
 #### Determine your `DOCKER_AUTH_CONFIG` data
 
@@ -259,11 +275,11 @@ registry.
 
 Let's also assume that these are the sign-in credentials:
 
-| Key      | Value                       |
-|:---------|:----------------------------|
+| Key      | Value |
+|:---------|:------|
 | registry | `registry.example.com:5000` |
-| username | `my_username`               |
-| password | `my_password`               |
+| username | `my_username` |
+| password | `my_password` |
 
 Use one of the following methods to determine the value for `DOCKER_AUTH_CONFIG`:
 
@@ -296,8 +312,11 @@ Use one of the following methods to determine the value for `DOCKER_AUTH_CONFIG`
   bXlfdXNlcm5hbWU6bXlfcGFzc3dvcmQ=
   ```
 
-  NOTE:
-  If your username includes special characters like `@`, you must escape them with a backslash (<code>&#92;</code>) to prevent authentication problems.
+  {{< alert type="note" >}}
+
+  If your username includes special characters like `@`, you must escape them with a backslash (` \ `) to prevent authentication problems.
+
+  {{< /alert >}}
 
   Create the Docker JSON configuration content as follows:
 
@@ -336,11 +355,11 @@ follow these steps:
    image: registry.example.com:5000/namespace/image:tag
    ```
 
-   In the example above, GitLab Runner looks at `registry.example.com:5000` for the
+   In the previous example, GitLab Runner looks at `registry.example.com:5000` for the
    image `namespace/image:tag`.
 
 You can add configuration for as many registries as you want, adding more
-registries to the `"auths"` hash as described above.
+registries to the `"auths"` hash as described previously.
 
 The full `hostname:port` combination is required everywhere
 for the runner to match the `DOCKER_AUTH_CONFIG`. For example, if
@@ -399,7 +418,7 @@ To configure a Credentials Store:
        }
      ```
 
-   - Or, if you're running self-managed runners, add the above JSON to
+   - Or, if you're running self-managed runners, add the JSON to
      `${GITLAB_RUNNER_HOME}/.docker/config.json`. GitLab Runner reads this configuration file
      and uses the needed helper for this specific repository.
 
@@ -408,8 +427,6 @@ If you use both images from a private registry and public images from Docker Hub
 pulling from Docker Hub fails. Docker daemon tries to use the same credentials for **all** the registries.
 
 ### Use Credential Helpers
-
-> - Introduced in GitLab Runner 12.0.
 
 As an example, let's assume that you want to use the `<aws_account_id>.dkr.ecr.<region>.amazonaws.com/private/image:latest`
 image. This image is private and requires you to sign in to a private container registry.
@@ -443,8 +460,11 @@ To configure access for `<aws_account_id>.dkr.ecr.<region>.amazonaws.com`, follo
      }
      ```
 
-     NOTE:
+     {{< alert type="note" >}}
+
      If you use `{"credsStore": "ecr-login"}`, set the region explicitly in the AWS shared configuration file (`~/.aws/config`). The region must be specified when the ECR Credential Helper retrieves the authorization token.
+
+     {{< /alert >}}
 
    - Or, if you're running self-managed runners,
      add the previous JSON to `${GITLAB_RUNNER_HOME}/.docker/config.json`.
@@ -534,7 +554,7 @@ and manual credential management.
    COPY --from=aws-tools /root/.docker/config.json /root/.docker/config.json
    ```
 
-1. To build the custom GitLab Runner Docker image in a `.gitlab-ci.yml`, include the following example below:
+1. To build the custom GitLab Runner Docker image in a `.gitlab-ci.yml`, include the following example:
 
    ```yaml
    variables:
@@ -560,4 +580,4 @@ and manual credential management.
            - Dockerfile
    ```
 
-1. [Register the runner](https://docs.gitlab.com/runner/register/index.html#docker).
+1. [Register the runner](https://docs.gitlab.com/runner/register/#docker).

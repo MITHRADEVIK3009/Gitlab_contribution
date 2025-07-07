@@ -1,14 +1,17 @@
 ---
-stage: Systems
-group: Distribution
-description: Configuration settings.
+stage: GitLab Delivery
+group: Self Managed
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
+description: Configuration settings.
 title: Configure GitLab
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab Self-Managed
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab Self-Managed
+
+{{< /details >}}
 
 Customize and configure GitLab Self-Managed.
 
@@ -47,4 +50,4 @@ Customize and configure GitLab Self-Managed.
 - [Snippets](snippets/_index.md)
 - [Host the product documentation](docs_self_host.md)
 - [Custom HTML header tags](custom_html_header_tags.md)
-- [Self-hosted models](gitlab_duo_self_hosted/_index.md)
+- [GitLab Duo Self-Hosted](gitlab_duo_self_hosted/_index.md)

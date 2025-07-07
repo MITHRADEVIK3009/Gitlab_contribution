@@ -2,6 +2,11 @@
 
 module Onboarding
   class StatusCreateService
+    include Groups::EnterpriseUsers::Associable
+    include Gitlab::Experiment::Dsl
+
+    LIGHTWEIGHT_REGISTRATION_EXPERIMENT_VERSION = 1
+
     def initialize(params, user_return_to, user, step_url)
       @params = params
       @user_return_to = user_return_to
@@ -11,6 +16,10 @@ module Onboarding
 
     def execute
       return ServiceResponse.error(message: 'Onboarding is not enabled', payload: payload) unless ::Onboarding.enabled?
+
+      if user_eligible_or_already_enterprise_user?
+        return ServiceResponse.error(message: 'User is not eligible due to Enterprise group', payload: payload)
+      end
 
       if user.update(user_attributes)
         ServiceResponse.success(payload: payload)
@@ -30,7 +39,7 @@ module Onboarding
     end
 
     def user_attributes
-      {
+      attrs = {
         onboarding_in_progress: true,
         onboarding_status_step_url: step_url,
         onboarding_status_initial_registration_type: registration_type,
@@ -38,6 +47,11 @@ module Onboarding
         onboarding_status_glm_content: glm_content,
         onboarding_status_glm_source: glm_source
       }
+      experiment(:lightweight_trial_registration_redesign, actor: user) do |e|
+        e.candidate { attrs.merge!({ onboarding_status_version: LIGHTWEIGHT_REGISTRATION_EXPERIMENT_VERSION }) }
+      end
+
+      attrs
     end
 
     def registration_type

@@ -217,8 +217,8 @@ RSpec.describe Gitlab::Auth::GroupSaml::MembershipUpdater, feature_category: :sy
 
           it_behaves_like 'not enqueueing Microsoft Group Sync worker'
 
-          context 'when a Microsoft Application is present' do
-            let!(:application) { create(:system_access_microsoft_application, namespace: group) }
+          context 'when a group Microsoft Application is present' do
+            let!(:application) { create(:system_access_group_microsoft_application, group: group) }
 
             context 'when the Microsoft Application is not enabled' do
               before do
@@ -262,7 +262,7 @@ RSpec.describe Gitlab::Auth::GroupSaml::MembershipUpdater, feature_category: :sy
         )
       end
 
-      let!(:application) { create(:system_access_microsoft_application, enabled: true, namespace: group) }
+      let!(:application) { create(:system_access_group_microsoft_application, enabled: true, group: group) }
 
       before do
         stub_licensed_features(microsoft_group_sync: true)

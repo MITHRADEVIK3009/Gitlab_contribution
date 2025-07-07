@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Secure', :orchestrated, :skip_live_env, :secure_cvs, :runner, product_group: :composition_analysis do
+  RSpec.describe 'Secure', :orchestrated, :skip_live_env, :secure_cvs, product_group: :composition_analysis do
     describe 'Continuous Vulnerability Scanning' do
       context 'when new vulnerabilities are ingested' do
         let!(:test_project) do
@@ -27,7 +27,7 @@ module QA
 
           Flow::Login.sign_in
           test_project.visit!
-          Flow::Pipeline.wait_for_latest_pipeline(status: 'Passed', wait: 600)
+          Flow::Pipeline.wait_for_latest_pipeline_to_have_status(project: test_project, status: 'success', wait: 600)
           Page::Project::Menu.perform(&:go_to_vulnerability_report)
         end
 

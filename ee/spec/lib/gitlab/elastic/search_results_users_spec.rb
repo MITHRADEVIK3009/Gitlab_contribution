@@ -10,7 +10,6 @@ RSpec.describe Gitlab::Elastic::SearchResults, 'users', feature_category: :globa
 
   before do
     stub_ee_application_setting(elasticsearch_search: true, elasticsearch_indexing: true)
-    stub_feature_flags(search_uses_match_queries: false)
   end
 
   describe 'users', :elastic_delete_by_query do
@@ -48,7 +47,9 @@ RSpec.describe Gitlab::Elastic::SearchResults, 'users', feature_category: :globa
       end
 
       context 'when the calling user is an admin' do
-        let_it_be(:user) { create(:user, admin: true) }
+        before do
+          allow(user).to receive(:can_admin_all_resources?).and_return(true)
+        end
 
         it 'lists found users including blocked user and email match' do
           users = results.objects('users')

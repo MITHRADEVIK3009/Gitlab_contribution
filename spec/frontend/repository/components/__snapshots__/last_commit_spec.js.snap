@@ -13,8 +13,7 @@ exports[`Repository last commit component renders commit widget 1`] = `
         class="gl-flex gl-h-7 gl-items-center gl-ml-5"
       >
         <ci-icon-stub
-          aria-label="Pipeline: failed"
-          class="gl-mr-2 js-commit-pipeline"
+          class="gl-mr-2"
           showtooltip="true"
           status="[object Object]"
           uselink="true"
@@ -31,6 +30,8 @@ exports[`Repository last commit component renders commit widget 1`] = `
           icon=""
           label="true"
           size="medium"
+          tag="button"
+          type="button"
           variant="default"
         >
           12345678
@@ -53,6 +54,8 @@ exports[`Repository last commit component renders commit widget 1`] = `
         href="/history"
         icon=""
         size="medium"
+        tag="button"
+        type="button"
         variant="default"
       >
         History

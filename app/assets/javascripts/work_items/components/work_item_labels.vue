@@ -1,30 +1,28 @@
 <script>
 import { GlButton, GlDisclosureDropdown, GlLabel } from '@gitlab/ui';
-import fuzzaldrinPlus from 'fuzzaldrin-plus';
 import { difference, unionBy } from 'lodash';
+import fuzzaldrinPlus from 'fuzzaldrin-plus';
 import { WORKSPACE_GROUP, WORKSPACE_PROJECT } from '~/issues/constants';
-import { __, n__ } from '~/locale';
+import { __, createListFormat, s__, sprintf } from '~/locale';
 import WorkItemSidebarDropdownWidget from '~/work_items/components/shared/work_item_sidebar_dropdown_widget.vue';
 import DropdownContentsCreateView from '~/sidebar/components/labels/labels_select_widget/dropdown_contents_create_view.vue';
 import groupLabelsQuery from '~/sidebar/components/labels/labels_select_widget/graphql/group_labels.query.graphql';
 import projectLabelsQuery from '~/sidebar/components/labels/labels_select_widget/graphql/project_labels.query.graphql';
 import { isScopedLabel } from '~/lib/utils/common_utils';
 import Tracking from '~/tracking';
+import { ISSUABLE_CHANGE_LABEL } from '~/behaviors/shortcuts/keybindings';
 import workItemByIidQuery from '../graphql/work_item_by_iid.query.graphql';
 import updateWorkItemMutation from '../graphql/update_work_item.mutation.graphql';
-import updateNewWorkItemMutation from '../graphql/update_new_work_item.mutation.graphql';
-import { i18n, I18N_WORK_ITEM_ERROR_FETCHING_LABELS, TRACKING_CATEGORY_SHOW } from '../constants';
-import { isLabelsWidget, newWorkItemId, newWorkItemFullPath } from '../utils';
-
-function formatLabelForListbox(label) {
-  return {
-    text: label.title || label.text,
-    value: label.id || label.value,
-    color: label.color,
-  };
-}
+import { i18n, TRACKING_CATEGORY_SHOW, WORK_ITEM_TYPE_NAME_EPIC } from '../constants';
+import {
+  findLabelsWidget,
+  formatLabelForListbox,
+  newWorkItemId,
+  newWorkItemFullPath,
+} from '../utils';
 
 export default {
+  ISSUABLE_CHANGE_LABEL,
   components: {
     DropdownContentsCreateView,
     GlButton,
@@ -33,7 +31,12 @@ export default {
     WorkItemSidebarDropdownWidget,
   },
   mixins: [Tracking.mixin()],
-  inject: ['canAdminLabel', 'issuesListPath', 'labelsManagePath'],
+  inject: {
+    canAdminLabel: 'canAdminLabel',
+    issuesListPath: 'issuesListPath',
+    labelsManagePath: 'labelsManagePath',
+    epicsListPath: { default: '' },
+  },
   props: {
     fullPath: {
       type: String,
@@ -63,26 +66,31 @@ export default {
   },
   data() {
     return {
+      searchLabels: [],
       searchTerm: '',
       searchStarted: false,
+      selectedLabelsIds: [],
       showLabelForm: false,
       updateInProgress: false,
+      workItem: {},
       createdLabelId: undefined,
-      removeLabelIds: [],
-      addLabelIds: [],
       labelsCache: [],
-      labelsToShowAtTopOfTheListbox: [],
+      labelsToShowAtTopOfListbox: [],
     };
   },
   computed: {
-    createFlow() {
+    isCreateFlow() {
       return this.workItemId === newWorkItemId(this.workItemType);
     },
     workItemFullPath() {
-      return this.createFlow
+      return this.isCreateFlow
         ? newWorkItemFullPath(this.fullPath, this.workItemType)
         : this.fullPath;
     },
+    isEpic() {
+      return this.workItemType === WORK_ITEM_TYPE_NAME_EPIC;
+    },
+    // eslint-disable-next-line vue/no-unused-properties
     tracking() {
       return {
         category: TRACKING_CATEGORY_SHOW,
@@ -90,55 +98,52 @@ export default {
         property: `type_${this.workItemType}`,
       };
     },
-    areLabelsSelected() {
-      return this.addLabelIds.length > 0 || this.itemValues.length > 0;
-    },
-    selectedLabelCount() {
-      return this.addLabelIds.length + this.itemValues.length - this.removeLabelIds.length;
-    },
-    dropDownLabelText() {
-      return n__('%d label', '%d labels', this.selectedLabelCount);
-    },
     dropdownText() {
-      return this.areLabelsSelected ? `${this.dropDownLabelText}` : __('No labels');
+      if (!this.selectedLabelsIds.length) {
+        return __('No labels');
+      }
+
+      const selectedLabelTitles = this.labelsCache
+        .filter(({ id }) => this.selectedLabelsIds.includes(id))
+        .map((label) => label.title);
+
+      return selectedLabelTitles.length > 2
+        ? sprintf(s__('LabelSelect|%{firstLabelName} +%{remainingLabelCount} more'), {
+            firstLabelName: selectedLabelTitles.at(0),
+            remainingLabelCount: selectedLabelTitles.length - 1,
+          })
+        : createListFormat().format(selectedLabelTitles);
     },
     isLoadingLabels() {
       return this.$apollo.queries.searchLabels.loading;
     },
-    visibleLabels() {
-      if (this.searchTerm) {
-        return fuzzaldrinPlus.filter(this.searchLabels, this.searchTerm, {
-          key: ['title'],
-        });
-      }
-
-      return this.searchLabels;
+    fuzzyFilteredLabels() {
+      return this.searchTerm
+        ? fuzzaldrinPlus.filter(this.searchLabels, this.searchTerm, { key: ['title'] })
+        : this.searchLabels;
     },
-    labelsList() {
-      const visibleLabels = this.visibleLabels?.map(formatLabelForListbox) || [];
+    listboxItems() {
+      const listboxLabels = this.fuzzyFilteredLabels.map(formatLabelForListbox);
 
-      if (this.searchTerm || this.itemValues.length === 0) {
-        return visibleLabels;
+      if (this.searchTerm || this.widgetLabelsIds.length === 0) {
+        return listboxLabels;
       }
 
-      const selectedLabels = this.labelsToShowAtTopOfTheListbox.map(formatLabelForListbox) || [];
-      const unselectedLabels = visibleLabels.filter(
-        ({ value }) => !this.labelsToShowAtTopOfTheListbox.find((l) => l.id === value),
-      );
+      const selectedLabels = this.labelsToShowAtTopOfListbox.map(formatLabelForListbox);
 
       return [
-        { options: selectedLabels, text: __('Selected') },
-        { options: unselectedLabels, text: __('All'), textSrOnly: true },
+        { text: __('Selected'), options: selectedLabels },
+        { text: __('All'), textSrOnly: true, options: listboxLabels },
       ];
     },
     labelsWidget() {
-      return this.workItem?.widgets?.find(isLabelsWidget);
+      return findLabelsWidget(this.workItem);
     },
-    localLabels() {
+    widgetLabels() {
       return this.labelsWidget?.labels?.nodes || [];
     },
-    itemValues() {
-      return this.localLabels.map(({ id }) => id);
+    widgetLabelsIds() {
+      return this.widgetLabels.map(({ id }) => id);
     },
     allowsScopedLabels() {
       return this.labelsWidget?.allowsScopedLabels;
@@ -156,21 +161,16 @@ export default {
   watch: {
     searchTerm(newVal, oldVal) {
       if (newVal === '' && oldVal !== '') {
-        const selectedIds = [...this.itemValues, ...this.addLabelIds].filter(
-          (x) => !this.removeLabelIds.includes(x),
-        );
-
-        this.labelsToShowAtTopOfTheListbox = this.labelsCache.filter(({ id }) =>
-          selectedIds.includes(id),
+        this.labelsToShowAtTopOfListbox = this.labelsCache.filter(({ id }) =>
+          this.selectedLabelsIds.includes(id),
         );
       }
     },
-    localLabels(newVal) {
-      this.labelsToShowAtTopOfTheListbox = newVal;
+    widgetLabels(newVal) {
+      this.labelsToShowAtTopOfListbox = newVal;
     },
   },
   apollo: {
-    // eslint-disable-next-line @gitlab/vue-no-undef-apollo-properties
     workItem: {
       query: workItemByIidQuery,
       variables() {
@@ -183,9 +183,9 @@ export default {
         return data.workspace?.workItem || {};
       },
       result({ data }) {
-        const labels =
-          data?.workspace?.workItem?.widgets?.find(isLabelsWidget)?.labels?.nodes || [];
+        const labels = findLabelsWidget(data?.workspace?.workItem)?.labels?.nodes || [];
         this.labelsCache = unionBy(this.labelsCache, labels, 'id');
+        this.selectedLabelsIds = labels.map(({ id }) => id);
       },
       skip() {
         return !this.workItemIid;
@@ -194,7 +194,6 @@ export default {
         this.$emit('error', i18n.fetchError);
       },
     },
-    // eslint-disable-next-line @gitlab/vue-no-undef-apollo-properties
     searchLabels: {
       query() {
         return this.isGroup ? groupLabelsQuery : projectLabelsQuery;
@@ -209,14 +208,17 @@ export default {
         return !this.searchStarted;
       },
       update(data) {
-        return data.workspace?.labels?.nodes;
+        return data.workspace?.labels?.nodes ?? [];
       },
       result({ data }) {
         const labels = data?.workspace?.labels?.nodes || [];
         this.labelsCache = unionBy(this.labelsCache, labels, 'id');
       },
       error() {
-        this.$emit('error', I18N_WORK_ITEM_ERROR_FETCHING_LABELS);
+        this.$emit(
+          'error',
+          s__('WorkItem|Something went wrong when fetching labels. Please try again.'),
+        );
       },
     },
   },
@@ -227,92 +229,93 @@ export default {
     },
     search(searchTerm) {
       this.searchTerm = searchTerm;
-      this.searchStarted = true;
     },
     removeLabel({ id }) {
-      this.removeLabelIds.push(id);
-      this.updateLabels();
+      this.updateLabels({ removeLabelIds: [id] });
     },
-    updateLabel(labels) {
-      this.removeLabelIds = difference(this.itemValues, labels);
-      this.addLabelIds = difference(labels, this.itemValues);
+    setLabels(labels) {
+      this.selectedLabelsIds = labels;
     },
-    async updateLabels(labels) {
-      this.updateInProgress = true;
+    async submitLabels(labels) {
+      this.setLabels(labels);
+      let removeLabelIds = difference(this.widgetLabelsIds, labels);
+      let addLabelIds = difference(labels, this.widgetLabelsIds);
 
       if (labels?.length === 0) {
-        this.removeLabelIds = this.itemValues;
-        this.addLabelIds = [];
+        removeLabelIds = this.widgetLabelsIds;
+        addLabelIds = [];
       }
 
-      if (this.createFlow) {
-        const selectedIds = [...this.itemValues, ...this.addLabelIds].filter(
-          (x) => !this.removeLabelIds.includes(x),
-        );
-
-        this.$apollo.mutate({
-          mutation: updateNewWorkItemMutation,
-          variables: {
-            input: {
-              workItemType: this.workItemType,
-              fullPath: this.fullPath,
-              labels: this.labelsCache.filter(({ id }) => selectedIds.includes(id)),
-            },
-          },
-        });
-
-        this.updateInProgress = false;
-        this.addLabelIds = [];
-        this.removeLabelIds = [];
+      if (!addLabelIds.length && !removeLabelIds.length) {
         return;
       }
 
+      if (this.isCreateFlow) {
+        await this.updateDraftCache();
+      } else {
+        await this.updateLabels({ addLabelIds, removeLabelIds });
+      }
+    },
+    updateDraftCache(removeLabelIds = []) {
+      let labels = this.labelsCache.filter(({ id }) => this.selectedLabelsIds.includes(id));
+      if (removeLabelIds.length) {
+        labels = labels.filter(({ id }) => !removeLabelIds.includes(id));
+      }
+
+      this.$emit('updateWidgetDraft', {
+        workItemType: this.workItemType,
+        fullPath: this.fullPath,
+        labels,
+      });
+    },
+    async updateLabels({ addLabelIds = [], removeLabelIds = [] }) {
       try {
-        const {
-          data: {
-            workItemUpdate: { errors },
-          },
-        } = await this.$apollo.mutate({
-          mutation: updateWorkItemMutation,
-          variables: {
-            input: {
-              id: this.workItemId,
-              labelsWidget: {
-                addLabelIds: this.addLabelIds,
-                removeLabelIds: this.removeLabelIds,
+        this.updateInProgress = true;
+
+        if (this.isCreateFlow) {
+          this.updateDraftCache(removeLabelIds);
+        } else {
+          const {
+            data: {
+              workItemUpdate: { errors },
+            },
+          } = await this.$apollo.mutate({
+            mutation: updateWorkItemMutation,
+            variables: {
+              input: {
+                id: this.workItemId,
+                labelsWidget: {
+                  addLabelIds,
+                  removeLabelIds,
+                },
               },
             },
-          },
-        });
+          });
 
-        if (errors.length > 0) {
-          throw new Error();
+          if (errors.length > 0) {
+            throw new Error();
+          }
+
+          this.track('updated_labels');
         }
-
-        this.track('updated_labels');
-        this.$emit('labelsUpdated', [...this.addLabelIds, ...this.removeLabelIds]);
+        this.$emit('labelsUpdated', [...addLabelIds, ...removeLabelIds]);
       } catch {
         this.$emit('error', i18n.updateError);
       } finally {
         this.searchTerm = '';
-        this.addLabelIds = [];
-        this.removeLabelIds = [];
         this.updateInProgress = false;
       }
     },
     scopedLabel(label) {
       return this.allowsScopedLabels && isScopedLabel(label);
     },
-    isSelected(id) {
-      return this.itemValues.includes(id) || this.addLabelIds.includes(id);
-    },
     labelFilterUrl(label) {
-      return `${this.issuesListPath}?label_name[]=${encodeURIComponent(label.title)}`;
+      return `${this.isEpic ? this.epicsListPath : this.issuesListPath}?label_name[]=${encodeURIComponent(label.title)}`;
     },
     handleLabelCreated(label) {
       this.showLabelForm = false;
       this.createdLabelId = label.id;
-      this.addLabelIds.push(label.id);
+      this.selectedLabelsIds.push(label.id);
     },
   },
 };
@@ -325,33 +328,35 @@ export default {
     :created-label-id="createdLabelId"
     dropdown-name="label"
     :loading="isLoadingLabels"
-    :list-items="labelsList"
-    :item-value="itemValues"
+    :list-items="listboxItems"
+    :item-value="selectedLabelsIds"
     :update-in-progress="updateInProgress"
     :toggle-dropdown-text="dropdownText"
     :header-text="__('Select labels')"
     :reset-button-label="__('Clear')"
+    :shortcut="$options.ISSUABLE_CHANGE_LABEL"
     show-footer
     multi-select
     clear-search-on-item-select
     data-testid="work-item-labels"
     @dropdownShown="onDropdownShown"
     @searchStarted="search"
-    @updateValue="updateLabels"
-    @updateSelected="updateLabel"
+    @updateValue="submitLabels"
+    @updateSelected="setLabels"
   >
     <template #list-item="{ item }">
-      <span
-        :style="{ background: item.color }"
-        :class="{ 'gl-border gl-border-white': isSelected(item.value) }"
-        class="gl-rounded -gl-mt-1 gl-mr-1 gl-inline-block gl-h-3 gl-w-5 gl-align-middle"
-      ></span>
-      {{ item.text }}
+      <div class="gl-flex gl-items-center gl-gap-3 gl-break-anywhere">
+        <span
+          :style="{ background: item.color }"
+          class="gl-border gl-h-3 gl-w-5 gl-shrink-0 gl-rounded-base gl-border-white"
+        ></span>
+        {{ item.text }}
+      </div>
     </template>
     <template #readonly>
-      <div class="gl-mt-1 gl-flex gl-flex-wrap gl-gap-2">
+      <div class="gl-mt-1 gl-flex gl-flex-wrap gl-gap-2" data-testid="selected-label-content">
         <gl-label
-          v-for="label in localLabels"
+          v-for="label in widgetLabels"
           :key="label.id"
           :title="label.title"
           :description="label.description"
@@ -359,6 +364,7 @@ export default {
           :scoped="scopedLabel(label)"
           :show-close-button="canUpdate"
           :target="labelFilterUrl(label)"
+          :data-testid="label.title"
           @close="removeLabel(label)"
         />
       </div>

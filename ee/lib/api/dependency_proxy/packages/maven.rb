@@ -5,6 +5,7 @@ module API
     module Packages
       class Maven < ::API::Base
         include ::API::Concerns::DependencyProxy::PackagesHelpers
+
         helpers ::API::Helpers::Packages::Maven
         helpers ::API::Helpers::Packages::Maven::BasicAuthHelpers
 
@@ -71,8 +72,16 @@ module API
           end
 
           def present_package_file!(package_file)
-            header(*RESPONSE_HEADERS.to_a.flatten)
-            download_package_file!(package_file)
+            download_package_file!(
+              package_file,
+              extra_response_headers: EXTRA_RESPONSE_HEADERS,
+              extra_send_url_params: {
+                restrict_forwarded_response_headers: {
+                  enabled: true,
+                  allow_list: ALLOWED_HEADERS
+                }
+              }
+            )
           end
         end
 

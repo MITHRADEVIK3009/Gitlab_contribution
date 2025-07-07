@@ -3,6 +3,8 @@
 require 'spec_helper'
 
 RSpec.describe Dependencies::DependencyListExport, feature_category: :dependency_management do
+  using RSpec::Parameterized::TableSyntax
+
   let_it_be(:group) { create(:group) }
   let_it_be(:project) { create(:project, group: group) }
   let_it_be(:pipeline) { create(:ci_pipeline, project: project) }
@@ -34,8 +36,6 @@ RSpec.describe Dependencies::DependencyListExport, feature_category: :dependency
     end
 
     describe 'only one exportable can be set' do
-      using RSpec::Parameterized::TableSyntax
-
       let(:expected_error) { { error: 'Only one exportable is required' } }
 
       subject { export.errors.details[:base] }
@@ -145,6 +145,23 @@ RSpec.describe Dependencies::DependencyListExport, feature_category: :dependency
     end
   end
 
+  describe '#completed?' do
+    let(:export) { create(:dependency_list_export, status) }
+
+    where(:status, :expected) do
+      :created  | false
+      :running  | false
+      :finished | true
+      :failed   | true
+    end
+
+    with_them do
+      it 'returns expected value' do
+        expect(export.completed?).to eq(expected)
+      end
+    end
+  end
+
   describe '#retrieve_upload' do
     let(:dependency_list_export) { create(:dependency_list_export, :finished, project: project) }
     let(:relative_path) { dependency_list_export.file.url[1..] }
@@ -223,7 +240,6 @@ RSpec.describe Dependencies::DependencyListExport, feature_category: :dependency
     subject(:send_completion_email!) { export.send_completion_email! }
 
     it 'does not send email' do
-      allow(export).to receive(:email_delivery_enabled?).and_return(false)
       expect(Sbom::ExportMailer).not_to receive(:completion_email)
 
       send_completion_email!
@@ -239,15 +255,6 @@ RSpec.describe Dependencies::DependencyListExport, feature_category: :dependency
         send_completion_email!
       end
     end
-
-    context 'when email delivery is disabled' do
-      it 'does not send email' do
-        allow(export).to receive(:email_delivery_enabled?).and_return(false)
-        expect(Sbom::ExportMailer).not_to receive(:completion_email)
-
-        send_completion_email!
-      end
-    end
   end
 
   describe '#schedule_export_deletion' do
@@ -258,54 +265,6 @@ RSpec.describe Dependencies::DependencyListExport, feature_category: :dependency
     it 'sets `expires_at`', :freeze_time do
       expect { schedule_export_deletion }.to change { export.reload.expires_at }
         .from(nil).to(described_class::EXPIRES_AFTER.from_now)
-    end
-
-    context 'when email delivery is disabled' do
-      before do
-        allow(export).to receive(:email_delivery_enabled?).and_return(false)
-      end
-
-      it 'schedules the export deletion' do
-        expect(Dependencies::DestroyExportWorker).to receive(:perform_in).with(1.hour, export.id)
-
-        schedule_export_deletion
-      end
-    end
-  end
-
-  describe '#email_delivery_enabled?' do
-    subject(:email_delivery_enabled?) { export.email_delivery_enabled? }
-
-    context 'when exportable is a group' do
-      let(:export) { create(:dependency_list_export, group: group, project: nil) }
-
-      context 'when feature flag is enabled for group' do
-        it { is_expected.to be(true) }
-      end
-
-      context 'when feature flag is disabled for group' do
-        before do
-          stub_feature_flags(asynchronous_dependency_export_delivery_for_groups: false)
-        end
-
-        it { is_expected.to be(false) }
-      end
-    end
-
-    context 'when exportable is a project' do
-      let(:export) { create(:dependency_list_export, project: project) }
-
-      context 'when feature flag is enabled for project' do
-        it { is_expected.to be(true) }
-      end
-
-      context 'when feature flag is disabled for project' do
-        before do
-          stub_feature_flags(asynchronous_dependency_export_delivery_for_projects: false)
-        end
-
-        it { is_expected.to be(false) }
-      end
     end
   end
 

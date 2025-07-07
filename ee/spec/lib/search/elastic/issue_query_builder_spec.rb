@@ -22,7 +22,6 @@ RSpec.describe ::Search::Elastic::IssueQueryBuilder, :elastic_helpers, feature_c
 
   it 'contains all expected filters' do
     assert_names_in_query(build, with: %w[
-      issue:multi_match:or:search_terms
       issue:multi_match:and:search_terms
       issue:multi_match_phrase:search_terms
       filters:not_hidden
@@ -47,9 +46,10 @@ RSpec.describe ::Search::Elastic::IssueQueryBuilder, :elastic_helpers, feature_c
     context 'when query is text' do
       it 'returns the expected query' do
         assert_names_in_query(build,
-          with: %w[issue:multi_match:or:search_terms
+          with: %w[
             issue:multi_match:and:search_terms
-            issue:multi_match_phrase:search_terms],
+            issue:multi_match_phrase:search_terms
+          ],
           without: %w[issue:match:search_terms])
       end
 
@@ -59,23 +59,10 @@ RSpec.describe ::Search::Elastic::IssueQueryBuilder, :elastic_helpers, feature_c
         it 'returns the expected query' do
           assert_names_in_query(build,
             with: %w[issue:match:search_terms],
-            without: %w[issue:multi_match:or:search_terms
+            without: %w[
               issue:multi_match:and:search_terms
-              issue:multi_match_phrase:search_terms])
-        end
-      end
-
-      context 'when search_uses_match_queries is false' do
-        before do
-          stub_feature_flags(search_uses_match_queries: false)
-        end
-
-        it 'returns the expected query' do
-          assert_names_in_query(build,
-            with: %w[issue:match:search_terms],
-            without: %w[issue:multi_match:or:search_terms
-              issue:multi_match:and:search_terms
-              issue:multi_match_phrase:search_terms])
+              issue:multi_match_phrase:search_terms
+            ])
         end
       end
     end
@@ -84,32 +71,18 @@ RSpec.describe ::Search::Elastic::IssueQueryBuilder, :elastic_helpers, feature_c
   describe 'filters' do
     let_it_be(:private_project) { create(:project, :private) }
     let_it_be(:authorized_project) { create(:project, developers: [user]) }
+    let_it_be(:label) { create(:label, project: authorized_project, title: 'My Label') }
     let(:project_ids) { [authorized_project.id, private_project.id] }
 
     it_behaves_like 'a query filtered by archived'
     it_behaves_like 'a query filtered by hidden'
     it_behaves_like 'a query filtered by state'
     it_behaves_like 'a query filtered by confidentiality'
+    it_behaves_like 'a query filtered by labels'
 
     describe 'authorization' do
       it 'applies authorization filters' do
         assert_names_in_query(build, with: %w[filters:project:membership:id])
-      end
-    end
-
-    describe 'labels' do
-      let_it_be(:label) { create(:label, project: authorized_project, title: 'My Label') }
-
-      it 'does not include labels filter by default' do
-        assert_names_in_query(build, without: %w[filters:label_ids])
-      end
-
-      context 'when label_name option is provided' do
-        let(:options) { base_options.merge(label_name: [label.name]) }
-
-        it 'applies label filters' do
-          assert_names_in_query(build, with: %w[filters:label_ids])
-        end
       end
     end
   end

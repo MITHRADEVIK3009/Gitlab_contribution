@@ -2,19 +2,25 @@
 stage: Monitor
 group: Platform Insights
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
-title: Error Tracking settings API
+title: Error Tracking API
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
 
-## Error Tracking project settings
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
 
-The project settings API allows you to retrieve the [Error Tracking](../operations/error_tracking.md)
-settings for a project. Only for users with Maintainer role for the project.
+{{< /details >}}
 
-### Get Error Tracking settings
+Use this API to interact with the Error Tracking feature for projects. For more information, see [Error Tracking](../operations/error_tracking.md).
+
+Prerequisites:
+
+- You must have at least the Maintainer role.
+
+## Get Error Tracking settings
+
+Gets the Error Tracking settings for a specified project.
 
 ```plaintext
 GET /projects/:id/error_tracking/settings
@@ -41,15 +47,21 @@ Example response:
 }
 ```
 
-### Create Error Tracking settings
+## Create Error Tracking settings
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/393035/) in GitLab 15.10.
+{{< history >}}
 
-The API allows you to create Error Tracking settings for a project. Only for users with Maintainer role for
-the project.
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/393035/) in GitLab 15.10.
 
-NOTE:
+{{< /history >}}
+
+Creates Error Tracking settings for a specified project.
+
+{{< alert type="note" >}}
+
 This API is only available when used with [integrated error tracking](../operations/integrated_error_tracking.md).
+
+{{< /alert >}}
 
 ```plaintext
 PUT /projects/:id/error_tracking/settings
@@ -82,10 +94,9 @@ Example response:
 }
 ```
 
-### Enable or disable the Error Tracking project settings
+## Activate the Error Tracking project settings
 
-The API allows you to enable or disable the Error Tracking settings for a project. Only for users with the
-Maintainer role for the project.
+Activates or deactivates Error Tracking settings for a specified project.
 
 ```plaintext
 PATCH /projects/:id/error_tracking/settings
@@ -114,12 +125,9 @@ Example response:
 }
 ```
 
-## Error Tracking client keys
+## List all project client keys
 
-For [integrated error tracking](https://gitlab.com/gitlab-org/gitlab/-/issues/329596) feature. Only for users with the
-Maintainer role for the project.
-
-### List project client keys
+Lists all [integrated error tracking](../operations/integrated_error_tracking.md) client keys for a specified project.
 
 ```plaintext
 GET /projects/:id/error_tracking/client_keys
@@ -153,9 +161,9 @@ Example response:
 ]
 ```
 
-### Create a client key
+## Create a client key
 
-Creates a new client key for a project. The public key attribute is generated automatically.
+Creates an [integrated error tracking](../operations/integrated_error_tracking.md) client key for a specified project. The public key attribute is generated automatically.
 
 ```plaintext
 POST /projects/:id/error_tracking/client_keys
@@ -183,9 +191,9 @@ Example response:
 }
 ```
 
-### Delete a client key
+## Delete a client key
 
-Removes a client key from the project.
+Deletes an [integrated error tracking](../operations/integrated_error_tracking.md) client key from a specified project.
 
 ```plaintext
 DELETE /projects/:id/error_tracking/client_keys/:key_id

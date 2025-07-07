@@ -1,5 +1,6 @@
 <script>
 import {
+  GlBadge,
   GlButtonGroup,
   GlDisclosureDropdown,
   GlLink,
@@ -7,18 +8,20 @@ import {
   GlSprintf,
   GlTable,
   GlTooltip,
+  GlKeysetPagination,
 } from '@gitlab/ui';
 import { __, s__ } from '~/locale';
 import { createAlert } from '~/alert';
 import { getSecurityPolicyListUrl } from '~/editor/extensions/source_editor_security_policy_schema_ext';
 import TimeAgoTooltip from '~/vue_shared/components/time_ago_tooltip.vue';
-import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { DATE_ONLY_FORMAT } from '~/lib/utils/datetime_utility';
+import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { setUrlParams, updateHistory } from '~/lib/utils/url_utility';
 import getGroupProjectsCount from 'ee/security_orchestration/graphql/queries/get_group_project_count.query.graphql';
 import {
   buildPolicyViolationList,
   exceedsActionLimit,
+  exceedsScheduleRulesLimit,
 } from 'ee/security_orchestration/components/policies/utils';
 import { getPolicyType } from '../../utils';
 import { checkForPerformanceRisk, isGroup, isPolicyInherited, policyHasNamespace } from '../utils';
@@ -66,10 +69,12 @@ export default {
   },
   components: {
     BreakingChangesIcon,
+    GlBadge,
     GlButtonGroup,
     GlDisclosureDropdown,
     GlLink,
     GlLoadingIcon,
+    GlKeysetPagination,
     GlSprintf,
     GlTable,
     GlTooltip,
@@ -89,6 +94,7 @@ export default {
     'namespaceType',
     'disableScanPolicyUpdate',
     'maxScanExecutionPolicyActions',
+    'maxScanExecutionPolicySchedules',
   ],
   props: {
     hasPolicyProject: {
@@ -125,6 +131,11 @@ export default {
       required: false,
       default: false,
     },
+    pageInfo: {
+      type: Object,
+      required: false,
+      default: null,
+    },
   },
   data() {
     return {
@@ -138,11 +149,23 @@ export default {
     };
   },
   computed: {
-    hasExceedLimitActions() {
-      return Boolean(
-        this.glFeatures.scanExecutionPolicyActionLimitGroup ||
-          this.glFeatures.scanExecutionPolicyActionLimit,
-      );
+    hasCombinedList() {
+      return this.glFeatures.securityPoliciesCombinedList;
+    },
+    hasNextPage() {
+      return this.pageInfo?.hasNextPage;
+    },
+    hasPreviousPage() {
+      return this.pageInfo?.hasPreviousPage;
+    },
+    startCursor() {
+      return this.pageInfo?.startCursor;
+    },
+    endCursor() {
+      return this.pageInfo?.endCursor;
+    },
+    showPagination() {
+      return (this.pageInfo?.hasNextPage || this.pageInfo?.hasPreviousPage) && this.hasCombinedList;
     },
     isBusy() {
       return this.isLoadingPolicies || this.isProcessingAction;
@@ -172,8 +195,14 @@ export default {
       return this.$options.i18n.projectTypeLabel;
     },
     policyTypeFromSelectedPolicy() {
-      // eslint-disable-next-line no-underscore-dangle
-      return this.selectedPolicy ? getPolicyType(this.selectedPolicy.__typename) : '';
+      if (!this.selectedPolicy) {
+        return '';
+      }
+
+      return this.hasCombinedList
+        ? getPolicyType(this.selectedPolicy.type, 'value', false)
+        : // eslint-disable-next-line no-underscore-dangle
+          getPolicyType(this.selectedPolicy.__typename);
     },
     hasExistingPolicies() {
       return !(
@@ -220,7 +249,8 @@ export default {
         },
         {
           key: 'actions',
-          label: '',
+          label: __('Actions'),
+          thClass: 'gl-sr-only',
           tdAttr: { 'data-testid': 'policy-action-cell' },
         },
       ];
@@ -240,9 +270,7 @@ export default {
         {
           text: __('Delete'),
           action: () => this.handleDelete(policy),
-          extraAttrs: {
-            class: '!gl-text-danger',
-          },
+          variant: 'danger',
         },
       ];
     },
@@ -266,16 +294,18 @@ export default {
       if (this.alert) this.alert.dismiss();
       this.isProcessingAction = true;
 
+      const policyType = this.hasCombinedList
+        ? getPolicyType(policy.type, 'urlParameter', false)
+        : // eslint-disable-next-line no-underscore-dangle
+          getPolicyType(policy.__typename, 'urlParameter');
+
       try {
         await goToPolicyMR({
           action,
           assignedPolicyProject: this.assignedPolicyProject,
           name: policy.name,
           namespacePath: this.namespacePath,
-          yamlEditorValue: policy.yaml.concat(
-            // eslint-disable-next-line no-underscore-dangle
-            `type: ${getPolicyType(policy.__typename, 'urlParameter')}`,
-          ),
+          yamlEditorValue: policy.yaml.concat(`type: ${policyType}`),
         });
       } catch (e) {
         this.alert = createAlert({ message: e.message });
@@ -293,7 +323,12 @@ export default {
       return (
         (Boolean(BREAKING_CHANGES_POPOVER_CONTENTS[policyType]) &&
           deprecatedProperties?.length > 0) ||
-        this.exceedsActionLimit(policyType, yaml)
+        this.exceedsActionLimit(policyType, yaml) ||
+        exceedsScheduleRulesLimit({
+          policyType,
+          yaml,
+          maxScanExecutionPolicySchedules: this.maxScanExecutionPolicySchedules,
+        })
       );
     },
     policyListUrlArgs(source) {
@@ -333,7 +368,7 @@ export default {
       }
     },
     convertFilterValue(defaultValue, value) {
-      return value === defaultValue ? undefined : value.toLowerCase();
+      return value === defaultValue ? undefined : value;
     },
     setTypeFilter(type) {
       this.deselectPolicy();
@@ -358,14 +393,11 @@ export default {
       this.$emit('update-policy-source', source);
     },
     exceedsActionLimit(policyType, yaml) {
-      return (
-        this.hasExceedLimitActions &&
-        exceedsActionLimit({
-          policyType,
-          yaml,
-          maxScanExecutionPolicyActions: this.maxScanExecutionPolicyActions,
-        })
-      );
+      return exceedsActionLimit({
+        policyType,
+        yaml,
+        maxScanExecutionPolicyActions: this.maxScanExecutionPolicyActions,
+      });
     },
     violationList(policyType, deprecatedProperties, yaml) {
       return buildPolicyViolationList({
@@ -373,7 +405,18 @@ export default {
         deprecatedProperties,
         yaml,
         maxScanExecutionPolicyActions: this.maxScanExecutionPolicyActions,
+        maxScanExecutionPolicySchedules: this.maxScanExecutionPolicySchedules,
       });
+    },
+    handlePageChange(eventName) {
+      this.deselectPolicy();
+      this.$emit(eventName);
+    },
+    handleNextPage() {
+      this.handlePageChange('next-page');
+    },
+    handlePrevPage() {
+      this.handlePageChange('prev-page');
     },
   },
   dateTimeFormat: DATE_ONLY_FORMAT,
@@ -442,23 +485,31 @@ export default {
         </div>
       </template>
 
-      <template #cell(source)="{ value: source }">
-        <span
-          v-if="isPolicyInherited(source) && policyHasNamespace(source)"
-          class="gl-whitespace-nowrap"
-        >
-          <gl-sprintf :message="$options.i18n.inheritedLabel">
-            <template #namespace>
-              <gl-link :href="getSecurityPolicyListUrl(policyListUrlArgs(source))" target="_blank">
-                {{ getPolicyText(source) }}
-              </gl-link>
-            </template>
-          </gl-sprintf>
-        </span>
-        <span v-else-if="isPolicyInherited(source) && !policyHasNamespace(source)">{{
-          $options.i18n.inheritedShortLabel
-        }}</span>
-        <span v-else class="gl-whitespace-nowrap">{{ typeLabel }}</span>
+      <template #cell(source)="{ item: { csp, source } }">
+        <div>
+          <span
+            v-if="isPolicyInherited(source) && policyHasNamespace(source)"
+            class="gl-whitespace-nowrap"
+          >
+            <gl-sprintf :message="$options.i18n.inheritedLabel">
+              <template #namespace>
+                <gl-link
+                  :href="getSecurityPolicyListUrl(policyListUrlArgs(source))"
+                  target="_blank"
+                >
+                  {{ getPolicyText(source) }}
+                </gl-link>
+              </template>
+            </gl-sprintf>
+          </span>
+          <span v-else-if="isPolicyInherited(source) && !policyHasNamespace(source)">{{
+            $options.i18n.inheritedShortLabel
+          }}</span>
+          <span v-else class="gl-whitespace-nowrap">{{ typeLabel }}</span>
+        </div>
+        <gl-badge v-if="csp" class="gl-inline-block">
+          {{ s__('SecurityOrchestration|instance policy') }}
+        </gl-badge>
       </template>
 
       <template #cell(scope)="{ item: { policyScope } }">
@@ -517,6 +568,17 @@ export default {
         />
       </template>
     </gl-table>
+
+    <gl-keyset-pagination
+      v-if="showPagination"
+      class="gl-mt-3 gl-text-center"
+      :has-previous-page="hasPreviousPage"
+      :has-next-page="hasNextPage"
+      :start-cursor="startCursor"
+      :end-cursor="endCursor"
+      @prev="handlePrevPage"
+      @next="handleNextPage"
+    />
 
     <overload-warning-modal
       :visible="showPerformanceWarningModal"

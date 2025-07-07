@@ -18,6 +18,8 @@ import { addInteractionClass } from '~/code_navigation/utils';
  * If content is hidden entirely, native find text (⌘ + F) won't work.
  */
 export default {
+  // eslint-disable-next-line @gitlab/require-i18n-strings
+  name: 'Chunk',
   components: {
     GlIntersectionObserver,
   },
@@ -28,11 +30,6 @@ export default {
     isHighlighted: {
       type: Boolean,
       required: true,
-    },
-    chunkIndex: {
-      type: Number,
-      required: false,
-      default: 0,
     },
     rawContent: {
       type: String,

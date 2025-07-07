@@ -56,6 +56,11 @@ module Types
       null: true,
       description: 'Severity of the vulnerability finding.'
 
+    field :severity_overrides,
+      ::Types::Vulnerabilities::SeverityOverrideType.connection_type,
+      resolver: Resolvers::SecurityReport::SeverityOverridesResolver,
+      null: true, description: "List of severity changes for the vulnerability finding."
+
     field :false_positive,
       type: GraphQL::Types::Boolean,
       null: true,
@@ -84,13 +89,6 @@ module Types
       type: [VulnerabilityIdentifierType],
       null: false,
       description: 'Identifiers of the vulnerability finding.'
-
-    field :project_fingerprint,
-      type: GraphQL::Types::String,
-      null: true,
-      method: :uuid,
-      description: 'Same as uuid. It is strongly suggested to use the uuid field instead.',
-      deprecated: { milestone: '16.1', reason: 'Use uuid instead' }
 
     field :uuid,
       type: GraphQL::Types::String,
@@ -236,10 +234,6 @@ module Types
 
     def solution_html_resolver
       ::MarkupHelper.markdown(object.solution, context.to_h.dup)
-    end
-
-    def severity
-      object.vulnerability&.severity || object.severity
     end
 
     private

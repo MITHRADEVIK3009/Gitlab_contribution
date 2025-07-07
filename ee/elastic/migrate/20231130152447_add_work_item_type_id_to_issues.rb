@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 class AddWorkItemTypeIdToIssues < Elastic::Migration
-  include Elastic::MigrationUpdateMappingsHelper
+  include ::Search::Elastic::MigrationUpdateMappingsHelper
 
   private
 
@@ -18,4 +18,4 @@ class AddWorkItemTypeIdToIssues < Elastic::Migration
   end
 end
 
-AddWorkItemTypeIdToIssues.prepend ::Elastic::MigrationObsolete
+AddWorkItemTypeIdToIssues.prepend ::Search::Elastic::MigrationObsolete

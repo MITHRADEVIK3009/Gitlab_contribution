@@ -391,6 +391,11 @@ RSpec.describe API::Search, :clean_gitlab_redis_rate_limiting, factory_default: 
   describe 'GET /search' do
     let(:endpoint) { '/search' }
 
+    before do
+      stub_application_setting(global_search_block_anonymous_searches_enabled: true)
+      stub_ee_application_setting(global_search_limited_indexing_enabled: true)
+    end
+
     context 'with correct params' do
       context 'when elasticsearch is disabled' do
         it_behaves_like 'elasticsearch disabled'
@@ -498,6 +503,8 @@ RSpec.describe API::Search, :clean_gitlab_redis_rate_limiting, factory_default: 
       context 'when elasticsearch is enabled', :elastic_delete_by_query do
         before do
           stub_ee_application_setting(elasticsearch_search: true, elasticsearch_indexing: true)
+          stub_application_setting(global_search_block_anonymous_searches_enabled: true)
+          stub_ee_application_setting(global_search_limited_indexing_enabled: true)
         end
 
         context 'when elasticsearch_limit_indexing is on' do
@@ -533,20 +540,9 @@ RSpec.describe API::Search, :clean_gitlab_redis_rate_limiting, factory_default: 
           zoekt_ensure_project_indexed!(project)
         end
 
-        context 'when all the replicas are in ready state' do
+        it_behaves_like 'response is correct', schema: 'public_api/v4/blobs', size: 9 do
           before do
-            group.zoekt_enabled_namespace.replicas.update_all(state: :ready)
-          end
-
-          it 'sets group search information for logging' do
-            expect(Gitlab::Instrumentation::GlobalSearchApi).to receive(:set_information).with(
-              type: 'zoekt',
-              level: 'group',
-              scope: 'blobs',
-              search_duration_s: a_kind_of(Numeric)
-            )
-
-            get api(endpoint, user), params: { scope: 'blobs', search: 'folder' }
+            get api(endpoint, user), params: { scope: 'blobs', search: 'Issue' }
           end
         end
 
@@ -554,11 +550,11 @@ RSpec.describe API::Search, :clean_gitlab_redis_rate_limiting, factory_default: 
           before do
             project.repository.index_commits_and_blobs
             ensure_elasticsearch_index!
+            stub_feature_flags(zoekt_search_api: false)
           end
 
           it_behaves_like 'response is correct', schema: 'public_api/v4/blobs', size: 3 do
             before do
-              stub_feature_flags(zoekt_search_api: false) # We will decide for APIs later during rolling out
               get api(endpoint, user), params: { scope: 'blobs', search: 'Issue' }
             end
           end

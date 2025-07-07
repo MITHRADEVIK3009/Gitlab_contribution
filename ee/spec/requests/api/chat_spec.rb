@@ -136,6 +136,8 @@ RSpec.describe API::Chat, :saas, feature_category: :duo_chat do
       include_examples 'an unauthorized response'
 
       context 'and access token is provided' do
+        let_it_be(:cloud_connector_keys) { create(:cloud_connector_keys) }
+
         it_behaves_like 'an endpoint authenticated with token'
       end
     end
@@ -313,6 +315,8 @@ RSpec.describe API::Chat, :saas, feature_category: :duo_chat do
           end
 
           it 'sends resource to the chat' do
+            stub_licensed_features(epics: true)
+
             expect(chat_message).to receive(:save!)
             expect(Gitlab::Llm::ChatMessage).to receive(:new).with(chat_message_params).and_return(chat_message)
             expect(Llm::Internal::CompletionService).to receive(:new).with(chat_message, options).and_return(chat)

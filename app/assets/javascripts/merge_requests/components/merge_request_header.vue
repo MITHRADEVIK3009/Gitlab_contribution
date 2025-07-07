@@ -1,5 +1,4 @@
 <script>
-import Vue from 'vue';
 // eslint-disable-next-line no-restricted-imports
 import { mapGetters } from 'vuex';
 import HiddenBadge from '~/issuable/components/hidden_badge.vue';
@@ -9,11 +8,7 @@ import { TYPE_ISSUE, TYPE_MERGE_REQUEST, WORKSPACE_PROJECT } from '~/issues/cons
 import { fetchPolicies } from '~/lib/graphql';
 import ConfidentialityBadge from '~/vue_shared/components/confidentiality_badge.vue';
 import ImportedBadge from '~/vue_shared/components/imported_badge.vue';
-
-export const badgeState = Vue.observable({
-  state: '',
-  updateStatus: null,
-});
+import { badgeState } from '~/merge_requests/badge_state';
 
 export default {
   TYPE_ISSUE,
@@ -111,15 +106,7 @@ export default {
       class="gl-mr-2 gl-self-center"
       :issuable-type="$options.TYPE_MERGE_REQUEST"
     />
-    <hidden-badge
-      v-if="hidden"
-      class="gl-mr-2 gl-self-center"
-      :issuable-type="$options.TYPE_MERGE_REQUEST"
-    />
-    <imported-badge
-      v-if="isImported"
-      class="gl-mr-2 gl-self-center"
-      :importable-type="$options.TYPE_MERGE_REQUEST"
-    />
+    <hidden-badge v-if="hidden" class="gl-mr-2 gl-self-center" />
+    <imported-badge v-if="isImported" class="gl-mr-2 gl-self-center" />
   </span>
 </template>

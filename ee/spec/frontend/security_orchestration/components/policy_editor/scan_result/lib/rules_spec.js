@@ -20,6 +20,7 @@ import {
   NEWLY_DETECTED,
   PREVIOUSLY_EXISTING,
   AGE_DAY,
+  ALLOWED,
 } from 'ee/security_orchestration/components/policy_editor/scan_result/rule/scan_filters/constants';
 import {
   ANY_OPERATOR,
@@ -302,6 +303,12 @@ describe('invalidVulnerabilityAttributes', () => {
     it('creates license rule', () => {
       expect(licenseScanBuildRule()).toEqual(
         expect.objectContaining({ [MATCH_ON_INCLUSION_LICENSE]: true }),
+      );
+    });
+
+    it('creates license rule with allow/deny list', () => {
+      expect(licenseScanBuildRule()).toEqual(
+        expect.objectContaining({ licenses: { [ALLOWED]: [] } }),
       );
     });
   });

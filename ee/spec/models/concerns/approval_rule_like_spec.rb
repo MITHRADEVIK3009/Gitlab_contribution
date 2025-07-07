@@ -95,21 +95,9 @@ RSpec.describe ApprovalRuleLike, feature_category: :source_code_management do
         end
 
         context 'for a team member with the custom role' do
-          context 'when security_policy_custom_roles feature flag is enabled' do
-            it 'returns true when user belongs to custom role and false otherwise' do
-              expect(rule.approvers_include_user?(team_member_with_role)).to be_truthy
-              expect(rule.approvers_include_user?(team_member_without_role)).to be_falsey
-            end
-          end
-
-          context 'when security_policy_custom_roles feature flag is disabled' do
-            before do
-              stub_feature_flags(security_policy_custom_roles: false)
-            end
-
-            it 'returns false regardless of custom role assignment' do
-              expect(rule.approvers_include_user?(team_member_with_role)).to be_falsey
-            end
+          it 'returns true when user belongs to custom role and false otherwise' do
+            expect(rule.approvers_include_user?(team_member_with_role)).to be_truthy
+            expect(rule.approvers_include_user?(team_member_without_role)).to be_falsey
           end
         end
 
@@ -124,27 +112,12 @@ RSpec.describe ApprovalRuleLike, feature_category: :source_code_management do
 
         context 'when the user relations are already loaded' do
           context 'for a team member with the custom role' do
-            context 'when security_policy_custom_roles feature flag is enabled' do
-              it 'returns true when user belongs to custom role and false otherwise' do
-                rule.users.to_a
-                rule.group_members.to_a
+            it 'returns true when user belongs to custom role and false otherwise' do
+              rule.users.to_a
+              rule.group_members.to_a
 
-                expect(rule.approvers_include_user?(team_member_with_role)).to be_truthy
-                expect(rule.approvers_include_user?(team_member_without_role)).to be_falsey
-              end
-            end
-
-            context 'when security_policy_custom_roles feature flag is disabled' do
-              before do
-                stub_feature_flags(security_policy_custom_roles: false)
-              end
-
-              it 'returns false regardless of custom role assignment' do
-                rule.users.to_a
-                rule.group_members.to_a
-
-                expect(rule.approvers_include_user?(team_member_with_role)).to be_falsey
-              end
+              expect(rule.approvers_include_user?(team_member_with_role)).to be_truthy
+              expect(rule.approvers_include_user?(team_member_without_role)).to be_falsey
             end
           end
 
@@ -240,22 +213,8 @@ RSpec.describe ApprovalRuleLike, feature_category: :source_code_management do
       context 'when report_type is license_scanning' do
         let(:subject_traits) { %i[license_scanning] }
 
-        context 'when scan_result_policy_read is defined' do
-          let_it_be(:scan_result_policy_read) { create(:scan_result_policy_read) }
-
-          before do
-            subject.update!(scan_result_policy_read: scan_result_policy_read)
-          end
-
-          it 'returns true' do
-            expect(subject.from_scan_result_policy?).to eq(true)
-          end
-        end
-
-        context 'when scan_result_policy_read is not defined' do
-          it 'returns false' do
-            expect(subject.from_scan_result_policy?).to eq(false)
-          end
+        it 'returns true' do
+          expect(subject.from_scan_result_policy?).to eq(true)
         end
       end
 
@@ -394,6 +353,25 @@ RSpec.describe ApprovalRuleLike, feature_category: :source_code_management do
             subject.report_type = :code_coverage
             subject.name = 'Coverage-Check'
 
+            expect(subject).to be_valid
+          end
+        end
+      end
+
+      context 'name attribute' do
+        it { is_expected.to validate_length_of(:name).is_at_most(described_class::NAME_LENGTH_LIMIT) }
+
+        context 'when name is above the length limit' do
+          it 'does not cause a validation error when the name is not changed' do
+            # Modify the name in the database directly to bypass validations
+            subject.class.where(id: subject.id).update_all(
+              name: 'x' * (described_class::NAME_LENGTH_LIMIT + 10)
+            )
+
+            subject.reload
+            expect(subject.name.length).to be > described_class::NAME_LENGTH_LIMIT
+
+            subject.update!(approvals_required: described_class::APPROVALS_REQUIRED_MAX)
             expect(subject).to be_valid
           end
         end

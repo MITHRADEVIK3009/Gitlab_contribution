@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Admin::ApplicationSettingsController do
+RSpec.describe Admin::ApplicationSettingsController, feature_category: :shared do
   include StubENV
 
   let(:admin) { create(:admin) }
@@ -147,6 +147,16 @@ RSpec.describe Admin::ApplicationSettingsController do
       it_behaves_like 'settings for licensed features'
     end
 
+    context 'for virtual registries' do
+      let(:license_feature) { :packages_virtual_registry }
+
+      context 'when updating the API rate limit' do
+        let(:settings) { { virtual_registries_endpoints_api_limit: 500 } }
+
+        it_behaves_like 'settings for licensed features'
+      end
+    end
+
     context 'for sign-up restrictions' do
       context 'with seat control' do
         context 'and member promotion management' do
@@ -232,6 +242,13 @@ RSpec.describe Admin::ApplicationSettingsController do
       it_behaves_like 'settings for licensed features'
     end
 
+    context 'when updating disable_invite_members settings' do
+      let(:settings) { { disable_invite_members: true } }
+      let(:license_feature) { :disable_invite_members }
+
+      it_behaves_like 'settings for licensed features'
+    end
+
     context 'when updating `git_two_factor_session_expiry` setting' do
       before do
         stub_feature_flags(two_factor_for_cli: true)
@@ -255,13 +272,6 @@ RSpec.describe Admin::ApplicationSettingsController do
 
       it_behaves_like 'settings for licensed features'
       it_behaves_like 'settings for registration features'
-    end
-
-    context 'with deletion adjourned period' do
-      let(:settings) { { deletion_adjourned_period: 6 } }
-      let(:license_feature) { :adjourned_deletion_for_projects_and_groups }
-
-      it_behaves_like 'settings for licensed features'
     end
 
     context 'with additional email footer' do
@@ -392,7 +402,7 @@ RSpec.describe Admin::ApplicationSettingsController do
 
       it_behaves_like 'renders correct panels' do
         before do
-          stub_ee_application_setting(check_namespace_plan: true)
+          stub_saas_features(gitlab_com_subscriptions: true)
         end
 
         let(:action) { 'namespace_storage' }
@@ -460,16 +470,14 @@ RSpec.describe Admin::ApplicationSettingsController do
 
     context 'when setting disabled_direct_code_suggestions' do
       it 'does not update settings when duo pro is not available' do
-        allow(CloudConnector::AvailableServices)
-          .to receive_message_chain(:find_by_name, :purchased?).and_return(false)
-
         expect { put :update, params: { application_setting: { disabled_direct_code_suggestions: true } } }
           .not_to change { ApplicationSetting.current.reload.disabled_direct_code_suggestions }
       end
 
       it 'updates settings when duo pro is available' do
-        allow(CloudConnector::AvailableServices)
-          .to receive_message_chain(:find_by_name, :purchased?).and_return(true)
+        allow(GitlabSubscriptions::AddOnPurchase)
+          .to receive(:exists_for_unit_primitive?)
+          .and_return(true)
 
         put :update, params: { application_setting: { disabled_direct_code_suggestions: true } }
 
@@ -488,6 +496,7 @@ RSpec.describe Admin::ApplicationSettingsController do
       let_it_be(:helper) { ::Gitlab::Elastic::Helper.default }
 
       before do
+        allow(helper).to receive(:ping?).and_return(true)
         allow(::Gitlab::Elastic::Helper).to receive(:default).and_return(helper)
       end
 
@@ -496,6 +505,13 @@ RSpec.describe Admin::ApplicationSettingsController do
 
         get :search
         expect(assigns[:search_error_if_version_incompatible]).to be_falsey
+      end
+
+      it 'does not set search_error_if_version_incompatible when ES is not reachable' do
+        allow(helper).to receive(:ping?).and_return(false)
+
+        get :search
+        expect(assigns[:search_error_if_version_incompatible]).to be_nil
       end
 
       it 'alerts when version is incompatible' do
@@ -511,7 +527,7 @@ RSpec.describe Admin::ApplicationSettingsController do
 
       before do
         allow(::Gitlab::Elastic::Helper).to receive(:default).and_return(helper)
-        allow(helper).to receive(:index_exists?).and_return true
+        allow(helper).to receive_messages(index_exists?: true, ping?: true)
       end
 
       it 'warns when NOT using index aliases' do
@@ -524,6 +540,13 @@ RSpec.describe Admin::ApplicationSettingsController do
         allow(helper).to receive(:alias_missing?).and_return false
         get :search
         expect(assigns[:elasticsearch_warn_if_not_using_aliases]).to be_falsy
+      end
+
+      it 'does NOT blow up if ping? returns false' do
+        allow(helper).to receive(:ping?).and_return(false)
+        get :search
+        expect(assigns[:elasticsearch_warn_if_not_using_aliases]).to be_falsy
+        expect(response).to have_gitlab_http_status(:ok)
       end
 
       it 'does NOT blow up if elasticsearch is unreachable' do
@@ -544,6 +567,7 @@ RSpec.describe Admin::ApplicationSettingsController do
       let_it_be(:helper) { ::Gitlab::Elastic::Helper.default }
 
       before do
+        allow(helper).to receive(:ping?).and_return(true)
         allow(::Gitlab::Elastic::Helper).to receive(:default).and_return(helper)
       end
 
@@ -772,14 +796,14 @@ RSpec.describe Admin::ApplicationSettingsController do
       sign_in(admin)
     end
 
-    it 'returns not found when namespace plans are not checked' do
+    it 'returns not found when gitlab_com_subscriptions are not available' do
       get :namespace_storage
 
       expect(response).to have_gitlab_http_status(:not_found)
     end
 
-    it 'returns ok when namespace plans are checked' do
-      stub_ee_application_setting(check_namespace_plan: true)
+    it 'returns ok when gitlab_com_subscriptions are available' do
+      stub_saas_features(gitlab_com_subscriptions: true)
 
       get :namespace_storage
 

@@ -2,7 +2,7 @@
 stage: Create
 group: Editor Extensions
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
-description: "Connect and use GitLab Duo in JetBrains IDEs."
+description: Connect and use GitLab Duo in JetBrains IDEs.
 title: Install and set up the GitLab plugin for JetBrains IDEs
 ---
 
@@ -11,7 +11,7 @@ and install it.
 
 Prerequisites:
 
-- JetBrains IDEs: **2023.2.X** and later.
+- JetBrains IDEs: 2023.2.X and later.
 - GitLab version 16.8 or later.
 
 If you use an older version of a JetBrains IDE, download a version of the plugin compatible with your IDE:

@@ -1,13 +1,16 @@
 ---
-stage: Foundations
-group: Import and Integrate
+stage: Create
+group: Import
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 title: Discord Notifications
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 The Discord Notifications integration sends event notifications from GitLab to the channel for which the webhook was created.
 
@@ -27,7 +30,16 @@ and configure it in GitLab.
 
 ## Configure created webhook in GitLab
 
-> - Event webhook overrides [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/125621) in GitLab 16.3.
+{{< history >}}
+
+- Event webhook overrides [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/125621) in GitLab 16.3.
+- Webhook URL validation introduced in GitLab 18.0.
+
+{{< /history >}}
+
+Prerequisites:
+
+- You must use a Discord URL (`https://discord.com/api/webhooks/webhook-snowflake/webhook-token`).
 
 With the webhook URL created in the Discord channel, you can set up the Discord Notifications integration in GitLab.
 

@@ -19,10 +19,6 @@ module ProductAnalyticsHelpers
     true
   end
 
-  def vsd_dashboard_editor_enabled?
-    value_streams_dashboard_available? && Feature.enabled?(:vsd_visualizations_in_analytics_dashboard_editor, self)
-  end
-
   def product_analytics_stored_events_limit
     return unless product_analytics_billing_enabled?
 
@@ -52,8 +48,23 @@ module ProductAnalyticsHelpers
     Ability.allowed?(user, :read_enterprise_ai_analytics, self)
   end
 
+  def dora_metrics_dashboard_enabled?(user)
+    Feature.enabled?(:dora_metrics_dashboard, self) &&
+      Ability.allowed?(user, :read_dora4_analytics, self)
+  end
+
+  def contributions_dashboard_available?
+    is_a?(Group) && Feature.enabled?(:contributions_analytics_dashboard, self)
+  end
+
+  def merge_request_analytics_enabled?(user)
+    is_a?(Project) &&
+      Ability.allowed?(user, :read_project_merge_request_analytics, self) &&
+      Feature.enabled?(:consolidate_mr_analytics_in_shared_dashboards, self)
+  end
+
   def product_analytics_dashboards(user)
-    ::ProductAnalytics::Dashboard.for(container: self, user: user)
+    ::Analytics::Dashboard.for(container: self, user: user)
   end
 
   def product_analytics_funnels

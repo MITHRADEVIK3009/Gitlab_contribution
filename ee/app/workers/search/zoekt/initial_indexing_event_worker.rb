@@ -22,7 +22,11 @@ module Search
         namespace = find_namespace(index.namespace_id)
         return if namespace.nil?
 
-        index.initializing! if create_repositories(namespace: namespace, index: index)
+        if create_repositories(namespace: namespace, index: index)
+          index.initializing!
+        else
+          reemit_event(index_id: index.id)
+        end
       end
 
       private
@@ -36,15 +40,16 @@ module Search
       end
 
       def create_repositories(namespace:, index:)
-        if index.metadata['project_namespace_id_from'].present?
-          return create_repositories_for_project_range(namespace: namespace, index: index)
+        range_ids = index.project_namespace_id_exhaustive_range
+
+        if range_ids
+          return create_repositories_for_project_range(namespace: namespace, index: index, range_ids: range_ids)
         end
 
         create_repositories_with_scope(namespace: namespace, index: index)
       end
 
-      def create_repositories_for_project_range(namespace:, index:)
-        range_ids = determine_project_namespaces_id_range(index)
+      def create_repositories_for_project_range(namespace:, index:, range_ids:)
         create_repositories_with_scope(namespace: namespace, index: index) { |scope| scope.id_in(range_ids) }
       end
 
@@ -57,7 +62,7 @@ module Search
         project_namespaces.each_batch(of: BATCH_SIZE) do |project_namespaces_batch|
           scope = ::Project.by_project_namespace(project_namespaces_batch.select(:id))
 
-          project_ids = scope.without_zoekt_repositories.pluck_primary_key
+          project_ids = scope.without_zoekt_repositories_for_index(index.id).pluck_primary_key
           next if project_ids.empty?
 
           result = insert_repositories(index: index, project_ids: project_ids)
@@ -72,17 +77,17 @@ module Search
         fully_inserted
       end
 
-      def determine_project_namespaces_id_range(index)
-        return (index.metadata['project_namespace_id_from']..) if index.metadata['project_namespace_id_to'].blank?
-
-        index.metadata['project_namespace_id_from']..index.metadata['project_namespace_id_to']
-      end
-
       def insert_repositories(index:, project_ids:)
         data = project_ids.map do |p_id|
           { zoekt_index_id: index.id, project_id: p_id, project_identifier: p_id }
         end
         Repository.insert_all(data)
+      end
+
+      def reemit_event(index_id:)
+        Gitlab::EventStore.publish(
+          Search::Zoekt::InitialIndexingEvent.new(data: { index_id: index_id })
+        )
       end
     end
   end

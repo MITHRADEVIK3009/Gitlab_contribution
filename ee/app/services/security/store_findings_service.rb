@@ -61,11 +61,11 @@ module Security
     def finding_data(report_finding)
       {
         scan_id: security_scan.id,
+        project_id: project.id,
         partition_number: security_scan.findings_partition_number,
         severity: report_finding.severity,
         uuid: report_finding.uuid,
         overridden_uuid: report_finding.overridden_uuid,
-        project_fingerprint: report_finding.project_fingerprint,
         scanner_id: scanner.id,
         deduplicated: deduplicated?(report_finding),
         finding_data: finding_data_for(report_finding)

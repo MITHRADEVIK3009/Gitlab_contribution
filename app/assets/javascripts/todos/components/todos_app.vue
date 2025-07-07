@@ -14,7 +14,6 @@ import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { createAlert } from '~/alert';
 import { s__ } from '~/locale';
 import Tracking from '~/tracking';
-import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import {
   DEFAULT_PAGE_SIZE,
   INSTRUMENT_TAB_LABELS,
@@ -28,7 +27,6 @@ import getPendingTodosCount from './queries/get_pending_todos_count.query.graphq
 import TodoItem from './todo_item.vue';
 import TodosEmptyState from './todos_empty_state.vue';
 import TodosFilterBar, { SORT_OPTIONS } from './todos_filter_bar.vue';
-import TodosMarkAllDoneButton from './todos_mark_all_done_button.vue';
 import TodosBulkBar from './todos_bulk_bar.vue';
 import TodosPagination from './todos_pagination.vue';
 
@@ -44,18 +42,18 @@ export default {
     TodosEmptyState,
     TodosFilterBar,
     TodoItem,
-    TodosMarkAllDoneButton,
     TodosBulkBar,
     TodosPagination,
   },
   directives: {
     GlTooltip: GlTooltipDirective,
   },
-  mixins: [Tracking.mixin(), glFeatureFlagMixin()],
+  mixins: [Tracking.mixin()],
   provide() {
     return {
       currentTab: computed(() => this.currentTab),
       currentTime: computed(() => this.currentTime),
+      currentUserId: computed(() => this.currentUserId),
     };
   },
   data() {
@@ -141,25 +139,19 @@ export default {
       const { sort: _, ...filters } = this.queryFilterValues;
       return Object.values(filters).some((value) => value.length > 0);
     },
-    isOnDoneTab() {
-      return this.currentTab === TABS_INDICES.done;
-    },
     isOnSnoozedTab() {
       return this.currentTab === TABS_INDICES.snoozed;
     },
     isOnAllTab() {
       return this.currentTab === TABS_INDICES.all;
     },
-    showEmptyState() {
-      return !this.isLoading && this.todos.length === 0;
+    isOnFirstPage() {
+      return !this.pageInfo.hasPreviousPage;
     },
-    showMarkAllAsDone() {
-      if (this.glFeatures.todosBulkActions) return false;
-
-      return this.currentTab === TABS_INDICES.pending && !this.showEmptyState;
+    showEmptyState() {
+      return this.isOnFirstPage && !this.isLoading && this.todos.length === 0;
     },
     showSelectAll() {
-      if (!this.glFeatures.todosBulkActions) return false;
       if (this.isOnAllTab) return false;
 
       return !(this.showEmptyState || this.isLoadingWithSpinner);
@@ -175,6 +167,28 @@ export default {
     selectedIds(ids) {
       if (!ids.length) this.selectAllChecked = false;
       else if (ids.length === this.todos.length) this.selectAllChecked = true;
+    },
+    todos(todos) {
+      const pageSize = this.cursor.first || this.cursor.last;
+      // If we are on the last page, and have 0 todos, we want to load the previous page
+      if (!this.isOnFirstPage && todos.length === 0) {
+        this.updateCursor({
+          last: pageSize,
+          after: null,
+          first: null,
+          before: null,
+        });
+      }
+      // If we are on the first page, have less than a page full of todos, but more todos available,
+      // we load the full first page
+      else if (this.isOnFirstPage && todos.length < pageSize && this.pageInfo.hasNextPage) {
+        this.updateCursor({
+          last: null,
+          after: null,
+          first: pageSize,
+          before: null,
+        });
+      }
     },
   },
   created() {
@@ -208,6 +222,14 @@ export default {
     updateCursor(cursor) {
       this.cursor = cursor;
     },
+    resetPagination() {
+      this.cursor = {
+        first: this.cursor.first || this.cursor.last,
+        after: null,
+        last: null,
+        before: null,
+      };
+    },
     tabChanged(tabIndex) {
       if (tabIndex === this.currentTab) {
         return;
@@ -220,13 +242,8 @@ export default {
       });
       this.currentTab = tabIndex;
 
-      // Use the previous page size, but fetch the first N of the new tab
-      this.cursor = {
-        first: this.cursor.first || this.cursor.last,
-        after: null,
-        last: null,
-        before: null,
-      };
+      this.resetPagination();
+
       this.syncActiveTabToUrl();
     },
     syncActiveTabToUrl() {
@@ -246,6 +263,7 @@ export default {
     },
     handleFiltersChanged(data) {
       this.alert?.dismiss();
+      this.resetPagination();
       this.queryFilterValues = { ...data };
     },
     handleVisibilityChanged() {
@@ -346,20 +364,9 @@ export default {
             <span>{{ s__('Todos|Done') }}</span>
           </template>
         </gl-tab>
-        <gl-tab>
-          <template #title>
-            <span>{{ s__('Todos|All') }}</span>
-          </template>
-        </gl-tab>
       </gl-tabs>
 
       <div class="gl-my-3 gl-mr-5 gl-flex gl-flex-grow gl-items-center gl-justify-end gl-gap-3">
-        <todos-mark-all-done-button
-          v-show="showMarkAllAsDone"
-          :filters="queryFilterValues"
-          @change="updateAllQueries"
-        />
-
         <gl-button
           id="todo-refresh-btn"
           v-gl-tooltip.hover
@@ -377,7 +384,12 @@ export default {
 
     <div>
       <div class="gl-flex gl-flex-col">
-        <div v-if="showSelectAll" class="gl-flex gl-items-baseline gl-gap-2 gl-px-5 gl-py-3">
+        <div
+          v-show="showSelectAll"
+          data-testid="todos-bulk-bar-container"
+          class="todos-bulk-bar gl-border-b gl-z-2 gl-flex gl-items-baseline gl-gap-2 gl-bg-default gl-px-5 gl-py-3"
+          :class="{ 'is-sticky': selectedIds.length }"
+        >
           <gl-form-checkbox
             v-model="selectAllChecked"
             data-testid="todos-select-all"
@@ -414,7 +426,7 @@ export default {
               v-for="todo in todos"
               :key="todo.id"
               :todo="todo"
-              :current-user-id="currentUserId"
+              selectable
               :selected="selectedIds.includes(todo.id)"
               @change="handleItemChanged"
               @select-change="handleSelectionChanged"

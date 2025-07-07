@@ -3,23 +3,29 @@ stage: Deploy
 group: Environments
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 title: Auto DevOps
+description: Automated DevOps, language detection, deployment, and customization.
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
 
-GitLab Auto DevOps is a collection of pre-configured features and integrations
-that work together to support your software delivery process.
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
 
-Auto DevOps detects your programming language and uses [CI/CD templates](https://gitlab.com/gitlab-org/gitlab/-/tree/master/lib/gitlab/ci/templates)
-to create and run default pipelines to build and test your application. Then, you can [configure deployments](requirements.md) to deploy your apps to staging
-and production, and set up [review apps](stages.md#auto-review-apps)
-to preview your changes per branch.
+{{< /details >}}
 
-You can use default settings to quickly ship your apps, and iterate and [customize](customize.md) later.
+Auto DevOps turns your code into production-ready applications without the usual configuration overhead.
+The entire DevOps lifecycle is pre-configured using industry best practices. Start with the defaults
+to ship quickly, then customize when you need more control. No complex configuration files or deep
+DevOps expertise is required.
 
-You can also [manage Auto DevOps with APIs](customize.md#extend-auto-devops-with-the-api).
+With Auto DevOps you get:
+
+- CI/CD pipelines that automatically detect your language and framework
+- Built-in security scanning to find vulnerabilities before they reach production
+- Code quality and performance testing on every commit
+- Ready-to-use review apps for previewing changes in a live environment
+- Quick deployments to Kubernetes clusters
+- Progressive deployment strategies that reduce risk and downtime
 
 <i class="fa fa-youtube-play youtube" aria-hidden="true"></i>
 For an introduction to Auto DevOps, watch [Auto DevOps](https://youtu.be/0Tc0YYBxqi4).
@@ -74,7 +80,7 @@ If you want to build, test, and deploy your app:
 Auto DevOps runs pipelines automatically only if a [`Dockerfile` or matching buildpack](stages.md#auto-build) exists.
 
 You can enable or disable Auto DevOps for a project or an entire group. Instance administrators
-can also [set Auto DevOps as the default](../../administration/settings/continuous_integration.md#auto-devops)
+can also [set Auto DevOps as the default](../../administration/settings/continuous_integration.md#configure-auto-devops-for-all-projects)
 for all projects in an instance.
 
 Before enabling Auto DevOps, consider [preparing it for deployment](requirements.md).
@@ -85,7 +91,7 @@ If you don't, Auto DevOps can build and test your app, but cannot deploy it.
 To use Auto DevOps for individual projects, you can enable it in a
 project-by-project basis. If you intend to use it for more projects,
 you can enable it for a [group](#per-group) or an
-[instance](../../administration/settings/continuous_integration.md#auto-devops).
+[instance](../../administration/settings/continuous_integration.md#configure-auto-devops-for-all-projects).
 This can save you the time of enabling it in each project.
 
 Prerequisites:
@@ -167,7 +173,7 @@ match your new GitLab version:
 
 There is no guarantee that you can use a private container registry with Auto DevOps.
 
-Instead, use the [GitLab container registry](../../user/packages/container_registry/index.md) with Auto DevOps to
+Instead, use the [GitLab container registry](../../user/packages/container_registry/_index.md) with Auto DevOps to
 simplify configuration and prevent any unforeseen issues.
 
 ## Install applications behind a proxy

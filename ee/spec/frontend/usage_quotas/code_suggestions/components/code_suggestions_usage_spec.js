@@ -2,7 +2,6 @@ import Vue from 'vue';
 import VueApollo from 'vue-apollo';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
-import { sprintf } from '~/locale';
 import addOnPurchasesQuery from 'ee/usage_quotas/add_on/graphql/get_add_on_purchases.query.graphql';
 import getCurrentLicense from 'ee/admin/subscriptions/show/graphql/queries/get_current_license.query.graphql';
 import CodeSuggestionsIntro from 'ee/usage_quotas/code_suggestions/components/code_suggestions_intro.vue';
@@ -13,12 +12,10 @@ import SelfManagedAddOnEligibleUserList from 'ee/usage_quotas/code_suggestions/c
 import CodeSuggestionsUsage from 'ee/usage_quotas/code_suggestions/components/code_suggestions_usage.vue';
 import { useFakeDate } from 'helpers/fake_date';
 import CodeSuggestionsUsageLoader from 'ee/usage_quotas/code_suggestions/components/code_suggestions_usage_loader.vue';
+import DuoAmazonQInfoCard from 'ee/ai/settings/components/duo_amazon_q_info_card.vue';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
-import {
-  CODE_SUGGESTIONS_TITLE,
-  DUO_ENTERPRISE_TITLE,
-} from 'ee/usage_quotas/code_suggestions/constants';
+import { DUO_PRO, DUO_ENTERPRISE } from 'ee/constants/duo';
 import {
   ADD_ON_ERROR_DICTIONARY,
   ADD_ON_PURCHASE_FETCH_ERROR_CODE,
@@ -30,11 +27,13 @@ import {
 } from 'ee/admin/subscriptions/show/constants';
 
 import {
-  noAssignedDuoProAddonData,
-  noAssignedDuoEnterpriseAddonData,
-  noAssignedDuoAddonsData,
-  noPurchasedAddonData,
-  purchasedAddonFuzzyData,
+  noAssignedDuoCoreAddOnData,
+  noAssignedDuoProAddOnData,
+  noAssignedDuoEnterpriseAddOnData,
+  noAssignedDuoAmazonQAddOnData,
+  noAssignedDuoAddOnsData,
+  noPurchasedAddOnData,
+  purchasedAddOnFuzzyData,
   currentLicenseData,
 } from '../mock_data';
 
@@ -50,20 +49,24 @@ describe('GitLab Duo Usage', () => {
 
   const error = new Error('Something went wrong');
 
-  const noAssignedAddonDataHandler = jest.fn().mockResolvedValue(noAssignedDuoProAddonData);
-  const noAssignedEnterpriseAddonDataHandler = jest
+  const noAssignedDuoCoreAddOnDataHandler = jest.fn().mockResolvedValue(noAssignedDuoCoreAddOnData);
+  const noAssignedDuoProAddOnDataHandler = jest.fn().mockResolvedValue(noAssignedDuoProAddOnData);
+  const noAssignedDuoEnterpriseAddOnDataHandler = jest
     .fn()
-    .mockResolvedValue(noAssignedDuoEnterpriseAddonData);
-  const noAssignedDuoAddonsDataHandler = jest.fn().mockResolvedValue(noAssignedDuoAddonsData);
-  const noPurchasedAddonDataHandler = jest.fn().mockResolvedValue(noPurchasedAddonData);
-  const purchasedAddonFuzzyDataHandler = jest.fn().mockResolvedValue(purchasedAddonFuzzyData);
+    .mockResolvedValue(noAssignedDuoEnterpriseAddOnData);
+  const noAssignedDuoAmazonQAddOnDataHandler = jest
+    .fn()
+    .mockResolvedValue(noAssignedDuoAmazonQAddOnData);
+  const noAssignedDuoAddOnsDataHandler = jest.fn().mockResolvedValue(noAssignedDuoAddOnsData);
+  const noPurchasedAddOnDataHandler = jest.fn().mockResolvedValue(noPurchasedAddOnData);
+  const purchasedAddOnFuzzyDataHandler = jest.fn().mockResolvedValue(purchasedAddOnFuzzyData);
   const currentLicenseDataHandler = jest.fn().mockResolvedValue(currentLicenseData);
 
-  const purchasedAddonErrorHandler = jest.fn().mockRejectedValue(error);
+  const purchasedAddOnErrorHandler = jest.fn().mockRejectedValue(error);
   const currentLicenseErrorHandler = jest.fn().mockRejectedValue(error);
 
   const createMockApolloProvider = ({
-    addOnPurchasesHandler = noPurchasedAddonDataHandler,
+    addOnPurchasesHandler = noPurchasedAddOnDataHandler,
     currentLicenseHandler = currentLicenseDataHandler,
   }) => {
     return createMockApollo([
@@ -77,6 +80,7 @@ describe('GitLab Duo Usage', () => {
   const findCodeSuggestionsStatistics = () => wrapper.findComponent(CodeSuggestionsStatisticsCard);
   const findCodeSuggestionsSubtitle = () => wrapper.findByTestId('code-suggestions-subtitle');
   const findCodeSuggestionsTitle = () => wrapper.findByTestId('code-suggestions-title');
+  const findAmazonQInfoCard = () => wrapper.findComponent(DuoAmazonQInfoCard);
   const findSaasAddOnEligibleUserList = () => wrapper.findComponent(SaasAddOnEligibleUserList);
   const findCodeSuggestionsUsageLoader = () => wrapper.findComponent(CodeSuggestionsUsageLoader);
   const findSelfManagedAddOnEligibleUserList = () =>
@@ -133,10 +137,10 @@ describe('GitLab Duo Usage', () => {
 
   describe('when no group id prop is provided', () => {
     beforeEach(() => {
-      createComponent({ addOnPurchasesHandler: noAssignedAddonDataHandler });
+      createComponent({ addOnPurchasesHandler: noAssignedDuoProAddOnDataHandler });
     });
     it('calls addOnPurchases query with appropriate props', () => {
-      expect(noAssignedAddonDataHandler).toHaveBeenCalledWith({
+      expect(noAssignedDuoProAddOnDataHandler).toHaveBeenCalledWith({
         namespaceId: null,
       });
     });
@@ -145,12 +149,12 @@ describe('GitLab Duo Usage', () => {
   describe('when group id prop is provided', () => {
     beforeEach(() => {
       createComponent({
-        addOnPurchasesHandler: noAssignedAddonDataHandler,
+        addOnPurchasesHandler: noAssignedDuoProAddOnDataHandler,
         provideProps: { groupId: 289561 },
       });
     });
     it('calls addOnPurchases query with appropriate props', () => {
-      expect(noAssignedAddonDataHandler).toHaveBeenCalledWith({
+      expect(noAssignedDuoProAddOnDataHandler).toHaveBeenCalledWith({
         namespaceId: 'gid://gitlab/Group/289561',
       });
     });
@@ -199,7 +203,7 @@ describe('GitLab Duo Usage', () => {
       describe('when on the `Usage Quotas` page', () => {
         beforeEach(() => {
           return createComponent({
-            addOnPurchasesHandler: noAssignedAddonDataHandler,
+            addOnPurchasesHandler: noAssignedDuoProAddOnDataHandler,
             provideProps: { groupId: 289561 },
           });
         });
@@ -227,7 +231,7 @@ describe('GitLab Duo Usage', () => {
       describe('when on the standalone page', () => {
         beforeEach(() => {
           return createComponent({
-            addOnPurchasesHandler: noAssignedAddonDataHandler,
+            addOnPurchasesHandler: noAssignedDuoProAddOnDataHandler,
             provideProps: { isStandalonePage: true, groupId: 289561 },
           });
         });
@@ -238,9 +242,7 @@ describe('GitLab Duo Usage', () => {
 
         it('renders code suggestions subtitle', () => {
           expect(findCodeSuggestionsSubtitle().text()).toBe(
-            sprintf('Manage seat assignments for %{addOnName} within your group.', {
-              addOnName: CODE_SUGGESTIONS_TITLE,
-            }),
+            'Manage seat assignments for GitLab Duo Pro within your group.',
           );
         });
 
@@ -249,10 +251,28 @@ describe('GitLab Duo Usage', () => {
         });
       });
 
+      describe('with Duo Core add-on enabled', () => {
+        beforeEach(() => {
+          return createComponent({
+            addOnPurchasesHandler: noAssignedDuoCoreAddOnDataHandler,
+            provideProps: { isStandalonePage: true, groupId: 289561 },
+          });
+        });
+
+        it('hides other components', () => {
+          expect(findCodeSuggestionsIntro().exists()).toBe(false);
+          expect(findCodeSuggestionsInfo().exists()).toBe(false);
+          expect(findAmazonQInfoCard().exists()).toBe(false);
+          expect(findCodeSuggestionsStatistics().exists()).toBe(false);
+          expect(findSaasAddOnEligibleUserList().exists()).toBe(false);
+          expect(findErrorAlert().exists()).toBe(false);
+        });
+      });
+
       describe('with Duo Pro add-on enabled', () => {
         beforeEach(() => {
           return createComponent({
-            addOnPurchasesHandler: noAssignedAddonDataHandler,
+            addOnPurchasesHandler: noAssignedDuoProAddOnDataHandler,
             provideProps: { isStandalonePage: true, groupId: 289561 },
           });
         });
@@ -261,7 +281,7 @@ describe('GitLab Duo Usage', () => {
           expect(findCodeSuggestionsStatistics().props()).toEqual({
             usageValue: 0,
             totalValue: 20,
-            duoTier: 'pro',
+            activeDuoTier: DUO_PRO,
           });
         });
 
@@ -269,7 +289,7 @@ describe('GitLab Duo Usage', () => {
           expect(findCodeSuggestionsInfo().exists()).toBe(true);
           expect(findCodeSuggestionsInfo().props()).toEqual({
             groupId: 289561,
-            duoTier: 'pro',
+            activeDuoTier: DUO_PRO,
           });
         });
       });
@@ -277,7 +297,7 @@ describe('GitLab Duo Usage', () => {
       describe('with Duo Enterprise add-on enabled', () => {
         beforeEach(() => {
           return createComponent({
-            addOnPurchasesHandler: noAssignedEnterpriseAddonDataHandler,
+            addOnPurchasesHandler: noAssignedDuoEnterpriseAddOnDataHandler,
             provideProps: { isStandalonePage: true, groupId: 289561 },
           });
         });
@@ -286,7 +306,7 @@ describe('GitLab Duo Usage', () => {
           expect(findCodeSuggestionsStatistics().props()).toEqual({
             usageValue: 0,
             totalValue: 20,
-            duoTier: 'enterprise',
+            activeDuoTier: DUO_ENTERPRISE,
           });
         });
 
@@ -294,40 +314,49 @@ describe('GitLab Duo Usage', () => {
           expect(findCodeSuggestionsInfo().exists()).toBe(true);
           expect(findCodeSuggestionsInfo().props()).toEqual({
             groupId: 289561,
-            duoTier: 'enterprise',
+            activeDuoTier: DUO_ENTERPRISE,
           });
+        });
+
+        it('does not render amazon Q info card', () => {
+          expect(findAmazonQInfoCard().exists()).toBe(false);
         });
       });
 
-      describe('with both Duo Pro and Enterprise add-ons enabled', () => {
+      describe('with Duo with Amazon Q add-on enabled', () => {
         beforeEach(() => {
           return createComponent({
-            addOnPurchasesHandler: noAssignedDuoAddonsDataHandler,
-            provideProps: { isStandalonePage: true, groupId: 289561 },
+            addOnPurchasesHandler: noAssignedDuoAmazonQAddOnDataHandler,
+            provideProps: { isStandalonePage: true, groupId: 289561, isSaaS: false },
           });
         });
 
-        it('renders addon user list for duo enterprise', () => {
-          expect(findSaasAddOnEligibleUserList().props()).toEqual({
-            addOnPurchaseId: 'gid://gitlab/GitlabSubscriptions::AddOnPurchase/4',
-            duoTier: 'enterprise',
+        it('does not render code suggestions statistics and info cards', () => {
+          expect(findCodeSuggestionsStatistics().exists()).toBe(false);
+          expect(findCodeSuggestionsInfo().exists()).toBe(false);
+        });
+
+        it('renders amazon Q info card', () => {
+          expect(findAmazonQInfoCard().exists()).toBe(true);
+        });
+      });
+
+      describe('with all Duo add-ons enabled', () => {
+        beforeEach(() => {
+          return createComponent({
+            addOnPurchasesHandler: noAssignedDuoAddOnsDataHandler,
+            provideProps: { isStandalonePage: true, isSaaS: false, groupId: 289561 },
           });
         });
 
-        it('renders code suggestions statistics card for duo enterprise', () => {
-          expect(findCodeSuggestionsStatistics().props()).toEqual({
-            usageValue: 0,
-            totalValue: 20,
-            duoTier: 'enterprise',
-          });
+        it('selects the highest Duo tier', () => {
+          expect(findCodeSuggestionsSubtitle().text()).toBe(
+            'Manage seat assignments for GitLab Duo with Amazon Q.',
+          );
         });
 
-        it('renders code suggestions info card for duo enterprise', () => {
-          expect(findCodeSuggestionsInfo().exists()).toBe(true);
-          expect(findCodeSuggestionsInfo().props()).toEqual({
-            groupId: 289561,
-            duoTier: 'enterprise',
-          });
+        it('does render amazon Q info card', () => {
+          expect(findAmazonQInfoCard().exists()).toBe(true);
         });
       });
     });
@@ -335,93 +364,140 @@ describe('GitLab Duo Usage', () => {
     describe('when instance is SM', () => {
       beforeEach(() => {
         return createComponent({
-          addOnPurchasesHandler: noAssignedAddonDataHandler,
+          addOnPurchasesHandler: noAssignedDuoCoreAddOnDataHandler,
           provideProps: { isSaaS: false },
         });
       });
 
-      it('renders code suggestions title and pro tier badge', () => {
+      it('renders code suggestions title', () => {
         expect(findCodeSuggestionsTitle().text()).toBe('Seat utilization');
       });
 
       it('renders code suggestions subtitle', () => {
         expect(findCodeSuggestionsSubtitle().text()).toBe(
-          sprintf('Manage seat assignments for %{addOnName}.', {
-            addOnName: CODE_SUGGESTIONS_TITLE,
-          }),
+          'Manage seat assignments for GitLab Duo Core.',
         );
       });
 
-      describe('with Duo Enterprise add-on enabled', () => {
+      it('hides other components', () => {
+        expect(findAmazonQInfoCard().exists()).toBe(false);
+        expect(findCodeSuggestionsInfo().exists()).toBe(false);
+        expect(findCodeSuggestionsIntro().exists()).toBe(false);
+        expect(findCodeSuggestionsStatistics().exists()).toBe(false);
+        expect(findErrorAlert().exists()).toBe(false);
+        expect(findSaasAddOnEligibleUserList().exists()).toBe(false);
+      });
+
+      describe('with Duo Pro add-on enabled', () => {
         beforeEach(() => {
           return createComponent({
-            addOnPurchasesHandler: noAssignedEnterpriseAddonDataHandler,
+            addOnPurchasesHandler: noAssignedDuoProAddOnDataHandler,
             provideProps: { isSaaS: false },
           });
         });
 
-        it('renders code suggestions title and enterprise tier badge', () => {
+        it('renders code suggestions title', () => {
           expect(findCodeSuggestionsTitle().text()).toBe('Seat utilization');
         });
 
         it('renders code suggestions subtitle', () => {
           expect(findCodeSuggestionsSubtitle().text()).toBe(
-            sprintf('Manage seat assignments for %{addOnName}.', {
-              addOnName: DUO_ENTERPRISE_TITLE,
-            }),
+            'Manage seat assignments for GitLab Duo Pro.',
           );
         });
-      });
 
-      it('does not render code suggestions intro', () => {
-        expect(findCodeSuggestionsIntro().exists()).toBe(false);
-      });
-
-      it('renders code suggestions statistics card', () => {
-        expect(findCodeSuggestionsStatistics().props()).toEqual({
-          usageValue: 0,
-          totalValue: 20,
-          duoTier: 'pro',
+        it('renders code suggestions info card', () => {
+          expect(findCodeSuggestionsInfo().exists()).toBe(true);
         });
       });
 
-      it('renders code suggestions info card', () => {
-        expect(findCodeSuggestionsInfo().exists()).toBe(true);
+      describe('with Duo Enterprise add-on enabled', () => {
+        beforeEach(() => {
+          return createComponent({
+            addOnPurchasesHandler: noAssignedDuoEnterpriseAddOnDataHandler,
+            provideProps: { isSaaS: false },
+          });
+        });
+
+        it('renders code suggestions title', () => {
+          expect(findCodeSuggestionsTitle().text()).toBe('Seat utilization');
+        });
+
+        it('renders code suggestions subtitle', () => {
+          expect(findCodeSuggestionsSubtitle().text()).toBe(
+            'Manage seat assignments for GitLab Duo Enterprise.',
+          );
+        });
+
+        it('renders code suggestions info card', () => {
+          expect(findCodeSuggestionsInfo().exists()).toBe(true);
+        });
+      });
+
+      describe('with Duo Amazon Q add-on enabled', () => {
+        beforeEach(() => {
+          return createComponent({
+            addOnPurchasesHandler: noAssignedDuoAmazonQAddOnDataHandler,
+            provideProps: { isSaaS: false },
+          });
+        });
+
+        it('renders code suggestions title', () => {
+          expect(findCodeSuggestionsTitle().text()).toBe('Seat utilization');
+        });
+
+        it('renders code suggestions subtitle', () => {
+          expect(findCodeSuggestionsSubtitle().text()).toBe(
+            'Manage seat assignments for GitLab Duo with Amazon Q.',
+          );
+        });
+
+        it('displays the Duo with Amazon Q card', () => {
+          expect(findAmazonQInfoCard().exists()).toBe(true);
+        });
+
+        it('hides other components', () => {
+          expect(findCodeSuggestionsInfo().exists()).toBe(false);
+          expect(findCodeSuggestionsIntro().exists()).toBe(false);
+          expect(findCodeSuggestionsStatistics().exists()).toBe(false);
+          expect(findErrorAlert().exists()).toBe(false);
+          expect(findSaasAddOnEligibleUserList().exists()).toBe(false);
+        });
       });
     });
   });
 
   describe('add on eligible user list', () => {
-    it('renders addon user list for SaaS instance for SaaS', async () => {
+    it('renders add-on user list for SaaS instance for SaaS', async () => {
       createComponent({
-        addOnPurchasesHandler: noAssignedAddonDataHandler,
+        addOnPurchasesHandler: noAssignedDuoProAddOnDataHandler,
         provideProps: { isSaaS: true, isStandalonePage: true },
       });
       await waitForPromises();
 
       expect(findSaasAddOnEligibleUserList().props()).toEqual({
         addOnPurchaseId: 'gid://gitlab/GitlabSubscriptions::AddOnPurchase/3',
-        duoTier: 'pro',
+        activeDuoTier: DUO_PRO,
       });
     });
 
-    it('renders addon user list for SM instance for SM', async () => {
+    it('renders add-on user list for SM instance for SM', async () => {
       createComponent({
-        addOnPurchasesHandler: noAssignedAddonDataHandler,
+        addOnPurchasesHandler: noAssignedDuoProAddOnDataHandler,
         provideProps: { isSaaS: false },
       });
       await waitForPromises();
 
       expect(findSelfManagedAddOnEligibleUserList().props()).toEqual({
         addOnPurchaseId: 'gid://gitlab/GitlabSubscriptions::AddOnPurchase/3',
-        duoTier: 'pro',
+        activeDuoTier: DUO_PRO,
       });
     });
   });
 
   describe('with fuzzy code suggestions data', () => {
     beforeEach(() => {
-      return createComponent({ addOnPurchasesHandler: purchasedAddonFuzzyDataHandler });
+      return createComponent({ addOnPurchasesHandler: purchasedAddOnFuzzyDataHandler });
     });
 
     it('renders code suggestions intro', () => {
@@ -432,7 +508,7 @@ describe('GitLab Duo Usage', () => {
   describe('with errors', () => {
     describe('when instance is SaaS', () => {
       beforeEach(() => {
-        return createComponent({ addOnPurchasesHandler: purchasedAddonErrorHandler });
+        return createComponent({ addOnPurchasesHandler: purchasedAddOnErrorHandler });
       });
 
       it('does not render code suggestions title', () => {
@@ -464,7 +540,7 @@ describe('GitLab Duo Usage', () => {
     describe('when instance is SM', () => {
       beforeEach(() => {
         return createComponent({
-          addOnPurchasesHandler: purchasedAddonErrorHandler,
+          addOnPurchasesHandler: purchasedAddOnErrorHandler,
           provideProps: { isSaaS: false },
         });
       });
@@ -475,9 +551,7 @@ describe('GitLab Duo Usage', () => {
 
       it('renders code suggestions subtitle', () => {
         expect(findCodeSuggestionsSubtitle().text()).toBe(
-          sprintf('Manage seat assignments for %{addOnName}.', {
-            addOnName: CODE_SUGGESTIONS_TITLE,
-          }),
+          'Manage seat assignments for GitLab Duo Core.',
         );
       });
 
@@ -548,7 +622,7 @@ describe('GitLab Duo Usage', () => {
 
         await waitForPromises();
 
-        expect(noPurchasedAddonDataHandler).toHaveBeenCalledTimes(2);
+        expect(noPurchasedAddOnDataHandler).toHaveBeenCalledTimes(2);
         expect(currentLicenseDataHandler).toHaveBeenCalledTimes(2);
       });
     });

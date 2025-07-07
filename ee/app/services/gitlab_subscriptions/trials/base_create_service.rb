@@ -12,8 +12,8 @@ module GitlabSubscriptions
 
       def initialize(step:, lead_params:, trial_params:, user:)
         @step = step
-        @lead_params = lead_params
-        @trial_params = trial_params
+        @lead_params = lead_params.to_h.symbolize_keys
+        @trial_params = trial_params.to_h.symbolize_keys
         @user = user
       end
 
@@ -83,7 +83,7 @@ module GitlabSubscriptions
         attrs = {
           work_email: user.email,
           uid: user.id,
-          setup_for_company: user.setup_for_company,
+          setup_for_company: user.onboarding_status_setup_for_company,
           skip_email_confirmation: true,
           gitlab_com_trial: true,
           provider: PROVIDER
@@ -155,7 +155,7 @@ module GitlabSubscriptions
           namespace: namespace.slice(:id, :name, :path, :kind, :trial_ends_on).merge(plan: namespace.actual_plan.name)
         }
 
-        trial_params.except(:new_group_name).merge(gl_com_params).merge(namespace_params)
+        trial_params.except(:new_group_name, :organization_id).merge(gl_com_params).merge(namespace_params)
       end
 
       def not_found

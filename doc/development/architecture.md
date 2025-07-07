@@ -1,7 +1,7 @@
 ---
 stage: none
 group: unassigned
-info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/ee/development/development_processes.html#development-guidelines-review.
+info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/development/development_processes/#development-guidelines-review.
 title: GitLab architecture overview
 ---
 
@@ -11,7 +11,8 @@ There are two software distributions of GitLab:
 
 - The open source [Community Edition](https://gitlab.com/gitlab-org/gitlab-foss/) (CE).
 - The open core [Enterprise Edition](https://gitlab.com/gitlab-org/gitlab/) (EE).
-  **Note:** The EE repository has been archived. GitLab now operates [under a single codebase](https://about.gitlab.com/blog/2019/08/23/a-single-codebase-for-gitlab-community-and-enterprise-edition/).
+
+The EE repository has been archived. GitLab now operates [under a single codebase](https://about.gitlab.com/blog/2019/08/23/a-single-codebase-for-gitlab-community-and-enterprise-edition/).
 
 GitLab is available under [different subscriptions](https://about.gitlab.com/pricing/).
 
@@ -89,7 +90,7 @@ new features and services must be written to consider Kubernetes compatibility *
 
 The simplest way to ensure this, is to add support for your feature or service to
 [the official GitLab Helm chart](https://docs.gitlab.com/charts/) or reach out to
-[the Distribution team](https://handbook.gitlab.com/handbook/engineering/infrastructure/core-platform/systems/distribution/#how-to-work-with-distribution).
+[the Distribution team](https://handbook.gitlab.com/handbook/engineering/infrastructure-platforms/gitlab-delivery/distribution/#how-to-work-with-distribution).
 
 Refer to the [process for adding new service components](adding_service_component.md) for more details.
 
@@ -332,38 +333,38 @@ graph LR
   %% end subgraph External
   end
 
-click Alertmanager "./architecture.html#alertmanager"
-click Praefect "./architecture.html#praefect"
-click Geo "./architecture.html#gitlab-geo"
-click NGINX "./architecture.html#nginx"
-click Runner "./architecture.html#gitlab-runner"
-click Registry "./architecture.html#registry"
-click ObjectStorage "./architecture.html#minio"
-click Mattermost "./architecture.html#mattermost"
-click Gitaly "./architecture.html#gitaly"
-click Jaeger "./architecture.html#jaeger"
-click GitLabWorkhorse "./architecture.html#gitlab-workhorse"
-click LDAP "./architecture.html#ldap-authentication"
-click Puma "./architecture.html#puma"
-click GitLabShell "./architecture.html#gitlab-shell"
-click SSH "./architecture.html#ssh-request-22"
-click Sidekiq "./architecture.html#sidekiq"
-click Sentry "./architecture.html#sentry"
-click GitLabExporter "./architecture.html#gitlab-exporter"
-click Elasticsearch "./architecture.html#elasticsearch"
-click Migrations "./architecture.html#database-migrations"
-click PostgreSQL "./architecture.html#postgresql"
-click Consul "./architecture.html#consul"
-click PgBouncer "./architecture.html#pgbouncer"
-click PgBouncerExporter "./architecture.html#pgbouncer-exporter"
-click RedisExporter "./architecture.html#redis-exporter"
-click Redis "./architecture.html#redis"
-click Prometheus "./architecture.html#prometheus"
-click Grafana "./architecture.html#grafana"
-click GitLabPages "./architecture.html#gitlab-pages"
-click PostgreSQLExporter "./architecture.html#postgresql-exporter"
-click SMTP "./architecture.html#outbound-email"
-click NodeExporter "./architecture.html#node-exporter"
+click Alertmanager "#alertmanager"
+click Praefect "#praefect"
+click Geo "#gitlab-geo"
+click NGINX "#nginx"
+click Runner "#gitlab-runner"
+click Registry "#registry"
+click ObjectStorage "#minio"
+click Mattermost "#mattermost"
+click Gitaly "#gitaly"
+click Jaeger "#jaeger"
+click GitLabWorkhorse "#gitlab-workhorse"
+click LDAP "#ldap-authentication"
+click Puma "#puma"
+click GitLabShell "#gitlab-shell"
+click SSH "#ssh-request-22"
+click Sidekiq "#sidekiq"
+click Sentry "#sentry"
+click GitLabExporter "#gitlab-exporter"
+click Elasticsearch "#elasticsearch"
+click Migrations "#database-migrations"
+click PostgreSQL "#postgresql"
+click Consul "#consul"
+click PgBouncer "#pgbouncer"
+click PgBouncerExporter "#pgbouncer-exporter"
+click RedisExporter "#redis-exporter"
+click Redis "#redis"
+click Prometheus "#prometheus"
+click Grafana "#grafana"
+click GitLabPages "#gitlab-pages"
+click PostgreSQLExporter "#postgresql-exporter"
+click SMTP "#outbound-email"
+click NodeExporter "#node-exporter"
 ```
 
 ### Component legend
@@ -452,7 +453,7 @@ GitLab can be considered to have two layers from a process perspective:
   - [Omnibus](https://github.com/certbot/certbot/blob/master/README.rst)
   - [Charts](https://github.com/cert-manager/cert-manager/blob/master/README.md)
 - Configuration:
-  - [Omnibus](https://docs.gitlab.com/omnibus/settings/ssl/index.html)
+  - [Omnibus](https://docs.gitlab.com/omnibus/settings/ssl/)
   - [Charts](https://docs.gitlab.com/charts/installation/tls.html)
   - [Source](../install/installation.md#using-https)
   - [GDK](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/doc/howto/nginx.md)
@@ -530,7 +531,7 @@ Geo is a premium feature built to help speed up the development of distributed t
 - [Project page](https://gitlab.com/gitlab-org/ruby/gems/gitlab-exporter)
 - Configuration:
   - [Omnibus](../administration/monitoring/prometheus/gitlab_exporter.md)
-  - [Charts](https://docs.gitlab.com/charts/charts/gitlab/gitlab-exporter/index.html)
+  - [Charts](https://docs.gitlab.com/charts/charts/gitlab/gitlab-exporter/)
 - Layer: Monitoring
 - Process: `gitlab-exporter`
 - GitLab.com: [Monitoring of GitLab.com](https://handbook.gitlab.com/handbook/engineering/monitoring/)
@@ -542,7 +543,7 @@ GitLab Exporter is a process designed in house that allows us to export metrics 
 - [Project page](https://gitlab.com/gitlab-org/cluster-integration/gitlab-agent)
 - Configuration:
   - [Omnibus](https://gitlab.com/gitlab-org/omnibus-gitlab/blob/master/files/gitlab-config-template/gitlab.rb.template)
-  - [Charts](https://docs.gitlab.com/charts/charts/gitlab/kas/index.html)
+  - [Charts](https://docs.gitlab.com/charts/charts/gitlab/kas/)
 
 The [GitLab agent](../user/clusters/agent/_index.md) is an active in-cluster
 component for solving GitLab and Kubernetes integration tasks in a secure and
@@ -577,7 +578,7 @@ You can use it either for personal or business websites, such as portfolios, doc
 
 GitLab Runner runs jobs and sends the results to GitLab.
 
-GitLab CI/CD is the open-source continuous integration service included with GitLab that coordinates the testing. The old name of this project was `GitLab CI Multi Runner` but please use `GitLab Runner` (without CI) from now on.
+GitLab CI/CD is the open-source continuous integration service included with GitLab that coordinates the testing. The old name of this project was `GitLab CI Multi Runner`, but you should use `GitLab Runner` (without CI) from now on.
 
 #### GitLab Shell
 
@@ -644,7 +645,7 @@ to make sure we were logging responsibly. This is just a packaged version of the
 
 - [Project page](https://github.com/mattermost/mattermost/blob/master/README.md)
 - Configuration:
-  - [Omnibus](../integration/mattermost/index.md)
+  - [Omnibus](../integration/mattermost/_index.md)
   - [Charts](https://docs.mattermost.com/install/install-mmte-helm-gitlab-helm.html)
 - Layer: Core Service (Processor)
 - GitLab.com: [Mattermost](../user/project/integrations/mattermost.md)
@@ -831,7 +832,7 @@ For monitoring deployed apps, see the [Sentry integration docs](../operations/er
 - Configuration:
   - [Omnibus](https://gitlab.com/gitlab-org/omnibus-gitlab/blob/master/files/gitlab-config-template/gitlab.rb.template)
   - [Charts](https://docs.gitlab.com/charts/charts/gitlab/sidekiq/)
-  - [minikube Minimal](https://docs.gitlab.com/charts/charts/gitlab/sidekiq/index.html)
+  - [minikube Minimal](https://docs.gitlab.com/charts/charts/gitlab/sidekiq/)
   - [Source](https://gitlab.com/gitlab-org/gitlab/-/blob/master/config/gitlab.yml.example)
   - [GDK](https://gitlab.com/gitlab-org/gitlab/-/blob/master/config/gitlab.yml.example)
 - Layer: Core Service (Processor)
@@ -874,7 +875,7 @@ Starting with GitLab 13.0, Puma is the default web server.
   - [Source](https://gitlab.com/gitlab-org/gitlab/-/blob/master/config/gitlab.yml.example)
   - [GDK](https://gitlab.com/gitlab-org/gitlab/-/blob/master/config/gitlab.yml.example)
 - Layer: Core Service (Processor)
-- GitLab.com: [Mail configuration](../user/gitlab_com/_index.md#mail-configuration)
+- GitLab.com: [Mail configuration](../user/gitlab_com/_index.md#email)
 
 #### Inbound Email
 
@@ -884,7 +885,7 @@ Starting with GitLab 13.0, Puma is the default web server.
   - [Source](https://gitlab.com/gitlab-org/gitlab/-/blob/master/config/gitlab.yml.example)
   - [GDK](https://gitlab.com/gitlab-org/gitlab/-/blob/master/config/gitlab.yml.example)
 - Layer: Core Service (Processor)
-- GitLab.com: [Mail configuration](../user/gitlab_com/_index.md#mail-configuration)
+- GitLab.com: [Mail configuration](../user/gitlab_com/_index.md#email)
 
 ## GitLab by request type
 
@@ -1181,4 +1182,4 @@ millions of users.
 
 ### AI architecture
 
-A [SaaS model gateway](ai_architecture.md) is available to enable AI-powered features.
+A [SaaS model gateway](ai_architecture.md) is available to enable AI-native features.

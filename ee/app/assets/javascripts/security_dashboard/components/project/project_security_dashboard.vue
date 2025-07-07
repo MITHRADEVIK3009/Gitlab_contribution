@@ -10,6 +10,8 @@ import { createAlert } from '~/alert';
 import PageHeading from '~/vue_shared/components/page_heading.vue';
 import { formatDate, getDateInPast } from '~/lib/utils/datetime_utility';
 import { s__, __ } from '~/locale';
+import PdfExportButton from 'ee/security_dashboard/components/shared/pdf_export_button.vue';
+import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 
 const CHART_DEFAULT_DAYS = 30;
 const MAX_DAYS = 100;
@@ -31,7 +33,9 @@ export default {
     GlSprintf,
     GlLink,
     PageHeading,
+    PdfExportButton,
   },
+  mixins: [glFeatureFlagsMixin()],
   props: {
     projectFullPath: {
       type: String,
@@ -83,8 +87,8 @@ export default {
   },
   data() {
     return {
-      chartWidth: 0,
       trendsByDay: [],
+      chart: null,
     };
   },
   computed: {
@@ -163,6 +167,22 @@ export default {
       };
     },
   },
+  methods: {
+    onChartCreated(chart) {
+      this.chart = chart;
+    },
+    getReportData() {
+      return {
+        project_vulnerabilities_history: {
+          svg: this.chart.getDataURL({
+            type: 'svg',
+            excludeComponents: ['toolbox', 'dataZoom'],
+          }),
+        },
+        full_path: this.projectFullPath,
+      };
+    },
+  },
   i18n: {
     title: s__('SecurityReports|Security dashboard'),
     subtitle: s__(
@@ -177,15 +197,27 @@ export default {
   <div>
     <security-training-promo-banner v-if="shouldShowPromoBanner" />
 
-    <page-heading :heading="$options.i18n.title">
+    <page-heading :heading="s__('SecurityReports|Security dashboard')">
       <template #description>
-        <gl-sprintf :message="$options.i18n.subtitle">
+        <gl-sprintf
+          :message="
+            s__(
+              'SecurityReports|Historical view of open vulnerabilities in the default branch. Excludes vulnerabilities that were resolved or dismissed. %{linkStart}Learn more.%{linkEnd}',
+            )
+          "
+        >
           <template #link="{ content }">
             <gl-link :href="$options.DOC_PATH_PROJECT_SECURITY_DASHBOARD" target="_blank">{{
               content
             }}</gl-link>
           </template>
         </gl-sprintf>
+      </template>
+      <template #actions>
+        <pdf-export-button
+          v-if="glFeatures.vulnerabilitiesPdfExport"
+          :get-report-data="getReportData"
+        />
       </template>
     </page-heading>
 
@@ -198,6 +230,7 @@ export default {
         :option="chartOptions"
         responsive
         :include-legend-avg-max="false"
+        @created="onChartCreated"
       />
     </div>
   </div>

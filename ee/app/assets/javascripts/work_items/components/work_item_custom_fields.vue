@@ -19,8 +19,8 @@ export default {
     WorkItemCustomFieldMultiSelect,
   },
   props: {
-    customFieldValues: {
-      type: Array,
+    workItemId: {
+      type: String,
       required: true,
     },
     workItemType: {
@@ -37,6 +37,16 @@ export default {
       required: false,
       default: false,
     },
+    customFields: {
+      type: Array,
+      required: false,
+      default: () => [],
+    },
+  },
+  computed: {
+    hasCustomFields() {
+      return this.customFields?.length;
+    },
   },
   methods: {
     customFieldComponent(customField) {
@@ -50,10 +60,7 @@ export default {
         case CUSTOM_FIELDS_TYPE_MULTI_SELECT:
           return WorkItemCustomFieldMultiSelect;
         default:
-          Sentry.captureException(
-            new Error(`Unknown custom field type: ${customField.fieldType}`),
-            { extra: { customField } },
-          );
+          Sentry.captureException(new Error(`Unknown custom field type: ${customField.fieldType}`));
           return null;
       }
     },
@@ -62,16 +69,19 @@ export default {
 </script>
 
 <template>
-  <div data-testid="work-item-custom-field">
+  <div v-if="hasCustomFields" data-testid="work-item-custom-field">
     <component
-      :is="customFieldComponent(customField.customField)"
-      v-for="customField in customFieldValues"
-      :key="customField.customField.id"
+      :is="customFieldComponent(customFieldData.customField)"
+      v-for="customFieldData in customFields"
+      :key="customFieldData.customField.id"
       class="gl-border-t gl-mb-5 gl-border-subtle gl-pt-5"
-      :custom-field="customField"
+      :work-item-id="workItemId"
+      :custom-field="customFieldData"
       :can-update="canUpdate"
       :work-item-type="workItemType"
       :full-path="fullPath"
+      @updateWidgetDraft="$emit('updateWidgetDraft', $event)"
+      @error="$emit('error', $event)"
     />
   </div>
 </template>

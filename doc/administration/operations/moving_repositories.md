@@ -1,13 +1,16 @@
 ---
-stage: Systems
+stage: Data Access
 group: Gitaly
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 title: Moving repositories managed by GitLab
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab Self-Managed
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab Self-Managed
+
+{{< /details >}}
 
 You can move all repositories managed by GitLab to another file system or another server.
 
@@ -16,7 +19,7 @@ You can move all repositories managed by GitLab to another file system or anothe
 The GitLab API is the recommended way to move Git repositories:
 
 - Between servers.
-- Between different storage.
+- Between different storages.
 - From single-node Gitaly to Gitaly Cluster.
 
 For more information, see:
@@ -55,7 +58,7 @@ To move repositories:
    - [All groups](#move-all-groups) or
      [individual groups](../../api/group_repository_storage_moves.md#schedule-a-repository-storage-move-for-a-group).
 1. If [Geo](../geo/_index.md) is enabled,
-   [resync all repositories](../geo/replication/troubleshooting/synchronization_verification.md#queue-up-all-repositories-for-resync).
+   [resync all repositories](../geo/replication/troubleshooting/synchronization_verification.md#resync-all-resources-of-one-component).
 
 #### Move all projects
 
@@ -85,7 +88,7 @@ To move all projects by using the API:
    "https://gitlab.example.com/api/v4/projects?repository_storage=<original_storage_name>"
    ```
 
-   Alternatively use [the rails console](../operations/rails_console.md) to confirm that all
+   Alternatively use [the rails console](rails_console.md) to confirm that all
    projects have moved. Run the following in the rails console:
 
    ```ruby
@@ -113,7 +116,7 @@ To move all snippets by using the API:
    - The moves are in progress. Re-query the repository move until it completes successfully.
    - The moves have failed. Most failures are temporary and are solved by rescheduling the move.
 
-1. After the moves are complete, use [the rails console](../operations/rails_console.md) to confirm
+1. After the moves are complete, use [the rails console](rails_console.md) to confirm
    that all snippets have moved. No snippets should be returned for the original storage. Run the
    following in the rails console:
 
@@ -125,9 +128,12 @@ To move all snippets by using the API:
 
 #### Move all groups
 
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** GitLab Self-Managed
+{{< details >}}
+
+- Tier: Premium, Ultimate
+- Offering: GitLab Self-Managed
+
+{{< /details >}}
 
 To move all groups by using the API:
 
@@ -147,7 +153,7 @@ To move all groups by using the API:
    - The moves are in progress. Re-query the repository move until it completes successfully.
    - The moves have failed. Most failures are temporary and are solved by rescheduling the move.
 
-1. After the moves are complete, use [the rails console](../operations/rails_console.md) to confirm
+1. After the moves are complete, use [the rails console](rails_console.md) to confirm
    that all groups have moved. No groups should be returned for the original storage. Run the
    following in the rails console:
 
@@ -175,9 +181,12 @@ We look at three scenarios:
 - The target directory contains an outdated copy of the repositories.
 - How to deal with thousands of repositories.
 
-WARNING:
+{{< alert type="warning" >}}
+
 Each of the approaches we list can or does overwrite data in the target directory
 `/mnt/gitlab/repositories`. Do not mix up the source and the target.
+
+{{< /alert >}}
 
 ### Recommended approach in all cases
 
@@ -223,9 +232,12 @@ If you want to compress the data before it goes over the network
 
 ### The target directory contains an outdated copy of the repositories: use `rsync`
 
-WARNING:
+{{< alert type="warning" >}}
+
 Using `rsync` to migrate Git data can cause data loss and repository corruption.
 [These instructions are being reviewed](https://gitlab.com/gitlab-org/gitlab/-/issues/270422).
+
+{{< /alert >}}
 
 If the target directory already contains a partial or outdated copy of the repositories it may be wasteful to copy all
 the data again with `tar`. In this scenario it is better to use `rsync` for Gitaly targets (use
@@ -238,15 +250,18 @@ sudo -u git  sh -c 'rsync -a --delete /var/opt/gitlab/git-data/repositories/. \
   /mnt/gitlab/repositories'
 ```
 
-The `/.` in the command above is very important, without it you can
+The `/.` in the previous command is very important, without it you can
 get the wrong directory structure in the target directory.
 If you want to see progress, replace `-a` with `-av`.
 
 #### Single `rsync` to another server
 
-WARNING:
+{{< alert type="warning" >}}
+
 Using `rsync` to migrate Git data can cause data loss and repository corruption.
 [These instructions are being reviewed](https://gitlab.com/gitlab-org/gitlab/-/issues/270422).
+
+{{< /alert >}}
 
 For Gitaly targets (use [recommended approach](#recommended-approach-in-all-cases) for Gitaly Cluster targets), if the
 `git` user on your source system has SSH access to the target server you can send the repositories over the network with

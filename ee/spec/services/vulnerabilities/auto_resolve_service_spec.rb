@@ -8,6 +8,7 @@ RSpec.describe Vulnerabilities::AutoResolveService, feature_category: :vulnerabi
   let_it_be_with_reload(:project) { create(:project, namespace: namespace) }
   let_it_be(:vulnerability) { create(:vulnerability, :with_findings, :detected, :high_severity, project: project) }
   let_it_be(:resolved_vulnerability) { create(:vulnerability, :with_findings, :resolved, project: project) }
+  let_it_be(:dismissed_vulnerability) { create(:vulnerability, :with_findings, :dismissed, project: project) }
   let_it_be(:policy) { create(:security_policy, :vulnerability_management_policy, linked_projects: [project]) }
   let_it_be(:policy_rule) do
     create(:vulnerability_management_policy_rule,
@@ -41,7 +42,13 @@ RSpec.describe Vulnerabilities::AutoResolveService, feature_category: :vulnerabi
   end
 
   describe '#execute' do
-    it 'resolves unresolved vulnerabilities', :freeze_time do
+    it_behaves_like 'sync vulnerabilities changes to ES' do
+      let(:expected_vulnerabilities) { vulnerability }
+
+      subject { service.execute }
+    end
+
+    it 'resolves vulnerabilities that are not resolved or dismissed', :freeze_time do
       service.execute
 
       vulnerability.reload
@@ -54,6 +61,7 @@ RSpec.describe Vulnerabilities::AutoResolveService, feature_category: :vulnerabi
       # This causes the timestamp to be rounded down to the nearest microsecond when the record is reloaded.
       # We need to make the comparison in microseconds to avoid a false-negative.
       expect { resolved_vulnerability.reload }.not_to change { resolved_vulnerability.updated_at.floor(6) }
+      expect { dismissed_vulnerability.reload }.not_to change { dismissed_vulnerability.updated_at.floor(6) }
     end
 
     it 'inserts a state transition for each vulnerability' do
@@ -109,11 +117,15 @@ RSpec.describe Vulnerabilities::AutoResolveService, feature_category: :vulnerabi
         project.security_policy_bots.delete_all
       end
 
-      it 'returns an error response' do
+      it 'creates a new security policy bot' do
+        expect { service.execute }.to change { project.security_policy_bots.count }.by(1)
+      end
+
+      it 'returns a success response' do
         result = service.execute
 
-        expect(result).to be_error
-        expect(result.errors).to eq(['Could not resolve vulnerabilities'])
+        expect(result).to be_success
+        expect(result.payload[:count]).to eq(1)
       end
     end
 
@@ -132,7 +144,8 @@ RSpec.describe Vulnerabilities::AutoResolveService, feature_category: :vulnerabi
         result = service.execute
 
         expect(result).to be_error
-        expect(result.errors).to eq(['Could not resolve vulnerabilities'])
+        expect(result.message).to eq('Could not resolve vulnerabilities')
+        expect(result.reason).to eq('Bot user does not have permission to create state transitions')
       end
     end
 
@@ -141,15 +154,13 @@ RSpec.describe Vulnerabilities::AutoResolveService, feature_category: :vulnerabi
         allow(Note).to receive(:insert_all!).and_raise(ActiveRecord::RecordNotUnique)
       end
 
-      it 'does not bubble up the error' do
-        expect { service.execute }.not_to raise_error
-      end
-
       it 'returns an appropriate service response' do
         result = service.execute
 
         expect(result).to be_error
-        expect(result.errors).to eq(['Could not resolve vulnerabilities'])
+        expect(result.message).to eq('Could not resolve vulnerabilities')
+        expect(result.reason).to eq('ActiveRecord error')
+        expect(result.payload[:exception]).to be_a(ActiveRecord::RecordNotUnique)
       end
     end
 
@@ -227,8 +238,9 @@ RSpec.describe Vulnerabilities::AutoResolveService, feature_category: :vulnerabi
         result = described_class.new(project, vulnerability_ids, 1).execute
 
         expect(result.payload[:count]).to eq(1)
-        expect(vulnerabilities[0].reload).to be_auto_resolved
-        expect(vulnerabilities[1].reload).not_to be_auto_resolved
+        ordered_vulnerabilities = Vulnerability.where(id: vulnerability_ids).order(:auto_resolved)
+        expect(ordered_vulnerabilities[0]).not_to be_auto_resolved
+        expect(ordered_vulnerabilities[1]).to be_auto_resolved
       end
     end
   end

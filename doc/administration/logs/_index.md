@@ -5,22 +5,32 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 title: Log system
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab Self-Managed
+{{< details >}}
 
-GitLab has an advanced log system where everything is logged, so you can analyze your instance using various system log
-files. The log system is similar to [audit events](../audit_event_reports.md).
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab Self-Managed
+
+{{< /details >}}
+
+The log system in GitLab provides comprehensive logging and monitoring capabilities for analyzing your GitLab instance.
+You can use logs to identify system issues, investigate security events, and analyze application performance.
+A log entry exists for every action, so when issues occur, these logs provide the data needed to quickly diagnose and resolve problems.
+
+The log system:
+
+- Tracks all application activity across GitLab components in structured log files.
+- Records performance metrics, errors, and security events in standardized formats.
+- Integrates with log analysis tools like Elasticsearch and Splunk through JSON logging.
+- Maintains separate log files for different GitLab services and components.
+- Includes correlation IDs to trace requests across the entire system.
 
 System log files are typically plain text in a standard log file format.
-This guide talks about how to read and use these system log files.
 
-Read more about the log system and using the logs:
+The log system is similar to [audit events](../audit_event_reports.md).
+For more information, see also:
 
-- [Customize logging on Linux package installations](https://docs.gitlab.com/omnibus/settings/logs.html)
-  including adjusting log retention, log forwarding,
-  switching logs from JSON to plain text logging, and more.
-- [How to parse and analyze JSON logs](../logs/log_parsing.md).
+- [Customizing logging on Linux package installations](https://docs.gitlab.com/omnibus/settings/logs.html)
+- [Parsing and analyzing GitLab logs in JSON format](log_parsing.md)
 
 ## Log Levels
 
@@ -55,18 +65,19 @@ GITLAB_LOG_LEVEL=info
 For some services, other log levels are in place that are not affected by this setting.
 Some of these services have their own environment variables to override the log level. For example:
 
-| Service              | Log level | Environment variable |
-|:---------------------|:----------|:---------------------|
-| GitLab Cleanup       | `INFO`    | `DEBUG`              |
-| GitLab Doctor        | `INFO`    | `VERBOSE`            |
-| GitLab Export        | `INFO`    | `EXPORT_DEBUG`       |
-| GitLab Import        | `INFO`    | `IMPORT_DEBUG`       |
-| GitLab QA Runtime    | `INFO`    | `QA_LOG_LEVEL`       |
-| Google APIs          | `INFO`    |                      |
-| Rack Timeout         | `ERROR`   |                      |
-| Snowplow Tracker     | `FATAL`   |                      |
-| gRPC Client (Gitaly) | `WARN`    | `GRPC_LOG_LEVEL`     |
-| LLM                  | `INFO`    | `LLM_DEBUG`          |
+| Service                   | Log level | Environment variable |
+|:--------------------------|:----------|:---------------------|
+| GitLab Cleanup            | `INFO`    | `DEBUG`              |
+| GitLab Doctor             | `INFO`    | `VERBOSE`            |
+| GitLab Export             | `INFO`    | `EXPORT_DEBUG`       |
+| GitLab Import             | `INFO`    | `IMPORT_DEBUG`       |
+| GitLab QA Runtime         | `INFO`    | `QA_LOG_LEVEL`       |
+| GitLab Product Usage Data | `INFO`    |                      |
+| Google APIs               | `INFO`    |                      |
+| Rack Timeout              | `ERROR`   |                      |
+| Snowplow Tracker          | `FATAL`   |                      |
+| gRPC Client (Gitaly)      | `WARN`    | `GRPC_LOG_LEVEL`     |
+| LLM                       | `INFO`    | `LLM_DEBUG`          |
 
 ## Log Rotation
 
@@ -86,25 +97,27 @@ except those captured by `runit`.
 
 | Log type                                        | Managed by logrotate    | Managed by svlogd/runit |
 |:------------------------------------------------|:------------------------|:------------------------|
-| [Alertmanager logs](#alertmanager-logs)         | **{dotted-circle}** No  | **{check-circle}** Yes  |
-| [crond logs](#crond-logs)                       | **{dotted-circle}** No  | **{check-circle}** Yes  |
-| [Gitaly](#gitaly-logs)                          | **{check-circle}** Yes  | **{check-circle}** Yes  |
-| [GitLab Exporter for Linux package installations](#gitlab-exporter) | **{dotted-circle}** No  | **{check-circle}** Yes  |
-| [GitLab Pages logs](#pages-logs)                | **{check-circle}** Yes  | **{check-circle}** Yes  |
-| GitLab Rails                                    | **{check-circle}** Yes  | **{dotted-circle}** No  |
-| [GitLab Shell logs](#gitlab-shelllog)           | **{check-circle}** Yes  | **{dotted-circle}** No  |
-| [Grafana logs](#grafana-logs)                   | **{dotted-circle}** No  | **{check-circle}** Yes  |
-| [LogRotate logs](#logrotate-logs)               | **{dotted-circle}** No  | **{check-circle}** Yes  |
-| [Mailroom](#mail_room_jsonlog-default)          | **{check-circle}** Yes  | **{check-circle}** Yes  |
-| [NGINX](#nginx-logs)                            | **{check-circle}** Yes  | **{check-circle}** Yes  |
-| [PgBouncer logs](#pgbouncer-logs)               | **{dotted-circle}** No  | **{check-circle}** Yes  |
-| [PostgreSQL logs](#postgresql-logs)             | **{dotted-circle}** No  | **{check-circle}** Yes  |
-| [Praefect logs](#praefect-logs)                 | **{dotted-circle}** Yes | **{check-circle}** Yes  |
-| [Prometheus logs](#prometheus-logs)             | **{dotted-circle}** No  | **{check-circle}** Yes  |
-| [Puma](#puma-logs)                              | **{check-circle}** Yes  | **{check-circle}** Yes  |
-| [Redis logs](#redis-logs)                       | **{dotted-circle}** No  | **{check-circle}** Yes  |
-| [Registry logs](#registry-logs)                 | **{dotted-circle}** No  | **{check-circle}** Yes  |
-| [Workhorse logs](#workhorse-logs)               | **{check-circle}** Yes  | **{check-circle}** Yes  |
+| [Alertmanager logs](#alertmanager-logs)         | {{< icon name="dotted-circle" >}} No  | {{< icon name="check-circle" >}} Yes  |
+| [crond logs](#crond-logs)                       | {{< icon name="dotted-circle" >}} No  | {{< icon name="check-circle" >}} Yes  |
+| [Gitaly](#gitaly-logs)                          | {{< icon name="check-circle" >}} Yes  | {{< icon name="check-circle" >}} Yes  |
+| [GitLab Exporter for Linux package installations](#gitlab-exporter) | {{< icon name="dotted-circle" >}} No  | {{< icon name="check-circle" >}} Yes  |
+| [GitLab Pages logs](#pages-logs)                | {{< icon name="check-circle" >}} Yes  | {{< icon name="check-circle" >}} Yes  |
+| GitLab Rails                                    | {{< icon name="check-circle" >}} Yes  | {{< icon name="dotted-circle" >}} No  |
+| [GitLab Shell logs](#gitlab-shelllog)           | {{< icon name="check-circle" >}} Yes  | {{< icon name="dotted-circle" >}} No  |
+| [Grafana logs](#grafana-logs)                   | {{< icon name="dotted-circle" >}} No  | {{< icon name="check-circle" >}} Yes  |
+| [LogRotate logs](#logrotate-logs)               | {{< icon name="dotted-circle" >}} No  | {{< icon name="check-circle" >}} Yes  |
+| [Mailroom](#mail_room_jsonlog-default)          | {{< icon name="check-circle" >}} Yes  | {{< icon name="check-circle" >}} Yes  |
+| [NGINX](#nginx-logs)                            | {{< icon name="check-circle" >}} Yes  | {{< icon name="check-circle" >}} Yes  |
+| [Patroni logs](#patroni-logs)                   | {{< icon name="dotted-circle" >}} No  | {{< icon name="check-circle" >}} Yes  |
+| [PgBouncer logs](#pgbouncer-logs)               | {{< icon name="dotted-circle" >}} No  | {{< icon name="check-circle" >}} Yes  |
+| [PostgreSQL logs](#postgresql-logs)             | {{< icon name="dotted-circle" >}} No  | {{< icon name="check-circle" >}} Yes  |
+| [Praefect logs](#praefect-logs)                 | {{< icon name="dotted-circle" >}} Yes | {{< icon name="check-circle" >}} Yes  |
+| [Prometheus logs](#prometheus-logs)             | {{< icon name="dotted-circle" >}} No  | {{< icon name="check-circle" >}} Yes  |
+| [Puma](#puma-logs)                              | {{< icon name="check-circle" >}} Yes  | {{< icon name="check-circle" >}} Yes  |
+| [Redis logs](#redis-logs)                       | {{< icon name="dotted-circle" >}} No  | {{< icon name="check-circle" >}} Yes  |
+| [Registry logs](#registry-logs)                 | {{< icon name="dotted-circle" >}} No  | {{< icon name="check-circle" >}} Yes  |
+| [Sentinel logs](#sentinel-logs)                 | {{< icon name="dotted-circle" >}} No  | {{< icon name="check-circle" >}} Yes  |
+| [Workhorse logs](#workhorse-logs)               | {{< icon name="check-circle" >}} Yes  | {{< icon name="check-circle" >}} Yes  |
 
 ## `production_json.log`
 
@@ -214,11 +227,14 @@ The ActionCable connection or channel class is used as the `controller`.
 }
 ```
 
-NOTE:
+{{< alert type="note" >}}
+
 If an error occurs, an
 `exception` field is included with `class`, `message`, and
 `backtrace`. Previous versions included an `error` field instead of
 `exception.class` and `exception.message`. For example:
+
+{{< /alert >}}
 
 ```json
 {
@@ -345,15 +361,22 @@ associated SSH key can download the project in question by using a `git fetch` o
 - `params`: Key-value pairs passed in a query string or HTTP body (sensitive parameters, such as passwords and tokens, are filtered out)
 - `ua`: The User-Agent of the requester
 
-NOTE:
+{{< alert type="note" >}}
+
 As of [`Grape Logging`](https://github.com/aserafin/grape_logging) v1.8.4,
 the `view_duration_s` is calculated by [`duration_s - db_duration_s`](https://github.com/aserafin/grape_logging/blob/v1.8.4/lib/grape_logging/middleware/request_logger.rb#L117-L119).
 Therefore, `view_duration_s` can be affected by multiple different factors, like read-write
 process on Redis or external HTTP, not only the serialization process.
 
+{{< /alert >}}
+
 ## `application.log` (deprecated)
 
-> - [Deprecated](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/111046) in GitLab 15.10.
+{{< history >}}
+
+- [Deprecated](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/111046) in GitLab 15.10.
+
+{{< /history >}}
 
 This file is located at:
 
@@ -403,7 +426,7 @@ This file is located at:
 - `/var/log/gitlab/gitlab-rails/integrations_json.log` on Linux package installations.
 - `/home/git/gitlab/log/integrations_json.log` on self-compiled installations.
 
-It contains information about [integration](../../user/project/integrations/index.md)
+It contains information about [integration](../../user/project/integrations/_index.md)
 activities, such as Jira, Asana, and irker services. It uses JSON format,
 like this example:
 
@@ -431,14 +454,18 @@ like this example:
 
 ## `kubernetes.log` (deprecated)
 
-> - [Deprecated](https://gitlab.com/groups/gitlab-org/configure/-/epics/8) in GitLab 14.5.
+{{< history >}}
+
+- [Deprecated](https://gitlab.com/groups/gitlab-org/configure/-/epics/8) in GitLab 14.5.
+
+{{< /history >}}
 
 This file is located at:
 
 - `/var/log/gitlab/gitlab-rails/kubernetes.log` on Linux package installations.
 - `/home/git/gitlab/log/kubernetes.log` on self-compiled installations.
 
-It logs information related to [certificate-based clusters](../../user/project/clusters/index.md), such as connectivity errors. Each line contains JSON that can be ingested by services like Elasticsearch and Splunk.
+It logs information related to [certificate-based clusters](../../user/project/clusters/_index.md), such as connectivity errors. Each line contains JSON that can be ingested by services like Elasticsearch and Splunk.
 
 ## `git_json.log`
 
@@ -464,13 +491,19 @@ only. For example:
 
 ## `audit_json.log`
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
 
-NOTE:
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
+
+{{< alert type="note" >}}
+
 GitLab Free tracks a small number of different audit events.
 GitLab Premium tracks many more.
+
+{{< /alert >}}
 
 This file is located at:
 
@@ -504,7 +537,11 @@ and as follows.
 
 ### `sidekiq.log`
 
-> - The default log format for Helm chart installations [changed from `text` to `json`](https://gitlab.com/gitlab-org/charts/gitlab/-/merge_requests/3169) in GitLab 16.0 and later.
+{{< history >}}
+
+- The default log format for Helm chart installations [changed from `text` to `json`](https://gitlab.com/gitlab-org/charts/gitlab/-/merge_requests/3169) in GitLab 16.0 and later.
+
+{{< /history >}}
 
 This file is located at:
 
@@ -582,7 +619,7 @@ processing them, such as before being enqueued.
 
 This log file follows the same structure as
 [`sidekiq.log`](#sidekiqlog), so it is structured as JSON if
-you've configured this for Sidekiq as mentioned above.
+you've configured this for Sidekiq as mentioned previously.
 
 ## `gitlab-shell.log`
 
@@ -694,7 +731,7 @@ This file is located at:
 - `/var/log/gitlab/gitlab-rails/importer.log` on Linux package installations.
 - `/home/git/gitlab/log/importer.log` on self-compiled installations.
 
-This file logs the progress of [project imports and migrations](../../user/project/import/index.md).
+This file logs the progress of [project imports and migrations](../../user/project/import/_index.md).
 
 ## `exporter.log`
 
@@ -712,7 +749,7 @@ This file is located at:
 - `/var/log/gitlab/gitlab-rails/features_json.log` on Linux package installations.
 - `/home/git/gitlab/log/features_json.log` on self-compiled installations.
 
-The modification events from [Feature flags in development of GitLab](../../development/feature_flags/_index.md)
+The modification events from Feature flags in development of GitLab
 are recorded in this file. For example:
 
 ```json
@@ -730,7 +767,11 @@ are recorded in this file. For example:
 
 ## `ci_resource_groups_json.log`
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/384180) in GitLab 15.9.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/384180) in GitLab 15.9.
+
+{{< /history >}}
 
 This file is located at:
 
@@ -796,7 +837,11 @@ GraphQL queries are recorded in the file. For example:
 
 ## `clickhouse.log`
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/133371) in GitLab 16.5.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/133371) in GitLab 16.5.
+
+{{< /history >}}
 
 The `clickhouse.log` file logs information related to the
 [ClickHouse database client](../../integration/clickhouse.md) in GitLab.
@@ -818,11 +863,16 @@ This file is located at:
 - `/home/git/gitlab/log/mail_room_json.log` on self-compiled installations.
 
 This structured log file records internal activity in the `mail_room` gem.
-Its name and path are configurable, so the name and path may not match the above.
+Its name and path are configurable, so the name and path may not match this one
+documented previously.
 
 ## `web_hooks.log`
 
-> - Introduced in GitLab 16.3.
+{{< history >}}
+
+- Introduced in GitLab 16.3.
+
+{{< /history >}}
 
 This file is located at:
 
@@ -832,9 +882,9 @@ This file is located at:
 The back-off, disablement, and re-enablement events for Webhook are recorded in this file. For example:
 
 ```json
-{"severity":"INFO","time":"2020-11-24T02:30:59.860Z","hook_id":12,"action":"backoff","disabled_until":"2020-11-24T04:30:59.860Z","backoff_count":2,"recent_failures":2}
-{"severity":"INFO","time":"2020-11-24T02:30:59.860Z","hook_id":12,"action":"disable","disabled_until":null,"backoff_count":5,"recent_failures":100}
-{"severity":"INFO","time":"2020-11-24T02:30:59.860Z","hook_id":12,"action":"enable","disabled_until":null,"backoff_count":0,"recent_failures":0}
+{"severity":"INFO","time":"2020-11-24T02:30:59.860Z","hook_id":12,"action":"backoff","disabled_until":"2020-11-24T04:30:59.860Z","recent_failures":2}
+{"severity":"INFO","time":"2020-11-24T02:30:59.860Z","hook_id":12,"action":"disable","disabled_until":null,"recent_failures":100}
+{"severity":"INFO","time":"2020-11-24T02:30:59.860Z","hook_id":12,"action":"enable","disabled_until":null,"recent_failures":0}
 ```
 
 ## Reconfigure logs
@@ -870,9 +920,12 @@ are generated in a location based on your installation method:
 
 ## `database_load_balancing.log`
 
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** GitLab Self-Managed
+{{< details >}}
+
+- Tier: Premium, Ultimate
+- Offering: GitLab Self-Managed
+
+{{< /details >}}
 
 Contains details of GitLab [Database Load Balancing](../postgresql/database_load_balancing.md).
 This file is located at:
@@ -882,11 +935,18 @@ This file is located at:
 
 ## `zoekt.log`
 
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** GitLab Self-Managed
+{{< details >}}
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/110980) in GitLab 15.9.
+- Tier: Premium, Ultimate
+- Offering: GitLab Self-Managed
+
+{{< /details >}}
+
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/110980) in GitLab 15.9.
+
+{{< /history >}}
 
 This file logs information related to [exact code search](../../user/search/exact_code_search.md).
 This file is located at:
@@ -896,9 +956,12 @@ This file is located at:
 
 ## `elasticsearch.log`
 
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** GitLab Self-Managed
+{{< details >}}
+
+- Tier: Premium, Ultimate
+- Offering: GitLab Self-Managed
+
+{{< /details >}}
 
 This file logs information related to the Elasticsearch Integration, including
 errors during indexing or searching Elasticsearch. This file is located at:
@@ -927,7 +990,7 @@ Line breaks have been added to the following example line for clarity:
 
 This file logs the information about exceptions being tracked by
 `Gitlab::ErrorTracking`, which provides a standard and consistent way of
-[processing rescued exceptions](https://gitlab.com/gitlab-org/gitlab/-/blob/master/doc/development/logging.md#exception-handling).
+processing rescued exceptions.
 This file is located at:
 
 - `/var/log/gitlab/gitlab-rails/exceptions_json.log` on Linux package installations.
@@ -970,9 +1033,12 @@ For example:
 
 ## `geo.log`
 
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** GitLab Self-Managed
+{{< details >}}
+
+- Tier: Premium, Ultimate
+- Offering: GitLab Self-Managed
+
+{{< /details >}}
 
 Geo stores structured log messages in a `geo.log` file. For Linux package installations,
 this file is at `/var/log/gitlab/gitlab-rails/geo.log`.
@@ -1021,29 +1087,42 @@ can be used.
 
 ## `llm.log`
 
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/120506) in GitLab 16.0.
+- Tier: Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
+
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/120506) in GitLab 16.0.
+
+{{< /history >}}
 
 The `llm.log` file logs information related to
 [AI features](../../user/ai_features.md). Logging includes information about AI events.
 
 ### LLM input and output logging
 
-> - [Introduced](https://gitlab.com/groups/gitlab-org/-/epics/13401) in GitLab 17.2 [with a flag](../feature_flags.md) named `expanded_ai_logging`. Disabled by default.
+{{< history >}}
 
-FLAG:
+- [Introduced](https://gitlab.com/groups/gitlab-org/-/epics/13401) in GitLab 17.2 [with a flag](../feature_flags/_index.md) named `expanded_ai_logging`. Disabled by default.
+
+{{< /history >}}
+
+{{< alert type="flag" >}}
+
 The availability of this feature is controlled by a feature flag.
 For more information, see the history.
 This feature is available for testing, but not ready for production use.
+
+{{< /alert >}}
 
 LLM prompt input and response output can be logged by enabling the `expanded_ai_logging` feature flag.
 This flag is disabled by default and can only be enabled:
 
 - For GitLab.com, when you provide consent through a GitLab [Support Ticket](https://about.gitlab.com/support/portal/).
-- For GitLab Self-Managed, when you enable this feature flag.
 
 By default, the log does not contain LLM prompt input and response output to support [data retention policies](../../user/gitlab_duo/data_usage.md#data-retention) of AI feature data.
 
@@ -1054,11 +1133,18 @@ The log file is located at:
 
 ## `epic_work_item_sync.log`
 
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/120506) in GitLab 16.9.
+- Tier: Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
+
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/120506) in GitLab 16.9.
+
+{{< /history >}}
 
 The `epic_work_item_sync.log` file logs information related to syncing and migrating epics as work items.
 
@@ -1069,13 +1155,20 @@ This file is located at:
 
 ## `secret_push_protection.log`
 
-DETAILS:
-**Tier:** Ultimate
-**Offering:** GitLab.com, GitLab Dedicated
+{{< details >}}
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/137812) in GitLab 16.7.
+- Tier: Ultimate
+- Offering: GitLab.com, GitLab Dedicated
 
-The `secret_push_protection.log` file logs information related to [Secret Push Protection](../../user/application_security/secret_detection/secret_push_protection/index.md) feature.
+{{< /details >}}
+
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/137812) in GitLab 16.7.
+
+{{< /history >}}
+
+The `secret_push_protection.log` file logs information related to [Secret Push Protection](../../user/application_security/secret_detection/secret_push_protection/_index.md) feature.
 
 This file is located at:
 
@@ -1138,6 +1231,53 @@ For example:
 }
 ```
 
+## Product Usage Data log
+
+{{< alert type="note" >}}
+
+We recommend against using the raw logs for analysing feature usage, as the data quality has not yet been certified for accuracy. 
+
+The list of events can change in each version based on new features or changes to existing features. Certified in-product adoption reports will be available after the data is ready for analysis.
+
+{{< /alert >}}
+
+This file is located at:
+
+- `/var/log/gitlab/gitlab-rails/product_usage_data.log` on Linux package installations.
+- `/home/git/gitlab/log/product_usage_data.log` on self-compiled installations.
+
+It contains JSON-formatted logs of product usage events tracked through Snowplow. Each line in the file contains a separate JSON entry that can be ingested by services like Elasticsearch or Splunk. Line breaks were added to examples for legibility:
+
+```json
+{
+  "severity":"INFO",
+  "time":"2025-04-09T13:43:40.254Z",
+  "message":"sending event",
+  "payload":"{
+  \"e\":\"se\",
+  \"se_ca\":\"projects:merge_requests:diffs\",
+  \"se_ac\":\"i_code_review_user_searches_diff\",
+  \"cx\":\"eyJzY2hlbWEiOiJpZ2x1OmNvbS5zbm93cGxvd2FuYWx5dGljcy5zbm93cGxvdy9jb250ZXh0cy9qc29uc2NoZW1hLzEtMC0xIiwiZGF0YSI6W3sic2NoZW1hIjoiaWdsdTpjb20uZ2l0bGFiL2dpdGxhYl9zdGFuZGFyZC9qc29uc2NoZW1hLzEtMS0xIiwiZGF0YSI6eyJlbnZpcm9ubWVudCI6ImRldmVsb3BtZW50Iiwic291cmNlIjoiZ2l0bGFiLXJhaWxzIiwiY29ycmVsYXRpb25faWQiOiJlNDk2NzNjNWI2MGQ5ODc0M2U4YWI0MjZiMTZmMTkxMiIsInBsYW4iOiJkZWZhdWx0IiwiZXh0cmEiOnt9LCJ1c2VyX2lkIjpudWxsLCJnbG9iYWxfdXNlcl9pZCI6bnVsbCwiaXNfZ2l0bGFiX3RlYW1fbWVtYmVyIjpudWxsLCJuYW1lc3BhY2VfaWQiOjMxLCJwcm9qZWN0X2lkIjo2LCJmZWF0dXJlX2VuYWJsZWRfYnlfbmFtZXNwYWNlX2lkcyI6bnVsbCwicmVhbG0iOiJzZWxmLW1hbmFnZWQiLCJpbnN0YW5jZV9pZCI6IjJkMDg1NzBkLWNmZGItNDFmMy1iODllLWM3MTM5YmFjZTI3NSIsImhvc3RfbmFtZSI6ImpsYXJzZW4tLTIwMjIxMjE0LVBWWTY5IiwiaW5zdGFuY2VfdmVyc2lvbiI6IjE3LjExLjAiLCJjb250ZXh0X2dlbmVyYXRlZF9hdCI6IjIwMjUtMDQtMDkgMTM6NDM6NDAgVVRDIn19LHsic2NoZW1hIjoiaWdsdTpjb20uZ2l0bGFiL2dpdGxhYl9zZXJ2aWNlX3BpbmcvanNvbnNjaGVtYS8xLTAtMSIsImRhdGEiOnsiZGF0YV9zb3VyY2UiOiJyZWRpc19obGwiLCJldmVudF9uYW1lIjoiaV9jb2RlX3Jldmlld191c2VyX3NlYXJjaGVzX2RpZmYifX1dfQ==\",
+  \"p\":\"srv\",
+  \"dtm\":\"1744206220253\",
+  \"tna\":\"gl\",
+  \"tv\":\"rb-0.8.0\",
+  \"eid\":\"4f067989-d10d-40b0-9312-ad9d7355be7f\"
+}
+```
+
+To inspect these logs, you can use the [Rake task](../../raketasks/_index.md) `product_usage_data:format` which formats the JSON output and decodes base64-encoded context data for better readability:
+
+```shell
+gitlab-rake "product_usage_data:format[log/product_usage_data.log]"
+# or pipe the logs directly
+cat log/product_usage_data.log | gitlab-rake product_usage_data:format
+# or tail the logs in real-time
+tail -f log/product_usage_data.log | gitlab-rake product_usage_data:format
+```
+
+You can disable this log by setting the `GITLAB_DISABLE_PRODUCT_USAGE_EVENT_LOGGING` environment variable to any value.
+
 ## Let's Encrypt logs
 
 For Linux package installations, Let's Encrypt [auto-renew](https://docs.gitlab.com/omnibus/settings/ssl/#renew-the-certificates-automatically) logs are in `/var/log/gitlab/lets-encrypt/`.
@@ -1153,6 +1293,10 @@ For Linux package installations, Mattermost logs are in these locations:
 
 For Linux package installations, Workhorse logs are in `/var/log/gitlab/gitlab-workhorse/current`.
 
+## Patroni logs
+
+For Linux package installations, Patroni logs are in `/var/log/gitlab/patroni/current`.
+
 ## PgBouncer logs
 
 For Linux package installations, PgBouncer logs are in `/var/log/gitlab/pgbouncer/current`.
@@ -1161,6 +1305,8 @@ For Linux package installations, PgBouncer logs are in `/var/log/gitlab/pgbounce
 
 For Linux package installations, PostgreSQL logs are in `/var/log/gitlab/postgresql/current`.
 
+If Patroni is being used, the PostgreSQL logs are stored in the [Patroni logs](#patroni-logs) instead.
+
 ## Prometheus logs
 
 For Linux package installations, Prometheus logs are in `/var/log/gitlab/prometheus/current`.
@@ -1168,6 +1314,10 @@ For Linux package installations, Prometheus logs are in `/var/log/gitlab/prometh
 ## Redis logs
 
 For Linux package installations, Redis logs are in `/var/log/gitlab/redis/current`.
+
+## Sentinel logs
+
+For Linux package installations, Sentinel logs are in `/var/log/gitlab/sentinel/current`.
 
 ## Alertmanager logs
 
@@ -1238,8 +1388,11 @@ When [troubleshooting](../troubleshooting/_index.md) issues that aren't localize
 previously listed components, it's helpful to simultaneously gather multiple logs and statistics
 from a GitLab instance.
 
-NOTE:
+{{< alert type="note" >}}
+
 GitLab Support often asks for one of these, and maintains the required tools.
+
+{{< /alert >}}
 
 ### Briefly tail the main logs
 
@@ -1253,12 +1406,10 @@ sudo gitlab-ctl tail | tee /tmp/<case-ID-and-keywords>.log
 
 Conclude the log gathering with <kbd>Control</kbd> + <kbd>C</kbd>.
 
-### GitLabSOS
+### Gathering SOS logs
 
 If performance degradations or cascading errors occur that can't readily be attributed to one
-of the previously listed GitLab components, [GitLabSOS](https://gitlab.com/gitlab-com/support/toolbox/gitlabsos/)
-can provide a broader perspective of the GitLab instance. For more details and instructions
-to run it, read [the GitLabSOS documentation](https://gitlab.com/gitlab-com/support/toolbox/gitlabsos/#gitlabsos).
+of the previously listed GitLab components, [use our SOS scripts](../troubleshooting/diagnostics_tools.md#sos-scripts).
 
 ### Fast-stats
 

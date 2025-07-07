@@ -1,5 +1,7 @@
-import { __ } from '~/locale';
+import { GlFilteredSearchToken } from '@gitlab/ui';
+import { __, s__ } from '~/locale';
 import { helpPagePath } from '~/helpers/help_page_helper';
+import { OPERATORS_IS } from '~/vue_shared/components/filtered_search_bar/constants';
 
 export const FILTER_STATES = {
   ALL: {
@@ -64,3 +66,68 @@ export const GEO_BULK_ACTION_MODAL_ID = 'geo-bulk-action';
 export const GEO_TROUBLESHOOTING_LINK = helpPagePath(
   'administration/geo/replication/troubleshooting/_index.md',
 );
+
+export const GEO_FEEDBACK_BANNER_DISMISSED_KEY = 'geo_feedback_banner_dismissed';
+
+export const REPLICATION_STATUS_STATES = {
+  PENDING: {
+    title: __('Pending'),
+    value: 'pending',
+  },
+  STARTED: {
+    title: __('Started'),
+    value: 'started',
+  },
+  SYNCED: {
+    title: __('Synced'),
+    value: 'synced',
+  },
+  FAILED: {
+    title: __('Failed'),
+    value: 'failed',
+  },
+};
+
+export const REPLICATION_STATUS_STATES_ARRAY = Object.values(REPLICATION_STATUS_STATES);
+
+export const TOKEN_TYPES = {
+  REPLICABLE_TYPE: 'replicable_type',
+  REPLICATION_STATUS: 'replication_status',
+};
+
+export const FILTERED_SEARCH_TOKENS = [
+  {
+    title: s__('Geo|Replication status'),
+    type: TOKEN_TYPES.REPLICATION_STATUS,
+    icon: 'substitute',
+    token: GlFilteredSearchToken,
+    operators: OPERATORS_IS,
+    unique: true,
+    options: REPLICATION_STATUS_STATES_ARRAY,
+  },
+];
+
+export const BULK_ACTIONS = [
+  {
+    id: 'geo-bulk-action-resync',
+    action: ACTION_TYPES.RESYNC_ALL,
+    text: s__('Geo|Resync all'),
+    modal: {
+      title: s__('Geo|Resync all %{type}'),
+      description: s__(
+        'Geo|This will resync all %{type}. It may take some time to complete. Are you sure you want to continue?',
+      ),
+    },
+  },
+  {
+    id: 'geo-bulk-action-reverify',
+    action: ACTION_TYPES.REVERIFY_ALL,
+    text: s__('Geo|Reverify all'),
+    modal: {
+      title: s__('Geo|Reverify all %{type}'),
+      description: s__(
+        'Geo|This will reverify all %{type}. It may take some time to complete. Are you sure you want to continue?',
+      ),
+    },
+  },
+];

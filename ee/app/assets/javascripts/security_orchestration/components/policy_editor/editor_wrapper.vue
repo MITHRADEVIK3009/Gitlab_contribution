@@ -33,7 +33,7 @@ export default {
           }
 
           if (project) {
-            this.currentAssignedPolicyProject = {
+            this.securityPolicyProject = {
               ...project,
               branch: project?.branch?.rootRef,
             };
@@ -62,15 +62,14 @@ export default {
     namespacePath: { default: '' },
   },
   props: {
-    // This is the `value` field of the POLICY_TYPE_COMPONENT_OPTIONS
-    selectedPolicyType: {
-      type: String,
+    // This is the POLICY_TYPE_COMPONENT_OPTIONS object for the policy type
+    selectedPolicy: {
+      type: Object,
       required: true,
     },
   },
   data() {
     return {
-      currentAssignedPolicyProject: this.assignedPolicyProject,
       isRuleMode: true,
       error: '',
       errorMessages: [],
@@ -80,9 +79,16 @@ export default {
       isDeleting: false,
       policy: null,
       policyModificationAction: null,
+      securityPolicyProject: this.assignedPolicyProject,
     };
   },
   computed: {
+    policyUrlParameter() {
+      return (
+        this.selectedPolicy?.urlParameter ||
+        POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter
+      );
+    },
     isEditing() {
       return Boolean(this.existingPolicy);
     },
@@ -92,21 +98,12 @@ export default {
     originalName() {
       return this.existingPolicy?.name;
     },
-    policyTypes() {
-      return Object.values(POLICY_TYPE_COMPONENT_OPTIONS);
-    },
     policyOptions() {
-      return (
-        this.policyTypes.find(({ value }) => value === this.selectedPolicyType) ||
-        POLICY_TYPE_COMPONENT_OPTIONS.scanExecution
-      );
-    },
-    shouldAllowPolicyTypeSelection() {
-      return !this.existingPolicy;
+      return this.selectedPolicy || POLICY_TYPE_COMPONENT_OPTIONS.scanExecution;
     },
   },
   watch: {
-    async currentAssignedPolicyProject(project) {
+    async securityPolicyProject(project) {
       await this.createPolicyModification(project);
     },
   },
@@ -149,17 +146,17 @@ export default {
       this.setLoadingFlag(true);
 
       try {
-        if (!this.assignedPolicyProject.fullPath) {
+        if (!this.securityPolicyProject.fullPath) {
           await assignSecurityPolicyProjectAsync(this.namespacePath);
         } else {
-          await this.createPolicyModification(this.assignedPolicyProject);
+          await this.createPolicyModification(this.securityPolicyProject);
         }
       } catch (e) {
         this.handleError(e);
         this.setLoadingFlag(false);
       }
     },
-    async createPolicyModification(assignedPolicyProject) {
+    async createPolicyModification(assignedSecurityPolicyProject) {
       if (!this.policy || !this.policyModificationAction) return;
 
       this.setError('');
@@ -168,7 +165,7 @@ export default {
       try {
         await goToPolicyMR({
           action: this.policyModificationAction,
-          assignedPolicyProject,
+          assignedPolicyProject: assignedSecurityPolicyProject,
           extraMergeRequestInput: this.extraMergeRequestInput,
           name: this.originalName || fromYaml({ manifest: this.policy })?.name,
           namespacePath: this.namespacePath,
@@ -180,6 +177,7 @@ export default {
         this.policyModificationAction = null;
       }
     },
+
     setError(errors) {
       [this.error, ...this.errorMessages] = errors.split('\n');
     },
@@ -217,10 +215,10 @@ export default {
       :is="policyOptions.component"
       :error-sources="errorSources"
       :existing-policy="existingPolicy"
-      :assigned-policy-project="currentAssignedPolicyProject"
       :is-creating="isCreating"
       :is-deleting="isDeleting"
       :is-editing="isEditing"
+      :selected-policy-type="policyUrlParameter"
       @save="handleSave"
       @error="setError($event)"
     />

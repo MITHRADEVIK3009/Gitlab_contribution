@@ -222,10 +222,16 @@ RSpec.describe API::Internal::Base, feature_category: :source_code_management do
       context 'with or without check_ip parameter' do
         using RSpec::Parameterized::TableSyntax
 
-        where(:check_ip_present, :ip, :status) do
-          false | nil           | 200
-          true  | '150.168.0.1' | 200
-          true  | '150.168.0.2' | 404
+        before do
+          stub_feature_flags(log_git_streaming_audit_events: false)
+
+          allow(Gitlab::Audit::Auditor).to receive(:audit)
+        end
+
+        where(:check_ip_present, :ip, :status, :should_set_client_ip) do
+          false | nil           | 200 | false
+          true  | '150.168.0.1' | 200 | true
+          true  | '150.168.0.2' | 404 | false
         end
 
         with_them do
@@ -241,6 +247,28 @@ RSpec.describe API::Internal::Base, feature_category: :source_code_management do
             subject
 
             expect(response).to have_gitlab_http_status(status)
+          end
+
+          it 'sends an audit event including the ip_address' do
+            if should_set_client_ip
+              expect(Gitlab::Audit::Auditor).to receive(:audit).with(a_hash_including(ip_address: ip))
+            else
+              expect(Gitlab::Audit::Auditor).not_to receive(:audit).with(a_hash_including(ip_address: ip))
+            end
+
+            subject
+          end
+
+          context 'when stream_audit_events_remote_ip_proxy_protocol is disabled' do
+            before do
+              stub_feature_flags(stream_audit_events_remote_ip_proxy_protocol: false)
+            end
+
+            it 'does not send ip_address to audit event' do
+              expect(Gitlab::Audit::Auditor).not_to receive(:audit).with(hash_including(ip_address: ip))
+
+              subject
+            end
           end
         end
       end
@@ -480,9 +508,9 @@ RSpec.describe API::Internal::Base, feature_category: :source_code_management do
             expect(response).to have_gitlab_http_status(:unauthorized)
             expect(json_response["status"]).to eq(false)
             expect(json_response["message"]).to eq(
-              "Your push to this repository would cause it to exceed " \
-              "the size limit of 4 MiB so it has been rejected. " \
-              "Please contact your GitLab administrator for more information."
+              "Your push to this repository cannot be completed as it would exceed " \
+              "the allocated storage for your project. " \
+              "Contact your GitLab administrator for more information."
             )
           end
         end
@@ -795,6 +823,71 @@ RSpec.describe API::Internal::Base, feature_category: :source_code_management do
             expect(response).to have_gitlab_http_status(:unauthorized)
           end
         end
+      end
+    end
+
+    context 'when a GeoCustomSshError is raised', :geo do
+      let_it_be(:project) { create(:project, :repository) }
+
+      let(:custom_payload) do
+        {
+          'action' => 'geo_proxy_to_primary',
+          'data' => {
+            'api_endpoints' => ['/api/v4/geo/proxy_git_ssh/info_refs_upload_pack', '/api/v4/geo/proxy_git_ssh/upload_pack'],
+            'primary_repo' => "http://primary.example.com/#{project.full_path}.git",
+            'geo_proxy_direct_to_primary' => true
+          }
+        }
+      end
+
+      let(:console_messages) do
+        [
+          "This request to a Geo secondary node will be forwarded to the",
+          "Geo primary node:",
+          "",
+          "  git@primary.example.com:#{project.full_path}.git"
+        ]
+      end
+
+      # Create a real CustomAction instance with positional arguments
+      let(:custom_action) do
+        result = Gitlab::GitAccessResult::CustomAction.new(custom_payload, console_messages)
+        # Make sure it responds to success? with true
+        allow(result).to receive(:success?).and_return(true)
+        result
+      end
+
+      before do
+        project.add_developer(user)
+        stub_current_geo_node(secondary_node)
+
+        # rubocop:disable RSpec/AnyInstanceOf -- Cannot use allow_next_instance_of with modules that are included in other classes
+        allow_any_instance_of(API::Helpers::InternalHelpers).to receive(:access_check_result) do
+          raise Gitlab::GitAccess::GeoCustomSshError
+        end
+        # rubocop:enable RSpec/AnyInstanceOf
+        allow_next_instance_of(::Gitlab::GitAccess) do |git_access|
+          allow(git_access).to receive(:geo_custom_ssh_action).and_return(custom_action)
+        end
+      end
+
+      it 'handles the error and returns a custom action' do
+        post(
+          api("/internal/allowed"),
+          params: {
+            key_id: key.id,
+            project: project.full_path,
+            gl_repository: "project-#{project.id}",
+            action: 'git-upload-pack',
+            protocol: 'ssh'
+          },
+          headers: gitlab_shell_internal_api_request_header
+        )
+
+        expect(response).to have_gitlab_http_status(:multiple_choices) # or :multiple_choice or 300
+        expect(json_response['status']).to be true
+        expect(json_response['gl_console_messages']).to eq(console_messages)
+        expect(json_response['payload']).to eq(custom_payload)
       end
     end
   end

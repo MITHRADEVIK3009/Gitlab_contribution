@@ -5,7 +5,7 @@ require 'spec_helper'
 RSpec.describe ClickHouse::DumpWriteBufferWorker, feature_category: :value_stream_management do
   let(:job) { described_class.new }
   let(:perform) { job.perform(table_name) }
-  let(:table_name) { 'code_suggestion_usages' }
+  let(:table_name) { 'code_suggestion_events' }
 
   context 'when ClickHouse is disabled for analytics' do
     before do

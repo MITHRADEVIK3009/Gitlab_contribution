@@ -2,10 +2,12 @@ import { GlAlert, GlEmptyState, GlIntersectionObserver } from '@gitlab/ui';
 import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
+import { useMockInternalEventsTracking } from 'helpers/tracking_internal_events_helper';
 import { isLoggedIn } from '~/lib/utils/common_utils';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 import setWindowLocation from 'helpers/set_window_location_helper';
+import { useRealDate } from 'helpers/fake_date';
 import WorkItemLoading from '~/work_items/components/work_item_loading.vue';
 import WorkItemDetail from '~/work_items/components/work_item_detail.vue';
 import WorkItemActions from '~/work_items/components/work_item_actions.vue';
@@ -13,6 +15,7 @@ import WorkItemAncestors from '~/work_items/components/work_item_ancestors/work_
 import WorkItemDescription from '~/work_items/components/work_item_description.vue';
 import WorkItemCreatedUpdated from '~/work_items/components/work_item_created_updated.vue';
 import WorkItemAttributesWrapper from '~/work_items/components/work_item_attributes_wrapper.vue';
+import WorkItemErrorTracking from '~/work_items/components/work_item_error_tracking.vue';
 import WorkItemTree from '~/work_items/components/work_item_links/work_item_tree.vue';
 import WorkItemRelationships from '~/work_items/components/work_item_relationships/work_item_relationships.vue';
 import WorkItemNotes from '~/work_items/components/work_item_notes.vue';
@@ -36,9 +39,9 @@ import workspacePermissionsQuery from '~/work_items/graphql/workspace_permission
 import workItemLinkedItemsQuery from '~/work_items/graphql/work_item_linked_items.query.graphql';
 
 import {
-  mockParent,
   workItemByIidResponseFactory,
   workItemQueryResponse,
+  mockParent,
   workItemLinkedItemsResponse,
   objectiveType,
   epicType,
@@ -48,7 +51,7 @@ import {
   mockUploadDesignMutationResponse,
   mockUploadSkippedDesignMutationResponse,
   mockUploadErrorDesignMutationResponse,
-} from '../mock_data';
+} from 'ee_else_ce_jest/work_items/mock_data';
 
 jest.mock('~/lib/utils/common_utils');
 jest.mock('~/work_items/components/design_management/cache_updates');
@@ -77,7 +80,10 @@ describe('WorkItemDetail component', () => {
   const successHandlerWithNoPermissions = jest
     .fn()
     .mockResolvedValue(workItemQueryResponseWithNoPermissions);
-  const { id } = workItemByIidQueryResponse.data.workspace.workItem;
+  const {
+    id,
+    namespace: { webUrl },
+  } = workItemByIidQueryResponse.data.workspace.workItem;
   const workItemUpdatedSubscriptionHandler = jest
     .fn()
     .mockResolvedValue({ data: { workItemUpdated: null } });
@@ -116,6 +122,7 @@ describe('WorkItemDetail component', () => {
   const findAncestors = () => wrapper.findComponent(WorkItemAncestors);
   const findCloseButton = () => wrapper.findByTestId('work-item-close');
   const findWorkItemType = () => wrapper.findByTestId('work-item-type');
+  const findErrorTrackingWidget = () => wrapper.findComponent(WorkItemErrorTracking);
   const findHierarchyTree = () => wrapper.findComponent(WorkItemTree);
   const findWorkItemRelationships = () => wrapper.findComponent(WorkItemRelationships);
   const findNotesWidget = () => wrapper.findComponent(WorkItemNotes);
@@ -133,6 +140,8 @@ describe('WorkItemDetail component', () => {
     wrapper.findComponent(WorkItemCreateBranchMergeRequestSplitButton);
   const findDesignDropzone = () => wrapper.findComponent(DesignDropzone);
   const findWorkItemDetailInfo = () => wrapper.findByTestId('info-alert');
+  const findShowSidebarButton = () => wrapper.findByTestId('work-item-show-sidebar-button');
+  const findRootNode = () => wrapper.findByTestId('work-item-detail');
 
   const mockDragEvent = ({ types = ['Files'], files = [], items = [] }) => {
     return { dataTransfer: { types, files, items } };
@@ -155,6 +164,9 @@ describe('WorkItemDetail component', () => {
     workspacePermissionsHandler = workspacePermissionsAllowedHandler,
     uploadDesignMutationHandler = uploadSuccessDesignMutationHandler,
     hasLinkedItemsEpicsFeature = true,
+    showSidebar = true,
+    newCommentTemplatePaths = [],
+    lastRealtimeUpdatedAt = new Date('2023-01-01T12:00:00.000Z'),
   } = {}) => {
     wrapper = shallowMountExtended(WorkItemDetail, {
       apolloProvider: createMockApollo([
@@ -169,16 +181,20 @@ describe('WorkItemDetail component', () => {
       ]),
       isLoggedIn: isLoggedIn(),
       propsData: {
+        workItemFullPath: 'group/project',
         workItemId,
         isModal,
         workItemIid,
         isDrawer,
         modalIsGroup,
+        newCommentTemplatePaths,
       },
       data() {
         return {
           updateInProgress,
           error,
+          showSidebar,
+          lastRealtimeUpdatedAt,
         };
       },
       provide: {
@@ -186,9 +202,7 @@ describe('WorkItemDetail component', () => {
           workItemsAlpha: workItemsAlphaEnabled,
         },
         hasSubepicsFeature,
-        fullPath: 'group/project',
         groupPath: 'group',
-        reportAbusePath: '/report/abuse/path',
         hasLinkedItemsEpicsFeature,
       },
       stubs: {
@@ -196,6 +210,7 @@ describe('WorkItemDetail component', () => {
         WorkItemWeight: true,
         WorkItemIteration: true,
         WorkItemHealthStatus: true,
+        WorkItemErrorTracking,
       },
       mocks: {
         $router: router,
@@ -209,6 +224,19 @@ describe('WorkItemDetail component', () => {
 
   afterEach(() => {
     setWindowLocation('');
+  });
+
+  it.each`
+    isDrawer | expected
+    ${true}  | ${true}
+    ${false} | ${false}
+  `('passes isDrawer prop to child component props', async ({ isDrawer, expected }) => {
+    createComponent({ isDrawer });
+    await waitForPromises();
+
+    expect(findWorkItemDescription().props('hideFullscreenMarkdownButton')).toBe(expected);
+    expect(findNotesWidget().props('hideFullscreenMarkdownButton')).toBe(expected);
+    expect(findNotesWidget().props('isDrawer')).toBe(expected);
   });
 
   describe('when there is no `workItemIid` prop', () => {
@@ -253,7 +281,7 @@ describe('WorkItemDetail component', () => {
     });
 
     it('updates the document title', () => {
-      expect(document.title).toEqual('Updated title (#1) · Task · test-project-path');
+      expect(document.title).toEqual('Updated _title_ (#1) · Task · test-project-path');
     });
 
     it('renders todos widget if logged in', () => {
@@ -264,10 +292,7 @@ describe('WorkItemDetail component', () => {
       expect(workItemUpdatedSubscriptionHandler).toHaveBeenCalledWith({ id });
     });
 
-    it('fetches allowed children types for current work item', async () => {
-      createComponent();
-      await waitForPromises();
-
+    it('fetches allowed children types for current work item', () => {
       expect(allowedChildrenTypesHandler).toHaveBeenCalled();
     });
 
@@ -277,6 +302,13 @@ describe('WorkItemDetail component', () => {
       );
 
       expect(findHierarchyTree().props('parentMilestone')).toEqual(milestone);
+    });
+
+    it('renders error tracking widget', () => {
+      expect(findErrorTrackingWidget().props()).toEqual({
+        fullPath: 'group/project',
+        iid: '1',
+      });
     });
   });
 
@@ -329,7 +361,7 @@ describe('WorkItemDetail component', () => {
       findWorkItemActions().vm.$emit('toggleWorkItemConfidentiality', true);
       await nextTick();
 
-      expect(findCreatedUpdated().props('updateInProgress')).toBe(true);
+      expect(findWorkItemActions().props('updateInProgress')).toBe(true);
     });
 
     it('emits workItemUpdated when mutation is successful', async () => {
@@ -472,7 +504,7 @@ describe('WorkItemDetail component', () => {
       });
 
       it('does not show title in the header when parent exists', () => {
-        expect(findWorkItemType().classes()).toEqual(['sm:!gl-hidden', 'gl-mt-3']);
+        expect(findWorkItemType().classes()).toEqual(['sm:!gl-hidden', '!gl-mt-3']);
       });
     });
 
@@ -489,7 +521,7 @@ describe('WorkItemDetail component', () => {
       });
 
       it('does not show title in the header when parent exists', () => {
-        expect(findWorkItemType().classes()).toEqual(['sm:!gl-hidden', 'gl-mt-3']);
+        expect(findWorkItemType().classes()).toEqual(['sm:!gl-hidden', '!gl-mt-3']);
       });
     });
   });
@@ -653,6 +685,54 @@ describe('WorkItemDetail component', () => {
         expect(findDrawer().props('activeItem')).toEqual(modalWorkItem);
       });
 
+      it('closes the drawer when `close-drawer` is emitted from the selected work item', async () => {
+        createComponent({ handler: objectiveHandler, workItemsAlphaEnabled: true });
+        await waitForPromises();
+
+        const event = {
+          preventDefault: jest.fn(),
+        };
+        const modalWorkItem = { id: 'childWorkItemId' };
+
+        findHierarchyTree().vm.$emit('show-modal', {
+          event,
+          modalWorkItem,
+        });
+        await waitForPromises();
+
+        findHierarchyTree().vm.$emit('show-modal', {
+          event,
+          modalWorkItem,
+        });
+        await waitForPromises();
+
+        expect(findDrawer().props('activeItem')).toEqual(null);
+      });
+
+      it('closes the drawer when `show-modal` is emitted with `null`', async () => {
+        createComponent({ handler: objectiveHandler, workItemsAlphaEnabled: true });
+        await waitForPromises();
+        const event = {
+          preventDefault: jest.fn(),
+        };
+        const modalWorkItem = { id: 'childWorkItemId' };
+        findHierarchyTree().vm.$emit('show-modal', {
+          event,
+          modalWorkItem,
+        });
+        await waitForPromises();
+
+        expect(findDrawer().props('activeItem')).toEqual(modalWorkItem);
+
+        findHierarchyTree().vm.$emit('show-modal', {
+          event,
+          modalWorkItem: null,
+        });
+        await waitForPromises();
+
+        expect(findDrawer().props('activeItem')).toEqual(null);
+      });
+
       describe('work item is rendered in a modal and has children', () => {
         beforeEach(async () => {
           createComponent({
@@ -779,6 +859,71 @@ describe('WorkItemDetail component', () => {
 
       expect(findNotesWidget().exists()).toBe(true);
       expect(findNotesWidget().props('isWorkItemConfidential')).toBe(confidential);
+      expect(findNotesWidget().props('canCreateNote')).toBeDefined();
+    });
+
+    describe('comment templates', () => {
+      const mockCommentTemplatePaths = [
+        {
+          text: 'Your comment templates',
+          href: '/-/profile/comment_templates',
+          __typename: 'CommentTemplatePathType',
+        },
+        {
+          text: 'Project comment templates',
+          href: '/gitlab-org/gitlab-test/-/comment_templates',
+          __typename: 'CommentTemplatePathType',
+        },
+        {
+          text: 'Group comment templates',
+          href: '/groups/gitlab-org/-/comment_templates',
+          __typename: 'CommentTemplatePathType',
+        },
+      ];
+      const newCommentTemplatePaths = [
+        { text: 'Default template', href: '/groups/gitlab-org/-/comment_templates' },
+      ];
+
+      it('passes fetched comment template paths to WorkItemNotes component', async () => {
+        const commentTemplateQueryResponse = workItemByIidResponseFactory({
+          commentTemplatesPaths: mockCommentTemplatePaths,
+        });
+
+        const commentTemplateHandler = jest.fn().mockResolvedValue(commentTemplateQueryResponse);
+
+        createComponent({ handler: commentTemplateHandler });
+        await waitForPromises();
+
+        expect(findNotesWidget().props('newCommentTemplatePaths')).toEqual(
+          mockCommentTemplatePaths,
+        );
+      });
+
+      it('uses prop `newCommentTemplatePaths` value  if the query returns empty array', async () => {
+        const commentTemplateQueryResponse = workItemByIidResponseFactory({
+          commentTemplatesPaths: [],
+        });
+
+        const commentTemplateHandler = jest.fn().mockResolvedValue(commentTemplateQueryResponse);
+
+        createComponent({ handler: commentTemplateHandler, newCommentTemplatePaths });
+        await waitForPromises();
+
+        expect(findNotesWidget().props('newCommentTemplatePaths')).toEqual(newCommentTemplatePaths);
+      });
+
+      it('uses prop `newCommentTemplatePaths` value  if the query returns null', async () => {
+        const commentTemplateQueryResponse = workItemByIidResponseFactory({
+          commentTemplatesPaths: null,
+        });
+
+        const commentTemplateHandler = jest.fn().mockResolvedValue(commentTemplateQueryResponse);
+
+        createComponent({ handler: commentTemplateHandler, newCommentTemplatePaths });
+        await waitForPromises();
+
+        expect(findNotesWidget().props('newCommentTemplatePaths')).toEqual(newCommentTemplatePaths);
+      });
     });
   });
 
@@ -854,11 +999,11 @@ describe('WorkItemDetail component', () => {
           items: [{ type: 'image/png' }],
         });
 
-        wrapper.trigger('dragenter', dragEvent);
+        findRootNode().trigger('dragenter', dragEvent);
         glIntersectionObserver.vm.$emit('appear');
         await nextTick();
 
-        wrapper.trigger('dragover', dragEvent);
+        findRootNode().trigger('dragover', dragEvent);
         glIntersectionObserver.vm.$emit('appear');
         await nextTick();
 
@@ -1098,6 +1243,7 @@ describe('WorkItemDetail component', () => {
 
       it('shows the edit button', () => {
         expect(findEditButton().exists()).toBe(true);
+        expect(findEditButton().attributes('title')).toContain('Edit title and description');
       });
 
       it('renders the work item title with edit component', () => {
@@ -1146,13 +1292,6 @@ describe('WorkItemDetail component', () => {
   describe('work item parent id', () => {
     const parentId = 'gid://gitlab/Issue/1';
 
-    it('passes the `parentWorkItemId` value down to the `WorkItemStickyHeader` component', async () => {
-      createComponent();
-      await waitForPromises();
-
-      expect(findStickyHeader().props('parentId')).toBe(parentId);
-    });
-
     it('passes the `parentWorkItemId` value down to the `WorkItemActions` component', async () => {
       createComponent();
       await waitForPromises();
@@ -1185,6 +1324,179 @@ describe('WorkItemDetail component', () => {
       await waitForPromises();
 
       expect(findWorkItemDetailInfo().text()).toBe('Resolved all discussions.');
+    });
+  });
+
+  describe('shows sidebar based on view options', () => {
+    it('when sidebar is shown based on view options', async () => {
+      createComponent({ showSidebar: true });
+      await waitForPromises();
+      expect(findShowSidebarButton().exists()).toBe(false);
+      expect(findRightSidebar().classes()).not.toContain('md:gl-hidden');
+    });
+    it('when sidebar is hidden based on view options', async () => {
+      createComponent({ showSidebar: false });
+      await waitForPromises();
+      expect(findShowSidebarButton().exists()).toBe(true);
+      expect(findRightSidebar().classes()).toContain('md:gl-hidden');
+    });
+    it('when show sidebar button is used', async () => {
+      createComponent({ showSidebar: false });
+      await waitForPromises();
+      findShowSidebarButton().vm.$emit('click');
+      expect(findRightSidebar().isVisible()).toBe(true);
+    });
+  });
+
+  describe('tracking', () => {
+    const { bindInternalEventDocument } = useMockInternalEventsTracking();
+
+    beforeEach(async () => {
+      createComponent();
+      await waitForPromises();
+    });
+
+    describe('sidebar visibility tracking', () => {
+      it('tracks when sidebar is toggled', async () => {
+        const { trackEventSpy } = bindInternalEventDocument(wrapper.element);
+
+        findWorkItemActions().vm.$emit('toggleSidebar');
+        await nextTick();
+
+        expect(trackEventSpy).toHaveBeenCalledWith(
+          'change_work_item_sidebar_visibility',
+          {
+            label: 'false',
+          },
+          undefined,
+        );
+
+        findWorkItemActions().vm.$emit('toggleSidebar');
+        await nextTick();
+
+        expect(trackEventSpy).toHaveBeenCalledWith(
+          'change_work_item_sidebar_visibility',
+          {
+            label: 'true',
+          },
+          undefined,
+        );
+      });
+
+      it('tracks when show sidebar button is clicked', async () => {
+        const { trackEventSpy } = bindInternalEventDocument(wrapper.element);
+
+        createComponent({ showSidebar: false });
+        await waitForPromises();
+
+        findShowSidebarButton().vm.$emit('click');
+        await nextTick();
+
+        expect(trackEventSpy).toHaveBeenCalledWith(
+          'change_work_item_sidebar_visibility',
+          {
+            label: 'true',
+          },
+          undefined,
+        );
+      });
+    });
+
+    describe('description truncation tracking', () => {
+      it('tracks when truncation setting is toggled', async () => {
+        const { trackEventSpy } = bindInternalEventDocument(wrapper.element);
+
+        findWorkItemActions().vm.$emit('toggleTruncationEnabled');
+        await nextTick();
+
+        expect(trackEventSpy).toHaveBeenCalledWith(
+          'change_work_item_description_truncation',
+          {
+            label: 'false',
+          },
+          undefined,
+        );
+
+        findWorkItemActions().vm.$emit('toggleTruncationEnabled');
+        await nextTick();
+
+        expect(trackEventSpy).toHaveBeenCalledWith(
+          'change_work_item_description_truncation',
+          {
+            label: 'true',
+          },
+          undefined,
+        );
+      });
+    });
+
+    it.each`
+      isGroupWorkItem | uploadsPath
+      ${true}         | ${`${webUrl}/-/uploads`}
+      ${false}        | ${`${webUrl}/uploads`}
+    `(
+      'passes correct uploads path for markdown editor when isGroupWorkItem is $isGroupWorkItem',
+      async ({ isGroupWorkItem, uploadsPath }) => {
+        createComponent({ modalIsGroup: isGroupWorkItem });
+        await waitForPromises();
+
+        expect(findWorkItemDescription().props('uploadsPath')).toBe(uploadsPath);
+      },
+    );
+  });
+
+  it('sets `canPasteDesign` to true on work item notes focus event', async () => {
+    createComponent();
+    await waitForPromises();
+
+    expect(findWorkItemDesigns().props('canPasteDesign')).toBe(true);
+
+    findNotesWidget().vm.$emit('focus');
+    await nextTick();
+
+    expect(findWorkItemDesigns().props('canPasteDesign')).toBe(false);
+  });
+
+  it('sets `canPasteDesign` to false on work item notes blur event', async () => {
+    createComponent();
+    await waitForPromises();
+
+    findNotesWidget().vm.$emit('focus');
+    await nextTick();
+
+    expect(findWorkItemDesigns().props('canPasteDesign')).toBe(false);
+
+    findNotesWidget().vm.$emit('blur');
+    await nextTick();
+
+    expect(findWorkItemDesigns().props('canPasteDesign')).toBe(true);
+  });
+
+  describe('when websocket is reconnecting', () => {
+    useRealDate();
+
+    it('refetches work item when `actioncable:reconnected` event is emitted', async () => {
+      createComponent();
+      await waitForPromises();
+
+      expect(successHandler).toHaveBeenCalledTimes(1);
+
+      document.dispatchEvent(new CustomEvent('actioncable:reconnected'));
+      await waitForPromises();
+
+      expect(successHandler).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not refetch work item if less than 5 minutes have passed since last fetch', async () => {
+      createComponent({ lastRealtimeUpdatedAt: new Date() });
+      await waitForPromises();
+
+      expect(successHandler).toHaveBeenCalledTimes(1);
+
+      document.dispatchEvent(new CustomEvent('actioncable:reconnected'));
+      await waitForPromises();
+
+      expect(successHandler).toHaveBeenCalledTimes(1);
     });
   });
 });

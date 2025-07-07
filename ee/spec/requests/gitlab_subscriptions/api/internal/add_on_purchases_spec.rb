@@ -5,13 +5,12 @@ require 'spec_helper'
 RSpec.describe GitlabSubscriptions::API::Internal::AddOnPurchases, :aggregate_failures, :api, feature_category: :"add-on_provisioning" do
   include GitlabSubscriptions::InternalApiHelpers
 
-  let_it_be(:namespace) { create(:group, :with_organization) }
-  let_it_be(:add_on) { create(:gitlab_subscription_add_on, :code_suggestions) }
+  let_it_be_with_reload(:namespace) { create(:group, :with_organization) }
+
+  let!(:add_on) { create(:gitlab_subscription_add_on, add_on_name.to_sym) }
+
+  let(:add_on_name) { :duo_pro }
   let(:namespace_id) { namespace.id }
-  let(:add_on_name) { add_on.name }
-  let(:add_on_purchases_path) do
-    internal_api("namespaces/#{namespace_id}/subscription_add_on_purchases/#{add_on_name}")
-  end
 
   describe 'POST /internal/gitlab_subscriptions/namespaces/:id/subscription_add_on_purchases' do
     let(:add_on_purchases_path) do
@@ -28,7 +27,7 @@ RSpec.describe GitlabSubscriptions::API::Internal::AddOnPurchases, :aggregate_fa
     let(:params) do
       {
         add_on_purchases: {
-          duo_pro: [
+          "#{add_on_name}": [
             add_on_product
           ]
         }
@@ -45,13 +44,7 @@ RSpec.describe GitlabSubscriptions::API::Internal::AddOnPurchases, :aggregate_fa
       }
     end
 
-    shared_examples 'bulk add-on purchase provision service endpoint' do
-      context 'when the namespace cannot be found' do
-        let(:namespace_id) { non_existing_record_id }
-
-        it { is_expected.to have_gitlab_http_status(:not_found) }
-      end
-
+    shared_examples 'successful request' do
       it 'creates a new add-on purchase', :freeze_time do
         expect { result }.to change { GitlabSubscriptions::AddOnPurchase.count }.by(1)
 
@@ -67,6 +60,16 @@ RSpec.describe GitlabSubscriptions::API::Internal::AddOnPurchases, :aggregate_fa
           'trial' => add_on_product[:trial]
         )
       end
+    end
+
+    shared_examples 'bulk add-on purchase provision service endpoint' do
+      context 'when the namespace cannot be found' do
+        let(:namespace_id) { non_existing_record_id }
+
+        it { is_expected.to have_gitlab_http_status(:not_found) }
+      end
+
+      it_behaves_like 'successful request'
 
       context 'when body is missing parameters' do
         let(:add_on_product) do
@@ -100,10 +103,12 @@ RSpec.describe GitlabSubscriptions::API::Internal::AddOnPurchases, :aggregate_fa
         let(:existing_add_on_purchase_params) do
           {
             quantity: 5,
-            purchase_xid: 'A-S000010',
-            trial: false
+            purchase_xid: 'trial-order-12345',
+            trial: true
           }
         end
+
+        let(:trial) { false }
 
         before do
           create(
@@ -174,6 +179,40 @@ RSpec.describe GitlabSubscriptions::API::Internal::AddOnPurchases, :aggregate_fa
           expect(result.body).to include('Something went wrong')
         end
       end
+
+      context 'with Duo Core' do
+        let(:add_on_name) { :duo_core }
+
+        it_behaves_like 'successful request'
+
+        context 'when Duo Core params new_subscription flag is true' do
+          before do
+            add_on_product.merge!(new_subscription: true)
+          end
+
+          it_behaves_like 'enables DuoCore automatically only if customer has not chosen DuoCore setting for namespace'
+        end
+
+        context 'when Duo Core params new_subscription flag is false' do
+          before do
+            add_on_product.merge!(new_subscription: false)
+          end
+
+          it_behaves_like 'does not change namespace Duo Core features setting'
+        end
+      end
+
+      context 'with Duo Enterprise' do
+        let(:add_on_name) { :duo_enterprise }
+
+        it_behaves_like 'successful request'
+      end
+
+      context 'with Product Analytics' do
+        let(:add_on_name) { :product_analytics }
+
+        it_behaves_like 'successful request'
+      end
     end
 
     subject do
@@ -195,36 +234,16 @@ RSpec.describe GitlabSubscriptions::API::Internal::AddOnPurchases, :aggregate_fa
 
       it_behaves_like 'bulk add-on purchase provision service endpoint'
     end
-
-    # this method of authentication is deprecated and will be removed in
-    # https://gitlab.com/gitlab-org/gitlab/-/issues/473625
-    context 'when authenticating with a personal access token' do
-      subject(:result) do
-        post api(add_on_purchases_path, user, admin_mode: true), params: params
-        response
-      end
-
-      let(:user) { create(:admin) }
-      let(:admin_mode) { true }
-      let(:add_on_purchases_path) do
-        "/internal/gitlab_subscriptions/namespaces/#{namespace_id}/subscription_add_on_purchases"
-      end
-
-      it_behaves_like 'bulk add-on purchase provision service endpoint'
-
-      context 'with a non-admin user' do
-        let(:user) { create(:user) }
-        let(:admin_mode) { false }
-
-        it { is_expected.to have_gitlab_http_status(:forbidden) }
-      end
-    end
   end
 
   describe 'GET /namespaces/:id/subscription_add_on_purchases/:add_on_name' do
+    let(:add_on_purchase_path) do
+      internal_api("namespaces/#{namespace_id}/subscription_add_on_purchases/#{add_on.name}")
+    end
+
     context 'when unauthenticated' do
       it 'returns authentication error' do
-        get add_on_purchases_path
+        get add_on_purchase_path
 
         expect(response).to have_gitlab_http_status(:unauthorized)
       end
@@ -239,17 +258,18 @@ RSpec.describe GitlabSubscriptions::API::Internal::AddOnPurchases, :aggregate_fa
         let(:namespace_id) { non_existing_record_id }
 
         it 'returns a not_found error' do
-          get add_on_purchases_path, headers: internal_api_headers
+          get add_on_purchase_path, headers: internal_api_headers
 
           expect(response).to have_gitlab_http_status(:not_found)
         end
       end
 
       context 'when the add-on cannot be found' do
+        let!(:add_on) { create(:gitlab_subscription_add_on) }
         let(:add_on_name) { 'non-existing-add-on' }
 
         it 'returns a not_found error' do
-          get add_on_purchases_path, headers: internal_api_headers
+          get add_on_purchase_path, headers: internal_api_headers
 
           expect(response).to have_gitlab_http_status(:not_found)
         end
@@ -257,7 +277,7 @@ RSpec.describe GitlabSubscriptions::API::Internal::AddOnPurchases, :aggregate_fa
 
       context 'when the add-on purchase does not exist' do
         it 'returns a not_found error' do
-          get add_on_purchases_path, headers: internal_api_headers
+          get add_on_purchase_path, headers: internal_api_headers
 
           expect(response).to have_gitlab_http_status(:not_found)
         end
@@ -267,7 +287,7 @@ RSpec.describe GitlabSubscriptions::API::Internal::AddOnPurchases, :aggregate_fa
         it 'returns the found add-on purchase' do
           add_on_purchase = create(:gitlab_subscription_add_on_purchase, namespace: namespace, add_on: add_on)
 
-          get add_on_purchases_path, headers: internal_api_headers
+          get add_on_purchase_path, headers: internal_api_headers
 
           expect(response).to have_gitlab_http_status(:success)
           expect(json_response).to eq(
@@ -280,81 +300,6 @@ RSpec.describe GitlabSubscriptions::API::Internal::AddOnPurchases, :aggregate_fa
             'purchase_xid' => add_on_purchase.purchase_xid,
             'trial' => add_on_purchase.trial
           )
-        end
-      end
-    end
-
-    # this method of authentication is deprecated and will be removed in
-    # https://gitlab.com/gitlab-org/gitlab/-/issues/473625
-    context 'when authenticating with a personal access token' do
-      let_it_be(:admin) { create(:admin) }
-      let_it_be(:purchase_xid) { 'S-A00000001' }
-
-      let(:add_on_purchases_path) do
-        "/internal/gitlab_subscriptions/namespaces/#{namespace_id}/subscription_add_on_purchases/#{add_on_name}"
-      end
-
-      subject(:get_add_on_purchase) do
-        get api(add_on_purchases_path, user, admin_mode: admin_mode)
-
-        response
-      end
-
-      context 'with a non-admin user' do
-        let_it_be(:admin_mode) { false }
-        let_it_be(:user) { create(:user) }
-
-        it 'returns :forbidden' do
-          get_add_on_purchase
-
-          expect(response).to have_gitlab_http_status(:forbidden)
-        end
-      end
-
-      context 'with admin user' do
-        let_it_be(:admin_mode) { true }
-        let_it_be(:user) { admin }
-
-        context 'when the namespace cannot be found' do
-          let(:namespace_id) { non_existing_record_id }
-
-          it { is_expected.to have_gitlab_http_status(:not_found) }
-        end
-
-        context 'when the add-on cannot be found' do
-          let(:add_on_name) { 'non-existing-add-on' }
-
-          it { is_expected.to have_gitlab_http_status(:not_found) }
-        end
-
-        context 'when the add-on purchase does not exist' do
-          it { is_expected.to have_gitlab_http_status(:not_found) }
-        end
-
-        context 'when the add-on purchase exists' do
-          it 'returns the found add-on purchase' do
-            add_on_purchase = create(
-              :gitlab_subscription_add_on_purchase,
-              namespace: namespace,
-              add_on: add_on,
-              quantity: 5,
-              purchase_xid: purchase_xid
-            )
-
-            get_add_on_purchase
-
-            expect(response).to have_gitlab_http_status(:success)
-            expect(json_response).to eq(
-              'namespace_id' => namespace_id,
-              'namespace_name' => namespace.name,
-              'add_on' => add_on.name.titleize,
-              'quantity' => add_on_purchase.quantity,
-              'started_on' => add_on_purchase.started_at.to_s,
-              'expires_on' => add_on_purchase.expires_on.to_s,
-              'purchase_xid' => add_on_purchase.purchase_xid,
-              'trial' => add_on_purchase.trial
-            )
-          end
         end
       end
     end

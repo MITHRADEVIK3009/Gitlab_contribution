@@ -222,6 +222,37 @@ RSpec.describe Epic, feature_category: :portfolio_management do
     it { is_expected.to validate_presence_of(:title) }
     it { is_expected.to validate_presence_of(:work_item) }
 
+    context 'when parent is set' do
+      subject { build(:epic, parent: build(:epic)) }
+
+      it { is_expected.to validate_presence_of(:work_item_parent_link) }
+
+      context 'when epic parent is not the same as the work item parent' do
+        let_it_be(:parent_epic) { create(:epic) }
+        let_it_be(:other_epic) { create(:epic) }
+        let_it_be(:child_epic) { build(:epic, parent: parent_epic) }
+
+        before do
+          child_epic.work_item_parent_link.work_item_parent = other_epic.work_item
+        end
+
+        it 'errors' do
+          expect(::Gitlab::EpicWorkItemSync::Logger).to receive(:error).with({
+            message: 'Work item epic parent mismatch',
+            work_item_parent_link_id: child_epic.work_item_parent_link.id,
+            epic_parent_id: parent_epic.id
+          })
+
+          expect(child_epic.save).to be(false)
+          expect(child_epic.errors[:parent]).to include("Epic and its work item parent must be the same")
+        end
+      end
+    end
+
+    context 'when parent is not set' do
+      it { is_expected.not_to validate_presence_of(:work_item_parent_link) }
+    end
+
     it { is_expected.to validate_presence_of(:total_opened_issue_weight) }
     it { is_expected.to validate_presence_of(:total_closed_issue_weight) }
     it { is_expected.to validate_presence_of(:total_opened_issue_count) }
@@ -942,7 +973,7 @@ RSpec.describe Epic, feature_category: :portfolio_management do
     end
 
     it 'has child issues' do
-      create(:epic_issue, epic: epic)
+      create(:epic_issue, epic: epic, issue: create(:issue, project: project))
 
       expect(epic.has_issues?).to be_truthy
     end
@@ -1364,8 +1395,8 @@ RSpec.describe Epic, feature_category: :portfolio_management do
         it 'calls ::Elastic::ProcessBookkeepingService.track! when the epic is updated' do
           expect(::Elastic::ProcessBookkeepingService).to receive(:track!).once do |*tracked_refs|
             expect(tracked_refs.count).to eq(1)
-            expect(tracked_refs[0]).to be_a_kind_of(Search::Elastic::References::WorkItem)
-            expect(tracked_refs[0].identifier).to eq(epic.issue_id)
+            expect(tracked_refs[0]).to be_a_kind_of(Epic)
+            expect(tracked_refs[0].id).to eq(epic.id)
           end
           epic.update!(title: 'A new title')
         end
@@ -1831,6 +1862,22 @@ RSpec.describe Epic, feature_category: :portfolio_management do
         expect(epic.reload.subscriptions).to contain_exactly(work_item_subscription)
         expect(work_item.reload.subscriptions).to contain_exactly(work_item_subscription)
       end
+    end
+  end
+
+  describe '#elastic_reference' do
+    let_it_be(:epic) { create(:epic, group: group) }
+
+    it 'returns the string representation for the elasticsearch' do
+      expect(epic.elastic_reference).to eq("WorkItem|#{epic.issue_id}|#{epic.es_parent}")
+    end
+  end
+
+  describe '#es_parent' do
+    let_it_be(:epic) { create(:epic, group: group) }
+
+    it 'returns to correct routing id' do
+      expect(epic.es_parent).to eq("group_#{group.root_ancestor.id}")
     end
   end
 end

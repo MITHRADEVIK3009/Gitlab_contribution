@@ -33,7 +33,8 @@ RSpec.describe Registrations::ImportNamespaceCreateService, :aggregate_failures,
 
       it 'passes group_params with setup_for_company to the Groups::CreateService' do
         expect(Groups::CreateService)
-          .to receive(:new).with(user, group_params.merge(setup_for_company: user.setup_for_company)).and_call_original
+          .to receive(:new).with(user,
+            group_params.merge(setup_for_company: user.onboarding_status_setup_for_company)).and_call_original
 
         expect(execute).to be_success
       end
@@ -77,9 +78,9 @@ RSpec.describe Registrations::ImportNamespaceCreateService, :aggregate_failures,
       let(:group_params) { { name: '', path: '' } }
 
       it 'does not create a group' do
-        expect do
-          expect(execute).to be_error
-        end.to change { Group.count }.by(0).and change { ::Onboarding::Progress.count }.by(0)
+        expect { expect(execute).to be_error }
+          .to not_change { Group.count }
+          .and not_change { ::Onboarding::Progress.count }
         expect(execute.payload[:group].errors).not_to be_blank
       end
 

@@ -8,14 +8,14 @@
 # only stores some important meta information to
 # calculate which report artifact to download and parse.
 module Security
-  class Finding < ::Gitlab::Database::SecApplicationRecord
+  class Finding < ::SecApplicationRecord
     extend SuppressCompositePrimaryKeyWarning
 
     include EachBatch
     include Presentable
     include PartitionedTable
 
-    MAX_PARTITION_SIZE = 100.gigabyte
+    MAX_PARTITION_SIZE = 100.gigabytes
     ATTRIBUTES_DELEGATED_TO_FINDING_DATA = %i[name description solution location identifiers links false_positive?
       assets evidence details remediation_byte_offsets
       raw_source_code_extract].freeze
@@ -46,6 +46,7 @@ module Security
     has_many :issue_links, through: :vulnerability
     has_many :external_issue_links, through: :vulnerability
     has_many :merge_request_links, through: :vulnerability
+    has_many :severity_overrides, through: :vulnerability
 
     has_many :feedbacks,
       class_name: 'Vulnerabilities::Feedback',
@@ -53,7 +54,7 @@ module Security
       primary_key: 'uuid',
       foreign_key: 'finding_uuid'
 
-    enum severity: ::Enums::Vulnerability.severity_levels, _prefix: :severity
+    enum :severity, ::Enums::Vulnerability.severity_levels, prefix: :severity
 
     validates :uuid, presence: true
     validates :finding_data, json_schema: { filename: "security_finding_data" }
@@ -120,6 +121,7 @@ module Security
     scope :with_feedbacks, -> { includes(:feedbacks) }
     scope :with_vulnerability, -> { includes(:vulnerability) }
     scope :with_state_transitions, -> { with_vulnerability.includes(:state_transitions) }
+    scope :with_severity_overrides, -> { with_vulnerability.includes(:severity_overrides) }
     scope :with_issue_links, -> { with_vulnerability.includes(:issue_links) }
     scope :with_external_issue_links, -> { with_vulnerability.includes(:external_issue_links) }
     scope :with_merge_request_links, -> { with_vulnerability.includes(:merge_request_links) }
@@ -127,7 +129,9 @@ module Security
       with_scan.where(arel_table[:partition_number].eq(Security::Scan.arel_table[:findings_partition_number]))
     end
     scope :deduplicated, -> { where(deduplicated: true) }
+    scope :latest_scan, -> { joins(:scan).where('security_scans.latest = true') }
     scope :grouped_by_scan_type, -> { joins(:scan).group('security_scans.scan_type') }
+    scope :left_joins_vulnerability_finding, -> { left_joins(:vulnerability_finding) }
     scope :false_positives, -> do
       where("COALESCE((finding_data -> 'false_positive?')::boolean, FALSE) IS TRUE")
     end
@@ -149,8 +153,12 @@ module Security
       )
     end
 
-    delegate :scan_type, :pipeline, :remediations_proxy, to: :scan, allow_nil: true
-    delegate :project, :sha, to: :pipeline
+    scope :except_scanners, ->(scanners) do
+      where.not(scanner: scanners)
+    end
+
+    delegate :scan_type, :project, :pipeline, :remediations_proxy, to: :scan, allow_nil: true
+    delegate :sha, to: :pipeline
 
     class << self
       def count_by_scan_type
@@ -190,7 +198,7 @@ module Security
 
     # Following alias attributes as used by `Vulnerabilities::FindingEntity`
     alias_attribute :raw_metadata, :finding_data
-    alias_attribute :report_type, :scan_type
+    alias_method :report_type, :scan_type
 
     def dismissal_feedback
       feedbacks.find(&:for_dismissal?)
@@ -208,6 +216,12 @@ module Security
       return vulnerability.state if vulnerability
 
       dismissal_feedback ? 'dismissed' : 'detected'
+    end
+
+    def severity
+      return vulnerability.severity if severity_overrides.present?
+
+      super
     end
 
     # Symbolizing the hash keys is important as Grape entity

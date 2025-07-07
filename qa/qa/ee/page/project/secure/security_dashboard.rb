@@ -58,8 +58,9 @@ module QA
             def change_state(status, dismissal_reason = "not_applicable")
               retry_until(max_attempts: 3, sleep_interval: 2, message: "Setting status and comment") do
                 if has_element?('select-action-listbox')
-                  click_element('select-action-listbox', wait: 2)
-                  click_element('listbox-item-status')
+                  click_element('select-action-listbox', wait: 5)
+                  click_element('listbox-item-status', wait: 5)
+                  has_element?('status-listbox', wait: 5)
                 end
 
                 click_element('status-listbox', wait: 5)
@@ -102,6 +103,11 @@ module QA
                 page.has_no_content?('No vulnerabilities to report')
               end
               raise QA::Page::Base::ElementNotFound, "Vulnerability page not loaded" unless vuln_report_page_exists?
+            end
+
+            def has_sent_via_email_alert?
+              wait_for_requests
+              page.has_content?("Report export in progress. After the report is generated, an email will be sent with the download link.")
             end
           end
         end

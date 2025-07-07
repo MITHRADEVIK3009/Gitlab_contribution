@@ -365,15 +365,60 @@ RSpec.shared_examples 'work items milestone' do
   end
 end
 
-RSpec.shared_examples 'work items comment actions for guest users' do
-  context 'for guest user' do
-    it 'hides other actions other than copy link', :aggregate_failures do
-      page.within(".main-notes-list") do
-        click_button _('More actions'), match: :first
+RSpec.shared_examples 'authored work item guest user permissions' do
+  it 'shows expected actions based on guest permissions on authored work item', :aggregate_failures do
+    within_testid 'work-item-actions-dropdown' do
+      click_button _('More actions')
 
-        expect(page).to have_button _('Copy link')
-        expect(page).not_to have_button _('Assign to commenting user')
-      end
+      expect(page).to have_button 'Close key result'
+      expect(page).to have_button 'New related item'
+      expect(page).not_to have_button 'Promote to objective'
+      expect(page).not_to have_button 'Change type'
+      expect(page).not_to have_button 'Lock discussion'
+      expect(page).not_to have_button 'Turn on confidentiality'
+      expect(page).to have_button 'Copy reference'
+      expect(page).not_to have_button 'Report abuse'
+      expect(page).to have_button 'Delete key result'
+    end
+
+    within_testid 'work-item-overview-right-sidebar' do
+      expect(page).not_to have_button 'Edit'
+    end
+
+    page.within('.main-notes-list') do
+      click_button _('More actions'), match: :first
+
+      expect(page).to have_button _('Copy link')
+      expect(page).not_to have_button _('Assign to commenting user')
+    end
+  end
+end
+
+RSpec.shared_examples 'non-authored work item guest user permissions' do
+  it 'shows expected actions based on guest permissions on non-authored work item', :aggregate_failures do
+    within_testid 'work-item-actions-dropdown' do
+      click_button _('More actions')
+
+      expect(page).not_to have_button 'Close key result'
+      expect(page).not_to have_button 'New related item'
+      expect(page).not_to have_button 'Promote to objective'
+      expect(page).not_to have_button 'Change type'
+      expect(page).not_to have_button 'Lock discussion'
+      expect(page).not_to have_button 'Turn on confidentiality'
+      expect(page).to have_button 'Copy reference'
+      expect(page).to have_button 'Report abuse'
+      expect(page).not_to have_button 'Delete key result'
+    end
+
+    within_testid 'work-item-overview-right-sidebar' do
+      expect(page).not_to have_button 'Edit'
+    end
+
+    page.within('.main-notes-list') do
+      click_button _('More actions'), match: :first
+
+      expect(page).to have_button _('Copy link')
+      expect(page).not_to have_button _('Assign to commenting user')
     end
   end
 end
@@ -394,18 +439,17 @@ RSpec.shared_examples 'work items notifications' do
   end
 end
 
-RSpec.shared_examples 'work items lock discussion' do |type|
+RSpec.shared_examples 'work items lock discussion' do
   it 'locks and unlocks discussion', :aggregate_failures do
     click_button _('More actions'), match: :first
     click_button 'Lock discussion'
-    click_button _('More actions'), match: :first # click again to close the dropdown
 
-    expect(page).to have_text "The discussion in this #{type} is locked. Only project members can comment."
+    expect(page).to have_text "Discussion is locked. Only members can comment."
 
     click_button _('More actions'), match: :first
     click_button 'Unlock discussion'
 
-    expect(page).not_to have_text "The discussion in this #{type} is locked. Only project members can comment."
+    expect(page).not_to have_text "Discussion is locked. Only members can comment."
   end
 end
 
@@ -414,12 +458,13 @@ RSpec.shared_examples 'work items confidentiality' do
     click_button _('More actions'), match: :first
     click_button 'Turn on confidentiality'
 
+    expect(page).to have_no_css('[data-testid="confidentiality-toggle-action"]', wait: 5)
     expect(page).to have_css('.gl-badge', text: 'Confidential')
 
     click_button _('More actions'), match: :first
     click_button 'Turn off confidentiality'
 
-    expect(page).not_to have_css('.gl-badge', text: 'Confidential')
+    expect(page).not_to have_css('.gl-badge', text: 'Confidential', wait: 5)
   end
 end
 
@@ -692,81 +737,32 @@ RSpec.shared_examples 'work items crm contacts' do
       click_button _('Edit')
       wait_for_requests
 
-      expect(page).to be_axe_clean.within('[data-testid="work-item-crm-contacts"]')
+      expect(page).to be_axe_clean.within_testid('work-item-crm-contacts')
     end
   end
 end
 
 RSpec.shared_examples 'work items progress' do
-  let(:progress_wrapper) { '[data-testid="work-item-progress-wrapper"]' }
-  let(:form_selector) { '[data-testid="work-item-progress"]' }
-  let(:input_selector) { '[data-testid="work-item-progress-input"]' }
-
-  it 'successfully sets the progress' do
-    within(progress_wrapper) do
+  it 'successfully sets the progress, and prevents setting invalid values', :aggregate_failures do
+    within_testid('work-item-progress') do
       click_button 'Edit'
-    end
+      fill_in('Progress', with: '30')
+      send_keys(:enter)
 
-    find(input_selector).fill_in(with: '30')
-    send_keys(:tab) # Simulate blur
+      expect(page).to have_content '30%'
 
-    wait_for_requests
-
-    expect(find(progress_wrapper)).to have_content "30%"
-    expect(work_item.reload.progress.progress).to eq 30
-  end
-
-  it 'prevents typing values outside min and max range', :aggregate_failures do
-    page_body = page.find('body')
-
-    within(progress_wrapper) do
       click_button 'Edit'
-    end
+      fill_in('Progress', with: '101')
+      click_button 'Apply'
 
-    page.within(form_selector) do
-      progress_input = find(input_selector)
-      progress_input.native.send_keys('101')
-    end
+      expect(page).to have_content '30%'
 
-    page_body.click
-    expect(find(progress_wrapper)).to have_content "0%"
-  end
-
-  it 'prevent typing special characters `+`, `-`, and `e`', :aggregate_failures do
-    page_body = page.find('body')
-
-    within(progress_wrapper) do
       click_button 'Edit'
+      fill_in('Progress', with: 'e')
+      click_button 'Apply'
+
+      expect(page).to have_content '30%'
     end
-
-    page.within(form_selector) do
-      find(input_selector).native.send_keys('+')
-    end
-
-    page_body.click
-    expect(find(progress_wrapper)).to have_content "0%"
-
-    within(progress_wrapper) do
-      click_button 'Edit'
-    end
-
-    page.within(form_selector) do
-      find(input_selector).native.send_keys('-')
-    end
-
-    page_body.click
-    expect(find(progress_wrapper)).to have_content "0%"
-
-    within(progress_wrapper) do
-      click_button 'Edit'
-    end
-
-    page.within(form_selector) do
-      find(input_selector).native.send_keys('e')
-    end
-
-    page_body.click
-    expect(find(progress_wrapper)).to have_content "0%"
   end
 end
 

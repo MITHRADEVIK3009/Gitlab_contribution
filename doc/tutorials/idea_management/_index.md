@@ -5,9 +5,12 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 title: 'Tutorial: Set up a project for idea management'
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 <!-- vale gitlab_base.FutureTense = NO -->
 
@@ -46,7 +49,7 @@ A project contains the issues that will be used to track ideas.
 
 To create a blank project:
 
-1. On the left sidebar, at the top, select **Create new** (**{plus}**) and **New project/repository**.
+1. On the left sidebar, at the top, select **Create new** ({{< icon name="plus" >}}) and **New project/repository**.
 1. Select **Create blank project**.
 1. Enter the project details.
    - For **Project name**, enter `Idea management tutorial`.
@@ -69,17 +72,20 @@ For this tutorial, suppose you've decided on the following status workflow:
 
 After you agree on the status workflow, write it all down somewhere your team mates can always access.
 
-For example, add it to a [wiki](../../user/project/wiki/index.md) in your project, or your company
-handbook published with [GitLab Pages](../../user/project/pages/index.md).
+For example, add it to a [wiki](../../user/project/wiki/_index.md) in your project, or your company
+handbook published with [GitLab Pages](../../user/project/pages/_index.md).
 
 <!-- Idea for expanding this tutorial:
-     Add steps for [creating a wiki page](../../user/project/wiki/index.md#create-a-new-wiki-page). -->
+     Add steps for [creating a wiki page](../../user/project/wiki/_index.md#create-a-new-wiki-page). -->
 
 ## Create scoped labels
 
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 Next, you'll create labels to add to ideas to represent the status workflow.
 
@@ -95,10 +101,13 @@ used together.
 For example, if you add the `status::backlog` label to an issue that already has `status::in review`, the
 previous one is removed.
 
-NOTE:
+{{< alert type="note" >}}
+
 Scoped labels are available in the Premium and Ultimate tier.
 If you're on the Free tier, you can use regular labels instead.
 However, they aren't mutually exclusive.
+
+{{< /alert >}}
 
 To create each label:
 

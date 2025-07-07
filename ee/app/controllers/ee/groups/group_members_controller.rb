@@ -25,10 +25,8 @@ module EE
         before_action :authorize_update_group_member!, only: [:update, :override]
 
         before_action do
-          push_frontend_feature_flag(:limit_unique_project_downloads_per_namespace_user, @group)
           push_frontend_feature_flag(:show_overage_on_role_promotion)
           push_licensed_feature(:unique_project_download_limit, @group)
-          push_frontend_feature_flag(:member_promotion_management)
           push_frontend_feature_flag(:show_role_details_in_drawer, @group)
         end
       end
@@ -167,7 +165,7 @@ module EE
       def pending_promotion_members_count
         return unless can?(current_user, :admin_group_member, group)
 
-        GitlabSubscriptions::MemberManagement::MemberApprovalFinder
+        ::GitlabSubscriptions::MemberManagement::MemberApprovalFinder
           .new(current_user: current_user, params: params, source: group)
           .execute
           .count

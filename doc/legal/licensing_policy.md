@@ -77,7 +77,7 @@ Customers may have multiple instances of Free tier, subject to some exceptions.
 
 For the Free tier of GitLab.com, [there is a five-user maximum on a top-level namespace with private visibility](../user/free_user_limit.md) per customer or entity.
 This five-user maximum is in the aggregate of any Free tier instances. So, for example, if a customer has one Free tier instance with five users,
-that customer is prohibited from activating an additional Free tier instance of any user level since the five-user maximum has been met.
+that customer is prohibited from activating an additional Free tier instance of any user level because the five-user maximum has been met.
 
 For the Free tier of self-managed, there is no five-user maximum.
 
@@ -90,7 +90,7 @@ Customers may have multiple instances of GitLab.com or Dedicated, provided that 
 This is technically possible, subject to certain conditions:
 
 Subject to the terms of a written agreement between customer and GitLab, one Cloud Licensing activation code (or license key) may
-be applied to multiple self-managed instances provided that the users on the instances:
+be applied to multiple GitLab Self-Managed instances provided that the users on the instances:
 
 - Are the same, or
 - Are a subset of the customer's licensed production instance.
@@ -101,7 +101,7 @@ as long as the user list is the same, the activation code (or license key) will 
 
 However, if either of the conditions above are not met, customer will need to purchase an additional subscription for a separate instance for those users.
 
-## Use of multiple self-managed instances with a single license key or activation code
+## Use of multiple GitLab Self-Managed instances with a single license key or activation code
 
 ### Validating when one license or activation code is applied to multiple instances
 
@@ -119,25 +119,27 @@ With this approach, GitLab makes the assumption that all other lower user count 
 
 ### Visibility into latest usage data, and how to identify which of the customer's instances the data is for
 
-Self-managed usage data shared is stored in CustomersDot under `License seat links`. Data is recorded daily for customers on
+GitLab Self-Managed usage data shared is stored in CustomersDot under `License seat links`. Data is recorded daily for customers on
 Cloud Licensing and whenever customers on Offline licenses share their usage data via email (requested monthly).
 To view this data, the customer can search by `Company` name or `Subscription` name. Also recorded with this data is `Hostname` and `Instance identifier` ID,
 which can help to indicate if the data is from a production or development instance.
+
+In GitLab 18.1 and later, the `Unique instance` ID field can also be used to identify a customer's GitLab Self-Managed instance.
 
 <!-- markdownlint-enable MD013 -->
 
 ### Ability to have some instances using Cloud Licensing, and others air-gapped or offline
 
 If any of the customer's instances require a legacy or offline license file, the customer will need to request a [Cloud Licensing opt out](https://docs.google.com/presentation/d/1gbdHGCLTc0yis0VFyBBZkriMomNo8audr0u8XXTY2iI/edit#slide=id.g137e73c15b5_0_298) during quoting for VP approval.
-This will provide the customer with the relevant license file, but also with an activation code that the customer can apply to the Cloud Licensing-eligible instances. Note that in this scenario, GitLab will receive seat count data only for the Cloud Licensing instance, and this is what will be used for calculating overages.
+This will provide the customer with the relevant license file, but also with an activation code that the customer can apply to the Cloud Licensing-eligible instances. In this scenario, GitLab will receive a seat count data only for the Cloud Licensing instance, and this will be used for calculating overages.
 
 ### Scenarios when one or more of the instances are a dev environment
 
 Customers are welcome to apply their production license key or activation code to a development environment. The same user restrictions will apply.
 
-### Using a single subscription for a GitLab.com, Dedicated, and self-managed instance
+### Using a single subscription for a GitLab.com, Dedicated, and GitLab Self-Managed instance
 
-If the customer wants to have GitLab.com, Dedicated, and self-managed instances, the customer will need to purchase separate subscriptions for each instance.
+If the customer wants to have GitLab.com, Dedicated, and GitLab Self-Managed instances, the customer will need to purchase separate subscriptions for each instance.
 
 ### Example Scenarios
 
@@ -146,8 +148,8 @@ The following scenarios reflect questions a customer may ask related to multiple
 #### Example 1
 
 - Q: I want to buy a license for 50 total users, but want to split these users into two instances. Can I do this?
-- A: Yes, provided it is for two self-managed instances, you can apply one Cloud Licensing activation code (or license key) to multiple self-managed instances,
-  provided that the users on the instances are the same, or are a subset of the total users. In this case, since there are 50 total or unique users, you may split
+- A: Yes, provided it is for two GitLab Self-Managed instances, you can apply one Cloud Licensing activation code (or license key) to multiple GitLab Self-Managed instances,
+  provided that the users on the instances are the same, or are a subset of the total users. In this case, because there are 50 total or unique users, you may split
   those users into two subset instances.
 
 #### Example 2
@@ -163,7 +165,7 @@ The following scenarios reflect questions a customer may ask related to multiple
 
 #### Example 4
 
-- Q: I purchased 100 licenses in India but only need to deploy 75. Can I deploy the remaining 25 licenses to my team in the US?
+- Q: I purchased 100 licenses in India but only need to deploy 75. Can I deploy the remaining 25 licenses to my team in California, USA?
 - A: No. California is outside of the Geographical Region of India, so you are unable to deploy the remaining 25 licenses in this manner.
 
 #### Example 5

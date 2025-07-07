@@ -1,21 +1,12 @@
 <script>
-import {
-  GlTab,
-  GlTabs,
-  GlTooltipDirective,
-  GlButton,
-  GlTooltip,
-  GlSprintf,
-  GlLink,
-} from '@gitlab/ui';
-
+import { GlTab, GlTabs, GlButton, GlPopover, GlSprintf, GlLink } from '@gitlab/ui';
 import PageHeading from '~/vue_shared/components/page_heading.vue';
 import { helpPagePath } from '~/helpers/help_page_helper';
 import Tracking from '~/tracking';
 import glAbilitiesMixin from '~/vue_shared/mixins/gl_abilities_mixin';
 import { isTopLevelGroup } from '../utils';
-
 import {
+  ROUTE_DASHBOARD,
   ROUTE_STANDARDS_ADHERENCE,
   ROUTE_FRAMEWORKS,
   ROUTE_PROJECTS,
@@ -26,52 +17,37 @@ import {
 
 import ReportsExport from './shared/export_disclosure_dropdown.vue';
 
-const tabConfigs = {
-  [ROUTE_STANDARDS_ADHERENCE]: {
-    testId: 'standards-adherence-tab',
-    title: i18n.standardsAdherenceTab,
-  },
-  [ROUTE_VIOLATIONS]: {
-    testId: 'violations-tab',
-    title: i18n.violationsTab,
-  },
-  [ROUTE_FRAMEWORKS]: {
-    testId: 'frameworks-tab',
-    title: i18n.frameworksTab,
-  },
-  [ROUTE_PROJECTS]: {
-    testId: 'projects-tab',
-    title: i18n.projectsTab,
-  },
-};
-
 export default {
   name: 'ComplianceReportsApp',
   components: {
     GlTabs,
     GlTab,
     GlButton,
-    GlTooltip,
+    GlPopover,
     GlSprintf,
     GlLink,
     ReportsExport,
     PageHeading,
   },
-  directives: {
-    GlTooltip: GlTooltipDirective,
-  },
   mixins: [Tracking.mixin(), glAbilitiesMixin()],
   inject: [
+    'complianceStatusReportExportPath',
     'mergeCommitsCsvExportPath',
     'projectFrameworksCsvExportPath',
     'violationsCsvExportPath',
     'adherencesCsvExportPath',
     'frameworksCsvExportPath',
+    'canAccessRootAncestorComplianceCenter',
   ],
   props: {
     availableTabs: {
       type: Array,
       required: true,
+    },
+    projectPath: {
+      type: String,
+      required: false,
+      default: null,
     },
     groupPath: {
       type: String,
@@ -89,6 +65,7 @@ export default {
     },
     hasAtLeastOneExportAvailable() {
       return (
+        this.complianceStatusReportExportPath ||
         this.projectFrameworksCsvExportPath ||
         this.mergeCommitsCsvExportPath ||
         this.violationsCsvExportPath ||
@@ -97,6 +74,29 @@ export default {
       );
     },
     tabs() {
+      const tabConfigs = {
+        [ROUTE_DASHBOARD]: {
+          testId: 'dashboard-tab',
+          title: i18n.overviewTab,
+        },
+        [ROUTE_STANDARDS_ADHERENCE]: {
+          testId: 'standards-adherence-tab',
+          title: i18n.standardsAdherenceTab,
+        },
+        [ROUTE_VIOLATIONS]: {
+          testId: 'violations-tab',
+          title: i18n.violationsTab,
+        },
+        [ROUTE_FRAMEWORKS]: {
+          testId: 'frameworks-tab',
+          title: i18n.frameworksTab,
+        },
+        [ROUTE_PROJECTS]: {
+          testId: 'projects-tab',
+          title: this.projectPath ? i18n.projectTab : i18n.projectsTab,
+        },
+      };
+
       return this.availableTabs.map((tabName) => {
         const tabConfig = tabConfigs[tabName];
         return {
@@ -141,28 +141,40 @@ export default {
       <template #description>
         <gl-sprintf :message="$options.i18n.subheading">
           <template #link="{ content }">
-            <gl-link :href="$options.documentationPath" target="_blank">{{ content }}</gl-link>
+            <gl-link
+              :href="$options.documentationPath"
+              target="_blank"
+              data-testid="subheading-docs-link"
+              >{{ content }}</gl-link
+            >
           </template>
         </gl-sprintf>
       </template>
       <template #actions>
         <reports-export
           v-if="hasAtLeastOneExportAvailable"
+          :compliance-status-report-export-path="complianceStatusReportExportPath"
           :project-frameworks-csv-export-path="projectFrameworksCsvExportPath"
           :merge-commits-csv-export-path="mergeCommitsCsvExportPath"
           :violations-csv-export-path="violationsCsvExportPath"
           :adherences-csv-export-path="adherencesCsvExportPath"
           :frameworks-csv-export-path="frameworksCsvExportPath"
         />
-        <gl-tooltip v-if="!isTopLevelGroup" :target="() => $refs.newFrameworkButton">
-          <gl-sprintf :message="$options.i18n.newFrameworkButtonMessage">
+        <gl-popover v-if="!isTopLevelGroup" :target="() => $refs.newFrameworkButton">
+          <gl-sprintf
+            v-if="canAccessRootAncestorComplianceCenter"
+            :message="$options.i18n.newFrameworkButtonMessage"
+          >
             <template #link>
-              <gl-link :href="rootAncestor.complianceCenterPath">
-                {{ rootAncestor.name }}
-              </gl-link>
+              <gl-link :href="rootAncestor.complianceCenterPath">{{ rootAncestor.name }}</gl-link>
             </template>
           </gl-sprintf>
-        </gl-tooltip>
+          <gl-sprintf v-else :message="$options.i18n.tooltipMessageNoAccess">
+            <template #strong>
+              <strong>{{ rootAncestor.name }}</strong>
+            </template>
+          </gl-sprintf>
+        </gl-popover>
         <span ref="newFrameworkButton">
           <gl-button
             v-if="canAdminComplianceFramework"

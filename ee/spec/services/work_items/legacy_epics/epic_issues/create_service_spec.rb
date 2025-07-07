@@ -123,31 +123,6 @@ RSpec.describe WorkItems::LegacyEpics::EpicIssues::CreateService, feature_catego
       context 'when user has permissions to link the issue' do
         let_it_be(:user) { guest }
 
-        context 'when epic_issues_through_work_item_service is disabled' do
-          before do
-            stub_feature_flags(epic_issues_through_work_item_service: false)
-          end
-
-          it 'calls the legacy service' do
-            expect_next_instance_of(::EpicIssues::CreateService, epic, user,
-              issuable_references: references) do |service|
-              expect(service).to receive(:execute)
-            end.and_call_original
-
-            expect { execute }.to change { EpicIssue.count }.by(1)
-              .and change { WorkItems::ParentLink.count }.by(1)
-          end
-
-          it_behaves_like 'returns success' do
-            let(:expected_issue_system_note_action) { 'issue_added_to_epic' }
-            let(:expected_epic_system_note_action) { 'epic_issue_added' }
-            let(:expected_epic_system_note) { "added issue #{issue.to_reference(epic.group)}" }
-            let(:expected_issue_system_note) { "added to epic #{epic.to_reference(issue.project)}" }
-            let(:epic_system_note) { Note.find_by(noteable_id: epic.id, noteable_type: 'Epic') }
-            let(:expected_noteable_type) { 'Epic' }
-          end
-        end
-
         context 'when the reference list is empty' do
           let(:references) { [] }
 
@@ -306,16 +281,36 @@ RSpec.describe WorkItems::LegacyEpics::EpicIssues::CreateService, feature_catego
 
         context "when assigning issuable which don't support epics" do
           let(:references) { [incident.to_reference(full: true)] }
-          let(:error_message) do
-            "#{incident.to_reference} cannot be added: it's not allowed to add this type of parent item"
-          end
-
           let_it_be(:incident) { create(:incident, project: project) }
 
-          it 'returns error status' do
-            expect(execute[:status]).to eq(:error)
-            expect(execute[:http_status]).to eq(422)
-            expect(execute[:message]).to eq(error_message)
+          context 'when user is a reporter' do
+            let_it_be(:reporter_user) { create(:user) }
+            let(:user) { reporter_user }
+
+            before_all do
+              project.add_reporter(reporter_user)
+              group.add_reporter(reporter_user)
+            end
+
+            it 'returns validation error' do
+              error_message = "#{incident.to_reference} cannot be added: " \
+                "it's not allowed to add this type of parent item"
+
+              expect(execute[:status]).to eq(:error)
+              expect(execute[:http_status]).to eq(422)
+              expect(execute[:message]).to eq(error_message)
+            end
+          end
+
+          context 'when user is a guest' do
+            let(:user) { guest }
+
+            it 'returns not found error' do
+              expect(execute[:status]).to eq(:error)
+              expect(execute[:http_status]).to eq(404)
+              expect(execute[:message]).to eq('No matching issue found. ' \
+                'Make sure that you are adding a valid issue URL.')
+            end
           end
         end
       end

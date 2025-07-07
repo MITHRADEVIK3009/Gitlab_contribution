@@ -29,10 +29,10 @@ RSpec.describe GitlabSubscriptions::Trials::CreateDuoEnterpriseService, feature_
       ).execute
     end
 
-    it_behaves_like 'when on the lead step', :ultimate_plan
-    it_behaves_like 'when on trial step', :ultimate_plan
-    it_behaves_like 'with an unknown step'
-    it_behaves_like 'with no step'
+    it_behaves_like 'performing the lead step', :ultimate_plan
+    it_behaves_like 'performing the trial step', :ultimate_plan
+    it_behaves_like 'unknown step for trials'
+    it_behaves_like 'no step for trials'
 
     it_behaves_like 'for tracking the lead step', :ultimate_plan, 'duo_enterprise_'
     it_behaves_like 'for tracking the trial step', :ultimate_plan, 'duo_enterprise_'
@@ -43,14 +43,13 @@ RSpec.describe GitlabSubscriptions::Trials::CreateDuoEnterpriseService, feature_
   def lead_params(user, extra_lead_params)
     {
       company_name: 'GitLab',
-      company_size: '1-99',
       first_name: user.first_name,
       last_name: user.last_name,
       phone_number: '+1 23 456-78-90',
       country: 'US',
       work_email: user.email,
       uid: user.id,
-      setup_for_company: user.setup_for_company,
+      setup_for_company: user.onboarding_status_setup_for_company,
       skip_email_confirmation: true,
       gitlab_com_trial: true,
       provider: 'gitlab',

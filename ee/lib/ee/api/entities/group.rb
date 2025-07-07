@@ -23,8 +23,6 @@ module EE
                 Ability.allowed?(options[:current_user], :read_project, group.checked_file_template_project)
             }
 
-          expose :marked_for_deletion_on, if: ->(group, _) { group.licensed_feature_available?(:adjourned_deletion_for_projects_and_groups) }
-
           expose :wiki_access_level do |group|
             group.group_feature.string_access_level(:wiki)
           end
@@ -37,6 +35,15 @@ module EE
             group.group_wiki_repository&.shard_name
           end
 
+          expose :duo_core_features_enabled,
+            if: ->(group, options) {
+              group.licensed_duo_core_features_available? &&
+                Ability.allowed?(options[:current_user], :admin_group, group)
+            }, documentation: {
+              desc: '[Experimental] Indicates whether GitLab Duo Core features are enabled for the group',
+              type: 'boolean'
+            }
+
           expose :duo_features_enabled,
             if: ->(group, options) {
               group.licensed_ai_features_available? &&
@@ -45,6 +52,11 @@ module EE
           expose :lock_duo_features_enabled,
             if: ->(group, options) {
               group.licensed_ai_features_available? &&
+                Ability.allowed?(options[:current_user], :admin_group, group)
+            }
+          expose :web_based_commit_signing_enabled,
+            if: ->(group, options) {
+              ::Gitlab::Saas.feature_available?(:repositories_web_based_commit_signing) &&
                 Ability.allowed?(options[:current_user], :admin_group, group)
             }
         end

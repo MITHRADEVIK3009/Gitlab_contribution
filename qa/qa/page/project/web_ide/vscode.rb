@@ -6,6 +6,8 @@ module QA
     module Project
       module WebIDE
         class VSCode < Page::Base
+          COMMIT_SUCCESS_MESSAGE = 'Success! Your changes have been committed and pushed to the remote repository.'
+
           view 'app/views/shared/_broadcast_message.html.haml' do
             element 'broadcast-notification-container'
             element 'close-button'
@@ -119,9 +121,9 @@ module QA
             has_element?('input[aria-label="input"]')
           end
 
-          def has_committed_successfully?
+          def commit_shows_message?(expected_message)
             within_vscode_editor do
-              has_text?('Success! Your changes have been committed.')
+              has_text?(expected_message)
             end
           end
 
@@ -167,7 +169,7 @@ module QA
             end
           end
 
-          # Used for stability, due to feature_caching of vscode_web_ide
+          # Used for stability
           # @param file_name [string] wait for file to be loaded (optional)
           def wait_for_ide_to_load(file_name = nil)
             page.driver.browser.switch_to.window(page.driver.browser.window_handles.last)
@@ -201,9 +203,9 @@ module QA
             Support::Waiter.wait_until { !has_text?("Loading GitLab Web IDE...", wait: 1) }
           end
 
-          def commit_and_push_to_existing_branch(file_name)
+          def commit_and_push_to_existing_branch(file_name, message: COMMIT_SUCCESS_MESSAGE)
             commit_toggle(file_name)
-            push_to_existing_branch
+            push_to_existing_branch(message: message)
             Support::Waiter.wait_until { !has_text?("Loading GitLab Web IDE...", wait: 1) }
           end
 
@@ -223,11 +225,16 @@ module QA
             end
           end
 
-          def push_to_existing_branch
+          def commit_blocked_by_secret_detection(file_name)
+            commit_and_push_to_existing_branch(file_name,
+              message: 'The secret detection scan encountered one or more findings.')
+          end
+
+          def push_to_existing_branch(message: COMMIT_SUCCESS_MESSAGE)
             within_vscode_editor do
               click_continue_with_existing_branch
             end
-            raise "failed to push_to_existing_branch" unless has_committed_successfully?
+            raise "failed to push_to_existing_branch" unless commit_shows_message?(message)
           end
 
           def push_to_new_branch
@@ -237,7 +244,10 @@ module QA
               # Typing enter to 'New branch name' popup to take the default branch name
               send_keys(:enter)
             end
-            raise "failed to push_to_new_branch" unless has_committed_successfully?
+
+            return if commit_shows_message?(COMMIT_SUCCESS_MESSAGE)
+
+            raise "failed to push_to_new_branch"
           end
 
           def create_merge_request
@@ -278,15 +288,22 @@ module QA
           end
 
           def add_prompt_into_a_file(file_name, prompt_data, wait_for_code_suggestions: true)
+            add_text_to_a_file(file_name, prompt_data) do
+              wait_until_code_suggestions_enabled if wait_for_code_suggestions
+            end
+          end
+
+          def add_text_to_a_file(file_name, file_text)
             within_vscode_editor do
               open_file_from_explorer(file_name)
               click_inside_editor_frame
               within_file_editor do
-                wait_until_code_suggestions_enabled if wait_for_code_suggestions
+                yield if block_given?
+
                 send_keys(:enter, :enter)
 
-                # Send keys one at a time to allow suggestions request to be triggered
-                prompt_data.each_char { |c| send_keys(c) }
+                # Send keys one at a time to simulate typing
+                file_text.each_char { |c| send_keys(c) }
               end
             end
           end
@@ -352,12 +369,6 @@ module QA
           end
 
           def right_click_file_explorer
-            # NOTE: Web IDE prompts for clipboard permission to open the file explorer context menu
-            # https://gitlab.com/gitlab-org/gitlab/-/merge_requests/177778#note_2295036716
-            # https://gitlab.com/gitlab-org/gitlab-web-ide/-/issues/433
-            page.driver.browser.add_permission("clipboard-read", "granted")
-            page.driver.browser.add_permission("clipboard-write", "granted")
-
             page.find('.explorer-folders-view', visible: true).right_click
           end
 

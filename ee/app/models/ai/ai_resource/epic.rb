@@ -5,7 +5,16 @@ module Ai
     class Epic < Ai::AiResource::BaseAiResource
       include Ai::AiResource::Concerns::Noteable
 
-      def serialize_for_ai(content_limit:)
+      CHAT_QUESTIONS = [
+        "What is the objective and scope of this epic?",
+        "What key features are planned?",
+        "What are the main concerns from discussions?",
+        "What is the current progress and implementation status?"
+      ].freeze
+
+      CHAT_UNIT_PRIMITIVE = :ask_epic
+
+      def serialize_for_ai(content_limit: default_content_limit)
         ::EpicSerializer.new(current_user: current_user) # rubocop: disable CodeReuse/Serializer
                         .represent(resource, {
                           user: current_user,
@@ -17,12 +26,6 @@ module Ai
 
       def current_page_type
         "epic"
-      end
-
-      def current_page_short_description
-        <<~SENTENCE
-          The user is currently on a page that displays an epic with a description, comments, etc., which the user might refer to, for example, as 'current', 'this' or 'that'. The title of the epic is '#{resource.title}'.
-        SENTENCE
       end
     end
   end

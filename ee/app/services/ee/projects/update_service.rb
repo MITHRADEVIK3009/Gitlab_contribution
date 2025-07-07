@@ -40,10 +40,10 @@ module EE
 
         prepare_analytics_dashboards_params!
 
+        validate_web_based_commit_signing_enabled
+
         result = super do
-          limit = params.delete(:repository_size_limit)
-          # Repository size limit comes as MB from the view
-          project.repository_size_limit = ::Gitlab::Utils.try_megabytes_to_bytes(limit) if limit
+          assign_repository_size_limit
         end
 
         if result[:status] == :success
@@ -55,18 +55,37 @@ module EE
           project.import_state.force_import_job! if params[:mirror].present? && project.mirror?
           project.remove_import_data if project.previous_changes.include?('mirror') && !project.mirror?
           update_amazon_q_service_account!
+          update_duo_workflow_service_account!
 
-          if suggested_reviewers_already_enabled
-            trigger_project_deregistration
-          else
-            trigger_project_registration
-          end
+          suggested_reviewers_already_enabled ? trigger_project_deregistration : trigger_project_registration
         end
 
         result
       end
 
       private
+
+      def assign_repository_size_limit
+        limit = params.delete(:repository_size_limit)
+        return unless limit
+
+        # Repository size limit comes as MB from the view
+        project.repository_size_limit = ::Gitlab::Utils.try_megabytes_to_bytes(limit)
+      end
+
+      def validate_web_based_commit_signing_enabled
+        return unless params.key?(:web_based_commit_signing_enabled)
+
+        return if ::Gitlab::Saas.feature_available?(:repositories_web_based_commit_signing) &&
+          ::Feature.enabled?(:use_web_based_commit_signing_enabled, project) &&
+          !namespace_settings_enabled?
+
+        params.delete(:web_based_commit_signing_enabled)
+      end
+
+      def namespace_settings_enabled?
+        project.group&.namespace_settings&.web_based_commit_signing_enabled
+      end
 
       def prepare_analytics_dashboards_params!
         if params[:analytics_dashboards_pointer_attributes] &&
@@ -223,13 +242,42 @@ module EE
 
         return unless duo_features_enabled.present? && ::Ai::AmazonQ.connected?
 
+        amazon_q_service_account_user = ::Ai::Setting.instance.amazon_q_service_account_user
+        update_service_account(amazon_q_service_account_user)
+
+        integration_params =
+          if duo_features_enabled == 'true'
+            { availability: 'default_on', auto_review_enabled: params[:amazon_q_auto_review_enabled] }
+          else
+            { availability: 'never_on', auto_review_enabled: false }
+          end
+
+        project.amazon_q_integration.update(integration_params.compact)
+      end
+
+      def update_duo_workflow_service_account!
+        return unless ::Ai::DuoWorkflow.connected?
+
+        duo_workflow_service_account_user = ::Ai::Setting.instance.duo_workflow_service_account_user
+        update_service_account(duo_workflow_service_account_user)
+      end
+
+      def update_service_account(service_account_user)
+        duo_features_enabled = params.dig(:project_setting_attributes, :duo_features_enabled)
+
+        return unless duo_features_enabled.present?
+
         service = if duo_features_enabled == 'true'
-                    ::Ai::AmazonQ::ServiceAccountMemberAddService.new(project)
+                    ::Ai::ServiceAccountMemberAddService.new(project, service_account_user)
                   else
-                    ::Ai::AmazonQ::ServiceAccountMemberRemoveService.new(current_user, project)
+                    ::Ai::ServiceAccountMemberRemoveService.new(current_user, project, service_account_user)
                   end
 
         service.execute
+      end
+
+      def non_assignable_project_params
+        super + [:amazon_q_auto_review_enabled]
       end
     end
   end

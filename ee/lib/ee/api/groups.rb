@@ -18,7 +18,7 @@ module EE
 
           override :allowable_find_params
           def allowable_find_params
-            super + [:repository_storage, :marked_for_deletion_on]
+            super + [:repository_storage]
           end
 
           override :create_group
@@ -115,42 +115,10 @@ module EE
             ::Groups::UsersFinder::ALLOWED_FILTERS.any? { |param| params[param].presence }
           end
 
-          def immediately_delete_subgroup_error(group)
-            if !group.subgroup?
-              '`permanently_remove` option is only available for subgroups.'
-            elsif !group.marked_for_deletion?
-              'Group must be marked for deletion first.'
-            elsif group.full_path != params[:full_path]
-              '`full_path` is incorrect. You must enter the complete path for the subgroup.'
-            end
-          end
-
           def check_ssh_certificate_available_to_group(group)
             not_found!('Group') unless group
             not_found! unless group.licensed_feature_available?(:ssh_certificates)
             forbidden!('Group') if group.has_parent?
-          end
-
-          override :delete_group
-          def delete_group(group)
-            return super unless group.adjourned_deletion?
-
-            if ::Gitlab::Utils.to_boolean(params[:permanently_remove])
-              error = immediately_delete_subgroup_error(group)
-              return super if error.nil?
-
-              render_api_error!(error, 400)
-            end
-
-            result = destroy_conditionally!(group) do |group|
-              ::Groups::MarkForDeletionService.new(group, current_user).execute
-            end
-
-            if result[:status] == :success
-              accepted!
-            else
-              render_api_error!(result[:message], 400)
-            end
           end
         end
 
@@ -205,6 +173,8 @@ module EE
               use :pagination
             end
             get '/', feature_category: :audit_events, urgency: :low do
+              audit_event_finder_params[:optimize_offset] = true
+
               if ::Feature.enabled?(:read_audit_events_from_new_tables, user_group)
                 audit_events = ::AuditEvents::GroupAuditEventFinder.new(
                   group: user_group,
@@ -245,19 +215,31 @@ module EE
             end
           end
 
-          desc 'Restore a group.'
-          post ':id/restore', feature_category: :groups_and_projects do
-            authorize! :remove_group, user_group
-            break not_found! unless user_group.licensed_feature_available?(:adjourned_deletion_for_projects_and_groups)
+          desc 'Get a list of SAML users of the group' do
+            success ::API::Entities::UserPublic
+            is_array true
+          end
+          params do
+            optional :username, type: String, desc: 'Return single user with a specific username.'
+            optional :search, type: String, desc: 'Search users by name, email, username.'
+            optional :active, type: Grape::API::Boolean, default: false, desc: 'Return only active users.'
+            optional :blocked, type: Grape::API::Boolean, default: false, desc: 'Return only blocked users.'
+            optional :created_after, type: DateTime, desc: 'Return users created after the specified time.'
+            optional :created_before, type: DateTime, desc: 'Return users created before the specified time.'
 
-            result = ::Groups::RestoreService.new(user_group, current_user).execute
-            user_group.preload_shared_group_links
+            use :pagination
+          end
+          get ':id/saml_users', feature_category: :system_access do
+            authenticate!
+            bad_request!('Must be a top-level group') unless user_group.root?
 
-            if result[:status] == :success
-              present user_group, with: ::API::Entities::GroupDetail, current_user: current_user
-            else
-              render_api_error!(result[:message], 400)
-            end
+            finder = ::Authn::GroupSamlUsersFinder.new(
+              current_user,
+              declared_params.merge(group: user_group))
+
+            users = finder.execute.preload(:identities, :group_scim_identities, :instance_scim_identities) # rubocop: disable CodeReuse/ActiveRecord -- preload
+
+            present paginate(users), with: ::API::Entities::UserPublic
           end
 
           desc 'Get a list of users provisioned by the group' do

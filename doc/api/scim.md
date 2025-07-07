@@ -1,24 +1,32 @@
 ---
-stage: Software Supply Chain Security
-group: Authentication
+stage: Fulfillment
+group: Seat Management
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 title: SCIM API
 ---
 
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** GitLab.com
+{{< details >}}
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/98354) in GitLab 15.5.
+- Tier: Premium, Ultimate
+- Offering: GitLab.com
+
+{{< /details >}}
+
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/98354) in GitLab 15.5.
+
+{{< /history >}}
 
 Use this API to manage SCIM identities in groups.
 
 Prerequisites:
 
-- You must enable [Group SSO](../user/group/saml_sso/index.md).
+- You must enable [Group SSO](../user/group/saml_sso/_index.md).
 - You must enable [SCIM for Group SSO](../user/group/saml_sso/scim_setup.md).
+- You must authenticate with a [Personal Access Token](../user/profile/personal_access_tokens.md) or [Group Access Token](../user/group/settings/group_access_tokens.md) that has the correct scope.
 
-This API differs from the [internal group SCIM API](../development/internal_api/_index.md#group-scim-api) and the [instance SCIM API](../development/internal_api/_index.md#instance-scim-api):
+This API differs from the [internal group SCIM API](../development/internal_api/_index.md#group-scim-api) and the [internal instance SCIM API](../development/internal_api/_index.md#instance-scim-api) which both require a SCIM token.
 
 - This API:
   - Does not implement the [RFC7644 protocol](https://www.rfc-editor.org/rfc/rfc7644).
@@ -32,7 +40,11 @@ This API differs from the [internal group SCIM API](../development/internal_api/
 
 ## Get SCIM identities for a group
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/227841) in GitLab 15.5.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/227841) in GitLab 15.5.
+
+{{< /history >}}
 
 ```plaintext
 GET /groups/:id/scim/identities
@@ -74,7 +86,11 @@ curl --location --request GET "https://gitlab.example.com/api/v4/groups/33/scim/
 
 ## Get a single SCIM identity
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/123591) in GitLab 16.1.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/123591) in GitLab 16.1.
+
+{{< /history >}}
 
 ```plaintext
 GET /groups/:id/scim/:uid
@@ -105,7 +121,11 @@ Example response:
 
 ## Update `extern_uid` field for a SCIM identity
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/227841) in GitLab 15.5.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/227841) in GitLab 15.5.
+
+{{< /history >}}
 
 Fields that can be updated are:
 
@@ -134,7 +154,11 @@ curl --location --request PATCH "https://gitlab.example.com/api/v4/groups/33/sci
 
 ## Delete a single SCIM identity
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/423592) in GitLab 16.5.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/423592) in GitLab 16.5.
+
+{{< /history >}}
 
 ```plaintext
 DELETE /groups/:id/scim/:uid

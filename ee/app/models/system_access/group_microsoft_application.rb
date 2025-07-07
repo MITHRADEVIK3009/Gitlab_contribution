@@ -2,8 +2,16 @@
 
 module SystemAccess # rubocop:disable Gitlab/BoundedContexts -- Spliting existing table
   class GroupMicrosoftApplication < ApplicationRecord
+    include Gitlab::EncryptedAttribute
+
     belongs_to :group
     has_one :graph_access_token,
+      class_name: '::SystemAccess::GroupMicrosoftGraphAccessToken',
+      inverse_of: :system_access_group_microsoft_application,
+      foreign_key: :system_access_group_microsoft_application_id
+
+    # legacy method to provide compatibility with SystemAccess::MicrosoftApplication
+    has_one :system_access_microsoft_graph_access_token,
       class_name: '::SystemAccess::GroupMicrosoftGraphAccessToken',
       inverse_of: :system_access_group_microsoft_application,
       foreign_key: :system_access_group_microsoft_application_id
@@ -21,8 +29,14 @@ module SystemAccess # rubocop:disable Gitlab/BoundedContexts -- Spliting existin
       public_url: { schemes: %w[https], enforce_sanitization: true, ascii_only: true }
 
     attr_encrypted :client_secret,
-      key: Settings.attr_encrypted_db_key_base_32,
+      key: :db_key_base_32,
       mode: :per_attribute_iv,
       algorithm: 'aes-256-gcm'
+
+    # for compatibility with SystemAccess::MicrosoftApplication
+    # called in Microsoft::GraphClient
+    def build_system_access_microsoft_graph_access_token(attrs = {})
+      super(attrs.reverse_merge(group: group))
+    end
   end
 end

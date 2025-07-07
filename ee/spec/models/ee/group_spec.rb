@@ -21,8 +21,8 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     it { is_expected.to have_many(:ip_restrictions) }
     it { is_expected.to have_many(:allowed_email_domains) }
     it { is_expected.to have_many(:compliance_management_frameworks) }
-    it { is_expected.to have_one(:deletion_schedule) }
     it { is_expected.to have_one(:google_cloud_platform_workload_identity_federation_integration) }
+    it { is_expected.to have_one(:amazon_q_integration) }
     it { is_expected.to have_one(:group_wiki_repository) }
     it { is_expected.to belong_to(:push_rule).inverse_of(:group) }
     it { is_expected.to have_many(:saml_group_links) }
@@ -46,6 +46,14 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     it { is_expected.to have_one(:index_status).class_name(Elastic::GroupIndexStatus).with_foreign_key(:namespace_id).dependent(:destroy) }
     it { is_expected.to have_many(:security_exclusions).class_name('Security::GroupSecurityExclusion') }
     it { is_expected.to have_many(:enterprise_users).through(:enterprise_user_details).source(:user) }
+    it { is_expected.to have_many(:subscription_seat_assignments).class_name('GitlabSubscriptions::SeatAssignment') }
+
+    it do
+      is_expected.to have_many(:ai_feature_settings)
+         .class_name('Ai::ModelSelection::NamespaceFeatureSetting')
+         .with_foreign_key(:namespace_id)
+         .inverse_of(:namespace)
+    end
 
     it do
       is_expected.to have_many(:enterprise_user_details)
@@ -97,57 +105,6 @@ RSpec.describe Group, feature_category: :groups_and_projects do
         create(:saml_provider, group: group)
 
         expect(relation.first.association(:saml_provider)).to be_loaded
-      end
-    end
-
-    describe '.aimed_for_deletion' do
-      let!(:date) { 10.days.ago }
-
-      subject(:relation) { described_class.aimed_for_deletion(date) }
-
-      it 'only includes groups that are marked for deletion on or before the specified date' do
-        group_not_marked_for_deletion = create(:group)
-
-        group_marked_for_deletion_after_specified_date = create(
-          :group_with_deletion_schedule,
-          marked_for_deletion_on: date + 2.days
-        )
-
-        group_marked_for_deletion_before_specified_date = create(
-          :group_with_deletion_schedule,
-          marked_for_deletion_on: date - 2.days
-        )
-
-        group_marked_for_deletion_on_specified_date = create(
-          :group_with_deletion_schedule,
-          marked_for_deletion_on: date
-        )
-
-        expect(relation).to include(
-          group_marked_for_deletion_before_specified_date,
-          group_marked_for_deletion_on_specified_date
-        )
-        expect(relation).not_to include(
-          group_marked_for_deletion_after_specified_date,
-          group_not_marked_for_deletion
-        )
-      end
-    end
-
-    describe '.by_marked_for_deletion_on' do
-      let_it_be(:group_marked_for_deletion) { create(:group_with_deletion_schedule, marked_for_deletion_on: Date.parse('2024-01-01')) }
-      let_it_be(:group_not_marked_for_deletion) { create(:group) }
-
-      context 'when marked_for_deletion_on is present' do
-        it 'returns groups marked for deletion on the specified date' do
-          expect(described_class.by_marked_for_deletion_on(Date.parse('2024-01-01'))).to contain_exactly(group_marked_for_deletion)
-        end
-      end
-
-      context 'when marked_for_deletion_on is not present' do
-        it 'does not return any groups marked for deletion' do
-          expect(described_class.by_marked_for_deletion_on(nil)).to be_empty
-        end
       end
     end
 
@@ -360,6 +317,11 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     it { is_expected.to delegate_method(:duo_availability=).to(:namespace_settings).with_arguments(:args) }
     it { is_expected.to delegate_method(:experiment_settings_allowed?).to(:namespace_settings) }
     it { is_expected.to delegate_method(:user_cap_enabled?).to(:namespace_settings) }
+    it { is_expected.to delegate_method(:require_dpop_for_manage_api_endpoints?).to(:namespace_settings) }
+    it { is_expected.to delegate_method(:require_dpop_for_manage_api_endpoints).to(:namespace_settings) }
+    it { is_expected.to delegate_method(:require_dpop_for_manage_api_endpoints=).to(:namespace_settings).with_arguments(:args) }
+    it { is_expected.to delegate_method(:disable_invite_members=).to(:namespace_settings).with_arguments(:args) }
+    it { is_expected.to delegate_method(:disable_invite_members?).to(:namespace_settings) }
     it { is_expected.to delegate_method(:enterprise_users_extensions_marketplace_enabled=).to(:namespace_settings).with_arguments(:args) }
   end
 
@@ -443,53 +405,57 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       described_class.groups_user_can(groups, user, action, **params)
     end
 
-    shared_examples 'a filter for permissioned groups' do
-      context 'with epics enabled' do
+    shared_examples 'confidential group access permission' do
+      context 'when user is guest' do
         before do
-          stub_licensed_features(epics: true)
+          private_subgroup_1.add_guest(user)
         end
 
-        context 'when groups array is empty' do
-          let(:groups) { [] }
-
-          it 'does not use filter optimization' do
-            expect(described_class).not_to receive(:filter_groups_user_can)
-
-            expect(subject).to be_empty
-          end
-        end
-
-        it 'uses filter optmization to return groups with access' do
-          expect(described_class).not_to receive(:filter_groups_user_can)
-
-          expect(subject).to match_array(expected_groups)
-        end
-
-        context 'when same_root is false' do
-          let(:params) { { same_root: false } }
-
-          it 'does not use filter optimization' do
-            expect(described_class).not_to receive(:filter_groups_user_can)
-
-            expect(subject).to match_array(expected_groups)
-          end
+        it_behaves_like 'a filter for permissioned groups' do
+          let(:expected_groups) { [] }
         end
       end
 
-      context 'with epics disabled' do
+      context 'when user is planner' do
         before do
-          stub_licensed_features(epics: false)
+          private_subgroup_1.add_planner(user)
         end
 
-        it 'returns an empty list' do
-          expect(subject).to be_empty
+        it_behaves_like 'a filter for permissioned groups' do
+          let(:expected_groups) { [private_subgroup_1, private_subgroup_2] }
+        end
+      end
+
+      context 'when user is planner via shared group' do
+        let(:shared_group_access) { GroupMember::PLANNER }
+
+        before do
+          shared_with_group.add_planner(user)
+        end
+
+        it_behaves_like 'a filter for permissioned groups' do
+          let(:expected_groups) { [private_subgroup_1, private_subgroup_2] }
+        end
+      end
+
+      context 'when user is member of a project in the hierarchy' do
+        let_it_be(:private_subgroup_with_project) { create(:group, :private, parent: public_group) }
+        let_it_be(:project) { create(:project, group: private_subgroup_with_project) }
+
+        let(:user) { create(:user) }
+        let(:groups) { described_class.where(id: [private_subgroup_with_project, public_group.id, internal_subgroup.id, private_subgroup_1.id, private_subgroup_2.id]) }
+
+        before do
+          project.add_developer(user)
+        end
+
+        it_behaves_like 'a filter for permissioned groups' do
+          let(:expected_groups) { [] }
         end
       end
     end
 
-    context 'for :read_epic permission' do
-      let(:action) { :read_epic }
-
+    shared_examples 'non-confidential group access permission' do
       context 'when user has minimal access to group' do
         before do
           public_group.add_member(user, Gitlab::Access::MINIMAL_ACCESS)
@@ -558,56 +524,72 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       end
     end
 
+    shared_examples 'a filter for permissioned groups' do
+      context 'with epics enabled' do
+        before do
+          stub_licensed_features(epics: true)
+        end
+
+        context 'when groups array is empty' do
+          let(:groups) { [] }
+
+          it 'does not use filter optimization' do
+            expect(described_class).not_to receive(:filter_groups_user_can)
+
+            expect(subject).to be_empty
+          end
+        end
+
+        it 'uses filter optmization to return groups with access' do
+          expect(described_class).not_to receive(:filter_groups_user_can)
+
+          expect(subject).to match_array(expected_groups)
+        end
+
+        context 'when same_root is false' do
+          let(:params) { { same_root: false } }
+
+          it 'does not use filter optimization' do
+            expect(described_class).not_to receive(:filter_groups_user_can)
+
+            expect(subject).to match_array(expected_groups)
+          end
+        end
+      end
+
+      context 'with epics disabled' do
+        before do
+          stub_licensed_features(epics: false)
+        end
+
+        it 'returns an empty list' do
+          expect(subject).to be_empty
+        end
+      end
+    end
+
+    context 'for :read_epic permission' do
+      let(:action) { :read_epic }
+
+      it_behaves_like 'non-confidential group access permission'
+    end
+
+    context 'for :read_work_item permission' do
+      let(:action) { :read_work_item }
+
+      it_behaves_like 'non-confidential group access permission'
+    end
+
     context 'for :read_confidential_epic permission' do
       let(:action) { :read_confidential_epic }
 
-      context 'when user is guest' do
-        before do
-          private_subgroup_1.add_guest(user)
-        end
+      it_behaves_like 'confidential group access permission'
+    end
 
-        it_behaves_like 'a filter for permissioned groups' do
-          let(:expected_groups) { [] }
-        end
-      end
+    context 'for :read_confidential_issues permission' do
+      let(:action) { :read_confidential_issues }
 
-      context 'when user is planner' do
-        before do
-          private_subgroup_1.add_planner(user)
-        end
-
-        it_behaves_like 'a filter for permissioned groups' do
-          let(:expected_groups) { [private_subgroup_1, private_subgroup_2] }
-        end
-      end
-
-      context 'when user is planner via shared group' do
-        let(:shared_group_access) { GroupMember::PLANNER }
-
-        before do
-          shared_with_group.add_planner(user)
-        end
-
-        it_behaves_like 'a filter for permissioned groups' do
-          let(:expected_groups) { [private_subgroup_1, private_subgroup_2] }
-        end
-      end
-
-      context 'when user is member of a project in the hierarchy' do
-        let_it_be(:private_subgroup_with_project) { create(:group, :private, parent: public_group) }
-        let_it_be(:project) { create(:project, group: private_subgroup_with_project) }
-
-        let(:user) { create(:user) }
-        let(:groups) { described_class.where(id: [private_subgroup_with_project, public_group.id, internal_subgroup.id, private_subgroup_1.id, private_subgroup_2.id]) }
-
-        before do
-          project.add_developer(user)
-        end
-
-        it_behaves_like 'a filter for permissioned groups' do
-          let(:expected_groups) { [] }
-        end
-      end
+      it_behaves_like 'confidential group access permission'
     end
 
     context 'when action is not allowed to use filtering optmization' do
@@ -776,24 +758,13 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       is_expected.to include(group_vulnerability_scanner, subgroup_vulnerability_scanner, deleted_vulnerability_scanner)
       is_expected.not_to include(archived_vulnerability_scanner, unrelated_vulnerability_scanner)
     end
-
-    context 'when group_vulnerability_scanners_using_statistics is disabled' do
-      before do
-        stub_feature_flags(group_vulnerability_scanners_using_statistics: false)
-      end
-
-      it 'returns vulnerability scanners for all non-archived, non-deleted projects in the group and its subgroups' do
-        is_expected.to include(group_vulnerability_scanner, subgroup_vulnerability_scanner)
-        is_expected.not_to include(archived_vulnerability_scanner, deleted_vulnerability_scanner, unrelated_vulnerability_scanner)
-      end
-    end
   end
 
   describe '#vulnerability_historical_statistics' do
     let(:date_1) { Date.new(2020, 8, 10) }
-    let(:root_group) { build(:group, traversal_ids: [1]) }
-    let(:group) { create(:group, parent: root_group, traversal_ids: [1, 2]) }
-    let(:sub_group) { create(:group, parent: group, traversal_ids: [1, 2, 3]) }
+    let(:root_group) { create(:group) }
+    let(:group) { create(:group, parent: root_group) }
+    let(:sub_group) { create(:group, parent: group) }
     let!(:root_vulnerability_namespace_historical_statistic) do
       create(:vulnerability_namespace_historical_statistic, namespace: root_group, date: date_1,
         traversal_ids: root_group.traversal_ids)
@@ -1318,10 +1289,10 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       it 'includes distinct active users' do
         expect(billed_user_ids[:user_ids]).to match_array([
           group_guest.id,
-                                                            project_guest.id,
-                                                            group_developer.id,
-                                                            project_developer.id,
-                                                            invited_developer.id
+          project_guest.id,
+          group_developer.id,
+          project_developer.id,
+          invited_developer.id
         ])
         expect(billed_user_ids[:group_member_user_ids]).to match_array([group_guest.id, group_developer.id])
         expect(billed_user_ids[:project_member_user_ids]).to match_array([project_guest.id, project_developer.id])
@@ -1445,6 +1416,20 @@ RSpec.describe Group, feature_category: :groups_and_projects do
         end
       end
     end
+
+    context 'with duplicate users across group hierarchies' do
+      let_it_be(:another_sub_group) { create(:group, parent: group) }
+
+      before_all do
+        another_sub_group.add_developer(developer)
+      end
+
+      it 'returns distinct users even if they belong to multiple groups in the hierarchy' do
+        expect(group.billed_group_users.count)
+          .to eq(group.billed_group_users.distinct.count)
+        expect(group.billed_group_users).to include(developer)
+      end
+    end
   end
 
   describe '#billed_group_members' do
@@ -1566,6 +1551,21 @@ RSpec.describe Group, feature_category: :groups_and_projects do
         expect(group.billed_project_users).to exclude(banned, sub_banned)
       end
     end
+
+    context 'with duplicate users across projects' do
+      let_it_be(:another_project) { create(:project, namespace: group) }
+
+      before_all do
+        another_project.add_developer(developer)
+      end
+
+      it 'returns distinct users even if they belong to multiple projects' do
+        expect(group.billed_project_users.count)
+          .to eq(group.billed_project_users.distinct.count)
+
+        expect(group.billed_project_users).to include(developer)
+      end
+    end
   end
 
   describe '#billed_project_members' do
@@ -1654,10 +1654,10 @@ RSpec.describe Group, feature_category: :groups_and_projects do
         expect(group.billed_shared_group_users)
           .to match_array([
             invited_guest,
-                            invited_developer,
-                            invited_guest_group_user,
-                            ancestor_invited_developer,
-                            sub_invited_developer
+            invited_developer,
+            invited_guest_group_user,
+            ancestor_invited_developer,
+            sub_invited_developer
           ])
       end
     end
@@ -1683,6 +1683,22 @@ RSpec.describe Group, feature_category: :groups_and_projects do
 
       it 'excludes members that are banned in group' do
         expect(group.billed_shared_group_users).to exclude(banned)
+      end
+    end
+
+    context 'with duplicate users across shared groups' do
+      let_it_be(:another_shared_group) { create(:group) }
+
+      before_all do
+        another_shared_group.add_developer(invited_developer)
+        create(:group_group_link, { shared_with_group: another_shared_group, shared_group: group })
+      end
+
+      it 'returns distinct users even if they belong to multiple shared groups' do
+        expect(group.billed_shared_group_users.count)
+          .to eq(group.billed_shared_group_users.distinct.count)
+
+        expect(group.billed_shared_group_users).to include(invited_developer)
       end
     end
   end
@@ -1716,10 +1732,10 @@ RSpec.describe Group, feature_category: :groups_and_projects do
         expect(group.billed_shared_group_members)
           .to match_array([
             invited_guest,
-                            invited_developer,
-                            invited_guest_group_user,
-                            ancestor_invited_developer,
-                            sub_invited_developer
+            invited_developer,
+            invited_guest_group_user,
+            ancestor_invited_developer,
+            sub_invited_developer
           ])
       end
     end
@@ -1996,10 +2012,10 @@ RSpec.describe Group, feature_category: :groups_and_projects do
         expect(group.billed_invited_group_to_project_users)
           .to match_array([
             invited_guest,
-                            invited_developer,
-                            invited_guest_group_user,
-                            ancestor_invited_developer,
-                            sub_invited_developer
+            invited_developer,
+            invited_guest_group_user,
+            ancestor_invited_developer,
+            sub_invited_developer
           ])
       end
     end
@@ -2025,6 +2041,22 @@ RSpec.describe Group, feature_category: :groups_and_projects do
 
       it 'excludes members that are banned in group' do
         expect(group.billed_invited_group_to_project_users).to exclude(banned)
+      end
+    end
+
+    context 'with duplicate users across invited groups' do
+      let_it_be(:another_invited_group) { create(:group) }
+
+      before_all do
+        another_invited_group.add_developer(invited_developer)
+        create(:project_group_link, project: project, group: another_invited_group)
+      end
+
+      it 'returns distinct users even if they belong to multiple invited groups' do
+        expect(group.billed_invited_group_to_project_users.count)
+          .to eq(group.billed_invited_group_to_project_users.distinct.count)
+
+        expect(group.billed_invited_group_to_project_users).to include(invited_developer)
       end
     end
   end
@@ -2060,10 +2092,10 @@ RSpec.describe Group, feature_category: :groups_and_projects do
         expect(group.billed_invited_group_to_project_members)
           .to match_array([
             invited_guest,
-                            invited_developer,
-                            invited_guest_group_user,
-                            ancestor_invited_developer,
-                            sub_invited_developer
+            invited_developer,
+            invited_guest_group_user,
+            ancestor_invited_developer,
+            sub_invited_developer
           ])
       end
     end
@@ -2783,10 +2815,14 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       shared_examples 'enabled group hooks' do
         context 'execution' do
           it 'executes the hook for self and ancestor groups by default' do
-            expect(WebHookService).to receive(:new)
-              .with(group_hook, data, 'member_hooks', idempotency_key: anything).and_call_original
-            expect(WebHookService).to receive(:new)
-              .with(parent_group_hook, data, 'member_hooks', idempotency_key: anything).and_call_original
+            expect(WebHookService)
+              .to receive(:new)
+              .with(group_hook, data, 'member_hooks', idempotency_key: anything)
+              .and_call_original
+            expect(WebHookService)
+              .to receive(:new)
+              .with(parent_group_hook, data, 'member_hooks', idempotency_key: anything)
+              .and_call_original
 
             group.execute_hooks(data, :member_hooks)
           end
@@ -2943,160 +2979,215 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     end
   end
 
-  describe '#self_or_ancestor_marked_for_deletion' do
-    context 'delayed deletion feature is not available' do
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: false)
-        create(:group_deletion_schedule, group: group, marked_for_deletion_on: 1.day.ago)
-      end
-
-      it 'returns nil' do
-        expect(group.self_or_ancestor_marked_for_deletion).to be_nil
-      end
-    end
-
-    context 'delayed deletion feature is available' do
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
-      end
-
-      context 'the group has been marked for deletion' do
-        before do
-          create(:group_deletion_schedule, group: group, marked_for_deletion_on: 1.day.ago)
-        end
-
-        it 'returns the group' do
-          expect(group.self_or_ancestor_marked_for_deletion).to eq(group)
-        end
-      end
-
-      context 'the parent group has been marked for deletion' do
-        let(:parent_group) { create(:group_with_deletion_schedule, marked_for_deletion_on: 1.day.ago) }
-        let(:group) { create(:group, parent: parent_group) }
-
-        it 'returns the parent group' do
-          expect(group.self_or_ancestor_marked_for_deletion).to eq(parent_group)
-        end
-      end
-
-      context 'no group has been marked for deletion' do
-        let(:parent_group) { create(:group) }
-        let(:group) { create(:group, parent: parent_group) }
-
-        it 'returns nil' do
-          expect(group.self_or_ancestor_marked_for_deletion).to be_nil
-        end
-      end
-
-      context 'ordering' do
-        let(:group_a) { create(:group_with_deletion_schedule, marked_for_deletion_on: 1.day.ago) }
-        let(:subgroup_a) { create(:group_with_deletion_schedule, marked_for_deletion_on: 1.day.ago, parent: group_a) }
-        let(:group) { create(:group, parent: subgroup_a) }
-
-        it 'returns the first group that is marked for deletion, up its ancestry chain' do
-          expect(group.self_or_ancestor_marked_for_deletion).to eq(subgroup_a)
-        end
-      end
-    end
-  end
-
-  describe '#marked_for_deletion?' do
-    subject { group.marked_for_deletion? }
-
-    context 'delayed deletion feature is available' do
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
-      end
-
-      context 'when the group is marked for delayed deletion' do
-        before do
-          create(:group_deletion_schedule, group: group, marked_for_deletion_on: 1.day.ago)
-        end
-
-        it { is_expected.to be_truthy }
-      end
-
-      context 'when the group is not marked for delayed deletion' do
-        it { is_expected.to be_falsey }
-      end
-    end
-
-    context 'delayed deletion feature is not available' do
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: false)
-      end
-
-      context 'when the group is marked for delayed deletion' do
-        before do
-          create(:group_deletion_schedule, group: group, marked_for_deletion_on: 1.day.ago)
-        end
-
-        it { is_expected.to be_falsey }
-      end
-
-      context 'when the group is not marked for delayed deletion' do
-        it { is_expected.to be_falsey }
-      end
-    end
-  end
-
-  describe '#adjourned_deletion?' do
-    subject { group.adjourned_deletion? }
-
-    shared_examples_for 'returns false' do
-      it { is_expected.to be_falsey }
-    end
-
-    shared_examples_for 'returns true' do
-      it { is_expected.to be_truthy }
-    end
-
-    context 'delayed deletion feature is available' do
-      where(:adjourned_period, :delayed_group_deletion, :expected) do
-        0 | true  | false
-        0 | false | false
-        1 | true  | true
-        1 | false | true
-      end
-
-      with_them do
-        before do
-          stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
-          stub_application_setting(deletion_adjourned_period: adjourned_period)
-          stub_application_setting(delayed_group_deletion: delayed_group_deletion)
-        end
-
-        it { is_expected.to expected ? be_truthy : be_falsey }
-      end
-    end
-
-    context 'delayed deletion feature is not available' do
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: false)
-      end
-
-      context 'when delayed deletion period is set to more than 0' do
-        before do
-          stub_application_setting(delayed_group_deletion: false)
-        end
-
-        it_behaves_like 'returns false'
-      end
-    end
-  end
-
-  describe '#permanent_deletion_date' do
+  context 'when resource access token hooks for expiry notification' do
     let(:group) { create(:group) }
-    let(:date) { 2.days.from_now }
+    let(:group_hook) { create(:group_hook, group: group, resource_access_token_events: true) }
 
     before do
-      stub_application_setting(deletion_adjourned_period: 5)
+      stub_licensed_features(group_webhooks: true)
     end
 
-    it 'returns the sum of the date passed as argument and the deletion_adjourned_period set in application setting' do
-      expected_date = date + 5.days
+    context 'when interval is seven days' do
+      let(:data) { { interval: :seven_days } }
 
-      expect(group.permanent_deletion_date(date)).to eq(expected_date)
+      it 'executes webhook' do
+        expect(WebHookService)
+          .to receive(:new)
+          .with(group_hook, data, 'resource_access_token_hooks', idempotency_key: anything)
+          .and_call_original
+
+        group.execute_hooks(data, :resource_access_token_hooks)
+      end
+    end
+
+    describe '#disable_personal_access_tokens?' do
+      before do
+        group.update!(disable_personal_access_tokens: true)
+      end
+
+      context 'when not licensed' do
+        it 'returns false even if the database value is true' do
+          expect(group.disable_personal_access_tokens?).to be_falsey
+        end
+      end
+
+      context 'when licensed' do
+        before do
+          stub_licensed_features(disable_personal_access_tokens: true)
+        end
+
+        it 'returns false even if the database value is true' do
+          expect(group.disable_personal_access_tokens?).to be_falsey
+        end
+
+        context 'on SaaS', :saas do
+          before do
+            stub_saas_features(disable_personal_access_tokens: true)
+          end
+
+          it 'returns true' do
+            expect(group.disable_personal_access_tokens?).to be_truthy
+          end
+
+          context 'for a subgroup' do
+            let(:subgroup) { create(:group, parent: group) }
+
+            it 'returns false even if the database value is true' do
+              subgroup.update!(disable_personal_access_tokens: true)
+
+              expect(subgroup.disable_personal_access_tokens?).to be_falsey
+            end
+          end
+        end
+      end
+    end
+
+    context 'when setting extended_grat_expiry_webhooks_execute is disabled' do
+      before do
+        group.namespace_settings.update!(extended_grat_expiry_webhooks_execute: false)
+      end
+
+      context 'when interval is thirty days' do
+        let(:data) { { interval: :thirty_days } }
+
+        it 'does not execute the hook' do
+          expect(WebHookService).not_to receive(:new)
+
+          group.execute_hooks(data, :resource_access_token_hooks)
+        end
+      end
+
+      context 'when interval is sixty days' do
+        let(:data) { { interval: :sixty_days } }
+
+        it 'does not execute the hook' do
+          expect(WebHookService).not_to receive(:new)
+
+          group.execute_hooks(data, :resource_access_token_hooks)
+        end
+      end
+    end
+
+    context 'when setting extended_grat_expiry_webhooks_execute is enabled' do
+      before do
+        group.namespace_settings.update!(extended_grat_expiry_webhooks_execute: true)
+      end
+
+      context 'when interval is thirty days' do
+        let(:data) { { interval: :thirty_days } }
+
+        it 'executes webhook' do
+          expect(WebHookService)
+            .to receive(:new)
+            .with(group_hook, data, 'resource_access_token_hooks', idempotency_key: anything)
+            .and_call_original
+
+          group.execute_hooks(data, :resource_access_token_hooks)
+        end
+      end
+
+      context 'when interval is sixty days' do
+        let(:data) { { interval: :sixty_days } }
+
+        it 'executes webhook' do
+          expect(WebHookService)
+            .to receive(:new)
+            .with(group_hook, data, 'resource_access_token_hooks', idempotency_key: anything)
+            .and_call_original
+
+          group.execute_hooks(data, :resource_access_token_hooks)
+        end
+      end
+    end
+
+    context 'when group has subgroup with same webhook configured' do
+      let(:subgroup) { create(:group, parent: group) }
+      let(:subgroup_hook) { create(:group_hook, group: subgroup, resource_access_token_events: true) }
+      let(:data) { { interval: :thirty_days } }
+
+      context 'when setting extended_grat_expiry_webhooks_execute is disabled for parent group' do
+        before do
+          group.namespace_settings.update!(extended_grat_expiry_webhooks_execute: false)
+        end
+
+        context 'when subgroup setting is enabled' do
+          before do
+            subgroup.namespace_settings.update!(extended_grat_expiry_webhooks_execute: true)
+          end
+
+          it 'executes webhook for subgroup and not parent group' do
+            expect(WebHookService)
+              .to receive(:new)
+              .with(subgroup_hook, data, 'resource_access_token_hooks', idempotency_key: anything)
+              .and_call_original
+
+            expect(WebHookService)
+              .not_to receive(:new)
+              .with(group_hook, data, 'resource_access_token_hooks', idempotency_key: anything)
+              .and_call_original
+
+            subgroup.execute_hooks(data, :resource_access_token_hooks)
+          end
+        end
+
+        context 'when subgroup setting is disabled' do
+          before do
+            subgroup.namespace_settings.update!(extended_grat_expiry_webhooks_execute: false)
+          end
+
+          it 'does not execute webhook for subgroup and not parent group' do
+            expect(WebHookService).not_to receive(:new)
+
+            subgroup.execute_hooks(data, :resource_access_token_hooks)
+          end
+        end
+      end
+
+      context 'when setting extended_grat_expiry_webhooks_execute is enabled for parent group' do
+        before do
+          group.namespace_settings.update!(extended_grat_expiry_webhooks_execute: true)
+        end
+
+        context 'when subgroup setting is enabled' do
+          before do
+            subgroup.namespace_settings.update!(extended_grat_expiry_webhooks_execute: true)
+          end
+
+          it 'executes webhook both for subgroup and parent group' do
+            expect(WebHookService)
+              .to receive(:new)
+              .with(subgroup_hook, data, 'resource_access_token_hooks', idempotency_key: anything)
+              .and_call_original
+
+            expect(WebHookService)
+              .to receive(:new)
+              .with(group_hook, data, 'resource_access_token_hooks', idempotency_key: anything)
+              .and_call_original
+
+            subgroup.execute_hooks(data, :resource_access_token_hooks)
+          end
+        end
+
+        context 'when subgroup setting is disabled' do
+          before do
+            subgroup.namespace_settings.update!(extended_grat_expiry_webhooks_execute: false)
+          end
+
+          it 'does not execute webhook for subgroup, but does execute for parent group' do
+            expect(WebHookService)
+              .not_to receive(:new)
+              .with(subgroup_hook, data, 'resource_access_token_hooks', idempotency_key: anything)
+              .and_call_original
+
+            expect(WebHookService)
+              .to receive(:new)
+              .with(group_hook, data, 'resource_access_token_hooks', idempotency_key: anything)
+              .and_call_original
+
+            subgroup.execute_hooks(data, :resource_access_token_hooks)
+          end
+        end
+      end
     end
   end
 
@@ -3454,44 +3545,18 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     let(:repository) { container.wiki.repository }
   end
 
-  describe '#cluster_agents' do
-    let_it_be(:other_group) { create(:group) }
-    let_it_be(:other_project) { create(:project, namespace: other_group) }
-
-    let_it_be(:root_group) { create(:group) }
-    let_it_be(:subgroup) { create(:group, parent: root_group) }
-    let_it_be(:project_in_group) { create(:project, namespace: root_group) }
-    let_it_be(:project_in_subgroup) { create(:project, namespace: subgroup) }
-
-    let_it_be(:cluster_agent_for_other_project) { create(:cluster_agent, project: other_project) }
-    let_it_be(:cluster_agent_for_project) { create(:cluster_agent, project: project_in_group) }
-    let_it_be(:cluster_agent_for_project_in_subgroup) { create(:cluster_agent, project: project_in_subgroup) }
-
-    subject { root_group.cluster_agents }
-
-    it { is_expected.to contain_exactly(cluster_agent_for_project, cluster_agent_for_project_in_subgroup) }
-  end
-
   describe '#unique_project_download_limit_enabled?' do
     let_it_be(:group) { create(:group) }
 
-    let(:feature_flag_enabled) { true }
     let(:licensed_feature_available) { true }
 
     before do
-      stub_feature_flags(limit_unique_project_downloads_per_namespace_user: feature_flag_enabled)
       stub_licensed_features(unique_project_download_limit: licensed_feature_available)
     end
 
     subject { group.unique_project_download_limit_enabled? }
 
     it { is_expected.to eq true }
-
-    context 'when feature flag is disabled' do
-      let(:feature_flag_enabled) { false }
-
-      it { is_expected.to eq false }
-    end
 
     context 'when licensed feature is not available' do
       let(:licensed_feature_available) { false }
@@ -3667,36 +3732,6 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     end
   end
 
-  describe '.pending_delete?' do
-    context 'when deletion_schedule is not present' do
-      it 'returns false' do
-        expect(group).not_to be_pending_delete
-      end
-    end
-
-    context 'when deletion_schedule is present' do
-      context 'when marked_for_deletion_on is from past' do
-        before do
-          create(:group_deletion_schedule, group: group, marked_for_deletion_on: 1.day.ago)
-        end
-
-        it 'returns false' do
-          expect(group).not_to be_pending_delete
-        end
-      end
-
-      context 'when marked_for_deletion_on is in future' do
-        before do
-          create(:group_deletion_schedule, group: group, marked_for_deletion_on: 2.days.from_now)
-        end
-
-        it 'returns true' do
-          expect(group).to be_pending_delete
-        end
-      end
-    end
-  end
-
   describe '.count_within_namespaces' do
     context 'with a single group in the hierarchy' do
       it 'returns one' do
@@ -3770,25 +3805,18 @@ RSpec.describe Group, feature_category: :groups_and_projects do
   end
 
   describe '#block_seat_overages?', :saas do
-    where(:subscriptions, :seat_control, :user_cap, :flag, :result) do
-      true  | :off            | nil | true  | false
-      true  | :user_cap       | 1   | true  | false
-      true  | :block_overages | nil | true  | true
-      true  | :off            | nil | false | false
-      true  | :user_cap       | 1   | false | false
-      true  | :block_overages | nil | false | false
-      false | :off            | nil | true  | false
-      false | :user_cap       | 1   | true  | false
-      false | :block_overages | nil | true  | false
-      false | :off            | nil | false | false
-      false | :user_cap       | 1   | false | false
-      false | :block_overages | nil | false | false
+    where(:subscriptions, :seat_control, :user_cap, :result) do
+      true  | :off            | nil | false
+      true  | :user_cap       | 1   | false
+      true  | :block_overages | nil | true
+      false | :off            | nil | false
+      false | :user_cap       | 1   | false
+      false | :block_overages | nil | false
     end
 
     with_them do
       before do
         stub_saas_features(gitlab_com_subscriptions: subscriptions)
-        stub_feature_flags(block_seat_overages: flag)
         group.namespace_settings.update!(seat_control: seat_control, new_user_signups_cap: user_cap)
       end
 
@@ -3855,136 +3883,6 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     end
   end
 
-  describe '#seats_available_for?' do
-    context 'with a subscription', :saas do
-      let_it_be_with_refind(:group) { create(:group_with_plan, plan: :premium_plan) }
-      let_it_be(:user) { create(:user) }
-
-      before_all do
-        group.gitlab_subscription.update!(seats: 5)
-      end
-
-      it 'returns true if there are enough seats' do
-        user_ids = %w[1 2 3]
-
-        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::DEVELOPER, nil)).to eq(true)
-      end
-
-      it 'returns false if there are not enough seats' do
-        user_ids = %w[1 2 3 4 5 6]
-
-        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::DEVELOPER, nil)).to eq(false)
-      end
-
-      it 'returns true if there are exactly enough seats remaining' do
-        user_ids = %w[1 2 3 4 5]
-
-        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::DEVELOPER, nil)).to eq(true)
-      end
-
-      it 'counts members in subgroups as consuming seats' do
-        subgroup = create(:group, parent: group)
-        subgroup.add_developer(user)
-        user_ids = %w[1 2 3 4 5]
-
-        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::DEVELOPER, nil)).to eq(false)
-      end
-
-      it 'considers if users are already consuming a seat' do
-        group.gitlab_subscription.update!(seats: 1)
-        group.add_developer(user)
-
-        expect(group.seats_available_for?([user.id.to_s], ::Gitlab::Access::DEVELOPER, nil)).to eq(true)
-      end
-
-      it 'considers if users are already consuming a seat when the seat count is exceeded' do
-        group.gitlab_subscription.update!(seats: 1)
-        group.add_developer(user)
-        group.add_developer(create(:user))
-
-        expect(group.seats_available_for?([user.id.to_s], ::Gitlab::Access::MAINTAINER, nil)).to eq(true)
-      end
-
-      it 'returns true if passed an empty array' do
-        expect(group.seats_available_for?([], ::Gitlab::Access::DEVELOPER, nil)).to eq(true)
-      end
-
-      it 'returns true if there are no seats remaining and the passed array is empty' do
-        group.gitlab_subscription.update!(seats: 1)
-        group.add_maintainer(user)
-
-        expect(group.seats_available_for?([], ::Gitlab::Access::DEVELOPER, nil)).to eq(true)
-      end
-
-      it 'accepts an array of integers' do
-        user_ids = [1, 2, 3]
-
-        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::DEVELOPER, nil)).to eq(true)
-      end
-
-      it 'returns true when the access level is minimal access even if there are not enough seats' do
-        user_ids = %w[1 2 3 4 5 6]
-
-        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::MINIMAL_ACCESS, nil)).to eq(true)
-      end
-
-      it 'returns false when the access level is guest if there are not enough seats' do
-        user_ids = %w[1 2 3 4 5 6]
-
-        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::GUEST, nil)).to eq(false)
-      end
-    end
-
-    context 'with an ultimate subscription', :saas do
-      let_it_be_with_refind(:group) { create(:group_with_plan, plan: :ultimate_plan) }
-
-      before_all do
-        group.gitlab_subscription.update!(seats: 2)
-      end
-
-      it 'returns true when the access level is guest even if there are not enough seats' do
-        user_ids = %w[1 2 3]
-
-        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::GUEST, nil)).to eq(true)
-      end
-
-      it 'returns false when there are not enough seats if the custom role is billable' do
-        custom_role = create(:member_role, :guest, :remove_project)
-        user_ids = %w[1 2 3]
-
-        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::GUEST, custom_role.id)).to eq(false)
-      end
-
-      it 'returns true even if there are not enough seats if the custom role is not billable' do
-        custom_role = create(:member_role, :guest, :read_code)
-        user_ids = %w[1 2 3]
-
-        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::GUEST, custom_role.id)).to eq(true)
-      end
-
-      it 'returns false when there are not enough seats if the custom role is billable and uses minimal access as its base' do
-        custom_role = create(:member_role, :minimal_access, :remove_project)
-        user_ids = %w[1 2 3]
-
-        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::MINIMAL_ACCESS, custom_role.id)).to eq(false)
-      end
-
-      it 'assumes the custom role is billable if given an invalid member role id' do
-        user_ids = %w[1 2 3]
-
-        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::GUEST, 1)).to eq(false)
-      end
-    end
-
-    context 'without a subscription' do
-      it 'returns true' do
-        user_ids = %w[1 2 3 4 5 6 7 8 9 10 11 12]
-
-        expect(group.seats_available_for?(user_ids, ::Gitlab::Access::DEVELOPER, nil)).to eq(true)
-      end
-    end
-  end
-
   describe '#licensed_ai_features_available?' do
     subject { group.licensed_ai_features_available? }
 
@@ -4004,12 +3902,31 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     end
   end
 
-  describe '#code_suggestions_purchased?', :with_cloud_connector do
+  describe '#licensed_duo_core_features_available?' do
+    subject { group.licensed_duo_core_features_available? }
+
+    where(:code_suggestions, :ai_chat, :result) do
+      true  | true  | true
+      true  | false | true
+      false | true  | true
+      false | false | false
+    end
+
+    with_them do
+      before do
+        stub_licensed_features(code_suggestions: code_suggestions, ai_chat: ai_chat)
+      end
+
+      it { is_expected.to be(result) }
+    end
+  end
+
+  describe '#code_suggestions_purchased?', :saas do
     let(:group) { create(:group) }
 
     context 'when code suggestions purchase exists' do
       let!(:active_addon) do
-        create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro, :active, namespace: group)
+        create(:gitlab_subscription_add_on_purchase, :duo_pro, :active, namespace: group)
       end
 
       it 'returns true' do
@@ -4019,7 +3936,7 @@ RSpec.describe Group, feature_category: :groups_and_projects do
 
     context 'when code suggestions purchase does not exists' do
       let!(:expired_addon) do
-        create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro, :expired, namespace: group)
+        create(:gitlab_subscription_add_on_purchase, :duo_pro, :expired, namespace: group)
       end
 
       it 'returns false' do
@@ -4083,71 +4000,6 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     end
   end
 
-  describe '#namespace_work_items_enabled?' do
-    let_it_be(:root_group) { create(:group) }
-    let_it_be(:sub_group) { create(:group, parent: root_group) }
-    let_it_be(:current_user) { create(:user) }
-    let(:group) { sub_group }
-
-    subject { group.namespace_work_items_enabled? }
-
-    context 'when all feature flags are enabled' do
-      it { is_expected.to eq(true) }
-    end
-
-    context 'when namespace_level_work_items is disabled and work_item_epics is enabled at the root group' do
-      before do
-        stub_feature_flags(work_item_epics: root_group, namespace_level_work_items: false)
-      end
-
-      context 'when epics are available' do
-        before do
-          stub_licensed_features(epics: true)
-        end
-
-        context 'for a sub group' do
-          it { is_expected.to eq(true) }
-        end
-
-        context 'for the root group' do
-          let(:group) { root_group }
-
-          it { is_expected.to eq(true) }
-        end
-
-        context 'for group outside the hierarchy' do
-          let(:group) { create(:group) }
-
-          it { is_expected.to eq(false) }
-        end
-      end
-
-      context 'when epics are not available' do
-        before do
-          stub_licensed_features(epics: false)
-        end
-
-        it { is_expected.to eq(false) }
-      end
-    end
-
-    context 'when namespace_level_work_items is enabled and work_item_epics is disabled' do
-      before do
-        stub_feature_flags(work_item_epics: false, namespace_level_work_items: true)
-      end
-
-      it { is_expected.to eq(true) }
-    end
-
-    context 'when namespace_level_work_items and work_item_epics feature flags are disabled' do
-      before do
-        stub_feature_flags(work_item_epics: false, namespace_level_work_items: false)
-      end
-
-      it { is_expected.to eq(false) }
-    end
-  end
-
   describe '#share_with_group_lock' do
     let_it_be_with_refind(:group) { create(:group) }
     let(:settings) { group.namespace_settings }
@@ -4186,43 +4038,44 @@ RSpec.describe Group, feature_category: :groups_and_projects do
   end
 
   describe '#work_item_epics_enabled?' do
-    let_it_be(:root_group) { create(:group) }
-    let_it_be(:group) { create(:group, parent: root_group) }
-    let_it_be(:user) { create(:user) }
+    let_it_be(:group) { build(:group) }
 
     subject { group.work_item_epics_enabled? }
 
-    before do
-      stub_feature_flags(work_item_epics: root_group)
-      stub_licensed_features(epics: true)
-    end
+    context 'when license is available' do
+      before do
+        stub_licensed_features(epics: true)
+      end
 
-    context 'when all conditions are met' do
       it { is_expected.to be true }
     end
 
-    context 'when work_item_epics feature flag is disabled' do
-      before do
-        stub_feature_flags(work_item_epics: false)
-      end
-
-      it { is_expected.to be false }
-    end
-
-    context 'when work_item_epics enabled for the sub group' do
-      before do
-        stub_feature_flags(work_item_epics: group)
-      end
-
-      it { is_expected.to be false }
-    end
-
-    context 'when epics is not a licensed feature' do
+    context 'when license is unavailable' do
       before do
         stub_licensed_features(epics: false)
       end
 
       it { is_expected.to be false }
+    end
+  end
+
+  describe '#supports_group_work_items?' do
+    subject(:supports_group_work_items?) { group.supports_group_work_items? }
+
+    context 'when epics are licensed' do
+      before do
+        stub_licensed_features(epics: true)
+      end
+
+      it { is_expected.to eq(true) }
+    end
+
+    context 'when epics are not licensed' do
+      before do
+        stub_licensed_features(epics: false)
+      end
+
+      it { is_expected.to eq(false) }
     end
   end
 
@@ -4257,13 +4110,41 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     end
   end
 
+  describe '#work_item_status_feature_available?' do
+    subject { group.work_item_status_feature_available? }
+
+    context 'when work_item_status licensed feature is enabled' do
+      before do
+        stub_licensed_features(work_item_status: true)
+      end
+
+      it { is_expected.to be true }
+    end
+
+    context 'when work_item_status licensed feature is disabled' do
+      before do
+        stub_licensed_features(work_item_status: false)
+      end
+
+      it { is_expected.to be false }
+    end
+
+    context 'when work_item_status_feature_flag is disabled' do
+      before do
+        stub_feature_flags(work_item_status_feature_flag: false)
+      end
+
+      it { is_expected.to be false }
+    end
+  end
+
   describe '#can_manage_extensions_marketplace_for_enterprise_users?' do
     let_it_be(:root_group) { create(:group) }
     let_it_be(:child_group) { create(:group, parent: root_group) }
 
     subject(:can_manage_extensions_marketplace_for_enterprise_users?) { group.can_manage_extensions_marketplace_for_enterprise_users? }
 
-    where(:group, :licensed_feature_available, :feature_flags_enabled, :expected) do
+    where(:group, :licensed_feature_available, :settings_enabled, :expected) do
       ref(:root_group)  | true  | true  | true
       ref(:child_group) | true  | true  | false
       ref(:root_group)  | false | true  | false
@@ -4272,7 +4153,7 @@ RSpec.describe Group, feature_category: :groups_and_projects do
 
     with_them do
       before do
-        allow(::WebIde::ExtensionsMarketplace).to receive(:feature_enabled_for_any_user?).and_return(feature_flags_enabled)
+        allow(::WebIde::ExtensionMarketplace).to receive(:feature_enabled_from_application_settings?).and_return(settings_enabled)
         stub_licensed_features(disable_extensions_marketplace_for_enterprise_users: licensed_feature_available)
       end
 
@@ -4339,7 +4220,7 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     with_them do
       before do
         group.update!(enterprise_users_extensions_marketplace_enabled: value)
-        allow(::WebIde::ExtensionsMarketplace).to receive(:feature_enabled_for_any_user?).and_return(true)
+        allow(::WebIde::ExtensionMarketplace).to receive(:feature_enabled_from_application_settings?).and_return(true)
         stub_licensed_features(disable_extensions_marketplace_for_enterprise_users: licensed_feature_available)
       end
 
@@ -4347,55 +4228,65 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     end
   end
 
-  describe '#scim_identities' do
+  describe '#extended_grat_expiry_webhooks_execute?' do
     let(:group) { create(:group) }
-    let(:instance_scim_identity) { create(:scim_identity, group: group) }
-    let(:group_scim_identity) { create(:group_scim_identity, group: group) }
 
-    context 'when separate_group_scim_table feature flag is enabled' do
+    context 'when extended_grat_expiry_webhooks_execute = true' do
       before do
-        stub_feature_flags(separate_group_scim_table: true)
+        group.extended_grat_expiry_webhooks_execute = true
       end
 
-      it 'returns group_scim_identities' do
-        expect(group.scim_identities).to match_array([group_scim_identity])
+      context 'when licensed feature is available' do
+        before do
+          stub_licensed_features(group_webhooks: true)
+        end
+
+        it 'delegates the field to namespace settings and return true' do
+          expect(group.namespace_settings).to receive(:extended_grat_expiry_webhooks_execute?).and_call_original
+
+          expect(group.extended_grat_expiry_webhooks_execute?).to be_truthy
+        end
+      end
+
+      it 'returns false if licensed feature is not available' do
+        expect(group.extended_grat_expiry_webhooks_execute?).to be_truthy
       end
     end
 
-    context 'when separate_group_scim_table feature flag is disabled' do
+    context 'when extended_grat_expiry_webhooks_execute=false' do
       before do
-        stub_feature_flags(separate_group_scim_table: false)
+        group.extended_grat_expiry_webhooks_execute = false
       end
 
-      it 'returns instance_scim_identities' do
-        expect(group.scim_identities).to match_array([instance_scim_identity])
+      context 'when licensed feature is available' do
+        before do
+          stub_licensed_features(group_webhooks: true)
+        end
+
+        it 'delegates the field to namespace settings and returns false' do
+          expect(group.namespace_settings).to receive(:extended_grat_expiry_webhooks_execute?).and_call_original
+
+          expect(group.extended_grat_expiry_webhooks_execute?).to be_falsey
+        end
       end
+    end
+  end
+
+  describe '#scim_identities' do
+    let(:group) { create(:group) }
+    let(:group_scim_identity) { create(:group_scim_identity, group: group) }
+
+    it 'returns group_scim_identities' do
+      expect(group.scim_identities).to match_array([group_scim_identity])
     end
   end
 
   describe '#scim_oauth_access_token' do
     let(:group) { create(:group) }
-    let!(:instance_scim_token) { create(:scim_oauth_access_token, group: group) }
     let!(:group_scim_token) { create(:group_scim_auth_access_token, group: group) }
 
-    context 'when separate_group_scim_table feature flag is enabled' do
-      before do
-        stub_feature_flags(separate_group_scim_table: true)
-      end
-
-      it 'returns group_scim_identities' do
-        expect(group.scim_oauth_access_token).to eql(group_scim_token)
-      end
-    end
-
-    context 'when separate_group_scim_table feature flag is disabled' do
-      before do
-        stub_feature_flags(separate_group_scim_table: false)
-      end
-
-      it 'returns instance_scim_identities' do
-        expect(group.scim_oauth_access_token).to eql(instance_scim_token)
-      end
+    it 'returns group_scim_identities' do
+      expect(group.scim_auth_access_token).to eql(group_scim_token)
     end
   end
 
@@ -4403,5 +4294,78 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     it_behaves_like 'create audits for user add-on assignments' do
       let(:entity) { group }
     end
+  end
+
+  describe '#ai_review_merge_request_allowed?' do
+    let_it_be(:group) { create(:group) }
+    let_it_be(:current_user) { create(:user, developer_of: group) }
+
+    let(:authorizer) { instance_double(::Gitlab::Llm::FeatureAuthorizer) }
+
+    subject(:ai_review_merge_request_allowed?) { group.ai_review_merge_request_allowed?(current_user) }
+
+    before do
+      # Set up the "happy path" - all conditions return true by default
+      stub_licensed_features(review_merge_request: true)
+      allow(::Gitlab::Llm::FeatureAuthorizer).to receive(:new).and_return(authorizer)
+      allow(authorizer).to receive(:allowed?).and_return(true)
+      allow(Ability).to receive(:allowed?).with(current_user, :access_ai_review_mr, group).and_return(true)
+    end
+
+    # When all conditions are true, the method should return true
+    it { is_expected.to be(true) }
+
+    context 'when feature is not authorized' do
+      before do
+        allow(authorizer).to receive(:allowed?).and_return(false)
+      end
+
+      it { is_expected.to be(false) }
+    end
+
+    context 'when user lacks permission' do
+      before do
+        allow(Ability).to receive(:allowed?).with(current_user, :access_ai_review_mr, group).and_return(false)
+      end
+
+      it { is_expected.to be(false) }
+    end
+  end
+
+  describe '#project_epics_enabled?' do
+    let_it_be(:root_group) { create(:group) }
+    let_it_be(:sub_group) { create(:group, parent: root_group) }
+
+    subject { sub_group.project_epics_enabled? }
+
+    context 'when FF enabled for root ancestor' do
+      before do
+        stub_feature_flags(project_work_item_epics: root_group)
+      end
+
+      it { is_expected.to eq(true) }
+    end
+
+    context 'when FF enabled for sub group' do
+      before do
+        stub_feature_flags(project_work_item_epics: sub_group)
+      end
+
+      it { is_expected.to eq(true) }
+    end
+
+    context 'when FF is disabled for root ancestor' do
+      before do
+        stub_feature_flags(project_work_item_epics: false)
+      end
+
+      it { is_expected.to eq(false) }
+    end
+  end
+
+  describe '#virtual_registry_policy_subject' do
+    subject { group.virtual_registry_policy_subject }
+
+    it { is_expected.to be_a(::VirtualRegistries::Packages::Policies::Group).and have_attributes(group:) }
   end
 end

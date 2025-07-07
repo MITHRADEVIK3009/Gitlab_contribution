@@ -1,6 +1,9 @@
 <script>
 import { GlButton, GlTooltipDirective } from '@gitlab/ui';
-import { WORKSPACE_STATES } from '../constants';
+import { InternalEvents } from '~/tracking';
+import { WORKSPACE_STATES, CLICK_OPEN_WORKSPACE_BUTTON_EVENT_NAME } from '../constants';
+
+const trackingMixin = InternalEvents.mixin();
 
 export default {
   components: {
@@ -9,6 +12,7 @@ export default {
   directives: {
     GlTooltip: GlTooltipDirective,
   },
+  mixins: [trackingMixin],
   props: {
     workspaceDisplayState: {
       type: String,
@@ -31,6 +35,7 @@ export default {
       );
     },
   },
+  CLICK_OPEN_WORKSPACE_BUTTON_EVENT_NAME,
 };
 </script>
 <template>
@@ -41,6 +46,7 @@ export default {
       class="gl-w-full sm:gl-w-auto"
       data-testid="workspace-open-button"
       target="_blank"
+      @click="trackEvent($options.CLICK_OPEN_WORKSPACE_BUTTON_EVENT_NAME)"
     >
       {{ s__('Workspaces|Open workspace') }}
     </gl-button>

@@ -1,20 +1,26 @@
 ---
-stage: Systems
+stage: Tenant Scale
 group: Geo
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 title: Disaster Recovery (Geo)
 ---
 
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** GitLab Self-Managed
+{{< details >}}
+
+- Tier: Premium, Ultimate
+- Offering: GitLab Self-Managed
+
+{{< /details >}}
 
 Geo replicates your database, your Git repositories, and other assets.
 Some [known issues](../_index.md#known-issues) exist.
 
-WARNING:
+{{< alert type="warning" >}}
+
 Multi-secondary configurations require the complete re-synchronization and re-configuration of all non-promoted secondaries and
 causes downtime.
+
+{{< /alert >}}
 
 ## Promoting a **secondary** Geo site in single-secondary configurations
 
@@ -33,10 +39,13 @@ order to avoid unnecessary data loss.
 
 ### Step 2. Permanently disable the **primary** site
 
-WARNING:
+{{< alert type="warning" >}}
+
 If the **primary** site goes offline, there may be data saved on the **primary** site
 that have not been replicated to the **secondary** site. This data should be treated
 as lost if you proceed.
+
+{{< /alert >}}
 
 If an outage on the **primary** site happens, you should do everything possible to
 avoid a split-brain situation where writes can occur in two different GitLab
@@ -72,8 +81,11 @@ must disable the **primary** site.
   If you plan to [update the primary domain DNS record](#step-4-optional-updating-the-primary-domain-dns-record),
   you may wish to maintain a low TTL to ensure fast propagation of DNS changes.
 
-  NOTE:
-  The primary site's `/etc/gitlab/gitlab.rb` file is not copied to the secondary sites automatically during this process. Make sure that you back up the primary's `/etc/gitlab/gitlab.rb` file, so that you can later restore any needed values on your secondary sites.
+  {{< alert type="note" >}}
+
+The primary site's `/etc/gitlab/gitlab.rb` file is not copied to the secondary sites automatically during this process. Make sure that you back up the primary's `/etc/gitlab/gitlab.rb` file, so that you can later restore any needed values on your secondary sites.
+
+  {{< /alert >}}
 
 ### Step 3. Promoting a **secondary** site
 
@@ -270,15 +282,18 @@ changing Git remotes and API URLs.
    external_url 'https://<new_external_url>'
    ```
 
-   NOTE:
+   {{< alert type="note" >}}
+
    Changing `external_url` does not prevent access through the old secondary URL, as
    long as the secondary DNS records are still intact.
 
+   {{< /alert >}}
+
 1. Update the **secondary**'s SSL certificate:
 
-   - If you use the [Let's Encrypt integration](https://docs.gitlab.com/omnibus/settings/ssl/index.html#enable-the-lets-encrypt-integration),
+   - If you use the [Let's Encrypt integration](https://docs.gitlab.com/omnibus/settings/ssl/#enable-the-lets-encrypt-integration),
      the certificate updates automatically.
-   - If you had [manually set up](https://docs.gitlab.com/omnibus/settings/ssl/index.html#configure-https-manually),
+   - If you had [manually set up](https://docs.gitlab.com/omnibus/settings/ssl/#configure-https-manually),
      the **secondary**'s certificate, copy the certificate from the **primary** to the **secondary**.
      If you don't have access to the **primary**, issue a new certificate and make sure it contains
      both the **primary** and **secondary** URLs in the subject alternative names. You can check with:
@@ -309,7 +324,7 @@ changing Git remotes and API URLs.
 
 ### Step 5. (Optional) Add **secondary** Geo site to a promoted **primary** site
 
-Promoting a **secondary** site to **primary** site using the process above does not enable
+Promoting a **secondary** site to **primary** site using the previous process does not enable
 Geo on the new **primary** site.
 
 To bring a new **secondary** site online, follow the [Geo setup instructions](../setup/_index.md).
@@ -328,6 +343,8 @@ sudo rm -rf /var/opt/gitlab/geo-postgresql
 If you have any `geo_secondary[]` configuration options enabled in your `gitlab.rb`
 file, comment them out or remove them, and then [reconfigure GitLab](../../restart_gitlab.md#reconfigure-a-linux-package-installation)
 for the changes to take effect.
+
+At this point, your promoted site is a normal GitLab site without Geo configured. Optionally, you can [bring the old site back as a secondary](bring_primary_back.md#configure-the-former-primary-site-to-be-a-secondary-site).
 
 ## Promoting secondary Geo replica in multi-secondary configurations
 
@@ -409,10 +426,13 @@ The following sections assume you are using the `gitlab` namespace. If you used 
 
 ### Step 1. Permanently disable the **primary** cluster
 
-WARNING:
+{{< alert type="warning" >}}
+
 If the **primary** site goes offline, there may be data saved on the **primary** site
 that has not been replicated to the **secondary** site. This data should be treated
 as lost if you proceed.
+
+{{< /alert >}}
 
 If an outage on the **primary** site happens, you should do everything possible to
 avoid a split-brain situation where writes can occur in two different GitLab
@@ -440,10 +460,13 @@ must disable the **primary** site:
 
 ### Step 2. Promote all **secondary** site nodes external to the cluster
 
-WARNING:
-If the secondary site [has been paused](../../geo/_index.md#pausing-and-resuming-replication), this performs
+{{< alert type="warning" >}}
+
+If the secondary site [has been paused](../_index.md#pausing-and-resuming-replication), this performs
 a point-in-time recovery to the last known state.
 Data that was created on the primary while the secondary was paused is lost.
+
+{{< /alert >}}
 
 1. For each node (such as PostgreSQL or Gitaly) outside of the **secondary** Kubernetes cluster using the Linux
    package, SSH into the node and run one of the following commands:

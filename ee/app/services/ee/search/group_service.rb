@@ -3,6 +3,8 @@
 module EE
   module Search
     module GroupService
+      include ::Gitlab::Utils::StrongMemoize
+
       extend ::Gitlab::Utils::Override
       include ::Search::AdvancedAndZoektSearchable
 
@@ -16,13 +18,13 @@ module EE
         group
       end
 
+      override :search_level
+      def search_level
+        :group
+      end
+
       override :zoekt_node_id
       def zoekt_node_id; end
-
-      override :zoekt_filters
-      def zoekt_filters
-        super.merge(include_archived: params[:include_archived], include_forked: params[:include_forked])
-      end
 
       override :elastic_global
       def elastic_global
@@ -43,24 +45,24 @@ module EE
           public_and_internal_projects: elastic_global,
           order_by: params[:order_by],
           sort: params[:sort],
-          filters: filters
+          filters: filters,
+          source: params[:source]
         )
       end
 
       override :allowed_scopes
       def allowed_scopes
-        strong_memoize(:ee_group_allowed_scopes) do
-          scopes = super
+        scopes = super
 
-          if use_elasticsearch?
-            scopes -= %w[epics] unless group.licensed_feature_available?(:epics)
-          else
-            scopes += %w[epics] # In basic search we have epics enabled for groups
-          end
-
-          scopes.uniq
+        if use_elasticsearch?
+          scopes -= %w[epics] unless group.licensed_feature_available?(:epics)
+        else
+          scopes += %w[epics] # In basic search we have epics enabled for groups
         end
+
+        scopes.uniq
       end
+      strong_memoize_attr :allowed_scopes
     end
   end
 end

@@ -1,14 +1,17 @@
 ---
 stage: none
 group: Tutorials
-description: Administration overview.
 info: For assistance with this tutorial, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments-to-other-projects-and-subjects.
+description: Administration overview.
 title: Get started administering GitLab
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab Self-Managed
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab Self-Managed
+
+{{< /details >}}
 
 Get started with GitLab administration. Configure your organization and its authentication, then secure, monitor,
 and back up GitLab.
@@ -17,22 +20,22 @@ and back up GitLab.
 
 Authentication is the first step in making your installation secure.
 
-- [Enforce two-factor authentication (2FA) for all users](../security/two_factor_authentication.md). We highly recommended 2FA for GitLab Self-Managed instances.
+- [Enforce two-factor authentication (2FA) for all users](../security/two_factor_authentication.md). You should use 2FA for GitLab Self-Managed instances.
 - Ensure users do the following:
   - Choose a strong, secure password. If possible, store it in a password management system.
-  - If it is not configured for everyone, enable [two-factor authentication (2FA)](../user/profile/account/two_factor_authentication.md) for your account.
+  - If it is not configured for everyone, turn on [two-factor authentication (2FA)](../user/profile/account/two_factor_authentication.md) for your account.
     This one-time secret code is an additional safeguard that keeps intruders out, even if they have your password.
   - Add a backup email. If you lose access to your account, the GitLab Support team can help you more quickly.
   - Save or print your recovery codes. If you can't access your authentication device, you can use these recovery codes to sign in to your GitLab account.
-  - Add [an SSH key](../user/ssh.md) to your profile. You can generate new recovery codes as needed with SSH.
-  - Enable [personal access tokens](../user/profile/personal_access_tokens.md). When using 2FA, you can use these tokens to access the GitLab API.
+  - Add [an SSH key](../user/ssh.md) to your profile. You can generate recovery codes as needed with SSH.
+  - Create [personal access tokens](../user/profile/personal_access_tokens.md). When you use 2FA, you can use these tokens to access the GitLab API.
 
 ## Projects and groups
 
 Organize your environment by configuring your groups and projects.
 
 - [Projects](../user/project/working_with_projects.md): Designate a home for your files and code or track and organize issues in a business category.
-- [Groups](../user/group/index.md): Organize a collection of users or projects. Use these groups to quickly assign people and projects.
+- [Groups](../user/group/_index.md): Organize a collection of users or projects. Use these groups to quickly assign people and projects.
 - [Roles](../user/permissions.md): Define user access and visibility for your projects and groups.
 
 <i class="fa fa-youtube-play youtube" aria-hidden="true"></i>
@@ -40,28 +43,28 @@ Watch an overview of [groups and projects](https://www.youtube.com/watch?v=cqb2m
 
 Get started:
 
-- Create a [project](../user/project/index.md).
-- Create a [group](../user/group/index.md#create-a-group).
-- [Add members](../user/group/index.md#add-users-to-a-group) to the group.
-- Create a [subgroup](../user/group/subgroups/index.md#create-a-subgroup).
-- [Add members](../user/group/subgroups/index.md#subgroup-membership) to the subgroup.
-- Enable [external authorization control](settings/external_authorization.md#configuration).
+- Create a [project](../user/project/_index.md).
+- Create a [group](../user/group/_index.md#create-a-group).
+- [Add members](../user/group/_index.md#add-users-to-a-group) to the group.
+- Create a [subgroup](../user/group/subgroups/_index.md#create-a-subgroup).
+- [Add members](../user/group/subgroups/_index.md#subgroup-membership) to the subgroup.
+- Turn on [external authorization control](settings/external_authorization.md#configuration).
 
 **More resources**
 
 - [Run multiple Agile teams](https://www.youtube.com/watch?v=VR2r1TJCDew).
 - [Sync group memberships by using LDAP](auth/ldap/ldap_synchronization.md#group-sync).
 - Manage user access with inherited permissions. Use up to 20 levels of subgroups to organize both teams and projects.
-  - [Inherited membership](../user/project/members/index.md#membership-types).
-  - [Example](../user/group/subgroups/index.md).
+  - [Inherited membership](../user/project/members/_index.md#membership-types).
+  - [Example](../user/group/subgroups/_index.md).
 
 ## Import projects
 
-You may need to import projects from external sources like GitHub, Bitbucket, or another instance of GitLab. Many external sources can be imported into GitLab.
+You might have to import projects from external sources like GitHub, Bitbucket, or another instance of GitLab. Many external sources can be imported into GitLab.
 
-- Review the [GitLab projects documentation](../user/project/index.md).
-- Consider [repository mirroring](../user/project/repository/mirror/_index.md)—an [alternative to project migrations](../ci/ci_cd_for_external_repos/_index.md).
-- Check out our [migration index](../user/project/import/index.md) for documentation on common migration paths.
+- Review the [GitLab projects documentation](../user/project/_index.md).
+- Consider [Repository Mirroring](../user/project/repository/mirror/_index.md), an [alternative to project migrations](../ci/ci_cd_for_external_repos/_index.md).
+- Check out our [migration index](../user/project/import/_index.md) for documentation on common migration paths.
 - Schedule your project exports with our [import/export API](../api/project_import_export.md#schedule-an-export).
 
 ### Popular project imports
@@ -79,18 +82,18 @@ While this isn't an exhaustive list, following these steps gives you a solid sta
 
 - Use a long root password, stored in a vault.
 - Install trusted SSL certificate and establish a process for renewal and revocation.
-- [Configure SSH key restrictions](../security/ssh_keys_restrictions.md) per your organization's guidelines.
-- [Disable new sign-ups](settings/sign_up_restrictions.md#disable-new-sign-ups).
+- [Configure SSH key restrictions](../security/ssh_keys_restrictions.md) according to your organization's guidelines.
+- [Turn off new sign-ups](settings/sign_up_restrictions.md#disable-new-sign-ups).
 - Require email confirmation.
 - Set password length limit, configure SSO or SAML user management.
 - Limit email domains if allowing sign-up.
 - Require two-factor authentication (2FA).
-- [Disable password authentication](settings/sign_in_restrictions.md#password-authentication-enabled) for Git over HTTPS.
+- [Turn off password authentication](settings/sign_in_restrictions.md#password-authentication-enabled) for Git over HTTPS.
 - Set up [email notification for unknown sign-ins](settings/sign_in_restrictions.md#email-notification-for-unknown-sign-ins).
 - Configure [user and IP rate limits](https://about.gitlab.com/blog/2020/05/20/gitlab-instance-security-best-practices/#user-and-ip-rate-limits).
 - Limit [webhooks local access](https://about.gitlab.com/blog/2020/05/20/gitlab-instance-security-best-practices/#webhooks).
 - Set [rate limits for protected paths](settings/protected_paths.md).
-- Sign up for [Security Alerts](https://about.gitlab.com/company/preference-center/) from the Communication Preference Center.
+- Subscribe to [Security Alerts](https://about.gitlab.com/company/preference-center/) from the Communication Preference Center.
 - Keep track of security best practices on our [blog page](https://about.gitlab.com/blog/2020/05/20/gitlab-instance-security-best-practices/).
 
 ## Monitor GitLab performance
@@ -101,8 +104,7 @@ Unlike other monitoring solutions (for example, Zabbix or New Relic), Prometheus
 - [Prometheus](monitoring/prometheus/_index.md) captures
   [these GitLab metrics](monitoring/prometheus/gitlab_metrics.md#metrics-available).
 - Learn more about GitLab [bundled software metrics](monitoring/prometheus/_index.md#bundled-software-metrics).
-- Prometheus and its exporters are on by default. However, you need to [configure the service](monitoring/prometheus/_index.md#configuring-prometheus).
-- Learn more about [GitLab architecture](../development/architecture.md).
+- Prometheus and its exporters are on by default. However, you must [configure the service](monitoring/prometheus/_index.md#configuring-prometheus).
 - Find out why [application performance metrics](https://about.gitlab.com/blog/2020/05/07/working-with-performance-metrics/) matter.
 - Integrate Grafana to [build visual dashboards](https://youtu.be/f4R7s0An1qE) based on performance metrics.
 
@@ -132,7 +134,7 @@ GitLab provides backup methods to keep your data safe and recoverable. Whether y
 
 The routine differs, depending on whether you deployed with the Linux package or the Helm chart.
 
-When backing up (single node) GitLab server installed using the Linux package, you can use a single Rake task.
+To back up a single-node installation that uses the Linux package, you can use a single Rake task.
 
 Learn about [backing up Linux package or Helm variations](backup_restore/_index.md).
 This process backs up your entire instance, but does not back up the configuration files. Ensure those are backed up separately.
@@ -150,7 +152,7 @@ You can restore a backup only to **the exact same version and type** (Community 
 Backups of our production databases are taken hourly through
 [disk snapshots](https://cloud.google.com/compute/docs/disks/snapshots) and every
 24 hours through [wal-g base backups](https://github.com/wal-g/wal-g), with
-[continuous archiving or WAL transaction log files](https://www.postgresql.org/docs/current/continuous-archiving.html)
+[continuous archiving or WAL transaction log files](https://www.postgresql.org/docs/16/continuous-archiving.html)
 streamed into GCS for point-in-time recovery.
 
 All backups are encrypted. After 90 days, backups are deleted.
@@ -168,16 +170,22 @@ All backups are encrypted. After 90 days, backups are deleted.
   - Labels
   - Additional items
 
-For more information about GitLab SaaS backups, see our [Backup FAQ page](https://handbook.gitlab.com/handbook/engineering/infrastructure/faq/#gitlabcom-backups).
+{{< alert type="note" >}}
+
+You should not use [direct transfer](../user/group/import/_index.md) or
+[project export files](../user/project/settings/import_export.md) to back up your data.
+Project export files do not always work for data backups, and not all items are exported.
+
+{{< /alert >}}
 
 ### Alternative backup strategies
 
-In some situations the Rake task for backups may not be the most optimal solution. Here are some
+In some situations the Rake task for backups might not be the most optimal solution. Here are some
 [alternatives](backup_restore/_index.md) to consider if the Rake task does not work for you.
 
 #### Option 1: File system snapshot
 
-If your GitLab server contains a lot of Git repository data, you may find the GitLab backup script to be too slow. It can be especially slow when backing up to an offsite location.
+If your GitLab server contains a lot of Git repository data, you might find the GitLab backup script to be too slow. It can be especially slow when backing up to an offsite location.
 
 Slowness typically starts at a Git repository data size of around 200 GB. In this case, you might consider using file system snapshots as part of your backup strategy.
 For example, consider a GitLab server with the following components:
@@ -187,14 +195,17 @@ For example, consider a GitLab server with the following components:
 
 The EC2 instance meets the requirements for an application data backup by taking an EBS snapshot. The backup includes all repositories, uploads, and PostgreSQL data.
 
-In general, if you're running GitLab on a virtualized server, you can create VM snapshots of the entire GitLab server.
+If you're running GitLab on a virtualized server, you can create VM snapshots of the entire GitLab server.
 It is common for a VM snapshot to require you to power down the server.
 
 #### Option 2: GitLab Geo
 
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** GitLab Self-Managed
+{{< details >}}
+
+- Tier: Premium, Ultimate
+- Offering: GitLab Self-Managed
+
+{{< /details >}}
 
 Geo provides local, read-only instances of your GitLab instances.
 
@@ -231,7 +242,7 @@ If you use GitLab SaaS, you have several channels with which to get support and 
 
 To get assistance for GitLab SaaS:
 
-- Access [GitLab Docs](../index.md) for self-service support.
+- Access [GitLab Docs](../_index.md) for self-service support.
 - Join the [GitLab Forum](https://forum.gitlab.com/) for community support.
 - Gather [your subscription information](https://about.gitlab.com/support/#for-self-managed-users) before submitting a ticket.
 - Submit a support ticket for:
@@ -273,7 +284,7 @@ You can make changes to your default rate limits from the **Admin** area. For mo
 
 ### GitLab SaaS-specific block and error responses
 
-- [403 forbidden error](../user/gitlab_com/_index.md#gitlabcom-specific-rate-limits): If the error occurs for all GitLab SaaS requests, look for an automated process that could have triggered a block. For more assistance, contact GitLab support with your error details, including the affected IP address.
+- [403 forbidden error](../user/gitlab_com/_index.md#rate-limits-on-gitlabcom): If the error occurs for all GitLab SaaS requests, look for an automated process that could have triggered a block. For more assistance, contact GitLab support with your error details, including the affected IP address.
 - [HAProxy API throttle](../user/gitlab_com/_index.md#haproxy): GitLab SaaS responds with HTTP status code 429 to API requests that exceed 10 requests per second, per IP address.
 - [Protected paths throttle](../user/gitlab_com/_index.md#protected-paths-throttle): GitLab SaaS responds with HTTP status code 429 to POST requests at protected paths that exceed 10 requests per minute, per IP address.
 - [Git and container registry failed authentication ban](../user/gitlab_com/_index.md#git-and-container-registry-failed-authentication-ban): GitLab SaaS responds with HTTP status code 403 for one hour if it receives 30 failed authentication requests in three minutes from a single IP address.
@@ -293,7 +304,6 @@ You can learn more about how to administer GitLab.
 ### Paid GitLab training
 
 - GitLab education services: Learn more about [GitLab and DevOps best practices](https://about.gitlab.com/services/education/) through our specialized training courses. See our full course catalog.
-- GitLab technical certifications: Explore our [certification options](https://handbook.gitlab.com/handbook/customer-success/professional-services-engineering/gitlab-technical-certifications/) that focus on key GitLab and DevOps skills.
 
 ### Free GitLab training
 

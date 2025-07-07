@@ -57,8 +57,8 @@ module GitlabSubscriptions
       def lead_params
         params.permit(
           *::Onboarding::StatusPresenter::GLM_PARAMS,
-          :company_name, :company_size, :first_name, :last_name, :phone_number,
-          :country, :state, :website_url
+          :company_name, :first_name, :last_name, :phone_number,
+          :country, :state
         ).to_h
       end
 

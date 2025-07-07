@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 require 'spec_helper'
 
-RSpec.describe Gitlab::ImportExport::Project::TreeRestorer, feature_category: :importers do
+RSpec.describe Gitlab::ImportExport::Project::TreeRestorer, :clean_gitlab_redis_shared_state, feature_category: :importers do
   include ImportExport::CommonUtil
 
   subject(:restored_project_json) { project_tree_restorer.restore }
@@ -229,6 +229,10 @@ RSpec.describe Gitlab::ImportExport::Project::TreeRestorer, feature_category: :i
         restored_project_json
       end
 
+      it 'creates squash options' do
+        expect(protected_branch.squash_option.squash_option).to eq('always')
+      end
+
       it 'excludes access levels assigned to users' do
         expect(project.protected_branches.count).to eq(1)
 
@@ -399,7 +403,6 @@ RSpec.describe Gitlab::ImportExport::Project::TreeRestorer, feature_category: :i
 
         expect(finding.severity).to eq('medium')
         expect(finding.report_type).to eq('sast')
-        expect(finding.project_fingerprint).to eq('4ce7494840bb1882d5a9003b0f272f8e3e22c7a5')
         expect(finding.location_fingerprint).to eq('4f7a2fffbb791c4cc8d1454db40b80f7fa9ed5be')
       end
 

@@ -17,8 +17,22 @@ module Llm
       def execute
         return unless ai_action_enabled?(prompt_message)
 
+        set_current_context_for_ai_gateway
+
         with_tracking(prompt_message.ai_action) do
-          prompt_message.context.assign_attributes(resource: nil) unless resource_authorized?(prompt_message)
+          unless resource_authorized?(prompt_message)
+            log_info(message: "Nullifying resource to prevent unauthorized access",
+              event_name: 'permission_denied',
+              ai_component: 'abstraction_layer',
+              user_id: prompt_message.user.to_gid,
+              resource_id: prompt_message.resource&.to_gid,
+              action_name: prompt_message.ai_action.to_sym,
+              request_id: prompt_message.request_id,
+              client_subscription_id: prompt_message.client_subscription_id
+            )
+
+            prompt_message.context.assign_attributes(resource: nil)
+          end
 
           options.symbolize_keys!
           options[:extra_resource] = ::Llm::ExtraResourceFinder
@@ -37,6 +51,13 @@ module Llm
       end
 
       private
+
+      def set_current_context_for_ai_gateway
+        Gitlab::AiGateway.current_context[:x_gitlab_client_type] = options['x_gitlab_client_type']
+        Gitlab::AiGateway.current_context[:x_gitlab_client_version] = options['x_gitlab_client_version']
+        Gitlab::AiGateway.current_context[:x_gitlab_client_name] = options['x_gitlab_client_name']
+        Gitlab::AiGateway.current_context[:x_gitlab_interface] = options['x_gitlab_interface']
+      end
 
       def with_tracking(ai_action)
         start_time = options[:start_time] || ::Gitlab::Metrics::System.monotonic_time

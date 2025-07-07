@@ -1,14 +1,17 @@
 ---
-stage: Foundations
-group: Import and Integrate
-description: Programmatic interaction with GitLab.
+stage: Create
+group: Import
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
+description: Programmatic interaction with GitLab.
 title: REST API third-party clients
 ---
 
-DETAILS:
-**Tier:** Free
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Free
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 You can integrate third-party API client libraries with GitLab. The following libraries are
 maintained by community members and not officially supported by GitLab. Report bugs and feature
@@ -26,7 +29,7 @@ Administrators can monitor usage of these API clients by
 
 ## Go
 
-- [`go-gitlab`](https://github.com/xanzy/go-gitlab)
+- GitLab [`client-go`](https://gitlab.com/gitlab-org/api/client-go)
 
 ## Haskell
 

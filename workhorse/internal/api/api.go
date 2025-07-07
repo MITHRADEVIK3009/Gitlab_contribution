@@ -142,6 +142,13 @@ type RemoteObject struct {
 	ObjectStorage *ObjectStorageParams
 }
 
+// DuoWorkflow holds configuration for the Duo Workflow service.
+type DuoWorkflow struct {
+	Headers    map[string]string
+	ServiceURI string
+	Secure     bool
+}
+
 // Response represents a structure containing various GitLab-related environment variables.
 type Response struct {
 	// GL_ID is an environment variable used by gitlab-shell hooks during 'git
@@ -154,6 +161,12 @@ type Response struct {
 	// GL_REPOSITORY is an environment variable used by gitlab-shell hooks during
 	// 'git push' and 'git pull'
 	GL_REPOSITORY string // nolint:stylecheck,revive // used as env variable
+
+	// Id of the requested project
+	ProjectID int
+
+	// Id of the requested project's root namespace
+	RootNamespaceID int
 
 	// GitConfigOptions holds the custom options that we want to pass to the git command
 	GitConfigOptions []string
@@ -192,6 +205,8 @@ type Response struct {
 	NeedAudit bool `json:"NeedAudit"`
 	// Gob contains settings for the GitLab Observability Backend (GOB).
 	Gob GOBSettings `json:"gob"`
+
+	DuoWorkflow *DuoWorkflow
 }
 
 // GitalyServer represents configuration parameters for a Gitaly server,
@@ -401,6 +416,11 @@ func (api *API) PreAuthorizeFixedPath(r *http.Request, method string, path strin
 	return apiResponse, nil
 }
 
+// PreAuthorizer provides methods for pre-authorizing multipart requests.
+type PreAuthorizer interface {
+	PreAuthorizeHandler(next HandleFunc, suffix string) http.Handler
+}
+
 // PreAuthorizeHandler creates an HTTP handler that pre-authorizes requests.
 func (api *API) PreAuthorizeHandler(next HandleFunc, suffix string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -458,6 +478,13 @@ func copyAuthHeader(httpResponse *http.Response, w http.ResponseWriter) {
 	}
 }
 
+// These are internal headers that may be returned by the rails backend. They should not be passed back to the client.
+var sensitiveHeaders = map[string]bool{
+	"gitlab-workhorse-send-data": true,
+	"gitlab-sv":                  true,
+	"gitlab-lb":                  true,
+}
+
 func passResponseBack(httpResponse *http.Response, w http.ResponseWriter, r *http.Request) {
 	// NGINX response buffering is disabled on this path (with
 	// X-Accel-Buffering: no) but we still want to free up the Puma thread
@@ -487,7 +514,7 @@ func passResponseBack(httpResponse *http.Response, w http.ResponseWriter, r *htt
 		// Accommodate broken clients that do case-sensitive header lookup
 		if k == "Www-Authenticate" {
 			w.Header()["WWW-Authenticate"] = v
-		} else {
+		} else if !sensitiveHeaders[k] {
 			w.Header()[k] = v
 		}
 	}

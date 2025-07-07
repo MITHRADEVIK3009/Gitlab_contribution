@@ -1,6 +1,12 @@
 <!-- eslint-disable vue/multi-word-component-names -->
 <script>
-import { GlButton, GlLink, GlTooltipDirective, GlLoadingIcon } from '@gitlab/ui';
+import {
+  GlButton,
+  GlLink,
+  GlTooltipDirective,
+  GlLoadingIcon,
+  GlAnimatedChevronLgDownUpIcon,
+} from '@gitlab/ui';
 import { kebabCase } from 'lodash';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { normalizeHeaders } from '~/lib/utils/common_utils';
@@ -40,18 +46,20 @@ export default {
     GlLink,
     GlButton,
     GlLoadingIcon,
+    GlAnimatedChevronLgDownUpIcon,
     ContentRow,
     DynamicContent,
     DynamicScroller,
     DynamicScrollerItem,
     HelpPopover,
+    ReportListItem: () => import('~/merge_requests/reports/components/report_list_item.vue'),
   },
   directives: {
     GlTooltip: GlTooltipDirective,
     SafeHtml,
   },
   mixins: [glFeatureFlagsMixin()],
-  inject: { reportsTabContent: { default: false } },
+  inject: { reportsTabContent: { default: false }, reportsTabSidebar: { default: false } },
   props: {
     loadingText: {
       type: String,
@@ -173,6 +181,16 @@ export default {
       required: false,
       default: false,
     },
+    label: {
+      type: String,
+      required: false,
+      default: null,
+    },
+    path: {
+      type: String,
+      required: false,
+      default: null,
+    },
   },
   data() {
     return {
@@ -227,6 +245,11 @@ export default {
         },
       ];
     },
+    routeParams() {
+      if (!this.path) return {};
+
+      return { report: this.path };
+    },
   },
   watch: {
     hasError: {
@@ -248,16 +271,16 @@ export default {
     this.isLoadingCollapsedContent = true;
     this.telemetryHub?.viewed();
 
+    if (this.reportsTabContent) {
+      this.fetchExpandedContent();
+    }
+
     try {
       if (this.fetchCollapsedData) {
         await this.fetch(this.fetchCollapsedData);
       }
     } catch {
       this.summaryError = this.errorText;
-    }
-
-    if (this.reportsTabContent) {
-      this.fetchExpandedContent();
     }
 
     this.isLoadingCollapsedContent = false;
@@ -346,7 +369,17 @@ export default {
 </script>
 
 <template>
-  <section class="media-section" data-testid="widget-extension">
+  <report-list-item
+    v-if="reportsTabSidebar"
+    to="report"
+    :params="routeParams"
+    :status-icon="summaryStatusIcon"
+    :is-loading="shouldShowLoadingIcon"
+    class="gl-mb-3"
+  >
+    {{ label }}
+  </report-list-item>
+  <section v-else class="media-section" data-testid="widget-extension">
     <div
       v-if="!reportsTabContent"
       :class="{
@@ -410,19 +443,21 @@ export default {
         </div>
         <div
           v-if="!glFeatures.mrReportsTab && isCollapsible && !isSummaryLoading"
-          class="gl-border-l gl-ml-3 gl-h-6 gl-pl-3"
+          class="gl-border-l gl-ml-3 gl-h-6 gl-border-l-section gl-pl-3"
         >
           <gl-button
             v-gl-tooltip
             :title="collapseButtonLabel"
             :aria-expanded="`${!isCollapsed}`"
             :aria-label="collapseButtonLabel"
-            :icon="isCollapsed ? 'chevron-lg-down' : 'chevron-lg-up'"
             category="tertiary"
             data-testid="toggle-button"
             size="small"
+            class="btn-icon"
             @click="toggleCollapsed"
-          />
+          >
+            <gl-animated-chevron-lg-down-up-icon :is-on="!isCollapsed" />
+          </gl-button>
         </div>
       </div>
     </div>

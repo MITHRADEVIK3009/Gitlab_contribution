@@ -65,7 +65,7 @@ describe('DuoChatCallout', () => {
     expect(findPopoverWithinDismisser().text()).toContain(
       'You can also use Chat in GitLab. Ask questions about:',
     );
-    expect(findLearnHowLink().attributes('href')).toBe('/help/user/gitlab_duo/index');
+    expect(findLearnHowLink().attributes('href')).toBe('/help/user/gitlab_duo/_index');
     expect(findLearnHowLink().text()).toBe('Learn how');
     expect(findLinkWithinDismisser().text()).toBe('Ask GitLab Duo');
   });
@@ -156,10 +156,18 @@ describe('DuoChatCallout', () => {
   });
 
   describe('tracking', () => {
-    it('should track render', () => {
+    it('should track render', async () => {
       const { trackEventSpy } = bindInternalEventDocument(wrapper.element);
 
+      await findPopoverWithinDismisser().vm.$emit('shown');
+
       expect(trackEventSpy).toHaveBeenCalledWith('render_duo_chat_callout', {}, undefined);
+    });
+
+    it('does not track render when callout is not shown', () => {
+      const { trackEventSpy } = bindInternalEventDocument(wrapper.element);
+
+      expect(trackEventSpy).not.toHaveBeenCalled();
     });
 
     it('should track click learn how link', async () => {

@@ -7,15 +7,14 @@ module EE
       extend ::Gitlab::Utils::Override
 
       prepended do
-        argument :aimed_for_deletion, GraphQL::Types::Boolean,
-          required: false,
-          description: 'Return only projects marked for deletion.'
         argument :include_hidden, GraphQL::Types::Boolean,
           required: false,
           description: 'Include hidden projects.'
-        argument :marked_for_deletion_on, ::Types::DateType,
-          required: false,
-          description: 'Date when the project was marked for deletion.'
+
+        before_connection_authorization do |projects, current_user|
+          ::Preloaders::UserMaxAccessLevelInProjectsPreloader.new(projects, current_user).execute
+          ::Preloaders::UserMemberRolesInProjectsPreloader.new(projects: projects, user: current_user).execute
+        end
       end
 
       private
@@ -23,10 +22,8 @@ module EE
       override :finder_params
       def finder_params(args)
         super(args)
-          .merge(args.slice(:aimed_for_deletion, :include_hidden, :marked_for_deletion_on))
-          # Expired SAML session filter disabled for now.
-          # Further investigation needed in https://gitlab.com/gitlab-org/gitlab/-/issues/514406
-          .merge(filter_expired_saml_session_projects: false)
+          .merge(args.slice(:include_hidden))
+          .merge(filter_expired_saml_session_projects: true)
       end
     end
   end

@@ -243,12 +243,13 @@ module SaasRegistrationHelpers
   end
 
   def expect_to_see_import_form
+    stub_feature_flags(new_project_creation_form: false)
     expect_to_see_group_and_project_creation_form
     expect(page).to have_content('GitLab export')
   end
 
   def expect_to_be_on_trial_user_registration
-    expect(page).to have_content('Free 60-day trial')
+    expect(page).to have_content('Enjoy 60 days of full access to our best plan')
   end
 
   def expect_to_be_on_user_sign_in
@@ -264,6 +265,20 @@ module SaasRegistrationHelpers
     end
   end
 
+  def expect_to_be_in_get_started
+    within_testid('super-sidebar') do
+      expect(page).to have_link('Get started')
+    end
+
+    within_testid('top-bar') do
+      expect(page).to have_link('Get started')
+    end
+
+    within_testid('get-started-page') do
+      expect(page).to have_content('Quick start')
+    end
+  end
+
   def expect_to_see_group_and_project_creation_form
     expect(page).to have_content('Create or import your first project')
     expect(page).to have_content('Projects help you organize your work')
@@ -271,7 +286,7 @@ module SaasRegistrationHelpers
   end
 
   def expect_to_see_company_form
-    expect(page).to have_content 'About your company'
+    expect(page).to have_content 'Tell us about your company'
   end
 
   def expect_to_apply_trial(glm: true)
@@ -344,7 +359,7 @@ module SaasRegistrationHelpers
     page.within(welcome_form_selector) do
       expect(page).to have_content('Role')
       expect(page).to have_field('user_onboarding_status_role', valid: false)
-      expect(page).to have_field('user_setup_for_company_true', valid: false)
+      expect(page).to have_field('user_onboarding_status_setup_for_company_true', valid: false)
       expect(page).to have_content('I\'m signing up for GitLab because:')
       expect(page).to have_content('Who will be using this GitLab subscription?')
       expect(page).to have_content('What would you like to do?')
@@ -413,26 +428,20 @@ module SaasRegistrationHelpers
 
   def fill_company_form_fields
     fill_in 'company_name', with: 'Test Company'
-    select '1 - 99', from: 'company_size'
     select 'United States of America', from: 'country'
     select 'Florida', from: 'state'
     fill_in 'phone_number', with: '+1234567890'
-    fill_in 'website_url', with: 'https://gitlab.com'
   end
 
   def company_params(user)
     ActionController::Parameters.new(
       company_name: 'Test Company',
-      company_size: '1-99',
       first_name: user.first_name,
       last_name: 'User',
       phone_number: '+1234567890',
       country: 'US',
       state: 'FL',
-      website_url: 'https://gitlab.com',
       # these are the passed through params
-      role: 'software_developer',
-      registration_objective: 'other',
       jobs_to_be_done_other: 'My reason'
     ).permit!
   end
@@ -463,7 +472,7 @@ module SaasRegistrationHelpers
   end
 
   def customer_params
-    company = user.setup_for_company ? 'Test company' : nil
+    company = user.onboarding_status_setup_for_company ? 'Test company' : nil
 
     ActionController::Parameters.new(
       country: 'US',

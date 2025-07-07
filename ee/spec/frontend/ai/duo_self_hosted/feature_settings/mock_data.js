@@ -1,0 +1,127 @@
+export const mockSelfHostedModels = [
+  {
+    id: 1,
+    name: 'Model 1',
+    model: 'mistral',
+    modelDisplayName: 'Mistral',
+    releaseState: 'GA',
+  },
+  {
+    id: 2,
+    name: 'Model 2',
+    model: 'codellama',
+    modelDisplayName: 'Code Llama',
+    releaseState: 'BETA',
+  },
+  {
+    id: 3,
+    name: 'Model 3',
+    model: 'codegemma',
+    modelDisplayName: 'CodeGemma',
+    releaseState: 'BETA',
+  },
+  {
+    id: 4,
+    name: 'Model 4',
+    model: 'gpt',
+    modelDisplayName: 'GPT',
+    releaseState: 'GA',
+  },
+  {
+    id: 5,
+    name: 'Model 5',
+    model: 'claude_3',
+    modelDisplayName: 'Claude 3',
+    releaseState: 'GA',
+  },
+];
+
+export const mockCodeSuggestionsFeatureSettings = [
+  {
+    feature: 'code_generations',
+    title: 'Code Generation',
+    mainFeature: 'Code Suggestions',
+    releaseState: 'GA',
+    provider: 'vendored',
+    selfHostedModel: null,
+    validModels: { nodes: mockSelfHostedModels },
+  },
+  {
+    feature: 'code_completions',
+    title: 'Code Completion',
+    mainFeature: 'Code Suggestions',
+    releaseState: 'GA',
+    provider: 'disabled',
+    selfHostedModel: null,
+    validModels: { nodes: mockSelfHostedModels },
+  },
+];
+
+export const mockDuoChatFeatureSettings = [
+  {
+    feature: 'duo_chat_troubleshoot_job',
+    title: 'Troubleshoot Job',
+    mainFeature: 'GitLab Duo Chat',
+    releaseState: 'EXPERIMENT',
+    provider: 'self_hosted',
+    selfHostedModel: {
+      id: 1,
+      releaseState: 'GA',
+    },
+    validModels: { nodes: mockSelfHostedModels },
+  },
+  {
+    feature: 'duo_chat',
+    title: 'General Chat',
+    mainFeature: 'GitLab Duo Chat',
+    releaseState: 'GA',
+    provider: 'self_hosted',
+    selfHostedModel: {
+      id: 1,
+      releaseState: 'GA',
+    },
+    validModels: { nodes: mockSelfHostedModels },
+  },
+  {
+    feature: 'duo_chat_explain_code',
+    title: 'Explain Code',
+    mainFeature: 'GitLab Duo Chat',
+    releaseState: 'BETA',
+    provider: 'self_hosted',
+    selfHostedModel: {
+      id: 1,
+      releaseState: 'GA',
+    },
+    validModels: { nodes: mockSelfHostedModels },
+  },
+];
+
+export const mockOtherDuoFeaturesSettings = [
+  {
+    feature: 'summarize_review',
+    title: 'Summarize Review',
+    mainFeature: 'Other GitLab Duo features',
+    releaseState: 'EXPERIMENT',
+    provider: 'self_hosted',
+    selfHostedModel: null,
+    validModels: { nodes: mockSelfHostedModels },
+  },
+  {
+    feature: 'generate_commit_message',
+    title: 'Generate Commit Message',
+    mainFeature: 'Other GitLab Duo features',
+    releaseState: 'BETA',
+    provider: 'self_hosted',
+    selfHostedModel: {
+      id: 1,
+      releaseState: 'GA',
+    },
+    validModels: { nodes: mockSelfHostedModels },
+  },
+];
+
+export const mockAiFeatureSettings = [
+  ...mockCodeSuggestionsFeatureSettings,
+  ...mockDuoChatFeatureSettings,
+  ...mockOtherDuoFeaturesSettings,
+];

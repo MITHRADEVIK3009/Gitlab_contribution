@@ -5,16 +5,23 @@ module Gitlab
     module VertexAi
       module ModelConfigurations
         class TextEmbeddings < Base
-          NAME = 'textembedding-gecko@003'
+          extend ::Gitlab::Utils::Override
+
+          NAME = 'text-embedding-005'
 
           def payload(content)
             {
-              instances: [
-                {
-                  content: content
-                }
-              ]
+              instances: content.map { |instance| { content: instance } }
             }
+          end
+
+          private
+
+          override :model
+          def model
+            return options[:model] if options[:model]
+
+            super
           end
         end
       end

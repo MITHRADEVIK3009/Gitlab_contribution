@@ -5,11 +5,13 @@ module Security
     class SyncAnyMergeRequestRulesService
       include Gitlab::Utils::StrongMemoize
       include ::Security::ScanResultPolicies::PolicyViolationCommentGenerator
+      include ::Security::ScanResultPolicies::PolicyLogger
+
+      REPORT_TYPE = :any_merge_request
 
       def initialize(merge_request)
         @merge_request = merge_request
-        @violations = Security::SecurityOrchestrationPolicies::UpdateViolationsService
-                        .new(merge_request, :any_merge_request)
+        @violations = Security::SecurityOrchestrationPolicies::UpdateViolationsService.new(merge_request)
         @violations_by_policy = {}
       end
 
@@ -32,6 +34,7 @@ module Security
 
         violated_policies, unviolated_policies = evaluate_policy_violations(related_policies)
 
+        log_message('Evaluating any_merge_request rules from approval policies')
         violated_rules, unviolated_rules = rules_for_violated_policies(violated_policies)
         violated_rules, unviolated_rules = update_required_approvals(violated_rules, unviolated_rules)
 
@@ -43,7 +46,7 @@ module Security
         )
         save_violation_data(violated_policies)
         violations.execute
-        generate_policy_bot_comment(merge_request, violated_rules, :any_merge_request)
+        generate_policy_bot_comment(merge_request)
       end
 
       def evaluate_policy_violations(scan_result_policy_reads)
@@ -88,14 +91,25 @@ module Security
       strong_memoize_attr :policy_branch_service
 
       def policy_affected_by_target_branch?(policy)
-        # If there are approval rules, they are already filtered for target branch and we don't have to invoke gitaly
-        return true if policy.approval_merge_request_rules.any?
-
         rule = active_policies.dig(policy.orchestration_policy_idx, :rules, policy.rule_idx)
         return true if rule.blank?
 
+        return false if branch_excepted?(rule[:branch_exceptions])
+
+        # If there are approval rules, they are already filtered for target branch
+        return true if policy.approval_merge_request_rules.any?
+
         affected_branches = policy_branch_service.scan_result_branches([rule])
         affected_branches.include? merge_request.target_branch
+      end
+
+      def branch_excepted?(exceptions)
+        exceptions&.any? do |exception|
+          case exception
+          when String then merge_request.target_branch == exception
+          when Hash then merge_request.target_branch == exception[:name] && exception[:full_path] == project.full_path
+          end
+        end
       end
 
       def any_merge_request_rules
@@ -126,27 +140,23 @@ module Security
         return unless rules.any?
 
         rules.each do |approval_rule|
-          log_violated_rule(
+          log_message('Updating MR approval rule',
+            reason: 'any_merge_request rule violated',
             approval_rule_id: approval_rule.id,
             approval_rule_name: approval_rule.name
           )
         end
       end
 
-      def log_violated_rule(**attributes)
-        default_attributes = {
-          reason: 'any_merge_request rule violated',
-          event: 'update_approvals',
-          merge_request_id: merge_request.id,
-          merge_request_iid: merge_request.iid,
-          project_path: merge_request.project.full_path
-        }
-        Gitlab::AppJsonLogger.info(message: 'Updating MR approval rule', **default_attributes.merge(attributes))
+      def log_message(message, **attributes)
+        log_policy_evaluation('update_approvals', message,
+          project: project, merge_request_id: merge_request.id,
+          merge_request_iid: merge_request.iid, **attributes)
       end
 
       def save_violation_data(violated_policies)
         violated_policies.each do |policy|
-          violations.add_violation(policy, { commits: violations_by_policy[policy.id] })
+          violations.add_violation(policy, REPORT_TYPE, { commits: violations_by_policy[policy.id] })
         end
       end
     end

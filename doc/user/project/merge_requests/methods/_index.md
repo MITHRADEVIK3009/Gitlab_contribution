@@ -2,13 +2,16 @@
 stage: Create
 group: Source Code
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
-description: "Your project's merge method determines whether to squash commits before merging, and if merge commits are created when work merges."
+description: Your project's merge method determines whether to squash commits before merging, and if merge commits are created when work merges.
 title: Merge methods
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 The merge method you select for your project determines how the changes in your
 merge requests are merged into an existing branch.
@@ -74,7 +77,7 @@ looks like this:
      merge feature
   ```
 
-- In comparison, a **squash merge** constructs a squash commit, a virtual copy of all commits
+- In comparison, a squash merge constructs a squash commit, a virtual copy of all commits
 from the `feature` branch. The original commits (B and D) remain unchanged
 on the `feature` branch, and then a merge commit is made on the `main` branch to merge in the squashed branch:
 
@@ -147,7 +150,7 @@ gitGraph
 ```
 
 When you visit the merge request page with `Merge commit with semi-linear history`
-method selected, you can accept it **only if a fast-forward merge is possible**.
+method selected, you can accept it only if a fast-forward merge is possible.
 When a fast-forward merge is not possible, the user is given the option to rebase, see
 [Rebasing in (semi-)linear merge methods](#rebasing-in-semi-linear-merge-methods).
 
@@ -190,7 +193,7 @@ When a fast-forward merge is not possible, the user is given the option to rebas
 [Rebasing in (semi-)linear merge methods](#rebasing-in-semi-linear-merge-methods).
 
 When you visit the merge request page with `Fast-forward merge`
-method selected, you can accept it **only if a fast-forward merge is possible**.
+method selected, you can accept it only if a fast-forward merge is possible.
 
 ## Rebasing in (semi-)linear merge methods
 
@@ -202,7 +205,7 @@ In these merge methods, you can merge only when your source branch is up-to-date
 If a fast-forward merge is not possible but a conflict-free rebase is possible,
 GitLab provides:
 
-- The [`/rebase` quick action](../conflicts.md#rebase-with-a-quick-action).
+- The [`/rebase` quick action](../conflicts.md#rebase).
 - The option to select **Rebase** in the user interface.
 
 You must rebase the source branch locally before a fast-forward merge if both
@@ -215,8 +218,6 @@ Rebasing may be required before squashing, even though squashing can itself be
 considered equivalent to rebasing.
 
 ### Rebase without CI/CD pipeline
-
-> - Changed to [Generally available](https://gitlab.com/gitlab-org/gitlab/-/issues/350262) in GitLab 15.3. Feature flag `rebase_without_ci_ui` removed.
 
 To rebase a merge request's branch without triggering a CI/CD pipeline, select
 **Rebase without pipeline** from the merge request reports section.

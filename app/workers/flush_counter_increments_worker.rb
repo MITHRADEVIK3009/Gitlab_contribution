@@ -8,14 +8,14 @@
 class FlushCounterIncrementsWorker
   include ApplicationWorker
 
-  data_consistency :always
+  data_consistency :delayed
 
   sidekiq_options retry: 3
   loggable_arguments 0, 2
-
+  defer_on_database_health_signal :gitlab_main, [:project_daily_statistics], 1.minute
   # The increments in `ProjectStatistics` are owned by several teams depending
   # on the counter
-  feature_category :not_owned # rubocop:disable Gitlab/AvoidFeatureCategoryNotOwned
+  feature_category :continuous_integration
 
   urgency :low
   deduplicate :until_executed, including_scheduled: true, if_deduplicated: :reschedule_once

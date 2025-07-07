@@ -3,6 +3,8 @@
 module Security
   module SecurityOrchestrationPolicies
     class PolicyCommitService < ::BaseContainerService
+      include Gitlab::Loggable
+
       def execute
         @policy_configuration = container.security_orchestration_policy_configuration
 
@@ -25,18 +27,14 @@ module Security
       private
 
       def validate_policy_yaml
-        params = {
+        validation_params = {
           policy: policy,
-          validate_approvals_required: validate_approvals_required?
+          operation: params[:operation]
         }
 
         Security::SecurityOrchestrationPolicies::ValidatePolicyService
-          .new(container: container, current_user: current_user, params: params)
+          .new(container: container, current_user: current_user, params: validation_params)
           .execute
-      end
-
-      def validate_approvals_required?
-        params[:operation] != :remove
       end
 
       def process_policy
@@ -53,10 +51,32 @@ module Security
 
       def commit_policy(policy_hash)
         policy_yaml = YAML.dump(policy_hash.deep_stringify_keys)
+        yaml_to_commit = annotate_policy_yaml(policy_yaml, policy_hash)
 
-        return create_commit(::Files::UpdateService, policy_yaml) if policy_configuration.policy_configuration_exists?
+        if policy_configuration.policy_configuration_exists?
+          return create_commit(::Files::UpdateService, yaml_to_commit)
+        end
 
-        create_commit(::Files::CreateService, policy_yaml)
+        create_commit(::Files::CreateService, yaml_to_commit)
+      end
+
+      def annotate_policy_yaml(policy_yaml, policy_hash)
+        return policy_yaml unless policy_yaml_annotation_enabled?(policy_hash)
+
+        response = SecurityOrchestrationPolicies::AnnotatePolicyYamlService.new(
+          current_user, policy_yaml
+        ).execute
+
+        if response.success?
+          log_successful_policy_yaml_annotation
+          response[:annotated_yaml]
+        else
+          policy_yaml
+        end
+      end
+
+      def policy_yaml_annotation_enabled?(policy_hash)
+        policy_hash.dig(:experiments, :annotate_ids, :enabled) || false
       end
 
       def create_commit(service, policy_yaml)
@@ -81,6 +101,18 @@ module Security
                     end
 
         "#{operation} #{Security::OrchestrationPolicyConfiguration::POLICY_PATH}"
+      end
+
+      def log_successful_policy_yaml_annotation
+        Gitlab::AppJsonLogger.info(
+          build_structured_payload(
+            security_orchestration_policy_configuration_id: policy_configuration.id,
+            security_policy_management_project_id: policy_configuration.security_policy_management_project_id,
+            operation: params[:operation],
+            user_id: current_user.id,
+            message: 'Successfully annotated policy YAML'
+          )
+        )
       end
 
       def branch_name

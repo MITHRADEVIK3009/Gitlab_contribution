@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'groups/settings/_permissions.html.haml', :saas, feature_category: :code_suggestions do
+RSpec.describe 'groups/settings/_permissions.html.haml', :aggregate_failures, :saas, feature_category: :code_suggestions do
   let_it_be(:group) { build(:group, namespace_settings: build(:namespace_settings)) }
 
   before do
@@ -76,6 +76,45 @@ RSpec.describe 'groups/settings/_permissions.html.haml', :saas, feature_category
           expect(rendered).to render_template('groups/settings/_auto_assign_duo_pro')
           expect(rendered).to have_content('Automatic assignment of GitLab Duo Pro seats')
         end
+      end
+    end
+  end
+
+  context 'for extended token expiry webhook execution setting' do
+    let_it_be(:checkbox_label) { s_('GroupSettings|Add additional webhook triggers for group access token expiration') }
+
+    before do
+      allow(group).to receive(:licensed_feature_available?).and_return(true)
+    end
+
+    context 'when `group_webhooks` licensed feature is not available' do
+      before do
+        allow(group).to receive(:licensed_feature_available?).with(:group_webhooks).and_return(false)
+      end
+
+      it 'renders nothing', :aggregate_failures do
+        render
+
+        expect(rendered).to render_template('groups/settings/_extended_grat_expiry_webhook_execute')
+        expect(rendered).not_to have_content(
+          s_('GroupSettings|Add additional webhook triggers for group access token expiration')
+        )
+      end
+    end
+
+    context 'when `group_webhooks` licensed feature is available' do
+      before do
+        allow(group).to receive(:licensed_feature_available?).with(:group_webhooks).and_return(true)
+      end
+
+      it 'renders checkbox', :aggregate_failures do
+        render
+
+        expect(rendered).to render_template('groups/settings/_extended_grat_expiry_webhook_execute')
+        expect(rendered).to have_content(
+          s_('GroupSettings|Add additional webhook triggers for group access token expiration')
+        )
+        expect(rendered).to have_unchecked_field(checkbox_label, type: 'checkbox')
       end
     end
   end

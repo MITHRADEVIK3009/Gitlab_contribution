@@ -31,9 +31,10 @@ query getSelfManagedAddOnEligibleUsers(
       avatarUrl
       webUrl
       lastActivityOn
+      lastDuoActivityOn
       addOnAssignments(addOnPurchaseIds: $addOnPurchaseIds) {
         nodes {
-          # eslint-disable-next-line @graphql-eslint/require-id-when-available
+          # eslint-disable-next-line @graphql-eslint/require-selections
           addOnPurchase {
             name
           }

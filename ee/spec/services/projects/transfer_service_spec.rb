@@ -23,22 +23,22 @@ RSpec.describe Projects::TransferService, feature_category: :groups_and_projects
 
       let(:attributes) do
         {
-           author_id: user.id,
-           entity_id: project.id,
-           entity_type: 'Project',
-           details: {
-             change: 'namespace',
-             event_name: "project_namespace_updated",
-             from: project.old_path_with_namespace,
-             to: project.full_path,
-             author_name: user.name,
-             author_class: user.class.name,
-             target_id: project.id,
-             target_type: 'Project',
-             target_details: project.full_path,
-             custom_message: "Changed namespace from #{project.old_path_with_namespace} to #{project.full_path}"
-           }
-         }
+          author_id: user.id,
+          entity_id: project.id,
+          entity_type: 'Project',
+          details: {
+            change: 'namespace',
+            event_name: "project_namespace_updated",
+            from: project.old_path_with_namespace,
+            to: project.full_path,
+            author_name: user.name,
+            author_class: user.class.name,
+            target_id: project.id,
+            target_type: 'Project',
+            target_details: project.full_path,
+            custom_message: "Changed namespace from #{project.old_path_with_namespace} to #{project.full_path}"
+          }
+        }
       end
     end
   end
@@ -53,78 +53,7 @@ RSpec.describe Projects::TransferService, feature_category: :groups_and_projects
     end
   end
 
-  describe 'elasticsearch indexing' do
-    context 'when we transfer from group_namespace to group_namespace' do
-      let_it_be(:new_group) { create(:group) }
-      let_it_be(:project) { create(:project, namespace: group) }
-
-      before do
-        new_group.add_owner(user)
-      end
-
-      it 'call to ::Search::Elastic::DeleteWorker to remove duplicate work items' do
-        expect(project.namespace).to eq(group)
-        expect(::Search::Elastic::DeleteWorker).to receive(:perform_async).with({
-          task: :delete_project_associations,
-          project_id: project.id,
-          traversal_id: new_group.elastic_namespace_ancestry
-        }).once
-
-        subject.execute(new_group)
-        expect(project.namespace).to eq(new_group)
-      end
-    end
-
-    context 'when we transfer from group_namespace to user_namespace' do
-      let_it_be(:project) { create(:project, namespace: group) }
-
-      it 'call to ::Search::Elastic::DeleteWorker to remove duplicate work items' do
-        expect(project.namespace).to eq(group)
-        expect(::Search::Elastic::DeleteWorker).to receive(:perform_async).with({
-          task: :delete_project_associations,
-          project_id: project.id,
-          traversal_id: user.namespace.elastic_namespace_ancestry
-        }).once
-
-        subject.execute(user.namespace)
-        expect(project.namespace).to eq(user.namespace)
-      end
-    end
-
-    context 'when we transfer from user_namespace to group_namespace' do
-      it 'call to ::Search::Elastic::DeleteWorker to remove duplicate work items' do
-        expect(project.namespace).to eq(user.namespace)
-        expect(::Search::Elastic::DeleteWorker).to receive(:perform_async).with({
-          task: :delete_project_associations,
-          project_id: project.id,
-          traversal_id: group.elastic_namespace_ancestry
-        }).once
-
-        subject.execute(group)
-        expect(project.namespace).to eq(group)
-      end
-    end
-
-    context 'when we transfer from user_namespace to user_namespace' do
-      let_it_be(:new_user) { create(:user) }
-
-      before do
-        project.add_owner(new_user)
-      end
-
-      it 'call to ::Search::Elastic::DeleteWorker to remove duplicate work items' do
-        expect(project.namespace).to eq(user.namespace)
-        expect(::Search::Elastic::DeleteWorker).to receive(:perform_async).with({
-          task: :delete_project_associations,
-          project_id: project.id,
-          traversal_id: new_user.namespace.elastic_namespace_ancestry
-        }).once
-
-        described_class.new(project, new_user).execute(new_user.namespace)
-        expect(project.namespace).to eq(new_user.namespace)
-      end
-    end
-
+  describe 'elasticsearch indexing', feature_category: :global_search do
     it 'delegates transfer to Elastic::ProjectTransferWorker and ::Search::Zoekt::ProjectTransferWorker' do
       expect(::Elastic::ProjectTransferWorker).to receive(:perform_async).with(project.id, project.namespace.id, group.id).once
       expect(::Search::Zoekt::ProjectTransferWorker).to receive(:perform_async).with(project.id, project.namespace.id).once
@@ -134,73 +63,27 @@ RSpec.describe Projects::TransferService, feature_category: :groups_and_projects
   end
 
   describe 'security policy project', feature_category: :security_policy_management do
-    context 'when project has policy project' do
-      let!(:configuration) { create(:security_orchestration_policy_configuration, project: project) }
+    context 'when project has licensed feature' do
+      before do
+        stub_licensed_features(security_orchestration_policies: true)
+      end
 
-      it 'unassigns the policy project', :sidekiq_inline do
+      it 'delegates transfer to Security::Policies::ProjectTransferWorker' do
+        expect(::Security::Policies::ProjectTransferWorker).to receive(:perform_async).with(project.id, user.id, project.namespace.id, group.id).once
+
         subject.execute(group)
-
-        expect { configuration.reload }.to raise_exception(ActiveRecord::RecordNotFound)
       end
     end
 
-    context 'when project has inherited policy project' do
-      let_it_be(:group, reload: true) { create(:group) }
-      let_it_be(:sub_group, reload: true) { create(:group, parent: group) }
-      let_it_be(:group_configuration, reload: true) { create(:security_orchestration_policy_configuration, project: nil, namespace: group) }
-      let_it_be(:sub_group_configuration, reload: true) { create(:security_orchestration_policy_configuration, project: nil, namespace: sub_group) }
-
-      let!(:group_approval_rule) { create(:approval_project_rule, :scan_finding, :requires_approval, project: project, security_orchestration_policy_configuration: group_configuration) }
-      let!(:sub_group_approval_rule) { create(:approval_project_rule, :scan_finding, :requires_approval, project: project, security_orchestration_policy_configuration: sub_group_configuration) }
-
+    context 'when project does not have licensed feature' do
       before do
-        stub_licensed_features(security_orchestration_policies: true)
-        allow_next_found_instance_of(Security::OrchestrationPolicyConfiguration) do |configuration|
-          allow(configuration).to receive(:policy_configuration_valid?).and_return(true)
-        end
+        stub_licensed_features(security_orchestration_policies: false)
       end
 
-      context 'when transferring the project within the same hierarchy' do
-        before do
-          sub_group.add_owner(user)
-        end
+      it 'does not delegate transfer to Security::Policies::ProjectTransferWorker' do
+        expect(::Security::Policies::ProjectTransferWorker).not_to receive(:perform_async)
 
-        it 'deletes scan_finding_rules for inherited policy project' do
-          subject.execute(sub_group)
-
-          expect(project.approval_rules).to be_empty
-          expect { group_approval_rule.reload }.to raise_exception(ActiveRecord::RecordNotFound)
-          expect { sub_group_approval_rule.reload }.to raise_exception(ActiveRecord::RecordNotFound)
-        end
-
-        it 'triggers Security::SyncProjectPoliciesWorker for all configurations' do
-          expect(Security::SyncProjectPoliciesWorker).to receive(:perform_async).once.with(project.id, group_configuration.id)
-          expect(Security::SyncProjectPoliciesWorker).to receive(:perform_async).once.with(project.id, sub_group_configuration.id)
-
-          subject.execute(sub_group)
-        end
-      end
-
-      context 'when transferring the project from one hierarchy to another' do
-        let_it_be(:other_group, reload: true) { create(:group) }
-
-        before do
-          project.update!(group: sub_group)
-          other_group.add_owner(user)
-        end
-
-        it 'deletes scan_finding_rules for inherited policy project' do
-          subject.execute(other_group)
-
-          expect(project.approval_rules).to be_empty
-          expect { group_approval_rule.reload }.to raise_exception(ActiveRecord::RecordNotFound)
-        end
-
-        it 'triggers Security::ScanResultPolicies::SyncProjectWorker to sync new group policies' do
-          expect(Security::ScanResultPolicies::SyncProjectWorker).to receive(:perform_async).with(project.id)
-
-          subject.execute(other_group)
-        end
+        subject.execute(group)
       end
     end
   end
@@ -314,6 +197,66 @@ RSpec.describe Projects::TransferService, feature_category: :groups_and_projects
       subject.execute(group)
 
       expect(project.reload.compliance_standards_adherence.first.namespace_id).to eq(group.id)
+    end
+  end
+
+  describe 'deleting compliance statuses' do
+    let_it_be(:subgroup1) { create(:group, parent: group) }
+    let_it_be(:project) { create(:project, group: subgroup1) }
+    let_it_be(:subgroup2) { create(:group, parent: group) }
+    let_it_be(:other_group) { create(:group) }
+    let_it_be(:framework1) { create(:compliance_framework, :first, namespace: group) }
+    let_it_be(:framework2) { create(:compliance_framework, :second, namespace: group) }
+
+    before_all do
+      create(:compliance_framework_project_setting, project: project, compliance_management_framework: framework1)
+      create(:compliance_framework_project_setting, project: project, compliance_management_framework: framework2)
+
+      subgroup1.add_owner(user)
+      subgroup2.add_owner(user)
+      other_group.add_owner(user)
+    end
+
+    context 'when transferring to same top-level group' do
+      it 'enqueues project compliance statuses removal for the framework' do
+        expect(ComplianceManagement::ComplianceFramework::ProjectComplianceStatusesRemovalWorker)
+          .to receive(:perform_async)
+                .with(project.id, framework1.id, { "skip_framework_check" => true }).once.ordered
+
+        expect(ComplianceManagement::ComplianceFramework::ProjectComplianceStatusesRemovalWorker)
+          .to receive(:perform_async)
+                .with(project.id, framework2.id, { "skip_framework_check" => true }).once.ordered
+
+        subject.execute(group)
+      end
+    end
+
+    context 'when transferring to subgroup of same top level group' do
+      it 'enqueues project compliance statuses removal for the framework' do
+        expect(ComplianceManagement::ComplianceFramework::ProjectComplianceStatusesRemovalWorker)
+          .to receive(:perform_async)
+                .with(project.id, framework1.id, { "skip_framework_check" => true }).once.ordered
+
+        expect(ComplianceManagement::ComplianceFramework::ProjectComplianceStatusesRemovalWorker)
+          .to receive(:perform_async)
+                .with(project.id, framework2.id, { "skip_framework_check" => true }).once.ordered
+
+        subject.execute(subgroup2)
+      end
+    end
+
+    context 'when transferring to other group' do
+      it 'enqueues project compliance statuses removal for the framework' do
+        expect(ComplianceManagement::ComplianceFramework::ProjectComplianceStatusesRemovalWorker)
+          .to receive(:perform_async)
+                .with(project.id, framework1.id, { "skip_framework_check" => true }).once.ordered
+
+        expect(ComplianceManagement::ComplianceFramework::ProjectComplianceStatusesRemovalWorker)
+          .to receive(:perform_async)
+                .with(project.id, framework2.id, { "skip_framework_check" => true }).once.ordered
+
+        subject.execute(other_group)
+      end
     end
   end
 end

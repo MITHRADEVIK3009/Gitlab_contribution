@@ -26,6 +26,7 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
       namespace :gitlab_duo do
         resources :seat_utilization, only: [:index]
         resources :configuration, only: [:index]
+        resources :model_selection, only: [:index]
       end
 
       get '/gitlab_duo_usage', to: redirect('groups/%{group_id}/-/settings/gitlab_duo/seat_utilization')
@@ -110,11 +111,10 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
     resources :ldap_group_links, only: [:index, :create, :destroy]
     resources :saml_group_links, only: [:index, :create, :destroy]
     resources :audit_events, only: [:index]
-    resources :usage_quotas, only: [:index] do
-      collection do
-        get :pending_members
-        get :subscription_history, defaults: { format: 'csv' }
-      end
+    resource :usage_quotas do
+      get '/', to: 'usage_quotas#root'
+      get :pending_members
+      get :subscription_history, defaults: { format: 'csv' }
     end
 
     resources :hooks, only: [:index, :create, :edit, :update, :destroy], constraints: { id: /\d+/ } do
@@ -195,9 +195,22 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
 
     namespace :security do
       resource :dashboard, only: [:show], controller: :dashboard
+      resource :inventory, only: [:show], controller: :inventory
+      resource :configuration, only: [:show], controller: :configuration
       resources :vulnerabilities, only: [:index]
+      resources :compliance_frameworks do
+        collection do
+          post :import, to: 'compliance_dashboard/compliance_frameworks_import#create'
+        end
+      end
       namespace :compliance_dashboard do
-        resources :frameworks, only: [:show], format: :json, constraints: { id: /\d+/ }
+        resources :frameworks, only: [:show], constraints: ->(req) {
+          req.format == :json && req.path_parameters[:id].match?(/\d+/)
+        }
+
+        namespace :exports do
+          get :compliance_status_report, constraints: { format: :csv }
+        end
       end
       resource :compliance_dashboard, path: 'compliance_dashboard(/*vueroute)', only: [:show]
       resource :discover, only: [:show], controller: :discover
@@ -251,8 +264,6 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
 
     resource :roadmap, only: [:show], controller: 'roadmap'
 
-    post '/restore' => '/groups#restore', as: :restore
-
     resources :work_items, only: [], param: :iid do
       member do
         get '/descriptions/:version_id/diff', action: :description_diff, as: :description_diff
@@ -267,5 +278,7 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
         get :dashboard
       end
     end
+
+    draw :virtual_registries
   end
 end

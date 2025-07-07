@@ -1,13 +1,16 @@
 ---
-stage: Systems
-group: Distribution
+stage: GitLab Delivery
+group: Self Managed
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 title: User lookup via OpenSSH's AuthorizedPrincipalsCommand
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab Self-Managed
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab Self-Managed
+
+{{< /details >}}
 
 The default SSH authentication for GitLab requires users to upload their SSH
 public keys before they can use the SSH transport.
@@ -19,15 +22,17 @@ user, including ones that expire 24 hours after issuing.
 In such setups some external automated process is needed to constantly
 upload the new keys to GitLab.
 
-WARNING:
+{{< alert type="warning" >}}
+
 OpenSSH version 6.9+ is required because `AuthorizedKeysCommand` must be
 able to accept a fingerprint. Check the version of OpenSSH on your server.
 
+{{< /alert >}}
+
 ## Why use OpenSSH certificates?
 
-By using OpenSSH certificates all the information about what user on
-GitLab owns the key is encoded in the key itself, and OpenSSH itself
-guarantees that users can't fake this, since they'd need to have
+When you use OpenSSH certificates, information about which GitLab user owns the key is
+encoded in the key itself. OpenSSH guarantees that users can't fake this because they need
 access to the private CA signing key.
 
 When correctly set up, this does away with the requirement of
@@ -49,7 +54,7 @@ TrustedUserCAKeys /etc/security/mycompany_user_ca.pub
 ```
 
 Usually `TrustedUserCAKeys` would not be scoped under a `Match User git`
-in such a setup, since it would also be used for system logins to
+in such a setup because it would also be used for system logins to
 the GitLab server itself, but your setup may vary. If the CA is only
 used for GitLab consider putting this in the `Match User git` section
 (described below).
@@ -81,9 +86,9 @@ own `AuthorizedPrincipalsCommand` to do that mapping instead of using
 our provided default.
 
 The important part is that the `AuthorizedPrincipalsCommand` must be
-able to map from the "key ID" to a GitLab username in some way, the
-default command we ship assumes there's a 1=1 mapping between the two,
-since the whole point of this is to allow us to extract a GitLab
+able to map from the "key ID" to a GitLab username because the
+default command we ship assumes there's a 1=1 mapping between the two.
+The whole point of this is to allow us to extract a GitLab
 username from the key itself, instead of relying on something like the
 default public key to username mapping.
 
@@ -136,7 +141,7 @@ message about this being an invalid user.
 
 ## Interaction with the `authorized_keys` file
 
-If SSH certificates are set up as described above, they can be used with the `authorized_keys` file so that the `authorized_keys` file serves as a fallback.
+If SSH certificates are set up as described previously, they can be used with the `authorized_keys` file so that the `authorized_keys` file serves as a fallback.
 
 When the `AuthorizedPrincipalsCommand` is unable to authenticate a user, OpenSSH reverts to checking the `~/.ssh/authorized_keys` file or using the `AuthorizedKeysCommand`.
 Therefore, you might still need to use [Fast lookup of authorized SSH keys in the database](fast_ssh_key_lookup.md) with SSH certificates.
@@ -168,7 +173,7 @@ By default GitLab shows a "You won't be able to pull or push
 project code via SSH" warning to users who have not uploaded an SSH
 key to their profile.
 
-This is counterproductive when using SSH certificates, since users
+This is counterproductive when using SSH certificates because users
 aren't expected to upload their own keys.
 
 To disable this warning globally, go to "Application settings ->

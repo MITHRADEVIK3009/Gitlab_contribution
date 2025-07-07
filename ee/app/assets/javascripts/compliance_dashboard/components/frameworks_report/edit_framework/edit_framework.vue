@@ -18,9 +18,10 @@ import {
   getSubmissionParams,
   initialiseFormData,
 } from 'ee/groups/settings/compliance_frameworks/utils';
-import { fromYaml } from 'ee/security_orchestration/components/policy_editor/pipeline_execution/utils';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
-import { ROUTE_NEW_FRAMEWORK_SUCCESS } from '../../../constants';
+import { fromYaml } from 'ee/security_orchestration/components/utils';
+import { POLICY_TYPE_COMPONENT_OPTIONS } from 'ee/security_orchestration/components/constants';
+import { ROUTE_NEW_FRAMEWORK_SUCCESS, ROUTE_FRAMEWORKS } from '../../../constants';
 import { convertFrameworkIdToGraphQl } from '../../../utils';
 import createComplianceFrameworkMutation from '../../../graphql/mutations/create_compliance_framework.mutation.graphql';
 import updateComplianceFrameworkMutation from '../../../graphql/mutations/update_compliance_framework.mutation.graphql';
@@ -87,21 +88,26 @@ export default {
           const { complianceRequirements, ...rest } = complianceFramework;
           this.formData = { ...rest };
           this.requirements = complianceRequirements?.nodes
-            ? [...complianceRequirements.nodes]
+            ? [...complianceRequirements.nodes].sort((a, b) => {
+                const idA = getIdFromGraphQLId(a.id);
+                const idB = getIdFromGraphQLId(b.id);
+                return Number(idA) - Number(idB);
+              })
             : [];
           this.originalName = complianceFramework.name;
           const policyBlob =
             data.namespace.securityPolicyProject?.repository?.blobs?.nodes?.[0]?.rawBlob;
           if (policyBlob) {
             const id = getIdFromGraphQLId(this.graphqlId);
-            const contents = fromYaml({ manifest: policyBlob });
+            const policy = fromYaml({
+              manifest: policyBlob,
+              type: POLICY_TYPE_COMPONENT_OPTIONS.pipelineExecution.urlParameter,
+              addIds: false,
+            });
+
             this.hasMigratedPipeline = Boolean(
-              contents?.pipeline_execution_policy?.find((policy) => {
-                return (
-                  policy?.policy_scope?.compliance_frameworks?.find((f) => f.id === id) &&
-                  policy?.metadata?.compliance_pipeline_migration
-                );
-              }),
+              policy?.policy_scope?.compliance_frameworks?.find((f) => f.id === id) &&
+                policy?.metadata?.compliance_pipeline_migration,
             );
           }
         } else {
@@ -127,7 +133,7 @@ export default {
     isDefaultFramework() {
       return this.formData.default;
     },
-    hasLinkedPolicies() {
+    policiesCount() {
       const {
         scanResultPolicies,
         scanExecutionPolicies,
@@ -142,7 +148,10 @@ export default {
         vulnerabilityManagementPolicies,
       ];
 
-      return Boolean(policies.some((policy) => policy?.pageInfo.startCursor));
+      return policies.reduce((total, policy) => total + (policy?.nodes?.length || 0), 0);
+    },
+    hasLinkedPolicies() {
+      return this.policiesCount > 0;
     },
     queryVariables() {
       return {
@@ -211,8 +220,15 @@ export default {
       this.errorMessage = userFriendlyText;
       Sentry.captureException(error);
     },
-    navigateBack() {
-      this.$router.back();
+    navigateOutEditView() {
+      if (this.isNewFramework) {
+        this.$router.back();
+      }
+
+      this.$router.push({
+        name: ROUTE_FRAMEWORKS,
+        query: { id: getIdFromGraphQLId(this.formData.id) },
+      });
     },
     async createFramework(params) {
       const { data } = await this.$apollo.mutate({
@@ -273,7 +289,7 @@ export default {
           if (this.adherenceV2Enabled) {
             await this.createRequirements(frameworkId);
           }
-          this.handleMutationSuccess();
+          this.handleMutationSuccess(frameworkId);
         } else {
           await this.updateFramework(params);
           this.interjectModal();
@@ -284,21 +300,22 @@ export default {
         this.isSaving = false;
       }
     },
-    navigateNewFramework() {
+    navigateNewFramework(frameworkId) {
       this.$router.push({
         name: ROUTE_NEW_FRAMEWORK_SUCCESS,
+        query: { id: getIdFromGraphQLId(frameworkId) },
       });
     },
     interjectModal() {
       if (!this.hasPipeline) {
-        this.handleMutationSuccess();
+        this.handleMutationSuccess(this.formData.id);
       }
 
       this.showMigrationPopup = true;
     },
-    handleMutationSuccess() {
+    handleMutationSuccess(frameworkId) {
       if (this.isNewFramework) {
-        this.navigateNewFramework();
+        this.navigateNewFramework(frameworkId);
       }
       this.showMigrationPopup = false;
     },
@@ -316,6 +333,19 @@ export default {
       await Promise.all(createRequirementPromises);
     },
     async createRequirementAtIndex(requirement, frameworkId, index = null) {
+      const controls = (
+        requirement.stagedControls ||
+        requirement.complianceRequirementsControls?.nodes ||
+        []
+      ).map((control) => ({
+        name: control.name,
+        controlType: control.controlType || 'internal',
+        externalControlName: control.externalControlName || '',
+        externalUrl: control.externalUrl || '',
+        expression: control.expression || '',
+        ...(control.secretToken && { secretToken: control.secretToken }),
+      }));
+
       const { data } = await this.$apollo.mutate({
         mutation: createRequirementMutation,
         variables: {
@@ -324,8 +354,8 @@ export default {
             params: {
               name: requirement.name,
               description: requirement.description,
-              controlExpression: requirement.controlExpression,
             },
+            controls,
           },
         },
         ...(this.isNewFramework
@@ -372,6 +402,15 @@ export default {
       });
     },
     async updateRequirement(requirement) {
+      const controls = (requirement.stagedControls || []).map((control) => ({
+        name: control.name,
+        controlType: control.controlType || 'internal',
+        externalControlName: control.externalControlName || '',
+        externalUrl: control.externalUrl || '',
+        expression: control.expression || '',
+        ...(control.secretToken && { secretToken: control.secretToken }),
+      }));
+
       const { data } = await this.$apollo.mutate({
         mutation: updateRequirementMutation,
         variables: {
@@ -380,8 +419,8 @@ export default {
             params: {
               name: requirement.name,
               description: requirement.description,
-              controlExpression: requirement.controlExpression,
             },
+            controls,
           },
         },
         update: (cache, result) => this.updateRequirementCacheOnUpdate(cache, result),
@@ -450,6 +489,23 @@ export default {
         try {
           if (requirement?.id) {
             await this.updateRequirement(requirement);
+            if (index !== null) {
+              const updatedRequirement = {
+                ...requirement,
+                complianceRequirementsControls: {
+                  nodes:
+                    requirement.stagedControls?.map((control) => ({
+                      id: control.id,
+                      name: control.name,
+                      controlType: control.controlType,
+                      expression: control.expression,
+                      __typename: 'ComplianceRequirementControl',
+                    })) || [],
+                  __typename: 'ComplianceRequirementControlConnection',
+                },
+              };
+              this.requirements.splice(index, 1, updatedRequirement);
+            }
           }
         } catch (error) {
           this.setError(error, error);
@@ -458,6 +514,10 @@ export default {
     },
     async handleDeleteRequirement(index) {
       const requirementToDelete = this.requirements[index];
+      if (!requirementToDelete) {
+        return;
+      }
+
       if (this.isNewFramework) {
         this.requirements.splice(index, 1);
         this.showUndoDeleteRequirementToast(requirementToDelete, index);
@@ -557,6 +617,12 @@ export default {
     onDelete() {
       this.$refs.deleteModal.show();
     },
+    updateProjects({ addProjects, removeProjects }) {
+      this.formData.projects = {
+        addProjects,
+        removeProjects,
+      };
+    },
   },
   modalId: 'warn-when-using-pipeline-modal',
   i18n,
@@ -618,12 +684,17 @@ export default {
 
         <policies-section
           v-if="shouldRenderPolicySection"
+          :count="policiesCount"
           :is-expanded="isNewFramework"
           :full-path="groupPath"
           :graphql-id="graphqlId"
         />
 
-        <projects-section v-if="!isNewFramework" :compliance-framework="formData" />
+        <projects-section
+          :compliance-framework="formData"
+          :group-path="groupPath"
+          @update:projects="updateProjects"
+        />
 
         <div class="gl-flex gl-gap-3 gl-px-5 gl-pt-6">
           <gl-button
@@ -634,7 +705,9 @@ export default {
           >
             {{ saveButtonText }}
           </gl-button>
-          <gl-button data-testid="cancel-btn" @click="navigateBack">{{ __('Cancel') }}</gl-button>
+          <gl-button data-testid="cancel-btn" @click="navigateOutEditView">
+            {{ __('Cancel') }}
+          </gl-button>
           <template v-if="graphqlId">
             <gl-tooltip
               v-if="deleteBtnDisabled"

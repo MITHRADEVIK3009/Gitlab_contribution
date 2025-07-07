@@ -213,6 +213,74 @@ RSpec.describe NamespaceSetting, feature_category: :groups_and_projects, type: :
       end
     end
 
+    describe 'duo_core_features_enabled' do
+      context 'with a new record' do
+        it 'returns nil as default value' do
+          expect(settings.duo_core_features_enabled).to be_nil
+        end
+
+        it 'returns nil as default value for sub-group' do
+          settings = create(:group, parent: group).namespace_settings
+
+          expect(settings.duo_core_features_enabled).to be_nil
+        end
+      end
+
+      context 'with an existing record' do
+        it 'accepts only boolean values for update' do
+          settings.update!(duo_core_features_enabled: true)
+          expect(settings).to be_valid
+
+          settings.update!(duo_core_features_enabled: false)
+          expect(settings).to be_valid
+
+          settings.duo_core_features_enabled = nil
+          expect(settings).to be_invalid
+        end
+
+        it 'does not allow update for non root group' do
+          settings = create(:group, parent: group).namespace_settings
+
+          settings.duo_core_features_enabled = true
+          expect(settings).to be_invalid
+        end
+      end
+    end
+
+    describe 'duo_nano_features_enabled' do
+      context 'with a new record' do
+        it 'returns nil as default value' do
+          expect(settings.duo_nano_features_enabled).to be_nil
+        end
+
+        it 'returns nil as default value for sub-group' do
+          settings = create(:group, parent: group).namespace_settings
+
+          expect(settings.duo_nano_features_enabled).to be_nil
+        end
+      end
+
+      context 'with an existing record' do
+        it 'accepts only boolean values for update' do
+          settings.update!(duo_nano_features_enabled: true)
+          expect(settings).to be_valid
+
+          settings.update!(duo_nano_features_enabled: false)
+          expect(settings).to be_valid
+
+          settings.duo_nano_features_enabled = nil
+          expect(settings).to be_invalid
+        end
+
+        it 'does not allow update for non root group' do
+          settings = create(:group, parent: group).namespace_settings
+
+          settings.duo_nano_features_enabled = true
+          expect(settings).to be_invalid
+        end
+      end
+    end
+
     describe 'remove_dormant_members' do
       let(:subgroup) { create(:group, :nested) }
 
@@ -225,6 +293,73 @@ RSpec.describe NamespaceSetting, feature_category: :groups_and_projects, type: :
           .only_integer
           .is_greater_than_or_equal_to(90)
           .is_less_than_or_equal_to(1827)
+      end
+    end
+  end
+
+  describe 'after_commit' do
+    context 'for trigger_todo_creation' do
+      let(:gitlab_duo_saas_only_enabled) { true }
+
+      before do
+        stub_saas_features(gitlab_duo_saas_only: gitlab_duo_saas_only_enabled)
+      end
+
+      context 'on update' do
+        let_it_be(:setting, reload: true) { create(:namespace_settings, namespace: build(:group)) }
+
+        it 'triggers the todo creation' do
+          expect(GitlabSubscriptions::GitlabCom::DuoCoreTodoNotificationWorker)
+            .to receive(:perform_in).with(7.days, setting.namespace_id)
+
+          setting.update!(duo_core_features_enabled: true)
+        end
+
+        context 'when duo core features are disabled' do
+          it 'does not trigger the todo creation for nil update' do
+            expect(GitlabSubscriptions::GitlabCom::DuoCoreTodoNotificationWorker).not_to receive(:perform_in)
+
+            setting.update!(duo_core_features_enabled: false)
+          end
+
+          context 'when changed from true to false' do
+            before do
+              setting.update!(duo_core_features_enabled: true)
+            end
+
+            it 'does not trigger the todo creation' do
+              expect(GitlabSubscriptions::GitlabCom::DuoCoreTodoNotificationWorker).not_to receive(:perform_in)
+
+              setting.update!(duo_core_features_enabled: false)
+            end
+          end
+        end
+
+        context 'when gitlab_duo_saas_only feature is not available' do
+          let(:gitlab_duo_saas_only_enabled) { false }
+
+          it 'does not trigger the todo creation' do
+            expect(GitlabSubscriptions::GitlabCom::DuoCoreTodoNotificationWorker).not_to receive(:perform_in)
+
+            setting.update!(duo_core_features_enabled: true)
+          end
+        end
+
+        context 'when it is a different column update' do
+          it 'does not trigger the todo creation' do
+            expect(GitlabSubscriptions::GitlabCom::DuoCoreTodoNotificationWorker).not_to receive(:perform_in)
+
+            setting.update!(default_branch_name: 'foo')
+          end
+        end
+      end
+
+      context 'on create' do
+        it 'does not trigger the todo creation' do
+          expect(GitlabSubscriptions::GitlabCom::DuoCoreTodoNotificationWorker).not_to receive(:perform_in)
+
+          create(:namespace_settings, namespace: build(:group), duo_core_features_enabled: true)
+        end
       end
     end
   end
@@ -244,7 +379,7 @@ RSpec.describe NamespaceSetting, feature_category: :groups_and_projects, type: :
         stub_licensed_features(group_forking_protection: true)
       end
 
-      context 'group with no associated saml provider' do
+      context 'when group has no associated saml provider' do
         before do
           setting.update!(prevent_forking_outside_group: true)
         end
@@ -254,7 +389,7 @@ RSpec.describe NamespaceSetting, feature_category: :groups_and_projects, type: :
         end
       end
 
-      context 'group with associated saml provider' do
+      context 'when group has associated saml provider' do
         before do
           stub_licensed_features(group_saml: true, group_forking_protection: true)
         end
@@ -325,6 +460,50 @@ RSpec.describe NamespaceSetting, feature_category: :groups_and_projects, type: :
             expect(setting.prevent_forking_outside_group?).to eq(false)
           end
         end
+      end
+    end
+  end
+
+  describe '#require_dpop_for_manage_api_endpoints?' do
+    context 'when require_dpop_for_manage_api_endpoints = true' do
+      before do
+        setting.require_dpop_for_manage_api_endpoints = true
+      end
+
+      it 'returns true' do
+        expect(setting.require_dpop_for_manage_api_endpoints?).to eq(true)
+      end
+    end
+
+    context 'when require_dpop_for_manage_api_endpoints = false' do
+      before do
+        setting.require_dpop_for_manage_api_endpoints = false
+      end
+
+      it 'returns false' do
+        expect(setting.require_dpop_for_manage_api_endpoints?).to eq(false)
+      end
+    end
+  end
+
+  describe "#disable_invite_members" do
+    context 'when disable_invite_members = true' do
+      before do
+        setting.disable_invite_members = true
+      end
+
+      it 'returns true' do
+        expect(setting.disable_invite_members?).to eq(true)
+      end
+    end
+
+    context 'when disable_invite_members = false' do
+      before do
+        setting.disable_invite_members = false
+      end
+
+      it 'returns false' do
+        expect(setting.disable_invite_members?).to eq(false)
       end
     end
   end
@@ -403,7 +582,7 @@ RSpec.describe NamespaceSetting, feature_category: :groups_and_projects, type: :
     end
   end
 
-  context 'validating new_user_signup_cap' do
+  describe 'validating new_user_signup_cap' do
     using RSpec::Parameterized::TableSyntax
 
     where(:feature_available, :seat_control_old, :old_value, :seat_control_new, :new_value, :expectation) do
@@ -427,7 +606,8 @@ RSpec.describe NamespaceSetting, feature_category: :groups_and_projects, type: :
 
       it 'returns the expected response' do
         expect(setting.valid?).to be expectation
-        expect(setting.errors.messages[:new_user_signups_cap]).to include("cannot be enabled") unless expectation
+
+        expect(setting.errors.messages[:seat_control]).to include("cannot be set to user cap") unless expectation
       end
     end
 
@@ -444,7 +624,7 @@ RSpec.describe NamespaceSetting, feature_category: :groups_and_projects, type: :
       shared_examples 'user cap is not available' do
         it 'is invalid' do
           expect(setting.valid?).to be false
-          expect(setting.errors.messages[:new_user_signups_cap]).to include("cannot be enabled")
+          expect(setting.errors.messages[:seat_control]).to include("cannot be set to user cap")
         end
       end
 
@@ -473,7 +653,7 @@ RSpec.describe NamespaceSetting, feature_category: :groups_and_projects, type: :
     end
   end
 
-  context 'hooks related to group user cap update' do
+  describe 'hooks related to group user cap update' do
     let(:group) { create(:group) }
     let(:settings) { group.namespace_settings }
 
@@ -563,6 +743,11 @@ RSpec.describe NamespaceSetting, feature_category: :groups_and_projects, type: :
           unique_project_download_limit
           unique_project_download_limit_interval_in_seconds
           unique_project_download_limit_allowlist
+          duo_core_features_enabled
+          duo_features_enabled
+          lock_duo_features_enabled
+          web_based_commit_signing_enabled
+          lock_web_based_commit_signing_enabled
         ])
     end
   end
@@ -576,7 +761,7 @@ RSpec.describe NamespaceSetting, feature_category: :groups_and_projects, type: :
       end
     end
 
-    context 'three configurations of MR checks' do
+    context 'with three configurations of MR checks' do
       let_it_be_with_reload(:group) { create(:group) }
       let_it_be_with_reload(:subgroup) { create(:group, parent: group) }
       let_it_be_with_reload(:subsubgroup) { create(:group, parent: subgroup) }
@@ -638,6 +823,11 @@ RSpec.describe NamespaceSetting, feature_category: :groups_and_projects, type: :
 
   describe '#duo_features_enabled' do
     it_behaves_like 'a cascading namespace setting boolean attribute', settings_attribute_name: :duo_features_enabled
+  end
+
+  describe '#model_prompt_cache_enabled' do
+    it_behaves_like 'a cascading namespace setting boolean attribute',
+      settings_attribute_name: :model_prompt_cache_enabled
   end
 
   describe '#enterprise_users_extensions_marketplace_enabled=' do

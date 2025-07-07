@@ -19,6 +19,8 @@ export default (graphQlFieldName, verificationEnabled) => {
             lastSyncedAt
             modelRecordId
             verifiedAt @include (if: ${verificationEnabled})
+            verificationState @include (if: ${verificationEnabled})
+            verificationFailure @include (if: ${verificationEnabled})
             createdAt
           }
         }

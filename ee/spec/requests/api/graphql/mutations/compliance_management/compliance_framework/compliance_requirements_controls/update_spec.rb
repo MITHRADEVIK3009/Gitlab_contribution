@@ -22,8 +22,8 @@ RSpec.describe 'Update a compliance requirement control', feature_category: :com
   let_it_be(:control_expression) do
     {
       operator: '=',
-      field: 'project_visibility',
-      value: 'private'
+      field: 'project_visibility_not_internal',
+      value: true
     }.to_json
   end
 
@@ -103,7 +103,8 @@ RSpec.describe 'Update a compliance requirement control', feature_category: :com
         let(:mutation_params) do
           {
             params: {
-              name: 'invalid_name'
+              name: 'invalid_name',
+              expression: 'invalid_expression'
             }
           }
         end
@@ -119,6 +120,50 @@ RSpec.describe 'Update a compliance requirement control', feature_category: :com
 
         it 'does not update the requirement control' do
           expect { mutate }.to not_change { control.reload.attributes }
+        end
+      end
+
+      context "when updating an external control" do
+        let(:mutation_params) do
+          {
+            params: {
+              name: 'external_control',
+              control_type: 'external',
+              external_control_name: 'external_name',
+              external_url: 'https://example.com',
+              secret_token: 'secret_token',
+              expression: ""
+            }
+          }
+        end
+
+        it 'updates the requirement control' do
+          expect { mutate }.to change { control.reload.control_type }.to('external').and change {
+            control.reload.external_url
+          }.to('https://example.com')
+          .and change {
+            control.reload.secret_token
+          }.to('secret_token')
+          .and change {
+            control.reload.external_control_name
+          }.to('external_name')
+        end
+
+        it 'returns the updated requirement control', :aggregate_failures do
+          mutate
+
+          expect(mutation_response['requirementsControl']['name']).to eq 'external_control'
+          expect(mutation_response['requirementsControl']['expression']).to be_empty
+          expect(mutation_response['requirementsControl']['controlType']).to eq 'external'
+          expect(mutation_response['requirementsControl']['externalControlName']).to eq 'external_name'
+          expect(mutation_response['requirementsControl']['externalUrl']).to eq 'https://example.com'
+          expect(mutation_response['requirementsControl']['secretToken']).to be_nil
+        end
+
+        it 'returns an empty array of errors' do
+          mutate
+
+          expect(mutation_response['errors']).to be_empty
         end
       end
     end

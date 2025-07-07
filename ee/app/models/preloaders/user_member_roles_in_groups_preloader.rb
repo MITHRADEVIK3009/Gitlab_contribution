@@ -4,6 +4,8 @@ module Preloaders
   class UserMemberRolesInGroupsPreloader
     include Gitlab::Utils::StrongMemoize
 
+    attr_reader :groups, :group_relation, :user
+
     def initialize(groups:, user:)
       @groups = groups
       @user = user
@@ -28,12 +30,12 @@ module Preloaders
     def abilities_for_user_grouped_by_group(group_ids)
       @group_relation = Group.where(id: group_ids)
 
-      ::Preloaders::GroupRootAncestorPreloader.new(group_relation).execute
+      ::Namespaces::Preloaders::GroupRootAncestorPreloader.new(group_relation).execute
 
       groups_with_traversal_ids = group_relation.filter_map do |group|
-        next unless group.custom_roles_enabled?
+        next unless group.root_ancestor.should_process_custom_roles?
 
-        [group.id, Arel.sql("ARRAY[#{group.traversal_ids.join(',')}]")]
+        [group.id, Arel.sql("ARRAY[#{group.traversal_ids_as_sql}]")]
       end
 
       return {} if groups_with_traversal_ids.empty?
@@ -48,9 +50,11 @@ module Preloaders
         ) AS custom_permissions
       SQL
 
-      grouped_by_group = ApplicationRecord.connection.execute(sql).to_a.group_by do |h|
+      grouped_by_group = ApplicationRecord.connection.select_all(sql).to_a.group_by do |h|
         h['namespace_id']
       end
+
+      log_statistics(group_ids)
 
       grouped_by_group.transform_values do |values|
         group_permissions = values.map do |value|
@@ -118,6 +122,13 @@ module Preloaders
       end
     end
 
-    attr_reader :groups, :group_relation, :user
+    def log_statistics(group_ids)
+      ::Gitlab::AppLogger.info(
+        class: self.class.name,
+        user_id: user.id,
+        groups_count: group_ids.length,
+        group_ids: group_ids.first(10)
+      )
+    end
   end
 end

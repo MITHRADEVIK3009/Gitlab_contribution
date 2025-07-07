@@ -34,14 +34,33 @@ module Resolvers
         agent_version_id = args[:agent_version_id]&.model_id
         thread = find_thread(args)
 
-        ::Gitlab::Llm::ChatStorage.new(current_user, agent_version_id, thread).messages_by(args).map(&:to_h)
+        ::Gitlab::Llm::ChatStorage.new(
+          current_user,
+          agent_version_id,
+          thread,
+          thread_fallback: view_legacy_messages?(args[:conversation_type])
+        ).messages_by(args)
       end
 
       private
 
+      def view_legacy_messages?(conversation_type)
+        conversation_type.nil? || conversation_type == 'duo_chat_legacy'
+      end
+
       def find_thread(args)
-        find_thread_by_id(args[:thread_id]) ||
-          find_thread_by_conversation_type(args[:conversation_type])
+        if Feature.enabled?(:duo_chat_early_thread_creation, current_user)
+          thread_id = args[:thread_id]&.model_id
+          Gitlab::Llm::ThreadEnsurer.new(current_user, Current.organization).execute(
+            thread_id: thread_id,
+            conversation_type: args[:conversation_type]
+          )
+        else
+          find_thread_by_id(args[:thread_id]) ||
+            find_thread_by_conversation_type(args[:conversation_type])
+        end
+      rescue RuntimeError => e
+        raise Gitlab::Graphql::Errors::ArgumentError, e.message
       end
 
       def find_thread_by_id(thread_id)

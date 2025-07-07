@@ -9,6 +9,19 @@ module EE
 
       attr_accessor :blocking_merge_requests_params, :suggested_reviewer_ids
 
+      def assign_duo_as_reviewer(merge_request)
+        project = merge_request.project
+        return unless project.auto_duo_code_review_enabled
+        return unless project.duo_enterprise_features_available?
+
+        if merge_request.ai_review_merge_request_allowed?(current_user)
+          duo_bot = ::Users::Internal.duo_code_review_bot
+          merge_request.reviewers << duo_bot unless merge_request.reviewer_ids.include?(duo_bot.id)
+        else
+          merge_request.duo_code_review_attempted = true
+        end
+      end
+
       override :handle_reviewers_change
       def handle_reviewers_change(merge_request, old_reviewers)
         super
@@ -59,6 +72,11 @@ module EE
 
       override :request_duo_code_review
       def request_duo_code_review(merge_request)
+        # NOTE: Skip if the merge_request has just been created and its diffs are not yet ready since
+        #   they are generated asynchronously.
+        #   Duo code review will then be triggered in AfterCreateService after diffs are created.
+        return unless merge_request.merge_request_diff.persisted?
+        return if merge_request.merge_request_diff.empty?
         return unless merge_request.ai_review_merge_request_allowed?(current_user)
 
         ::Llm::ReviewMergeRequestService.new(current_user, merge_request).execute
@@ -119,6 +137,22 @@ module EE
 
         ::MergeRequests::CaptureSuggestedReviewersAcceptedWorker
           .perform_async(merge_request.id, suggested_reviewer_ids)
+      end
+
+      def audit_security_policy_branch_bypass(merge_request)
+        matching_policies = merge_request.security_policies_with_branch_exceptions
+
+        return if matching_policies.empty?
+
+        matching_policies.each do |policy|
+          next unless ::Feature.enabled?(:approval_policy_branch_exceptions, policy.security_policy_management_project)
+
+          log_audit_event(
+            merge_request,
+            'merge_request_branch_bypassed_by_security_policy',
+            "Approvals bypassed by security policy #{policy.name}"
+          )
+        end
       end
 
       def log_audit_event(merge_request, event_name, message)

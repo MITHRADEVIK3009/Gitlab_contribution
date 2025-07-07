@@ -16,12 +16,13 @@ This page type:
 The top-level page should be in this format.
 
 ```markdown
-# Title (The name of the top-level page, like "Manage your organization")
+title: Title (The name of the top-level page, like "Manage your organization")
+---
 
 Briefly describe the workflow's key features. Use the active voice, for example, "Manage projects to track issues, plan work, and collaborate on code."
 
-| | | |
-|--|--|--|
+|   |   |   |
+|---|---|---|
 | [**Getting started**](../../user/get_started/get_started_projects.md)<br>Overview of how features fit together. | [**Page name**](file.md)<br>Keyword, keyword, keyword, keyword. | [**Page name**](file.md)<br>Keyword, keyword, keyword, keyword. |
 | [**Page name**](file.md)<br>Keyword, keyword, keyword, keyword. | [**Page name**](file.md)<br>Keyword, keyword, keyword, keyword. | [**Page name**](file.md)<br>Keyword, keyword, keyword, keyword. |
 
@@ -40,7 +41,7 @@ The title must be an active verb that describes the workflow, like **Manage your
 ## Metadata
 
 The `description` metadata on the top-level page determines the text that appears on the
-GitLab docs home page.
+GitLab documentation home page.
 
 Use the following metadata format:
 

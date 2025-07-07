@@ -4,7 +4,7 @@ require 'spec_helper'
 
 RSpec.describe EE::SecurityOrchestrationHelper, feature_category: :security_policy_management do
   let_it_be_with_reload(:project) { create(:project, group: create(:group)) }
-  let_it_be_with_reload(:namespace) { create(:group, :public) }
+  let_it_be_with_refind(:namespace) { create(:group, :public) }
   let_it_be(:timezones) { [{ identifier: "Europe/Paris" }] }
 
   describe '#can_update_security_orchestration_policy_project?' do
@@ -19,9 +19,26 @@ RSpec.describe EE::SecurityOrchestrationHelper, feature_category: :security_poli
       expect(helper.can_update_security_orchestration_policy_project?(project)).to eq false
     end
 
-    it 'returns true when user can update security orchestration policy project' do
-      allow(helper).to receive(:can?).with(owner, :update_security_orchestration_policy_project, project) { true }
-      expect(helper.can_update_security_orchestration_policy_project?(project)).to eq true
+    context 'when user can update security orchestration policy project' do
+      it 'returns true for project' do
+        allow(helper).to receive(:can?).with(owner, :update_security_orchestration_policy_project, project) { true }
+        expect(helper.can_update_security_orchestration_policy_project?(project)).to eq true
+      end
+
+      context 'for namespace' do
+        before do
+          allow(helper).to receive(:can?).with(owner, :update_security_orchestration_policy_project, namespace) { true }
+        end
+
+        it 'returns true' do
+          expect(helper.can_update_security_orchestration_policy_project?(namespace)).to eq true
+        end
+
+        it 'returns false when designated as CSP' do
+          allow(namespace).to receive(:designated_as_csp?).and_return(true)
+          expect(helper.can_update_security_orchestration_policy_project?(namespace)).to eq false
+        end
+      end
     end
   end
 
@@ -123,13 +140,20 @@ RSpec.describe EE::SecurityOrchestrationHelper, feature_category: :security_poli
   end
 
   describe '#orchestration_policy_data' do
+    shared_examples_for 'loads software_licenses names' do
+      context 'for software_licenses' do
+        it 'gets the license names from ::Gitlab::SPDX::Catalogue' do
+          expect(::Gitlab::SPDX::Catalogue).to receive(:latest_active_license_names)
+
+          orchestration_policy_data
+        end
+      end
+    end
+
     context 'for project' do
-      let(:approvers) { { single_approvers: %w[approver1 approver2] } }
       let(:owner) { project.first_owner }
       let(:policy) { nil }
       let(:policy_type) { 'scan_execution_policy' }
-      let_it_be(:mit_license) { create(:software_license, :mit) }
-      let_it_be(:apache_license) { create(:software_license, :apache_2_0) }
       let(:base_data) do
         {
           assigned_policy_project: nil.to_json,
@@ -137,14 +161,14 @@ RSpec.describe EE::SecurityOrchestrationHelper, feature_category: :security_poli
           create_agent_help_path: kind_of(String),
           namespace_id: project.id,
           namespace_path: kind_of(String),
+          designated_as_csp: 'false',
           policy_editor_empty_state_svg_path: kind_of(String),
           policies_path: kind_of(String),
           policy: policy&.to_json,
           policy_type: policy_type,
           role_approver_types: %w[developer maintainer owner],
           scan_policy_documentation_path: kind_of(String),
-          action_approvers: approvers&.to_json,
-          software_licenses: [apache_license.name, mit_license.name],
+          software_licenses: kind_of(Array),
           global_group_approvers_enabled:
             Gitlab::CurrentSettings.security_policy_global_group_approvers_enabled.to_json,
           root_namespace_path: project.root_ancestor.full_path,
@@ -154,12 +178,15 @@ RSpec.describe EE::SecurityOrchestrationHelper, feature_category: :security_poli
           max_active_scan_result_policies_reached: 'false',
           max_scan_result_policies_allowed: Gitlab::CurrentSettings.security_approval_policies_limit,
           max_scan_execution_policies_allowed: 5,
-          max_pipeline_execution_policies_allowed: 5,
+          max_pipeline_execution_policies_allowed:
+            Gitlab::CurrentSettings.pipeline_execution_policies_per_configuration_limit,
           max_ci_component_publishing_policies_allowed: 5,
           max_ci_component_publishing_policies_reached: 'false',
           max_vulnerability_management_policies_allowed: 5,
           max_active_vulnerability_management_policies_reached: 'false',
-          max_scan_execution_policy_actions: Gitlab::CurrentSettings.scan_execution_policies_action_limit
+          max_scan_execution_policy_actions: Gitlab::CurrentSettings.scan_execution_policies_action_limit,
+          max_scan_execution_policy_schedules: Gitlab::CurrentSettings.scan_execution_policies_schedule_limit,
+          enabled_experiments: []
         }
       end
 
@@ -169,12 +196,11 @@ RSpec.describe EE::SecurityOrchestrationHelper, feature_category: :security_poli
         allow(helper).to receive(:can?).with(owner, :modify_security_policy, project) { true }
       end
 
-      subject { helper.orchestration_policy_data(project, policy_type, policy, approvers) }
+      subject(:orchestration_policy_data) { helper.orchestration_policy_data(project, policy_type, policy) }
 
       context 'when a new policy is being created' do
         let(:policy) { nil }
         let(:policy_type) { nil }
-        let(:approvers) { nil }
 
         it { is_expected.to match(base_data) }
       end
@@ -212,13 +238,11 @@ RSpec.describe EE::SecurityOrchestrationHelper, feature_category: :security_poli
           }.to_json))
         end
       end
+
+      it_behaves_like 'loads software_licenses names'
     end
 
     context 'for namespace' do
-      let_it_be(:mit_license) { create(:software_license, :mit) }
-      let_it_be(:apache_license) { create(:software_license, :apache_2_0) }
-
-      let(:approvers) { { single_approvers: %w[approver1 approver2] } }
       let(:owner) { namespace.first_owner }
       let(:policy) { nil }
       let(:policy_type) { 'scan_execution_policy' }
@@ -234,8 +258,8 @@ RSpec.describe EE::SecurityOrchestrationHelper, feature_category: :security_poli
           scan_policy_documentation_path: kind_of(String),
           namespace_path: namespace.full_path,
           namespace_id: namespace.id,
-          action_approvers: approvers&.to_json,
-          software_licenses: [apache_license.name, mit_license.name],
+          designated_as_csp: 'false',
+          software_licenses: kind_of(Array),
           global_group_approvers_enabled:
             Gitlab::CurrentSettings.security_policy_global_group_approvers_enabled.to_json,
           root_namespace_path: namespace.root_ancestor.full_path,
@@ -245,12 +269,15 @@ RSpec.describe EE::SecurityOrchestrationHelper, feature_category: :security_poli
           max_active_scan_result_policies_reached: 'false',
           max_scan_result_policies_allowed: Gitlab::CurrentSettings.security_approval_policies_limit,
           max_scan_execution_policies_allowed: 5,
-          max_pipeline_execution_policies_allowed: 5,
+          max_pipeline_execution_policies_allowed:
+            Gitlab::CurrentSettings.pipeline_execution_policies_per_configuration_limit,
           max_ci_component_publishing_policies_allowed: 5,
           max_ci_component_publishing_policies_reached: 'false',
           max_vulnerability_management_policies_allowed: 5,
           max_active_vulnerability_management_policies_reached: 'false',
-          max_scan_execution_policy_actions: Gitlab::CurrentSettings.scan_execution_policies_action_limit
+          max_scan_execution_policy_actions: Gitlab::CurrentSettings.scan_execution_policies_action_limit,
+          max_scan_execution_policy_schedules: Gitlab::CurrentSettings.scan_execution_policies_schedule_limit,
+          enabled_experiments: []
         }
       end
 
@@ -260,12 +287,13 @@ RSpec.describe EE::SecurityOrchestrationHelper, feature_category: :security_poli
         allow(helper).to receive(:can?).with(owner, :modify_security_policy, namespace) { true }
       end
 
-      subject { helper.orchestration_policy_data(namespace, policy_type, policy, approvers) }
+      subject(:orchestration_policy_data) do
+        helper.orchestration_policy_data(namespace, policy_type, policy)
+      end
 
       context 'when a new policy is being created' do
         let(:policy) { nil }
         let(:policy_type) { nil }
-        let(:approvers) { nil }
 
         it { is_expected.to match(base_data) }
       end
@@ -308,6 +336,18 @@ RSpec.describe EE::SecurityOrchestrationHelper, feature_category: :security_poli
             branch: policy_management_project.default_branch_or_main
           }.to_json))
         end
+      end
+
+      it_behaves_like 'loads software_licenses names'
+
+      context 'when the namespace is designated as CSP' do
+        include Security::PolicyCspHelpers
+
+        before do
+          stub_csp_group(namespace)
+        end
+
+        it { is_expected.to match(base_data.merge(designated_as_csp: 'true')) }
       end
     end
   end
@@ -493,7 +533,9 @@ RSpec.describe EE::SecurityOrchestrationHelper, feature_category: :security_poli
 
     context 'when a source reached the limit of active pipeline execution policies' do
       before do
-        stub_const('::Security::PipelineExecutionPolicy::POLICY_LIMIT', 1)
+        allow_next_instance_of(Security::SecurityOrchestrationPolicies::LimitService) do |service|
+          allow(service).to receive(:pipeline_execution_policies_per_configuration_limit).and_return(1)
+        end
       end
 
       it_behaves_like 'when source has active scan policies', limit_reached: true
@@ -555,7 +597,7 @@ RSpec.describe EE::SecurityOrchestrationHelper, feature_category: :security_poli
   describe '#max_active_scan_result_policies_reached?' do
     let_it_be(:policy_management_project) { create(:project, :repository) }
 
-    let(:policy_yaml) { build(:orchestration_policy_yaml, scan_result_policy: [build(:scan_result_policy)]) }
+    let(:policy_yaml) { build(:orchestration_policy_yaml, approval_policy: [build(:approval_policy)]) }
 
     context 'for project' do
       let_it_be(:security_orchestration_policy_configuration) do
@@ -594,7 +636,7 @@ RSpec.describe EE::SecurityOrchestrationHelper, feature_category: :security_poli
     end
 
     context 'when there are no preventing configurations' do
-      it 'returns an empty relation' do
+      it 'is an empty relation' do
         expect(preventing_configurations).to be_empty
       end
     end
@@ -613,19 +655,45 @@ RSpec.describe EE::SecurityOrchestrationHelper, feature_category: :security_poli
           stub_licensed_features(security_orchestration_policies: false)
         end
 
-        it 'returns an empty relation' do
+        it 'is an empty relation' do
           expect(preventing_configurations).to be_empty
         end
       end
+    end
+  end
 
-      context 'when the feature flag is disabled' do
-        before do
-          stub_feature_flags(reject_security_policy_project_deletion: false)
-        end
+  describe '#security_configurations_preventing_group_deletion' do
+    let_it_be(:group) { create(:group) }
+    let_it_be(:project) { create(:project, group: group) }
+    let(:feature_licensed) { true }
 
-        it 'returns an empty relation' do
-          expect(preventing_configurations).to be_empty
-        end
+    subject(:preventing_configurations) { helper.security_configurations_preventing_group_deletion(group) }
+
+    before do
+      stub_licensed_features(security_orchestration_policies: feature_licensed)
+    end
+
+    context 'when security orchestration policies are not available' do
+      let(:feature_licensed) { false }
+
+      it 'is an empty relation' do
+        expect(preventing_configurations).to be_empty
+      end
+    end
+
+    context 'when there are no preventing configurations' do
+      it 'is an empty relation' do
+        expect(preventing_configurations).to be_empty
+      end
+    end
+
+    context 'when there are preventing configurations' do
+      let!(:config) do
+        create(:security_orchestration_policy_configuration, security_policy_management_project: project)
+      end
+
+      it 'returns the preventing configurations' do
+        expect(preventing_configurations).to contain_exactly(config)
       end
     end
   end

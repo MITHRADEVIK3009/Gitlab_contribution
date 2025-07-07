@@ -18,6 +18,17 @@ FactoryBot.modify do
     trait(:wiki_enabled) { wiki_access_level { ProjectFeature::ENABLED } }
     trait(:wiki_disabled) { wiki_access_level { ProjectFeature::DISABLED } }
     trait(:wiki_private) { wiki_access_level { ProjectFeature::PRIVATE } }
+    trait :model_prompt_cache_enabled do
+      after(:create) do |group|
+        group.namespace_settings.update!(model_prompt_cache_enabled: true)
+      end
+    end
+
+    trait :model_prompt_cache_disabled do
+      after(:create) do |group|
+        group.namespace_settings.update!(model_prompt_cache_enabled: false)
+      end
+    end
   end
 end
 
@@ -56,21 +67,6 @@ FactoryBot.define do
           provider: evaluator.provider
         )
       end
-    end
-  end
-
-  factory :group_with_deletion_schedule, parent: :group do
-    transient do
-      deleting_user { association(:user) }
-      marked_for_deletion_on { Date.current }
-    end
-
-    after(:create) do |group, evaluator|
-      create(:group_deletion_schedule,
-        group: group,
-        deleting_user: evaluator.deleting_user,
-        marked_for_deletion_on: evaluator.marked_for_deletion_on
-      )
     end
   end
 

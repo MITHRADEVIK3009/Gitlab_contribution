@@ -3,6 +3,7 @@ import { GlAlert, GlLink, GlSprintf, GlKeysetPagination } from '@gitlab/ui';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { fetchPolicies } from '~/lib/graphql';
 import { s__ } from '~/locale';
+import { convertToSnakeCase } from '~/lib/utils/text_utility';
 
 import { createAlert } from '~/alert';
 import deleteComplianceFrameworkMutation from '../../graphql/mutations/delete_compliance_framework.mutation.graphql';
@@ -23,10 +24,6 @@ export default {
     FrameworksTable,
   },
   inject: {
-    featurePipelineMaintenanceModeEnabled: {
-      taype: Boolean,
-      default: false,
-    },
     migratePipelineToPolicyPath: {
       type: String,
       default: '#',
@@ -64,6 +61,7 @@ export default {
         before: null,
         after: null,
       },
+      sortKey: 'UPDATED_AT_DESC',
     };
   },
   apollo: {
@@ -78,6 +76,7 @@ export default {
           search: this.searchString,
           ...this.cursor,
           [this.cursor.before ? 'last' : 'first']: FRAMEWORK_LIMIT,
+          sort: this.sortKey,
         };
       },
       update(data) {
@@ -94,7 +93,7 @@ export default {
       return Boolean(this.$apollo.queries.frameworks.loading);
     },
     showMaintenanceModeAlert() {
-      return this.featurePipelineMaintenanceModeEnabled && !this.maintenanceModeDismissed;
+      return !this.maintenanceModeDismissed;
     },
   },
   methods: {
@@ -119,8 +118,20 @@ export default {
       };
       this.searchString = searchString;
     },
+    onSortChanged({ sortBy, sortDesc }) {
+      const sortDir = sortDesc ? 'desc' : 'asc';
+      this.sortKey = `${convertToSnakeCase(sortBy)}_${sortDir}`.toUpperCase();
+    },
     handleOnDismissMaintenanceMode() {
       this.maintenanceModeDismissed = true;
+    },
+    async refreshFrameworks() {
+      try {
+        return await this.$apollo.queries.frameworks.refetch();
+      } catch (error) {
+        createAlert({ message: error, captureError: true, error });
+        return null;
+      }
     },
     async deleteFramework(id) {
       try {
@@ -140,7 +151,7 @@ export default {
         if (error) {
           throw error;
         } else {
-          this.$apollo.queries.frameworks.refetch();
+          this.refreshFrameworks();
           this.$toast.show(s__('Compliance|Framework deleted successfully'));
         }
       } catch (error) {
@@ -209,7 +220,9 @@ export default {
         :is-loading="isLoading"
         :frameworks="frameworks.nodes"
         @search="onSearch"
+        @sortChanged="onSortChanged"
         @delete-framework="deleteFramework"
+        @update-frameworks="refreshFrameworks"
       />
 
       <gl-keyset-pagination

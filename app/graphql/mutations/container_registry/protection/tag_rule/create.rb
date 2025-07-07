@@ -7,8 +7,7 @@ module Mutations
         class Create < ::Mutations::BaseMutation
           graphql_name 'createContainerProtectionTagRule'
           description 'Creates a protection rule to control which user roles ' \
-            'can modify container image tags matching a specified pattern. ' \
-            'Available only when feature flag `container_registry_protected_tags` is enabled.'
+            'can modify container image tags matching a specified pattern.'
 
           include FindsProject
 
@@ -30,7 +29,7 @@ module Mutations
 
           argument :minimum_access_level_for_delete,
             Types::ContainerRegistry::Protection::TagRuleAccessLevelEnum,
-            required: false,
+            required: true,
             description: copy_field_description(
               Types::ContainerRegistry::Protection::TagRuleType,
               :minimum_access_level_for_delete
@@ -38,7 +37,7 @@ module Mutations
 
           argument :minimum_access_level_for_push,
             Types::ContainerRegistry::Protection::TagRuleAccessLevelEnum,
-            required: false,
+            required: true,
             description: copy_field_description(
               Types::ContainerRegistry::Protection::TagRuleType,
               :minimum_access_level_for_push
@@ -53,10 +52,6 @@ module Mutations
           def resolve(project_path:, **kwargs)
             project = authorized_find!(project_path)
 
-            if Feature.disabled?(:container_registry_protected_tags, project)
-              raise_resource_not_available_error!("'container_registry_protected_tags' feature flag is disabled")
-            end
-
             response =
               ::ContainerRegistry::Protection::CreateTagRuleService
                 .new(project: project, current_user: current_user, params: kwargs)
@@ -70,3 +65,5 @@ module Mutations
     end
   end
 end
+
+Mutations::ContainerRegistry::Protection::TagRule::Create.prepend_mod

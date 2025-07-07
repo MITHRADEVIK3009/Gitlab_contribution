@@ -14,7 +14,7 @@ class Packages::Package < ApplicationRecord
   DETAILED_INFO_STATUSES = [:default, :deprecated].freeze
   STATUS_MESSAGE_MAX_LENGTH = 255
 
-  enum package_type: {
+  enum :package_type, {
     maven: 1,
     npm: 2,
     conan: 3,
@@ -31,7 +31,7 @@ class Packages::Package < ApplicationRecord
     ml_model: 14
   }
 
-  enum status: { default: 0, hidden: 1, processing: 2, error: 3, pending_destruction: 4, deprecated: 5 }
+  enum :status, { default: 0, hidden: 1, processing: 2, error: 3, pending_destruction: 4, deprecated: 5 }
 
   belongs_to :project
   belongs_to :creator, class_name: 'User'
@@ -44,19 +44,11 @@ class Packages::Package < ApplicationRecord
   has_many :dependency_links, inverse_of: :package, class_name: 'Packages::DependencyLink'
   has_many :tags, inverse_of: :package, class_name: 'Packages::Tag'
 
-  has_one :maven_metadatum, inverse_of: :package, class_name: 'Packages::Maven::Metadatum'
-
   has_many :build_infos, inverse_of: :package
   has_many :pipelines, through: :build_infos, disable_joins: true
 
-  accepts_nested_attributes_for :maven_metadatum
-
-  before_validation :prevent_concurrent_inserts, on: :create, if: :maven?
-
   validates :project, presence: true
   validates :name, presence: true
-
-  validates :name, format: { with: Gitlab::Regex.package_name_regex }, unless: -> { conan? || generic? || debian? }
 
   validates :name,
     uniqueness: {
@@ -64,8 +56,6 @@ class Packages::Package < ApplicationRecord
       conditions: -> { not_pending_destruction }
     },
     unless: -> { pending_destruction? || conan? }
-
-  validates :version, format: { with: Gitlab::Regex.maven_version_regex }, if: -> { version? && maven? }
 
   scope :for_projects, ->(project_ids) { where(project_id: project_ids) }
   scope :with_name, ->(name) { where(name: name) }
@@ -146,23 +136,9 @@ class Packages::Package < ApplicationRecord
       pypi: 'Packages::Pypi::Package',
       terraform_module: 'Packages::TerraformModule::Package',
       nuget: 'Packages::Nuget::Package',
-      npm: 'Packages::Npm::Package'
+      npm: 'Packages::Npm::Package',
+      maven: 'Packages::Maven::Package'
     }.freeze
-  end
-
-  def self.only_maven_packages_with_path(path, use_cte: false)
-    if use_cte
-      # This is an optimization fence which assumes that looking up the Metadatum record by path (globally)
-      # and then filter down the packages (by project or by group and subgroups) will be cheaper than
-      # looking up all packages within a project or group and filter them by path.
-
-      inner_query = Packages::Maven::Metadatum.where(path: path).select(:id, :package_id)
-      cte = Gitlab::SQL::CTE.new(:maven_metadata_by_path, inner_query)
-      with(cte.to_arel)
-        .joins('INNER JOIN maven_metadata_by_path ON maven_metadata_by_path.package_id=packages_packages.id')
-    else
-      joins(:maven_metadatum).where(packages_maven_metadata: { path: path })
-    end
   end
 
   def self.by_name_and_file_name(name, file_name)
@@ -242,12 +218,6 @@ class Packages::Package < ApplicationRecord
   end
   strong_memoize_attr :package_settings
 
-  def sync_maven_metadata(user)
-    return unless maven? && version? && user
-
-    ::Packages::Maven::Metadata::SyncWorker.perform_async(user.id, project_id, name)
-  end
-
   def create_build_infos!(build)
     return unless build&.pipeline
 
@@ -276,22 +246,6 @@ class Packages::Package < ApplicationRecord
   def detailed_info?
     DETAILED_INFO_STATUSES.include?(status.to_sym)
   end
-
-  private
-
-  # This method will block while another database transaction attempts to insert the same data.
-  # After the lock is released by the other transaction, the uniqueness validation may fail
-  # with record not unique validation error.
-
-  # Without this block the uniqueness validation wouldn't be able to detect duplicated
-  # records as transactions can't see each other's changes.
-
-  # This is a temp advisory lock to prevent race conditions. We will switch to use database `upsert`
-  # once we have a database unique index: https://gitlab.com/gitlab-org/gitlab/-/issues/424238#note_2187274213
-  def prevent_concurrent_inserts
-    lock_key = [self.class.table_name, project_id, name, version].join('-')
-    lock_expression = "hashtext(#{connection.quote(lock_key)})"
-
-    connection.execute("SELECT pg_advisory_xact_lock(#{lock_expression})")
-  end
 end
+
+Packages::Package.prepend_mod

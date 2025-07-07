@@ -25,14 +25,12 @@ module EE
       expire_content_cache
     end
 
-    def fetch_upstream(
-      url, forced: false, check_tags_changed: false)
+    def fetch_upstream(url, forced: false)
       fetch_remote(
         url,
         refmap: ["+refs/heads/*:refs/remotes/#{MIRROR_REMOTE}/*"],
         ssh_auth: project&.import_data,
-        forced: forced,
-        check_tags_changed: check_tags_changed
+        forced: forced
       )
     end
 
@@ -140,6 +138,14 @@ module EE
     end
 
     private
+
+    override :sign_commits?
+    def sign_commits?
+      return super unless ::Feature.enabled?(:use_web_based_commit_signing_enabled, project)
+      return super unless ::Gitlab::Saas.feature_available?(:repositories_web_based_commit_signing)
+
+      project.web_based_commit_signing_enabled
+    end
 
     def diverged?(branch_name, remote_ref)
       branch_commit = commit("refs/heads/#{branch_name}")

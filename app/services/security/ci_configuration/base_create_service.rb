@@ -14,11 +14,13 @@ module Security
       end
 
       def execute
-        if project.repository.empty? && !(@params && @params[:initialize_with_sast])
+        if project.repository.empty? &&
+            !(@params && (@params[:initialize_with_sast] ||
+                         @params[:initialize_with_secret_detection]))
           docs_link = ActionController::Base.helpers.link_to(
             _('add at least one file to the repository'),
             Rails.application.routes.url_helpers.help_page_url(
-              'user/project/repository/index.md', anchor: 'add-files-to-a-repository'
+              'user/project/repository/_index.md', anchor: 'add-files-to-a-repository'
             ),
             target: '_blank',
             rel: 'noopener noreferrer'

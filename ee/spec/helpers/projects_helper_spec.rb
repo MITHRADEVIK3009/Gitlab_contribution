@@ -41,37 +41,6 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
     end
   end
 
-  describe '#can_admin_project_member?' do
-    let_it_be(:user) { create(:user) }
-    let_it_be(:group) { create(:group) }
-    let_it_be(:project) { create(:project, group: group) }
-
-    before do
-      allow(helper).to receive(:current_user) { user }
-      project.add_maintainer(user)
-    end
-
-    context 'when membership is not locked' do
-      before do
-        group.membership_lock = false
-      end
-
-      it 'returns true when membership is not locked' do
-        expect(helper.can_admin_project_member?(project)).to be(true)
-      end
-    end
-
-    context 'when membership is locked' do
-      before do
-        group.membership_lock = true
-      end
-
-      it 'returns false when membership is locked' do
-        expect(helper.can_admin_project_member?(project)).to be(false)
-      end
-    end
-  end
-
   describe '#show_compliance_frameworks_info?' do
     context 'when feature is licensed' do
       before do
@@ -108,7 +77,8 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
 
   describe '#compliance_center_path' do
     it 'returns the path to the project security compliance dashboard' do
-      expect(helper.compliance_center_path(project)).to eq(project_security_compliance_dashboard_path(project, vueroute: "frameworks"))
+      expect(helper.compliance_center_path(project))
+        .to eq(project_security_compliance_dashboard_path(project, vueroute: "frameworks"))
     end
   end
 
@@ -171,8 +141,7 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
     end
 
     before do
-      allow(helper).to receive(:current_user).and_return(user)
-      allow(helper).to receive(:can?).and_return(true)
+      allow(helper).to receive_messages(current_user: user, can?: true)
     end
 
     specify do
@@ -180,8 +149,9 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
     end
 
     it 'preloads the policy requirements' do
-      expect(::Preloaders::ProjectPolicyPreloader).to receive(:new).with(kind_of(ActiveRecord::Relation), user).and_call_original
-      expect(::Preloaders::ProjectRootAncestorPreloader).to receive(:new).at_least(:once).and_call_original
+      expect(::Preloaders::ProjectPolicyPreloader)
+        .to receive(:new).with(kind_of(ActiveRecord::Relation), user).and_call_original
+      expect(::Namespaces::Preloaders::ProjectRootAncestorPreloader).to receive(:new).at_least(:once).and_call_original
 
       helper.group_project_templates_count(parent_group.id)
     end
@@ -255,7 +225,9 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
         # Namespace parent loads and authorization checks
         threshold = 4
 
-        expect { helper.group_project_templates_count(nil) }.not_to exceed_query_limit(control).with_threshold(threshold)
+        expect do
+          helper.group_project_templates_count(nil)
+        end.not_to exceed_query_limit(control).with_threshold(threshold)
       end
     end
   end
@@ -272,8 +244,7 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
     end
 
     before do
-      allow(helper).to receive(:current_user).and_return(user)
-      allow(helper).to receive(:can?).and_return(true)
+      allow(helper).to receive_messages(current_user: user, can?: true)
     end
 
     specify do
@@ -337,29 +308,36 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
     let_it_be(:user) { create(:user) }
     let_it_be(:group) { create(:group) }
     let_it_be(:project) { create(:project, :repository, group: group) }
-    let_it_be(:jira_integration) { create(:jira_integration, project: project, vulnerabilities_enabled: true, project_key: 'GV', vulnerabilities_issuetype: '10000') }
+    let_it_be(:jira_integration) do
+      create(:jira_integration, project: project, vulnerabilities_enabled: true,
+        project_key: 'GV', vulnerabilities_issuetype: '10000')
+    end
+
     let_it_be(:dismissal_descriptions_json) do
       Gitlab::Json.parse(fixture_file('vulnerabilities/dismissal_descriptions.json', dir: 'ee')).to_json
     end
 
     subject { helper.project_security_dashboard_config(project) }
 
-    before do
+    before_all do
       group.add_owner(user)
-      stub_licensed_features(jira_vulnerabilities_integration: true)
-      allow(helper).to receive(:current_user).and_return(user)
-      allow(helper).to receive(:can?).and_return(true)
     end
 
-    context 'project with third party offers hidden' do
+    before do
+      stub_licensed_features(jira_vulnerabilities_integration: true)
+      allow(helper).to receive_messages(current_user: user, can?: true)
+    end
+
+    context 'for project with third party offers hidden' do
       before do
-        allow(::Gitlab::CurrentSettings.current_application_settings).to receive(:hide_third_party_offers?).and_return(true)
+        allow(::Gitlab::CurrentSettings.current_application_settings)
+          .to receive(:hide_third_party_offers?).and_return(true)
       end
 
       it { is_expected.to include(hide_third_party_offers: 'true') }
     end
 
-    context 'project without vulnerabilities' do
+    context 'for project without vulnerabilities' do
       let(:expected_value) do
         {
           has_vulnerabilities: 'false',
@@ -374,24 +352,28 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
           can_admin_vulnerability: 'true',
           new_vulnerability_path: end_with('/security/vulnerabilities/new'),
           dismissal_descriptions: dismissal_descriptions_json,
-          hide_third_party_offers: 'false'
+          hide_third_party_offers: 'false',
+          show_retention_alert: 'false'
         }
       end
 
       it { is_expected.to match(expected_value) }
     end
 
-    context 'project with vulnerabilities' do
+    context 'for project with vulnerabilities' do
       let_it_be(:vulnerability) { create(:vulnerability, project: project) }
       let(:scanner) { vulnerability.vulnerability_finding.scanner }
 
       let(:base_values) do
+        vulnerabilities_export = "/api/v4/security/projects/#{project.id}/vulnerability_exports"
+
         {
           has_vulnerabilities: 'true',
           has_jira_vulnerabilities_integration_enabled: 'true',
           project: { id: project.id, name: project.name },
           project_full_path: project.full_path,
-          vulnerabilities_export_endpoint: "/api/v4/security/projects/#{project.id}/vulnerability_exports",
+          vulnerabilities_export_endpoint: vulnerabilities_export,
+          vulnerabilities_pdf_export_endpoint: "#{vulnerabilities_export}?export_format=pdf",
           no_vulnerabilities_svg_path: start_with('/assets/illustrations/empty-state/empty-search-md-'),
           empty_state_svg_path: start_with('/assets/illustrations/empty-state/empty-secure-md'),
           operational_configuration_path: new_project_security_policy_path(project),
@@ -410,6 +392,7 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
           new_vulnerability_path: end_with('/security/vulnerabilities/new'),
           dismissal_descriptions: dismissal_descriptions_json,
           hide_third_party_offers: 'false',
+          show_retention_alert: 'false',
           vulnerability_quota: {
             critical: 'true',
             exceeded: 'false',
@@ -425,12 +408,18 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
       context 'with related_url_root set' do
         let(:relative_url) { '/gitlab' }
         let(:expected_path) { "#{relative_url}/api/v4/security/projects/#{project.id}/vulnerability_exports" }
+        let(:expected_value) do
+          base_values.merge(
+            vulnerabilities_export_endpoint: expected_path,
+            vulnerabilities_pdf_export_endpoint: "#{expected_path}?export_format=pdf"
+          )
+        end
 
         before do
           stub_config_setting(relative_url_root: relative_url)
         end
 
-        it { is_expected.to match(base_values.merge(vulnerabilities_export_endpoint: expected_path)) }
+        it { is_expected.to match(expected_value) }
       end
 
       context 'without pipeline' do
@@ -463,8 +452,8 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
         end
 
         before do
-          allow(project).to receive(:latest_ingested_security_pipeline).and_return(pipeline)
-          allow(project).to receive(:latest_ingested_sbom_pipeline).and_return(nil)
+          allow(project)
+            .to receive_messages(latest_ingested_security_pipeline: pipeline, latest_ingested_sbom_pipeline: nil)
           allow(pipeline).to receive_messages(
             has_security_report_ingestion_warnings?: true,
             has_security_report_ingestion_errors?: false
@@ -525,71 +514,6 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
     end
   end
 
-  describe '#remove_project_message' do
-    subject { helper.remove_project_message(project) }
-
-    before do
-      allow(project).to receive(:adjourned_deletion?).and_return(enabled)
-    end
-
-    context 'when project has delayed deletion enabled' do
-      let(:enabled) { true }
-
-      specify do
-        deletion_date = helper.permanent_deletion_date_formatted(project, Time.now.utc)
-
-        expect(subject).to eq "Deleting a project places it into a read-only state until #{deletion_date}, at which point the project will be permanently deleted. Are you ABSOLUTELY sure?"
-      end
-    end
-
-    context 'when project has delayed deletion disabled' do
-      let(:enabled) { false }
-
-      specify do
-        expect(subject).to eq "You are going to delete #{project.full_name}. Deleted projects CANNOT be restored! Are you ABSOLUTELY sure?"
-      end
-    end
-  end
-
-  describe '#delete_delayed_message' do
-    subject { helper.delete_delayed_message(project) }
-
-    before do
-      allow(project).to receive(:feature_available?).with(:adjourned_deletion_for_projects_and_groups).and_return(feature_available)
-    end
-
-    context 'when project has delayed deletion feature' do
-      let(:feature_available) { true }
-
-      specify do
-        deletion_adjourned_period = ::Gitlab::CurrentSettings.deletion_adjourned_period
-        deletion_date = helper.permanent_deletion_date_formatted(project, Time.now.utc)
-
-        expect(subject).to eq "This action will place this project, including all its resources, in a pending deletion state for #{deletion_adjourned_period} days, and delete it permanently on <strong>#{deletion_date}</strong>."
-      end
-    end
-
-    context 'when project does not have delayed deletion feature' do
-      let(:feature_available) { false }
-
-      specify do
-        expect(subject).to eq "This action will permanently delete this project, including all its resources."
-      end
-    end
-  end
-
-  describe '#scheduled_for_deletion?' do
-    context 'when project is NOT scheduled for deletion' do
-      it { expect(helper.scheduled_for_deletion?(project)).to be false }
-    end
-
-    context 'when project is scheduled for deletion' do
-      let_it_be(:archived_project) { create(:project, :archived, marked_for_deletion_at: 10.minutes.ago) }
-
-      it { expect(helper.scheduled_for_deletion?(archived_project)).to be true }
-    end
-  end
-
   describe '#project_permissions_settings' do
     using RSpec::Parameterized::TableSyntax
 
@@ -597,37 +521,40 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
       stub_application_setting(spp_repository_pipeline_access: false, lock_spp_repository_pipeline_access: false)
     end
 
-    let(:expected_settings) { { requirementsAccessLevel: 20, securityAndComplianceAccessLevel: 10, duoFeaturesEnabled: true } }
+    let(:expected_settings) do
+      { requirementsAccessLevel: 20, securityAndComplianceAccessLevel: 10 }
+    end
 
     subject { helper.project_permissions_settings(project) }
 
     it { is_expected.to include(expected_settings) }
 
-    context 'cveIdRequestEnabled' do
+    context 'for cveIdRequestEnabled' do
       where(:project_attrs, :expected) do
         [:public]   | true
         [:internal] | false
         [:private]  | false
       end
+
       with_them do
         let(:project) { create(:project, :with_cve_request, *project_attrs) }
-        subject { helper.project_permissions_settings(project) }
+        subject(:settings) { helper.project_permissions_settings(project) }
 
         it 'has the correct cveIdRequestEnabled value' do
-          expect(subject[:cveIdRequestEnabled]).to eq(expected)
+          expect(settings[:cveIdRequestEnabled]).to eq(expected)
         end
       end
     end
 
     describe 'sppRepositoryPipelineAccess' do
-      it { is_expected.to include(sppRepositoryPipelineAccess: false) }
+      it { is_expected.to include(sppRepositoryPipelineAccess: true) }
 
-      context 'when the setting is enabled' do
+      context 'when the setting is disabled' do
         before do
-          project.project_setting.update!(spp_repository_pipeline_access: true)
+          project.project_setting.update!(spp_repository_pipeline_access: false)
         end
 
-        it { is_expected.to include(sppRepositoryPipelineAccess: true) }
+        it { is_expected.to include(sppRepositoryPipelineAccess: false) }
       end
     end
   end
@@ -637,31 +564,16 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
 
     let(:user) { instance_double(User, can_admin_all_resources?: false) }
     let(:expected_data) do
-      { requirementsAvailable: false, licensedAiFeaturesAvailable: false, duoFeaturesLocked: false,
-        sppRepositoryPipelineAccessLocked: false, policySettingsAvailable: false }
+      { requirementsAvailable: false, sppRepositoryPipelineAccessLocked: false, policySettingsAvailable: false }
     end
 
-    subject { helper.project_permissions_panel_data(project) }
+    subject(:data) { helper.project_permissions_panel_data(project) }
 
     before do
-      allow(helper).to receive(:current_user).and_return(user)
-      allow(helper).to receive(:can?).and_return(false)
+      allow(helper).to receive_messages(current_user: user, can?: false)
     end
 
     it { is_expected.to include(expected_data) }
-
-    context "if AmazonQ is connected" do
-      where(connected: [true, false])
-      with_them do
-        before do
-          allow(::Ai::AmazonQ).to receive(:connected?).and_return(connected)
-        end
-
-        it 'sets amazonQAvailable to the correct value' do
-          expect(subject[:amazonQAvailable]).to eq(connected)
-        end
-      end
-    end
 
     context "if in Gitlab.com" do
       where(is_gitlab_com: [true, false])
@@ -671,7 +583,7 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
         end
 
         it 'sets requestCveAvailable to the correct value' do
-          expect(subject[:requestCveAvailable]).to eq(is_gitlab_com)
+          expect(data[:requestCveAvailable]).to eq(is_gitlab_com)
         end
       end
     end
@@ -688,8 +600,8 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
         with_them do
           before do
             stub_licensed_features(security_orchestration_policies: licensed_feature)
-            allow(::Security::OrchestrationPolicyConfiguration).to receive(:policy_management_project?)
-                                                                     .with(project).and_return(policy_project_exists)
+            allow(::Security::OrchestrationPolicyConfiguration)
+              .to receive(:policy_management_project?).with(project).and_return(policy_project_exists)
           end
 
           it { is_expected.to include(policySettingsAvailable: result) }
@@ -705,32 +617,103 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
       end
     end
 
-    describe 'Secret Manager settings' do
-      it { is_expected.to include(canManageSecretManager: true) }
+    describe 'Secrets Manager settings' do
+      it { is_expected.to include(canManageSecretManager: false) }
 
-      context 'returns false for canManageSecretManager when FF secrets_manager is disabled' do
+      context 'when feature is licensed' do
         before do
-          stub_feature_flags(secrets_manager: false)
+          stub_licensed_features(native_secrets_management: true)
+        end
+
+        it { is_expected.to include(isSecretsManagerAvailable: true) }
+      end
+
+      context 'when feature is not licenced' do
+        before do
+          stub_licensed_features(native_secrets_management: false)
+        end
+
+        it { is_expected.to include(isSecretsManagerAvailable: false) }
+      end
+
+      context 'when ci_tanukey_ui feature flag is disabled' do
+        before do
+          stub_feature_flags(ci_tanukey_ui: false)
         end
 
         it { is_expected.to include(canManageSecretManager: false) }
+      end
+
+      context 'when ci_tanukey_ui feature flag is enabled' do
+        before do
+          stub_feature_flags(ci_tanukey_ui: true)
+        end
+
+        context 'when the user has admin_project_secrets_manager permission' do
+          before do
+            allow(helper).to receive(:can?).with(user, :admin_project_secrets_manager, project).and_return(true)
+          end
+
+          it { is_expected.to include(canManageSecretManager: true) }
+        end
+
+        context 'when the user does not have admin_project_secrets_manager permission' do
+          before do
+            allow(helper).to receive(:can?).with(user, :admin_project_secrets_manager, project).and_return(false)
+          end
+
+          it { is_expected.to include(canManageSecretManager: false) }
+        end
+      end
+    end
+  end
+
+  describe '#gitlab_duo_settings_data' do
+    let(:user) { instance_double(User, can_admin_all_resources?: false) }
+    let(:expected_data) do
+      { duoFeaturesEnabled: true, licensedAiFeaturesAvailable: false, duoFeaturesLocked: false }
+    end
+
+    subject(:data) { helper.gitlab_duo_settings_data(project) }
+
+    before do
+      allow(helper).to receive_messages(current_user: user, can?: false)
+    end
+
+    it { is_expected.to include(expected_data) }
+
+    context "if AmazonQ is connected" do
+      let_it_be(:integration) { create(:amazon_q_integration, instance: false, project: project) }
+
+      where(
+        connected: [true, false],
+        auto_review_enabled: [true, false]
+      )
+      with_them do
+        before do
+          allow(::Ai::AmazonQ).to receive(:connected?).and_return(connected)
+          integration.update!(auto_review_enabled: auto_review_enabled)
+        end
+
+        it 'sets amazonQAvailable to the correct value' do
+          expect(data[:amazonQAvailable]).to eq(connected)
+          expect(data[:amazonQAutoReviewEnabled]).to eq(auto_review_enabled)
+        end
       end
     end
   end
 
   describe '#approvals_app_data' do
-    subject { helper.approvals_app_data(project) }
+    subject(:data) { helper.approvals_app_data(project) }
 
     let(:user) { instance_double(User, can_admin_all_resources?: false) }
 
     before do
-      allow(helper).to receive(:current_user).and_return(user)
-      allow(helper).to receive(:can?).and_return(true)
-      allow(helper).to receive(:saml_provider_enabled_for_project?).and_return(true)
+      allow(helper).to receive_messages(current_user: user, can?: true, saml_provider_enabled_for_project?: true)
     end
 
     it 'returns the correct data' do
-      expect(subject).to include(
+      expect(data).to include(
         project_id: project.id,
         can_edit: 'true',
         can_modify_author_settings: 'true',
@@ -741,9 +724,11 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
         project_path: expose_path(api_v4_projects_path(id: project.id)),
         rules_path: expose_path(api_v4_projects_approval_rules_path(id: project.id)),
         allow_multi_rule: project.multiple_approval_rules_available?.to_s,
-        eligible_approvers_docs_path: help_page_path('user/project/merge_requests/approvals/rules.md', anchor: 'eligible-approvers'),
+        eligible_approvers_docs_path:
+          help_page_path('user/project/merge_requests/approvals/rules.md', anchor: 'eligible-approvers'),
         security_configuration_path: project_security_configuration_path(project),
-        coverage_check_help_page_path: help_page_path('ci/testing/code_coverage/_index.md', anchor: 'add-a-coverage-check-approval-rule'),
+        coverage_check_help_page_path:
+          help_page_path('ci/testing/code_coverage/_index.md', anchor: 'add-a-coverage-check-approval-rule'),
         group_name: project.root_ancestor.name,
         full_path: project.full_path,
         new_policy_path: expose_path(new_project_security_policy_path(project))
@@ -752,10 +737,10 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
   end
 
   describe '#status_checks_app_data' do
-    subject { helper.status_checks_app_data(project) }
+    subject(:data) { helper.status_checks_app_data(project) }
 
     it 'returns the correct data' do
-      expect(subject[:data]).to eq({
+      expect(data[:data]).to eq({
         project_id: project.id,
         status_checks_path: expose_path(api_v4_projects_external_status_checks_path(id: project.id))
       })
@@ -768,7 +753,7 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
 
     let(:can_edit) { false }
 
-    subject { helper.project_compliance_framework_app_data(project, can_edit) }
+    subject(:data) { helper.project_compliance_framework_app_data(project, can_edit) }
 
     before do
       allow(helper).to receive(:image_path).and_return('#empty_state_svg_path')
@@ -778,7 +763,7 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
       let(:can_edit) { false }
 
       it 'returns the correct data' do
-        expect(subject).to eq({
+        expect(data).to eq({
           group_name: group.name,
           group_path: group_path(group),
           empty_state_svg_path: '#empty_state_svg_path'
@@ -790,92 +775,12 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
       let(:can_edit) { true }
 
       it 'includes the framework edit path' do
-        expect(subject).to eq({
+        expect(data).to eq({
           group_name: group.name,
           group_path: group_path(group),
           empty_state_svg_path: '#empty_state_svg_path',
           add_framework_path: "#{edit_group_path(group)}#js-compliance-frameworks-settings"
         })
-      end
-    end
-  end
-
-  describe "#show_archived_project_banner?" do
-    shared_examples 'does not show the banner' do |pass_project: true|
-      it do
-        expect(project.archived?).to be(false)
-        expect(helper.show_archived_project_banner?(pass_project ? project : nil)).to be(false)
-      end
-    end
-
-    context 'with no project' do
-      it_behaves_like 'does not show the banner', pass_project: false
-    end
-
-    context 'with unsaved project' do
-      let_it_be(:project) { build(:project) }
-
-      it_behaves_like 'does not show the banner'
-    end
-
-    context 'with the setting enabled' do
-      context 'with an active project' do
-        it_behaves_like 'does not show the banner'
-      end
-
-      context 'with an inactive project' do
-        before do
-          project.archived = true
-          project.save!
-        end
-
-        it 'shows the banner' do
-          expect(project.present?).to be(true)
-          expect(project.saved?).to be(true)
-          expect(project.archived?).to be(true)
-          expect(project.marked_for_deletion?).to be(false)
-          expect(helper.show_archived_project_banner?(project)).to be(true)
-          expect(helper.show_inactive_project_deletion_banner?(project)).to be(false)
-        end
-      end
-    end
-  end
-
-  describe "#show_pending_deletion_project_banner?" do
-    shared_examples 'does not show the banner' do |pass_project: true|
-      it do
-        expect(project.marked_for_deletion_at.present?).to be(false)
-        expect(helper.show_pending_deletion_project_banner?(pass_project ? project : nil)).to be(false)
-      end
-    end
-
-    context 'with no project' do
-      it_behaves_like 'does not show the banner', pass_project: false
-    end
-
-    context 'with unsaved project' do
-      let_it_be(:project) { build(:project) }
-
-      it_behaves_like 'does not show the banner'
-    end
-
-    context 'with the setting enabled' do
-      context 'with an active project' do
-        it_behaves_like 'does not show the banner'
-      end
-
-      context 'with an project marked for deletion' do
-        before do
-          stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
-          project.update!(marked_for_deletion_at: Date.current)
-        end
-
-        it 'shows the banner' do
-          expect(project.present?).to be(true)
-          expect(project.saved?).to be(true)
-          expect(project.marked_for_deletion?).to be(true)
-          expect(helper.show_pending_deletion_project_banner?(project)).to be(true)
-        end
       end
     end
   end
@@ -943,7 +848,7 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
     let(:geo_url) { 'http://localhost/geonode_url' }
     let(:geo_node) { instance_double(GeoNode, url: geo_url) }
 
-    subject { helper.http_clone_url_to_repo(project) }
+    subject(:url) { helper.http_clone_url_to_repo(project) }
 
     before do
       stub_proxied_site(geo_node)
@@ -951,14 +856,14 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
       allow(helper).to receive(:geo_proxied_http_url_to_repo).with(geo_node, project).and_return(geo_url)
     end
 
-    it { expect(subject).to eq geo_url }
+    it { expect(url).to eq geo_url }
   end
 
   describe '#ssh_clone_url_to_repo' do
     let(:geo_url) { 'git@localhost/geonode_url' }
     let(:geo_node) { instance_double(GeoNode, url: geo_url) }
 
-    subject { helper.ssh_clone_url_to_repo(project) }
+    subject(:url) { helper.ssh_clone_url_to_repo(project) }
 
     before do
       stub_proxied_site(geo_node)
@@ -966,7 +871,7 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
       allow(helper).to receive(:geo_proxied_ssh_url_to_repo).with(geo_node, project).and_return(geo_url)
     end
 
-    it { expect(subject).to eq geo_url }
+    it { expect(url).to eq geo_url }
   end
 
   describe '#project_transfer_app_data' do
@@ -993,49 +898,19 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
       before do
         allow(project).to receive(:product_analytics_enabled?).and_return(feature_enabled)
         allow(helper).to receive(:current_user).and_return(user)
-        allow(helper).to receive(:can?).with(user, :modify_product_analytics_settings, project).and_return(user_permission)
+        allow(helper).to receive(:can?).with(user, :modify_product_analytics_settings,
+          project).and_return(user_permission)
       end
 
       it { is_expected.to eq(outcome) }
     end
   end
 
-  describe '#home_panel_data_attributes' do
-    let_it_be(:user) { create(:user) }
-
-    before do
-      allow(helper).to receive(:current_user).and_return(user)
-      allow(helper).to receive(:groups_projects_more_actions_dropdown_data).and_return(nil)
-      allow(helper).to receive(:fork_button_data_attributes).and_return(nil)
-      allow(helper).to receive(:notification_data_attributes).and_return(nil)
-      allow(helper).to receive(:star_count_data_attributes).and_return({})
-    end
-
-    context "when project is not marked for deletion" do
-      before do
-        allow(project).to receive(:marked_for_deletion?).and_return(false)
-      end
-
-      subject { helper.home_panel_data_attributes }
-
-      it { is_expected.to include({ is_project_marked_for_deletion: "false" }) }
-    end
-
-    context "when project is marked for deletion" do
-      before do
-        allow(project).to receive(:marked_for_deletion?).and_return(true)
-      end
-
-      subject { helper.home_panel_data_attributes }
-
-      it { is_expected.to include({ is_project_marked_for_deletion: "true" }) }
-    end
-  end
-
   describe '#compliance_framework_data_attributes' do
     let_it_be(:user) { create(:user) }
 
-    where(:custom_compliance_frameworks, :compliance_framework, :has_framework, :color, :name, :description, :expected) do
+    where(:custom_compliance_frameworks, :compliance_framework, :has_framework, :color, :name, :description,
+      :expected) do
       true  | true  | true    | "#FF0000" | "Framework 1"   | "New framework" | ref(:data_attributes)
       false | true  | true    | "#00FF00" | "Framework 2"   | "Another framework" | {}
       true  | false | false   | nil | nil | nil | {}
@@ -1078,97 +953,12 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
     end
   end
 
-  describe '#delete_immediately_message' do
-    subject { helper.delete_immediately_message(project) }
-
-    before do
-      allow(project).to receive(:adjourned_deletion?).and_return(allowed)
-    end
-
-    describe 'when adjourned deletion is not available' do
-      let(:allowed) { false }
-
-      it 'returns correct message' do
-        expect(subject).to eq "This action will permanently delete this project, including all its resources."
-      end
-    end
-
-    describe 'when adjourned deletion is available' do
-      let(:allowed) { true }
-
-      it 'returns correct message' do
-        deletion_date = helper.permanent_deletion_date_formatted(project, Time.now.utc)
-
-        expect(subject).to eq "This project is scheduled for deletion on <strong>#{deletion_date}</strong>. This action will permanently delete this project, including all its resources, <strong>immediately</strong>. This action cannot be undone."
-      end
-    end
-  end
-
-  describe '#project_delete_delayed_button_data', time_travel_to: '2025-02-02' do
-    let(:base_button_data) do
-      {
-        restore_help_path: help_page_path('user/project/working_with_projects.md', anchor: 'restore-a-project'),
-        delayed_deletion_date: '2025-02-09',
-        form_path: project_path(project),
-        confirm_phrase: project.path_with_namespace,
-        name_with_namespace: project.name_with_namespace,
-        is_fork: 'false',
-        is_security_policy_project: "false",
-        issues_count: '0',
-        merge_requests_count: '0',
-        forks_count: '0',
-        stars_count: '0'
-      }
-    end
-
-    before do
-      stub_application_setting(deletion_adjourned_period: 7)
-    end
-
-    describe 'with default button text' do
-      subject { helper.project_delete_delayed_button_data(project) }
-
-      it 'returns expected hash' do
-        expect(subject).to match(base_button_data.merge(button_text: 'Delete project'))
-      end
-    end
-
-    describe 'with custom button text' do
-      subject { helper.project_delete_delayed_button_data(project, 'Delete project immediately') }
-
-      it 'returns expected hash' do
-        expect(subject).to match(base_button_data.merge(button_text: 'Delete project immediately'))
-      end
-    end
-
-    describe 'when it is a security policy project' do
-      subject { helper.project_delete_delayed_button_data(project, is_security_policy_project: true) }
-
-      it 'returns expected hash' do
-        expect(subject).to match({
-          button_text: 'Delete project',
-          restore_help_path: help_page_path('user/project/working_with_projects.md', anchor: 'restore-a-project'),
-          delayed_deletion_date: '2025-02-09',
-          form_path: project_path(project),
-          confirm_phrase: project.path_with_namespace,
-          name_with_namespace: project.name_with_namespace,
-          is_fork: 'false',
-          is_security_policy_project: "true",
-          issues_count: '0',
-          merge_requests_count: '0',
-          forks_count: '0',
-          stars_count: '0'
-        })
-      end
-    end
-  end
-
   describe '#pages_deployments_usage_quota_data' do
     let_it_be(:group) { create(:group) }
-    let_it_be_with_reload(:project) { create(:project, namespace: group) }
-    let_it_be(:project2) { create(:project, namespace: group) }
+    let(:project) { create(:project, namespace: group) }
+    let(:project2) { create(:project, namespace: group) }
 
-    before_all do
+    before do
       project.actual_limits.update!(active_versioned_pages_deployments_limit_by_namespace: 100)
       project2.project_setting.update!(pages_unique_domain_enabled: false)
       create(:pages_deployment, project: project, path_prefix: '/foo')

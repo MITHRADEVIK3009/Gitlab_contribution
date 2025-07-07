@@ -18,6 +18,10 @@ module EE
             argument :assignee_id, ::Types::GlobalIDType[::User],
               required: false,
               description: 'Global ID of an existing user.'
+            argument :status_id, ::Types::GlobalIDType[::WorkItems::Statuses::Status],
+              required: false,
+              description: 'Global ID of an existing status.',
+              experiment: { milestone: '18.0' }
           end
 
           private
@@ -30,12 +34,23 @@ module EE
             params[:iteration_id] &&= ::GitlabSchema.parse_gid(params[:iteration_id], expected_type: ::Iteration).model_id
             params[:assignee_id] &&= ::GitlabSchema.parse_gid(params[:assignee_id], expected_type: ::User).model_id
 
+            if args[:status_id]
+              gid = ::GitlabSchema.parse_gid(args[:status_id], expected_type: ::WorkItems::Statuses::Status)
+              model_class = gid.model_class
+
+              if model_class <= ::WorkItems::Statuses::SystemDefined::Status
+                params[:system_defined_status_identifier] = gid.model_id
+              else
+                params[:custom_status_id] = gid.model_id
+              end
+            end
+
             params
           end
 
           override :mutually_exclusive_args
           def mutually_exclusive_args
-            super + [:milestone_id, :iteration_id, :assignee_id]
+            super + [:milestone_id, :iteration_id, :assignee_id, :status_id]
           end
         end
       end

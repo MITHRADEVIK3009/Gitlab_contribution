@@ -1,8 +1,8 @@
 ---
 stage: AI-powered
-group: AI Model Validation
-description: AI-powered features and functionality.
+group: AI Framework
 info: This page is maintained by Developer Relations, author @dnsmichi, see https://handbook.gitlab.com/handbook/marketing/developer-relations/developer-advocacy/content/#maintained-documentation
+description: AI-native features and functionality.
 title: GitLab Duo use cases
 ---
 
@@ -13,15 +13,18 @@ Learn how to:
 - Use GitLab Duo Root Cause Analysis to troubleshoot failed jobs.
 - Solve security vulnerabilities.
 
-NOTE:
+{{< alert type="note" >}}
+
 If you have GitLab Self-Managed: GitLab Duo requires GitLab 17.2 and later for the best user experience and results. Earlier versions may continue to work, however the experience may be degraded.
+
+{{< /alert >}}
 
 ## Use GitLab Duo to solve development challenges
 
 ### Start with a C# application
 
 In these examples, open your C# IDE, ensure that [GitLab Duo is enabled](turn_on_off.md),
-and explore how to use GitLab Duo AI-powered features for more efficiency.
+and explore how to use GitLab Duo AI-native features for more efficiency.
 
 #### CLI tool for querying the GitLab REST API
 
@@ -52,7 +55,7 @@ you need to configure CI/CD.
 - Chat can help with best practices for a `.gitignore` file for C#:
 
   ```markdown
-  Please show a .gitignore and .gitlab-ci.yml configuration for a C# project.
+  Show a .gitignore and .gitlab-ci.yml configuration for a C# project.
   ```
 
 - If your CI/CD job fails, use Root Cause Analysis to [troubleshoot failed CI/CD jobs](../gitlab_duo_chat/examples.md#troubleshoot-failed-cicd-jobs-with-root-cause-analysis).
@@ -60,7 +63,7 @@ you need to configure CI/CD.
   GitLab Duo Chat, and ask for help:
 
   ```markdown
-  Please explain the CI/CD error: The current .NET SDK does not support targeting
+  Explain the CI/CD error: The current .NET SDK does not support targeting
   .NET 8.0
   ```
 
@@ -87,7 +90,7 @@ solutions level to avoid import problems.
   ```markdown
   In C# and VS Code, how can I add a reference to a project from a test project?
 
-  Please provide the XML configuration which I can add to a C# .csproj file to add a
+  Provide the XML configuration which I can add to a C# .csproj file to add a
   reference to another project in the existing solution?
   ```
 
@@ -452,8 +455,11 @@ fun main() {
 
 ### Get Started with PowerShell
 
-NOTE:
+{{< alert type="note" >}}
+
 PowerShell support is [experimental](../project/repository/code_suggestions/supported_extensions.md#add-support-for-more-languages).
+
+{{< /alert >}}
 
 1. Use GitLab Duo Chat to ask how to get started with a PowerShell script that prints the file size of the current directory.
 
@@ -549,7 +555,7 @@ introduces a security vulnerability with a [buffer overflow](https://en.wikipedi
     printf("Contents of region: %s\n", region);
 ```
 
-[SAST security scanners](../application_security/sast/analyzers.md) can detect and report the problem. Use [Vulnerability Explanation](../application_security/vulnerabilities/index.md#explaining-a-vulnerability) to understand the problem.
+[SAST security scanners](../application_security/sast/analyzers.md) can detect and report the problem. Use [Vulnerability Explanation](../application_security/vulnerabilities/_index.md#explaining-a-vulnerability) to understand the problem.
 Vulnerability Resolution helps to generate an MR.
 If the suggested changes do not fit requirements, or might lead to problems, you can use Code Suggestions and Chat to refine. For example:
 
@@ -656,7 +662,6 @@ The `solution/` directory provides two possible solutions.
 GitLab Duo usage focuses on contributing to the GitLab codebase, and how customers can contribute more efficiently.
 
 The GitLab codebase is large, and requires to understand sometimes complex algorithms or application specific implementations.
-Review the [architecture components](../../development/architecture.md) to learn more.
 
 ### Contribute to frontend: Profile Settings
 
@@ -686,7 +691,7 @@ The refactoring examples involve the following:
 GitLab Duo Chat helped with error debugging, prefixing the error message:
 
 ```markdown
-please explain this error: undefined method `icon` for
+Explain this error: undefined method `icon` for
 ```
 
 ## Code generation prompts
@@ -1515,7 +1520,6 @@ The AI-generated source code examples are available in the [`typescript` directo
 ## Resources
 
 Many of the use cases are available as hands-on recordings in the [GitLab Duo Coffee Chat YouTube playlist](https://www.youtube.com/playlist?list=PL05JrBw4t0Kp5uj_JgQiSvHw1jQu0mSVZ).
-The [GitLab Duo Coffee Chat](https://handbook.gitlab.com/handbook/marketing/developer-relations/developer-advocacy/projects/#gitlab-duo-coffee-chat) is a learning series maintained by the [Developer Relations team](https://handbook.gitlab.com/handbook/marketing/developer-relations/).
 
 ### Blog resources
 

@@ -15,10 +15,9 @@ Merge requests containing changes to Markdown (`.md`) files run these CI/CD jobs
 - `docs-lint markdown`: Runs several types of tests, including:
   - [Vale](vale.md): Checks documentation content.
   - [markdownlint](markdownlint.md): Checks Markdown structure.
-  - [`lint-docs.sh`](#tests-in-lint-docsh) script: Miscellaneous tests, including
-    [`mermaidlint`](#mermaid-chart-linting) to check for invalid Mermaid charts.
+  - [`lint-docs.sh`](#tests-in-lint-docsh) script: Miscellaneous tests
 - `docs-lint links`: Checks the validity of [relative links](links.md#run-the-relative-link-test-locally) in the documentation suite.
-- `ui-docs-links lint`: Checks links to documentation [from `.haml` files](links.md#run-haml-lint-tests).
+- `docs-lint mermaid`: Runs [`mermaidlint`](#mermaid-chart-linting) to check for invalid Mermaid charts.
 - `rubocop-docs`: Checks links to documentation [from `.rb` files](links.md#run-rubocop-tests).
 - `eslint-docs`: Checks links to documentation [from `.js` and `.vue` files](links.md#run-eslint-tests).
 - `docs-lint redirects`: Checks for deleted or renamed documentation files without [redirects](../redirects.md).
@@ -42,24 +41,30 @@ The tests in
 look for page content problems that Vale and markdownlint cannot test for.
 The `docs-lint markdown` job fails if any of these `lint-doc.sh` tests fail:
 
-- Curl (`curl`) commands must use long-form options (`--header`) instead of short options, like `-h`.
-- Documentation pages must contain front matter indicating ownership of the page.
-- Non-standard Unicode space characters (NBSP, NNBSP, ZWSP) must not be used in documentation,
-  because they can cause irregularities in search indexing and grepping.
+- Curl (`curl`) commands [must use long-form options (`--header`)](../restful_api_styleguide.md#curl-commands)
+  instead of short options, like `-h`.
+- Documentation pages [must contain front matter](../metadata.md#stage-and-group-metadata)
+  indicating ownership of the page.
 - `CHANGELOG.md` must not contain duplicate versions.
-- No files in the `doc/` directory may be executable.
-- Use `index.md` instead of `README.md`.
-- Directories and filenames must use underscores instead of dashes.
-- Directories and filenames must be in lower case.
+- Files in the `doc/` directory must not be executable.
+- [Filenames and directories must](../site_architecture/folder_structure.md#work-with-directories-and-files):
+  - Use `_index.md` instead of `README.md`
+  - Use underscores instead of dashes.
+  - Be lowercase.
+- Image filenames must [specify the version they were added in](../styleguide/_index.md#image-requirements).
 - Mermaid charts must render without errors.
 
 ### Mermaid chart linting
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/144328) in GitLab 16.10.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/144328) in GitLab 16.10.
+
+{{< /history >}}
 
 [Mermaid](https://mermaid.js.org/) builds charts and diagrams from code.
 
-The script (`scripts/lint/check_mermaid.mjs`) runs during `lint-doc.sh` checks on
+The script (`scripts/lint/check_mermaid.mjs`) runs in the `docs-lint mermaid` job for
 all merge requests that contain changes to Markdown files. The script returns an
 error if any Markdown files return a Mermaid syntax error.
 
@@ -81,6 +86,29 @@ pipelines:
 
 These jobs check links, including anchor links, and report any problems. Any link that requires a network
 connection is skipped.
+
+## Tests for translated documentation
+
+To ensure quality across all our translated content, we've implemented testing for our documentation in
+multiple languages. These tests mirror those used for the English version, but run on internationalized
+content in the `/doc-locale/` or `/docs-locale/` directories.
+
+| Project | English Dir | Translation Dir | Linting Jobs |
+| ----- | ----- | ----- | ----- |
+| GitLab | [`/doc`](https://gitlab.com/gitlab-org/gitlab/-/tree/master/doc) | [`/doc-locale`](https://gitlab.com/gitlab-org/gitlab/-/tree/master/doc-locale) | `docs-i18n-lint markdown` |
+| GitLab Runner | [`/docs`](https://gitlab.com/gitlab-org/gitlab-runner/-/tree/main/docs) | [`/docs-locale`](https://gitlab.com/gitlab-org/gitlab-runner/-/tree/main/docs-locale?ref_type=heads) | `docs:lint i18n markdown` |
+| Linux package | [`/doc`](https://gitlab.com/gitlab-org/omnibus-gitlab/-/tree/master/doc) | [`/doc-locale`](https://gitlab.com/gitlab-org/omnibus-gitlab/-/tree/master/doc-locale) | `docs-lint-i18n markdown` <br/> `docs-lint-i18n content` |
+| Charts | [`/doc`](https://gitlab.com/gitlab-org/charts/gitlab/-/tree/master/doc) | [`/doc-locale`](https://gitlab.com/gitlab-org/charts/gitlab/-/tree/master/doc-locale) | `check_docs_i18n_content` <br/> `check_docs_i18n_markdown` |
+| Operator | [`/doc`](https://gitlab.com/gitlab-org/cloud-native/gitlab-operator/-/tree/master/doc) | [`/doc-locale`](https://gitlab.com/gitlab-org/cloud-native/gitlab-operator/-/tree/master/doc-locale) | `docs-i18n-lint content` <br/> `docs-i18n-lint markdown` |
+
+### Path verification of orphaned translation Files
+
+The `docs-i18n-lint paths` job fails if translated files in `/doc-locale` have no corresponding English source files. The job runs when:
+
+- Files in `/doc-locale` are modified
+- The path verification script changes
+
+When orphaned translation files are detected, localization team members handle the necessary deletions. English fallback content provides coverage until new translations are available.
 
 ## Install documentation linters
 
@@ -220,17 +248,17 @@ synchronized to the other projects. In each of the [supported projects](#support
 ## Update linting images
 
 Lint tests run in CI/CD pipelines using images from the
-`gitlab-docs` [container registry](https://gitlab.com/gitlab-org/gitlab-docs/container_registry).
+`docs-gitlab-com` [container registry](https://gitlab.com/gitlab-org/technical-writing/docs-gitlab-com/container_registry).
 
-If a new version of a dependency is released (like a new version of Ruby), we
+If a new version of a dependency is released (like a new version of Vale), we
 should update the images to use the newer version. Then, we can update the configuration
 files in each of our documentation projects to point to the new image.
 
 To update the linting images:
 
-1. In `gitlab-docs`, open a merge request to update `.gitlab-ci.yml` to use the new tooling
-   version. ([Example MR](https://gitlab.com/gitlab-org/gitlab-docs/-/merge_requests/2571))
-1. When merged, start a `Build docker images manually` [scheduled pipeline](https://gitlab.com/gitlab-org/gitlab-docs/-/pipeline_schedules).
+1. In `docs-gitlab-com`, open a merge request to update `.gitlab-ci.yml` to use the new tooling
+   version. ([Example MR](https://gitlab.com/gitlab-org/technical-writing/docs-gitlab-com/-/merge_requests/341))
+1. When merged, start a `Build docker images pipeline (Manual)` [scheduled pipeline](https://gitlab.com/gitlab-org/technical-writing/docs-gitlab-com/-/pipeline_schedules).
 1. Go the pipeline you started, and wait for the relevant `test:image` job to complete,
    for example `test:image:docs-lint-markdown`. If the job:
    - Passes, start the relevant `image:` job, for example, `image:docs-lint-markdown`.
@@ -240,15 +268,25 @@ To update the linting images:
    ([Example job output](https://gitlab.com/gitlab-org/gitlab-docs/-/jobs/2335033884#L334))
 1. Verify that the new image was added to the container registry.
 1. Open merge requests to update each of these configuration files to point to the new image.
-   In each merge request, include a small doc update to trigger the job that uses the image.
-   - <https://gitlab.com/gitlab-org/gitlab/-/blob/master/.gitlab/ci/docs.gitlab-ci.yml> ([Example MR](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/85177))
-   - <https://gitlab.com/gitlab-org/gitlab-runner/-/blob/main/.gitlab/ci/docs.gitlab-ci.yml> ([Example MR](https://gitlab.com/gitlab-org/gitlab-runner/-/merge_requests/3408))
-   - <https://gitlab.com/gitlab-org/omnibus-gitlab/-/blob/master/gitlab-ci-config/gitlab-com.yml> ([Example MR](https://gitlab.com/gitlab-org/omnibus-gitlab/-/merge_requests/6037))
-   - <https://gitlab.com/gitlab-org/charts/gitlab/-/blob/master/.gitlab-ci.yml> ([Example MR](https://gitlab.com/gitlab-org/charts/gitlab/-/merge_requests/2511))
-   - <https://gitlab.com/gitlab-org/cloud-native/gitlab-operator/-/blob/master/.gitlab-ci.yml> ([Example MR](https://gitlab.com/gitlab-org/cloud-native/gitlab-operator/-/merge_requests/462))
-   - <https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/.gitlab/ci/test.gitlab-ci.yml> ([Example MR](https://gitlab.com/gitlab-org/gitlab-development-kit/-/merge_requests/2417))
-1. In each merge request, check the relevant job output to confirm the updated image was
-   used for the test. ([Example job output](https://gitlab.com/gitlab-org/charts/gitlab/-/jobs/2335470260#L24))
+   For jobs that use `markdownlint`, `vale`, or `lychee`:
+   - `gitlab`:
+     - [`.gitlab/ci/docs.gitlab-ci.yml`](https://gitlab.com/gitlab-org/gitlab/-/blob/master/.gitlab/ci/docs.gitlab-ci.yml),
+       update the `image` in the `.docs-markdown-lint-image:` section.
+     - [`scripts/lint-doc.sh`](https://gitlab.com/gitlab-org/gitlab/-/blob/master/scripts/lint-doc.sh),
+       update the `registry_url` value in the `run_locally_or_in_container()` section.
+   - `gitlab-runner`: [`.gitlab/ci/_common.gitlab-ci.yml`](https://gitlab.com/gitlab-org/gitlab-runner/-/blob/main/.gitlab/ci/_common.gitlab-ci.yml),
+     update the value of the `DOCS_LINT_IMAGE` variable.
+   - `omnibus-gitlab`: [`gitlab-ci-config/variables.yml`](https://gitlab.com/gitlab-org/omnibus-gitlab/-/blob/master/gitlab-ci-config/variables.yml),
+     update the value of the `DOCS_LINT_IMAGE` variable.
+   - `charts/gitlab`: [`.gitlab-ci.yml`](https://gitlab.com/gitlab-org/charts/gitlab/-/blob/master/.gitlab-ci.yml),
+     update the value of the `DOCS_LINT_IMAGE` variable.
+   - `cloud-native/gitlab-operator`: [`.gitlab-ci.yml`](https://gitlab.com/gitlab-org/cloud-native/gitlab-operator/-/blob/master/.gitlab-ci.yml)
+     update the value of the `DOCS_LINT_IMAGE` variable.
+   - `gitlab-development-kit`: [`.gitlab-ci.yml`](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/.gitlab-ci.yml)
+     update the value of the `DOCS_LINT_IMAGE` variable.
+1. In each merge request:
+   1. Include a small doc update to trigger the job that uses the image.
+   1. Check the relevant job output to confirm the updated image was used for the test.
 1. Assign the merge requests to any technical writer to review and merge.
 
 ## Configure pre-push hooks
@@ -284,7 +322,7 @@ To match the versions of `markdownlint-cli2` and `vale` used in the GitLab proje
 
 - For projects managed with `asdf`, the `.tool-versions` file in the project. For example, the
   [`.tool-versions` file in the `gitlab` project](https://gitlab.com/gitlab-org/gitlab/-/blob/master/.tool-versions).
-- The [versions used (see `variables:` section)](https://gitlab.com/gitlab-org/gitlab-docs/-/blob/main/.gitlab-ci.yml)
+- The [versions used (see `variables:` section)](https://gitlab.com/gitlab-org/technical-writing/docs-gitlab-com/-/blob/main/.gitlab-ci.yml)
   when building the `image:docs-lint-markdown` Docker image containing these tools for CI/CD.
 
 Versions set in these two locations should be the same.
@@ -321,3 +359,4 @@ We also run some documentation tests in these projects:
 - GitLab Extension for Visual Studio: <https://gitlab.com/gitlab-org/editor-extensions/gitlab-visual-studio-extension/-/blob/main/.gitlab-ci.yml>
 - AI gateway: <https://gitlab.com/gitlab-org/modelops/applied-ml/code-suggestions/ai-assist/-/blob/main/.gitlab/ci/lint.gitlab-ci.yml>
 - Prompt Library: <https://gitlab.com/gitlab-org/modelops/ai-model-validation-and-research/ai-evaluation/prompt-library/-/blob/main/.gitlab-ci.yml>
+- GitLab Container Registry: <https://gitlab.com/gitlab-org/container-registry/-/blob/master/.gitlab/ci/validate.yml>

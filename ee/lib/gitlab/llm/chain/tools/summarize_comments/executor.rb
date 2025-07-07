@@ -7,7 +7,6 @@ module Gitlab
         module SummarizeComments
           class Executor < SlashCommandTool
             include Gitlab::Utils::StrongMemoize
-            prepend Concerns::UseAiGatewayAgentPrompt
 
             NAME = "SummarizeComments"
             DESCRIPTION = "This tool is useful when you need to create a summary of all notes, " \
@@ -82,9 +81,10 @@ module Gitlab
             end
 
             def perform
-              error_message = _("This resource has no comments to summarize") unless notes.any?
-
-              return error_with_message(error_message, error_code: 'M4004', source: 'sum_comments') if error_message
+              unless notes.any?
+                return Answer.new(status: :ok, context: context, content: _("There are no comments to summarize."),
+                  is_final: true, tool: nil)
+              end
 
               super
             end
@@ -153,13 +153,21 @@ module Gitlab
               @resource ||= context.resource
             end
 
+            def use_ai_gateway_agent_prompt?
+              true
+            end
+
             def unit_primitive
               'summarize_comments'
             end
 
             def ai_request
-              ::Gitlab::Llm::Chain::Requests::AiGateway.new(context.current_user, service_name: :summarize_comments,
-                tracking_context: tracking_context)
+              ::Gitlab::Llm::Chain::Requests::AiGateway.new(
+                context.current_user,
+                service_name: :summarize_comments,
+                tracking_context: tracking_context,
+                root_namespace: resource.resource_parent.root_ancestor
+              )
             end
 
             def tracking_context

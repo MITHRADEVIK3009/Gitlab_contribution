@@ -39,13 +39,13 @@ RSpec.describe ::Search::Zoekt::MetricsService, feature_category: :global_search
 
   describe '#node_metrics' do
     let(:metric) { :node_metrics }
+    let_it_be(:node) { create(:zoekt_node, :enough_free_space) }
 
     before do
       allow(logger).to receive(:info) # avoid a flaky test if there are multiple zoekt nodes
     end
 
     it 'logs zoekt metadata and tasks info for nodes' do
-      node = create(:zoekt_node, :enough_free_space)
       create(:zoekt_index, zoekt_enabled_namespace: create(:zoekt_enabled_namespace), node: node)
       create_list(:zoekt_task, 4, :pending, node: node)
       create(:zoekt_task, :done, node: node)

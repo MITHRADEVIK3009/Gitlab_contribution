@@ -19,7 +19,7 @@ module Gitlab
 
         MAX_ITERATIONS = 10
         MAX_RETRY_STEP_FORWARD = 2
-        MAX_TTFT_TIME = 5.seconds
+        MAX_TTFT_TIME = 10.seconds
         SLI_LABEL = {
           feature_category: ::Gitlab::Llm::Utils::AiFeaturesCatalogue::LIST[:chat][:feature_category],
           service_class: ::Gitlab::Llm::Utils::AiFeaturesCatalogue::LIST[:chat][:service_class].name
@@ -53,9 +53,13 @@ module Gitlab
 
             next unless answer
 
+            answer.content = Gitlab::Duo::Chat::Parsers::FinalAnswerParser.sanitize(answer.content)
             log_info(message: "ReAct turn", react_turn: i, event_name: 'react_turn', ai_component: 'duo_chat')
 
             record_first_token_error(false)
+
+            answer = save_agent_steps_to_answer(answer)
+
             return answer
           end
 
@@ -261,15 +265,9 @@ module Gitlab
         end
 
         def messages
-          conversation.append(
-            {
-              role: "user",
-              content: user_input,
-              context: current_resource_params,
-              current_file: current_file_params,
-              additional_context: context.additional_context
-            }
-          )
+          conversation_thread = conversation.append(build_user_message)
+          conversation_thread.append(build_assistant_message) if step_executor.agent_steps.present?
+          conversation_thread
         end
 
         def get_tool_class(tool)
@@ -295,17 +293,7 @@ module Gitlab
         attr_reader :stream_response_handler
 
         def model_metadata_params
-          return unless chat_feature_setting&.self_hosted?
-
-          self_hosted_model = chat_feature_setting.self_hosted_model
-
-          {
-            provider: :openai, # for self-hosted models we support Messages API format at the moment
-            name: self_hosted_model.model,
-            endpoint: self_hosted_model.endpoint,
-            api_key: self_hosted_model.api_token,
-            identifier: self_hosted_model.identifier
-          }
+          ::Gitlab::Llm::AiGateway::ModelMetadata.new(feature_setting: chat_feature_setting).to_params
         end
 
         def conversation
@@ -314,35 +302,11 @@ module Gitlab
         end
 
         def current_resource_params
-          return current_page_params if Feature.enabled?(:current_page_context_prompt_in_aigw, context.current_user)
-          return unless current_resource_type
-
-          {
-            type: current_resource_type,
-            content: current_resource_content
-          }
-        end
-
-        def current_resource_type
-          context.current_page_type
-        rescue ArgumentError
-          nil
-        end
-        strong_memoize_attr :current_resource_type
-
-        def current_resource_content
-          context.current_page_short_description
-        rescue ArgumentError
-          nil
-        end
-        strong_memoize_attr :current_resource_content
-
-        def current_page_params
           context.current_page_params
         rescue ArgumentError
           nil
         end
-        strong_memoize_attr :current_page_params
+        strong_memoize_attr :current_resource_params
 
         def current_file_params
           return unless current_selection || current_blob
@@ -375,7 +339,13 @@ module Gitlab
         strong_memoize_attr :current_blob
 
         def chat_feature_setting
-          ::Ai::FeatureSetting.find_by_feature(:duo_chat)
+          root_namespace = context.ai_request&.root_namespace
+
+          if Feature.enabled?(:ai_model_switching, root_namespace)
+            ::Ai::ModelSelection::NamespaceFeatureSetting.find_or_initialize_by_feature(root_namespace, :duo_chat)
+          else
+            ::Ai::FeatureSetting.find_by_feature(:duo_chat)
+          end
         end
 
         def record_first_token_apex
@@ -396,6 +366,29 @@ module Gitlab
             labels: SLI_LABEL,
             error: failed
           )
+        end
+
+        def build_user_message
+          {
+            role: "user",
+            content: user_input,
+            context: current_resource_params,
+            current_file: current_file_params,
+            additional_context: context.additional_context
+          }
+        end
+
+        def build_assistant_message
+          {
+            role: "assistant",
+            agent_scratchpad: step_executor.agent_steps
+          }
+        end
+
+        def save_agent_steps_to_answer(answer)
+          extras = answer.extras ||= {}
+          extras[:agent_scratchpad] = step_executor.agent_steps
+          answer
         end
       end
     end

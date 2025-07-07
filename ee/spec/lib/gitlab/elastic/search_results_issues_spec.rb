@@ -4,18 +4,17 @@ require 'spec_helper'
 
 RSpec.describe Gitlab::Elastic::SearchResults, 'issues', feature_category: :global_search do
   let(:query) { 'hello world' }
+  let(:scope) { 'issues' }
   let_it_be(:user) { create(:user) }
-  let_it_be(:project_1) { create(:project, :public, :repository, :wiki_repo) }
+  let_it_be(:project_1) { create(:project, :public, :repository, :wiki_repo, :in_group) }
   let_it_be(:project_2) { create(:project, :public, :repository, :wiki_repo) }
   let_it_be(:limit_project_ids) { [project_1.id] }
 
   before do
     stub_ee_application_setting(elasticsearch_search: true, elasticsearch_indexing: true)
-    stub_feature_flags(search_uses_match_queries: false)
   end
 
   describe 'issues', :elastic_delete_by_query do
-    let(:scope) { 'issues' }
     let_it_be(:issue_1) do
       create(:issue, project: project_1, title: 'Hello world, here I am!',
         description: '20200623170000, see details in issue 287661', iid: 1)
@@ -135,22 +134,6 @@ RSpec.describe Gitlab::Elastic::SearchResults, 'issues', feature_category: :glob
           end
         end
       end
-
-      context 'for projects' do
-        let_it_be(:group) { create(:group) }
-        let_it_be(:unarchived_result) { create(:project, :public, group: group) }
-        let_it_be(:archived_result) { create(:project, :archived, :public, group: group) }
-
-        let(:scope) { 'projects' }
-        let(:results) { described_class.new(user, '*', [unarchived_result.id, archived_result.id], filters: filters) }
-
-        it_behaves_like 'search results filtered by archived' do
-          before do
-            ::Elastic::ProcessBookkeepingService.track!(unarchived_result, archived_result)
-            ensure_elasticsearch_index!
-          end
-        end
-      end
     end
 
     describe 'ordering' do
@@ -211,7 +194,6 @@ RSpec.describe Gitlab::Elastic::SearchResults, 'issues', feature_category: :glob
   describe 'confidential issues', :elastic_delete_by_query do
     let_it_be(:project_3) { create(:project, :public) }
     let_it_be(:project_4) { create(:project, :public) }
-    let_it_be(:limit_project_ids) { [project_1.id, project_2.id, project_3.id] }
     let_it_be(:author) { create(:user) }
     let_it_be(:assignee) { create(:user) }
     let_it_be(:non_member) { create(:user) }
@@ -223,8 +205,7 @@ RSpec.describe Gitlab::Elastic::SearchResults, 'issues', feature_category: :glob
     end
 
     let_it_be(:security_issue_2) do
-      create(:issue, :confidential, title: 'Security issue 2',
-        project: project_1, assignees: [assignee], iid: 3)
+      create(:issue, :confidential, title: 'Security issue 2', project: project_1, assignees: [assignee], iid: 3)
     end
 
     let_it_be(:security_issue_3) do
@@ -248,8 +229,17 @@ RSpec.describe Gitlab::Elastic::SearchResults, 'issues', feature_category: :glob
     context 'when searching by term' do
       let(:query) { 'issue' }
 
-      it 'does not list confidential issues for guests' do
-        results = described_class.new(nil, query, limit_project_ids)
+      it 'does not list confidential issues for anonymous users' do
+        results = described_class.new(nil, query, [])
+        issues = results.objects('issues')
+
+        expect(issues).to contain_exactly(issue)
+        expect(results.issues_count).to eq 1
+      end
+
+      it 'does not list confidential issues for guest users' do
+        results = described_class.new(member, query, [project_1.id])
+        project_1.add_guest(member)
         issues = results.objects('issues')
 
         expect(issues).to contain_exactly(issue)
@@ -257,7 +247,7 @@ RSpec.describe Gitlab::Elastic::SearchResults, 'issues', feature_category: :glob
       end
 
       it 'does not list confidential issues for non project members' do
-        results = described_class.new(non_member, query, limit_project_ids)
+        results = described_class.new(non_member, query, [])
         issues = results.objects('issues')
 
         expect(issues).to contain_exactly(issue)
@@ -265,7 +255,7 @@ RSpec.describe Gitlab::Elastic::SearchResults, 'issues', feature_category: :glob
       end
 
       it 'lists confidential issues for author' do
-        results = described_class.new(author, query, limit_project_ids)
+        results = described_class.new(author, query, author.authorized_projects.pluck(:id))
         issues = results.objects('issues')
 
         expect(issues).to contain_exactly(issue, security_issue_1, security_issue_3)
@@ -273,18 +263,18 @@ RSpec.describe Gitlab::Elastic::SearchResults, 'issues', feature_category: :glob
       end
 
       it 'lists confidential issues for assignee' do
-        results = described_class.new(assignee, query, limit_project_ids)
+        results = described_class.new(assignee, query, assignee.authorized_projects.pluck(:id))
         issues = results.objects('issues')
 
         expect(issues).to contain_exactly(issue, security_issue_2, security_issue_4)
         expect(results.issues_count).to eq 3
       end
 
-      it 'lists confidential issues for project members' do
+      it 'lists confidential issues from projects for which the user is member with developer access+' do
         project_1.add_developer(member)
         project_2.add_developer(member)
 
-        results = described_class.new(member, query, limit_project_ids)
+        results = described_class.new(member, query, member.authorized_projects.pluck(:id))
         issues = results.objects('issues')
 
         expect(issues).to contain_exactly(issue, security_issue_1, security_issue_2, security_issue_3)
@@ -294,7 +284,7 @@ RSpec.describe Gitlab::Elastic::SearchResults, 'issues', feature_category: :glob
       context 'for admin users' do
         context 'when admin mode enabled', :enable_admin_mode do
           it 'lists all issues' do
-            results = described_class.new(admin, query, limit_project_ids)
+            results = described_class.new(admin, query, admin.authorized_projects.pluck(:id))
             issues = results.objects('issues')
 
             expect(issues).to contain_exactly(issue, security_issue_1,
@@ -305,12 +295,26 @@ RSpec.describe Gitlab::Elastic::SearchResults, 'issues', feature_category: :glob
 
         context 'when admin mode disabled' do
           it 'does not list confidential issues' do
-            results = described_class.new(admin, query, limit_project_ids)
+            results = described_class.new(admin, query, admin.authorized_projects.pluck(:id))
             issues = results.objects('issues')
 
             expect(issues).to contain_exactly(issue)
             expect(results.issues_count).to eq 1
           end
+        end
+      end
+
+      context 'for user who is the member of only project which does not have any confidential issues' do
+        let_it_be(:other_project) { create(:project) }
+        let_it_be(:other_project_member_user) { create(:user) }
+
+        it 'does not list any confidential issues' do
+          other_project.add_developer(other_project_member_user)
+          results = described_class.new(other_project_member_user, query,
+            other_project_member_user.authorized_projects.pluck(:id))
+          issues = results.objects('issues')
+
+          expect(issues).to contain_exactly(issue)
         end
       end
     end
@@ -319,7 +323,8 @@ RSpec.describe Gitlab::Elastic::SearchResults, 'issues', feature_category: :glob
       let(:query) { '#1' }
 
       it 'does not list confidential issues for guests' do
-        results = described_class.new(nil, query, limit_project_ids)
+        project_1.add_guest(member)
+        results = described_class.new(nil, query, member.authorized_projects.pluck(:id))
         issues = results.objects('issues')
 
         expect(issues).to contain_exactly(issue)
@@ -327,7 +332,7 @@ RSpec.describe Gitlab::Elastic::SearchResults, 'issues', feature_category: :glob
       end
 
       it 'does not list confidential issues for non project members' do
-        results = described_class.new(non_member, query, limit_project_ids)
+        results = described_class.new(non_member, query, non_member.authorized_projects.pluck(:id))
         issues = results.objects('issues')
 
         expect(issues).to contain_exactly(issue)
@@ -335,7 +340,7 @@ RSpec.describe Gitlab::Elastic::SearchResults, 'issues', feature_category: :glob
       end
 
       it 'lists confidential issues for author' do
-        results = described_class.new(author, query, limit_project_ids)
+        results = described_class.new(author, query, author.authorized_projects.pluck(:id))
         issues = results.objects('issues')
 
         expect(issues).to contain_exactly(issue, security_issue_3)
@@ -343,18 +348,18 @@ RSpec.describe Gitlab::Elastic::SearchResults, 'issues', feature_category: :glob
       end
 
       it 'lists confidential issues for assignee' do
-        results = described_class.new(assignee, query, limit_project_ids)
+        results = described_class.new(assignee, query, assignee.authorized_projects.pluck(:id))
         issues = results.objects('issues')
 
         expect(issues).to contain_exactly(issue, security_issue_4)
         expect(results.issues_count).to eq 2
       end
 
-      it 'lists confidential issues for project members' do
+      it 'lists confidential issues for project members with developer role+' do
         project_2.add_developer(member)
         project_3.add_developer(member)
 
-        results = described_class.new(member, query, limit_project_ids)
+        results = described_class.new(member, query, member.authorized_projects.pluck(:id))
         issues = results.objects('issues')
 
         expect(issues).to contain_exactly(issue, security_issue_3, security_issue_4)
@@ -364,7 +369,7 @@ RSpec.describe Gitlab::Elastic::SearchResults, 'issues', feature_category: :glob
       context 'for admin users' do
         context 'when admin mode enabled', :enable_admin_mode do
           it 'lists all issues' do
-            results = described_class.new(admin, query, limit_project_ids)
+            results = described_class.new(admin, query, admin.authorized_projects.pluck(:id))
             issues = results.objects('issues')
 
             expect(issues).to contain_exactly(issue, security_issue_3, security_issue_4, security_issue_5)
@@ -374,13 +379,64 @@ RSpec.describe Gitlab::Elastic::SearchResults, 'issues', feature_category: :glob
 
         context 'when admin mode disabled' do
           it 'does not list confidential issues' do
-            results = described_class.new(admin, query, limit_project_ids)
+            results = described_class.new(admin, query, admin.authorized_projects.pluck(:id))
             issues = results.objects('issues')
 
             expect(issues).to contain_exactly(issue)
             expect(results.issues_count).to eq 1
           end
         end
+      end
+    end
+  end
+
+  describe 'issues with notes', :elastic_delete_by_query do
+    let(:query) { 'Goodbye moon' }
+    let(:source) { nil }
+    let_it_be(:limit_project_ids) { user.authorized_projects.pluck_primary_key }
+    let_it_be(:issue) { create(:issue, project: project_1, title: 'Hello world, here I am!') }
+    let_it_be(:note) { create(:note_on_issue, note: 'Goodbye moon', noteable: issue, project: issue.project) }
+
+    let(:results) do
+      described_class.new(user, query, limit_project_ids, public_and_internal_projects: true, source: source)
+    end
+
+    before do
+      Elastic::ProcessInitialBookkeepingService.track!(issue, note)
+      ensure_elasticsearch_index!
+    end
+
+    subject(:issues) { results.objects('issues') }
+
+    it 'returns the issue when searching with note text' do
+      expect(issues).to contain_exactly(issue)
+      expect(results.issues_count).to eq 1
+    end
+
+    context 'when on saas', :saas do
+      it 'does not return the issue when searching with note text' do
+        expect(issues).to be_empty
+        expect(results.issues_count).to eq 0
+      end
+    end
+
+    context 'when search_work_item_queries_notes is false' do
+      before do
+        stub_feature_flags(search_work_item_queries_notes: false)
+      end
+
+      it 'does not return the issue when searching with note text' do
+        expect(issues).to be_empty
+        expect(results.issues_count).to eq 0
+      end
+    end
+
+    context 'when query source is GLQL' do
+      let(:source) { 'glql' }
+
+      it 'does not return the issue when searching with note text' do
+        expect(issues).to be_empty
+        expect(results.issues_count).to eq 0
       end
     end
   end

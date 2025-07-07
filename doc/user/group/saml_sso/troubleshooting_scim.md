@@ -1,13 +1,16 @@
 ---
-stage: Software Supply Chain Security
-group: Authentication
+stage: Fulfillment
+group: Seat Management
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 title: Troubleshooting SCIM
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 This section contains possible solutions for problems you might encounter.
 
@@ -27,7 +30,7 @@ When that user is added back to the SCIM app:
 - They can sign in using SSO.
 
 For users de-provisioned by SCIM before that date, their SAML identity is destroyed.
-To solve this problem, the user must [link SAML to their existing GitLab.com account](index.md#link-saml-to-your-existing-gitlabcom-account).
+To solve this problem, the user must [link SAML to their existing GitLab.com account](_index.md#link-saml-to-your-existing-gitlabcom-account).
 
 ### GitLab Self-Managed
 
@@ -82,8 +85,12 @@ To change the identifier values to match, you can do one of the following:
   section.
 - Unlink all users simultaneously by removing all users from the SCIM app while provisioning is turned on.
 
-  WARNING:
-  This resets all users' roles in the top-level group and subgroups to the [configured default membership role](index.md#configure-gitlab).
+  {{< alert type="warning" >}}
+
+  This resets all users' roles in the top-level group and subgroups to the [configured default membership role](_index.md#configure-gitlab).
+
+  {{< /alert >}}
+
 - Use the [SAML API](../../../api/saml.md) or [SCIM API](../../../api/scim.md) to manually correct the `extern_uid` stored for users to match the SAML
   `NameId` or SCIM `externalId`.
 
@@ -98,7 +105,7 @@ Additionally, the user's primary email must match the email in your SCIM identit
 
 When the SCIM app changes:
 
-- Users can follow the instructions in the [Change the SAML app](index.md#change-the-identity-provider) section.
+- Users can follow the instructions in the [Change the SAML app](_index.md#change-the-identity-provider) section.
 - Administrators of the identity provider can:
   1. Remove users from the SCIM app, which:
      - In GitLab.com, removes all removed users from the group.
@@ -107,9 +114,12 @@ When the SCIM app changes:
 
 ## SCIM app returns `"User has already been taken","status":409` error
 
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** GitLab.com
+{{< details >}}
+
+- Tier: Premium, Ultimate
+- Offering: GitLab.com
+
+{{< /details >}}
 
 Changing the SAML or SCIM configuration or provider can cause the following problems:
 
@@ -143,12 +153,15 @@ To resolve this issue, you can do either of the following:
 
 ## Search Rails logs for SCIM requests
 
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** GitLab.com
+{{< details >}}
+
+- Tier: Premium, Ultimate
+- Offering: GitLab.com
+
+{{< /details >}}
 
 GitLab.com administrators can search for SCIM requests in the `api_json.log` using the `pubsub-rails-inf-gprd-*` index in
-[Kibana](https://handbook.gitlab.com/handbook/support/workflows/kibana/#using-kibana). Use the following filters based
+Kibana. Use the following filters based
 on the internal [group SCIM API](../../../development/internal_api/_index.md#group-scim-api):
 
 - `json.path`: `/scim/v2/groups/<group-path>`
@@ -169,6 +182,7 @@ when the:
 
 - User exists, but does not have a SAML identity linked.
 - User exists, has a SAML identity, **and** has a SCIM identity that is set to `active: false`.
+- User exists, but is not a member of the associated top-level group and SAML SSO enforcement is enabled.
 
 ```plaintext
 The member's email address is not linked to a SAML account or has an inactive
@@ -181,7 +195,7 @@ This might prevent the affected end user from accessing their account correctly.
 
 The first workaround is:
 
-1. Have the end user [link SAML to their existing GitLab.com account](index.md#link-saml-to-your-existing-gitlabcom-account).
+1. Have the end user [link SAML to their existing GitLab.com account](_index.md#link-saml-to-your-existing-gitlabcom-account).
 1. After the user has done this, initiate a SCIM sync from your identity provider.
    If the SCIM sync completes without the same error, GitLab has
    successfully linked the SCIM identity to the existing user account, and the user

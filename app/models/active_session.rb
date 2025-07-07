@@ -29,7 +29,7 @@ class ActiveSession
     :ip_address, :browser, :os,
     :device_name, :device_type,
     :is_impersonated, :session_id, :session_private_id,
-    :admin_mode
+    :admin_mode, :step_up_authenticated
   ].freeze
   ATTR_READER_LIST = [
     :created_at, :updated_at
@@ -88,7 +88,10 @@ class ActiveSession
         updated_at: timestamp,
         session_private_id: session_private_id,
         is_impersonated: request.session[:impersonator_id].present?,
-        admin_mode: Gitlab::Auth::CurrentUserMode.new(user, request.session).admin_mode?
+        admin_mode: Gitlab::Auth::CurrentUserMode.new(user, request.session).admin_mode?,
+        step_up_authenticated:
+          Feature.enabled?(:omniauth_step_up_auth_for_admin_mode, user) &&
+            ::Gitlab::Auth::Oidc::StepUpAuthentication.succeeded?(request.session)
       )
 
       Gitlab::Instrumentation::RedisClusterValidator.allow_cross_slot_commands do
@@ -209,9 +212,7 @@ class ActiveSession
       session_keys.each_slice(SESSION_BATCH_SIZE).flat_map do |session_keys_batch|
         Gitlab::Instrumentation::RedisClusterValidator.allow_cross_slot_commands do
           raw_sessions = if Gitlab::Redis::ClusterUtil.cluster?(redis)
-                           redis.with_readonly_pipeline do
-                             Gitlab::Redis::ClusterUtil.batch_get(session_keys_batch, redis)
-                           end
+                           Gitlab::Redis::ClusterUtil.batch_get(session_keys_batch, redis)
                          else
                            redis.mget(session_keys_batch)
                          end
@@ -246,10 +247,8 @@ class ActiveSession
       # See: https://gitlab.com/gitlab-org/gitlab/-/issues/30516
       # Explanation of why this Marshal.load call is OK:
       # https://gitlab.com/gitlab-com/gl-security/product-security/appsec/appsec-reviews/-/issues/124#note_744576714
-      # rubocop:disable Security/MarshalLoad
-      session_data = Marshal.load(raw_session)
+      session_data = ActiveSupport::Cache::SerializerWithFallback[:marshal_7_1].load(raw_session)
       session_data.is_a?(ActiveSupport::Cache::Entry) ? session_data.value : session_data
-      # rubocop:enable Security/MarshalLoad
     end
   end
 
@@ -263,9 +262,7 @@ class ActiveSession
     found = Gitlab::Instrumentation::RedisClusterValidator.allow_cross_slot_commands do
       entry_keys = session_ids.map { |session_id| key_name(user_id, session_id) }
       entries = if Gitlab::Redis::ClusterUtil.cluster?(redis)
-                  redis.with_readonly_pipeline do
-                    Gitlab::Redis::ClusterUtil.batch_get(entry_keys, redis)
-                  end
+                  Gitlab::Redis::ClusterUtil.batch_get(entry_keys, redis)
                 else
                   redis.mget(entry_keys)
                 end
@@ -280,9 +277,7 @@ class ActiveSession
     fallbacks = Gitlab::Instrumentation::RedisClusterValidator.allow_cross_slot_commands do
       entry_keys = missing.map { |session_id| key_name_v1(user_id, session_id) }
       entries = if Gitlab::Redis::ClusterUtil.cluster?(redis)
-                  redis.with_readonly_pipeline do
-                    Gitlab::Redis::ClusterUtil.batch_get(entry_keys, redis)
-                  end
+                  Gitlab::Redis::ClusterUtil.batch_get(entry_keys, redis)
                 else
                   redis.mget(entry_keys)
                 end

@@ -22,6 +22,8 @@ import ScopeSectionAlert from './scope_section_alert.vue';
 import ScopeGroupSelector from './scope_group_selector.vue';
 import ScopeProjectSelector from './scope_project_selector.vue';
 import {
+  CSP_SCOPE_TYPE_LISTBOX_ITEMS,
+  CSP_SCOPE_TYPE_TEXTS,
   PROJECTS_WITH_FRAMEWORK,
   PROJECT_SCOPE_TYPE_LISTBOX_ITEMS,
   PROJECT_SCOPE_TYPE_TEXTS,
@@ -40,8 +42,7 @@ import {
 
 export default {
   COMPLIANCE_FRAMEWORK_PATH: helpPagePath('user/group/compliance_frameworks.md'),
-  SCOPE_HELP_PATH: helpPagePath('user/application_security/policies/index.md'),
-  PROJECT_SCOPE_TYPE_LISTBOX_ITEMS,
+  SCOPE_HELP_PATH: helpPagePath('user/application_security/policies/_index.md'),
   EXCEPTION_TYPE_LISTBOX_ITEMS,
   i18n: {
     policyScopeLoadingText: s__('SecurityOrchestration|Fetching the scope information.'),
@@ -98,10 +99,8 @@ export default {
         };
       },
       update(data) {
-        const {
-          securityPolicyProjectLinkedProjects: { nodes: linkedProjects = [] },
-          securityPolicyProjectLinkedGroups: { nodes: linkedGroups = [] },
-        } = data?.project || {};
+        const linkedProjects = data?.project?.securityPolicyProjectLinkedProjects?.nodes || [];
+        const linkedGroups = data?.project?.securityPolicyProjectLinkedGroups?.nodes || [];
 
         const items = [...linkedProjects, ...linkedGroups];
 
@@ -126,10 +125,11 @@ export default {
   },
   inject: [
     'assignedPolicyProject',
+    'designatedAsCsp',
     'existingPolicy',
     'namespacePath',
-    'rootNamespacePath',
     'namespaceType',
+    'rootNamespacePath',
   ],
   props: {
     policyScope: {
@@ -179,9 +179,6 @@ export default {
     assignedPolicyProjectPath() {
       return this.isGroupLevel ? this.assignedPolicyProject?.fullPath || '' : this.namespacePath;
     },
-    scopeItems() {
-      return PROJECT_SCOPE_TYPE_LISTBOX_ITEMS;
-    },
     hasGroups() {
       return Boolean(this.policyScope.groups?.including);
     },
@@ -196,6 +193,9 @@ export default {
     },
     isProjectLevel() {
       return isProject(this.namespaceType);
+    },
+    isAllProjects() {
+      return this.selectedProjectScopeType === ALL_PROJECTS_IN_GROUP;
     },
     hasMultipleProjectsLinked() {
       return this.linkedSppItems.length > 1;
@@ -242,19 +242,21 @@ export default {
       return frameworks?.map(({ id }) => id) || [];
     },
     selectedProjectScopeText() {
-      return PROJECT_SCOPE_TYPE_TEXTS[this.selectedProjectScopeType];
+      return this.designatedAsCsp
+        ? CSP_SCOPE_TYPE_TEXTS[this.selectedProjectScopeType]
+        : PROJECT_SCOPE_TYPE_TEXTS[this.selectedProjectScopeType];
     },
     showScopeSelector() {
       return this.isGroupLevel || this.hasMultipleProjectsLinked;
     },
     showExceptionTypeDropdown() {
-      return this.selectedProjectScopeType === ALL_PROJECTS_IN_GROUP;
+      return this.isAllProjects;
     },
     showGroupProjectsDropdown() {
       return (
         (this.showExceptionTypeDropdown && this.selectedExceptionType === EXCEPT_PROJECTS) ||
         this.selectedProjectScopeType === SPECIFIC_PROJECTS ||
-        this.selectedProjectScopeType === ALL_PROJECTS_IN_GROUP
+        this.isAllProjects
       );
     },
     payloadKey() {
@@ -291,6 +293,9 @@ export default {
     complianceFrameworksValidState() {
       return this.complianceFrameworksEmpty && this.isFormDirty;
     },
+    scopeDropdownItems() {
+      return this.designatedAsCsp ? CSP_SCOPE_TYPE_LISTBOX_ITEMS : PROJECT_SCOPE_TYPE_LISTBOX_ITEMS;
+    },
   },
   methods: {
     resetPolicyScope() {
@@ -306,8 +311,7 @@ export default {
       this.isFormDirty = false;
 
       this.selectedProjectScopeType = scopeType;
-      this.projectsPayloadKey =
-        this.selectedProjectScopeType === ALL_PROJECTS_IN_GROUP ? EXCLUDING : INCLUDING;
+      this.projectsPayloadKey = this.isAllProjects ? EXCLUDING : INCLUDING;
       this.resetPolicyScope();
     },
     selectExceptionType(type) {
@@ -373,7 +377,7 @@ export default {
       <template v-if="showLinkedSppItemsError">
         <div data-testid="policy-scope-project-error" class="gl-flex gl-items-center gl-gap-3">
           <gl-icon name="status_warning" variant="danger" />
-          <p data-testid="policy-scope-project-error-text" class="gl-m-0 gl-text-red-500">
+          <p data-testid="policy-scope-project-error-text" class="gl-m-0 gl-text-danger">
             {{ $options.i18n.policyScopeErrorText }}
           </p>
         </div>
@@ -394,7 +398,7 @@ export default {
                 }"
                 fluid-width
                 data-testid="project-scope-type"
-                :items="$options.PROJECT_SCOPE_TYPE_LISTBOX_ITEMS"
+                :items="scopeDropdownItems"
                 :selected="selectedProjectScopeType"
                 :toggle-text="selectedProjectScopeText"
                 :disabled="disableScopeSelector"
@@ -434,7 +438,6 @@ export default {
                 :projects="projects"
                 :disabled="disableScopeSelector"
                 :full-path="assignedPolicyProjectPath"
-                :group-full-path="rootNamespacePath"
                 @select-exception-type="selectExceptionType"
                 @changed="setSelectedItems"
               />

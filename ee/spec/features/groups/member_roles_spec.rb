@@ -12,7 +12,7 @@ RSpec.describe 'Member Roles', feature_category: :permissions do
   let(:name) { 'My custom role' }
   let(:description) { 'My role description' }
   let(:access_level) { 'Developer' }
-  let(:permissions) { ['Read vulnerability'] }
+  let(:permissions) { ['Manage vulnerabilities'] }
 
   before do
     stub_licensed_features(custom_roles: true)
@@ -42,7 +42,7 @@ RSpec.describe 'Member Roles', feature_category: :permissions do
 
       expect(created_member_role).not_to be_nil
 
-      expect(page).to have_content("#{created_member_role.name} Custom role #{created_member_role.description}")
+      expect(page).to have_content("#{created_member_role.name} Custom member role #{created_member_role.description}")
     end
   end
 
@@ -76,7 +76,7 @@ RSpec.describe 'Member Roles', feature_category: :permissions do
     end
   end
 
-  context 'when on SaaS', :js do
+  context 'when on SaaS', :js, :saas do
     before do
       stub_saas_features(gitlab_com_subscriptions: true)
 

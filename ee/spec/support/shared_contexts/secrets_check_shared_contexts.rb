@@ -119,6 +119,18 @@ RSpec.shared_context 'secrets check context' do
     )
   end
 
+  let(:changes_access_web_secrets_check_enabled) do
+    Gitlab::Checks::ChangesAccess.new(
+      changes,
+      project: project,
+      user_access: user_access,
+      protocol: 'web',
+      logger: logger,
+      push_options: push_options,
+      gitaly_context: { 'enable_secrets_check' => true }
+    )
+  end
+
   let(:delete_changes_access) do
     Gitlab::Checks::ChangesAccess.new(
       delete_changes,
@@ -155,8 +167,17 @@ RSpec.shared_context 'secrets check context' do
   let(:saas_feature_enabled) { true }
   let(:is_dedicated) { false }
 
+  # used for checking logged messages
+  let(:log_levels) { %i[info debug warn error fatal unknown] }
+  let(:logged_messages) { Hash.new { |hash, key| hash[key] = [] } }
+
   before do
     allow(::Gitlab::SecretDetectionLogger).to receive(:build).and_return(secret_detection_logger)
+
+    # allow the logger to receive messages of different levels
+    log_levels.each do |level|
+      allow(secret_detection_logger).to receive(level) { |msg| logged_messages[level] << msg }
+    end
 
     # The SDS is not the primary use case currently so we don't need to call it by default
     stub_feature_flags(use_secret_detection_service: false)
@@ -176,8 +197,8 @@ RSpec.shared_context 'secrets check context' do
 end
 
 RSpec.shared_context 'secret detection error and log messages context' do
-  let(:error_messages) { ::Gitlab::Checks::SecretsCheck::ERROR_MESSAGES }
-  let(:log_messages) { ::Gitlab::Checks::SecretsCheck::LOG_MESSAGES }
+  let(:error_messages) { ::Gitlab::Checks::SecretPushProtection::ResponseHandler::ERROR_MESSAGES }
+  let(:log_messages) { ::Gitlab::Checks::SecretPushProtection::ResponseHandler::LOG_MESSAGES }
 
   # Error messsages with formatting
   let(:failed_to_scan_regex_error) do
@@ -307,8 +328,8 @@ RSpec.shared_context 'secret detection error and log messages context' do
       log_messages[:found_secrets_docs_link],
       {
         path: Rails.application.routes.url_helpers.help_page_url(
-          Gitlab::Checks::SecretsCheck::DOCUMENTATION_PATH,
-          anchor: Gitlab::Checks::SecretsCheck::DOCUMENTATION_PATH_ANCHOR
+          'user/application_security/secret_detection/secret_push_protection/_index.md',
+          anchor: 'resolve-a-blocked-push'
         )
       }
     )

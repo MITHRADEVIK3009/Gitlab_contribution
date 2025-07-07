@@ -1,7 +1,7 @@
 ---
 stage: none
 group: unassigned
-info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/ee/development/development_processes.html#development-guidelines-review.
+info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/development/development_processes/#development-guidelines-review.
 title: Danger bot
 ---
 
@@ -121,8 +121,11 @@ to revert the change before merging!
 
 #### Adding labels via Danger
 
-NOTE:
+{{< alert type="note" >}}
+
 This is applicable to all the projects that use the [`gitlab-dangerfiles` gem](https://rubygems.org/gems/gitlab-dangerfiles).
+
+{{< /alert >}}
 
 Danger is often used to improve MR hygiene by adding labels. Instead of calling the
 API directly in your `Dangerfile`, add the labels to `helper.labels_to_add` array (with `helper.labels_to_add << label`

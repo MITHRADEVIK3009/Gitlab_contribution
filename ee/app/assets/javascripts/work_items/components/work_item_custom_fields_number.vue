@@ -1,19 +1,37 @@
 <script>
-import { GlButton, GlForm, GlFormInput, GlLoadingIcon, GlTooltipDirective } from '@gitlab/ui';
-import { CUSTOM_FIELDS_TYPE_NUMBER } from '~/work_items/constants';
+import { GlButton, GlFormGroup, GlFormInput, GlTooltipDirective } from '@gitlab/ui';
+import * as Sentry from '~/sentry/sentry_browser_wrapper';
+import { newWorkItemId } from '~/work_items/utils';
+import WorkItemSidebarWidget from '~/work_items/components/shared/work_item_sidebar_widget.vue';
+import {
+  CUSTOM_FIELDS_TYPE_NUMBER,
+  I18N_WORK_ITEM_ERROR_UPDATING,
+  NAME_TO_TEXT_LOWERCASE_MAP,
+} from '~/work_items/constants';
+import updateWorkItemCustomFieldsMutation from 'ee/work_items/graphql/update_work_item_custom_fields.mutation.graphql';
+import { isPositiveInteger } from '~/lib/utils/number_utils';
+import { sprintf } from '~/locale';
 
 export default {
-  inputId: 'custom-field-number-input',
   directives: {
     GlTooltip: GlTooltipDirective,
   },
   components: {
     GlButton,
-    GlForm,
+    GlFormGroup,
     GlFormInput,
-    GlLoadingIcon,
+    WorkItemSidebarWidget,
   },
   props: {
+    workItemId: {
+      type: String,
+      required: true,
+    },
+    workItemType: {
+      type: String,
+      required: false,
+      default: '',
+    },
     canUpdate: {
       type: Boolean,
       required: false,
@@ -22,23 +40,23 @@ export default {
     customField: {
       type: Object,
       required: true,
-      validator: (customField) => {
-        return (
-          customField.customField?.fieldType === CUSTOM_FIELDS_TYPE_NUMBER &&
-          (customField.value === null || Number.isFinite(Number(customField.value)))
-        );
-      },
+    },
+    fullPath: {
+      type: String,
+      required: true,
     },
   },
   data() {
     return {
-      value: this.customField.value,
-      isEditing: false,
       isUpdating: false,
+      value: this.customField.value,
     };
   },
   computed: {
-    label() {
+    customFieldId() {
+      return this.customField.customField?.id;
+    },
+    customFieldName() {
       return this.customField.customField?.name;
     },
     hasValue() {
@@ -51,86 +69,134 @@ export default {
       return this.customField.customField?.fieldType === CUSTOM_FIELDS_TYPE_NUMBER;
     },
   },
+  watch: {
+    customField: {
+      immediate: true,
+      handler(customField) {
+        this.value = customField.value;
+      },
+    },
+  },
   methods: {
-    blurInput() {
-      this.$refs.input.$el.blur();
+    cancelEditing(stopEditing) {
+      this.resetNumber();
+      stopEditing();
     },
-    handleFocus() {
-      this.isEditing = true;
+    clearNumber(stopEditing) {
+      this.value = '';
+      stopEditing();
+      this.updateNumber();
     },
-    updateNumberFromInput(event) {
-      if (event.target.value.trim() === '') {
-        this.updateNumber(null);
+    resetNumber() {
+      this.value = this.customField.value;
+    },
+    async updateNumber() {
+      if (!this.canUpdate) return;
+
+      const numberValue = isPositiveInteger(this.value) ? Number(this.value) : null;
+
+      if (numberValue === this.customField.value) {
         return;
       }
 
-      const value = Number(event.target.value);
-      this.updateNumber(value);
-    },
-    updateNumber(number) {
-      // @todo add mutation logic
-      this.value = number;
-      this.isEditing = false;
-      this.isUpdating = false;
+      this.isUpdating = true;
+
+      // Create work item flow
+      if (this.workItemId === newWorkItemId(this.workItemType)) {
+        this.$emit('updateWidgetDraft', {
+          workItemType: this.workItemType,
+          fullPath: this.fullPath,
+          customField: {
+            id: this.customFieldId,
+            numberValue,
+          },
+        });
+
+        this.isUpdating = false;
+        return;
+      }
+
+      await this.$apollo
+        .mutate({
+          mutation: updateWorkItemCustomFieldsMutation,
+          variables: {
+            input: {
+              id: this.workItemId,
+              customFieldsWidget: [
+                {
+                  customFieldId: this.customFieldId,
+                  numberValue,
+                },
+              ],
+            },
+          },
+        })
+        .then(({ data }) => {
+          if (data.workItemUpdate.errors.length) {
+            throw new Error(data.workItemUpdate.errors.join('\n'));
+          }
+        })
+        .catch((error) => {
+          this.resetNumber();
+          // Send error event up to work_item_detail to show alert on page
+          this.$emit(
+            'error',
+            sprintf(I18N_WORK_ITEM_ERROR_UPDATING, {
+              workItemType: NAME_TO_TEXT_LOWERCASE_MAP[this.workItemType],
+            }),
+          );
+          Sentry.captureException(error);
+        })
+        .finally(() => {
+          this.isUpdating = false;
+        });
     },
   },
 };
 </script>
 
 <template>
-  <div v-if="displayWidget">
-    <div class="gl-flex gl-items-center gl-justify-between">
-      <!-- hide header when editing, since we then have a form label. Keep it reachable for screenreader nav  -->
-      <h3 :class="{ 'gl-sr-only': isEditing }" class="gl-heading-5 !gl-mb-0">
-        {{ label }}
-      </h3>
-      <gl-button
-        v-if="canUpdate && !isEditing"
-        data-testid="edit-number"
-        class="flex-shrink-0"
-        category="tertiary"
-        size="small"
-        @click="isEditing = true"
-        >{{ __('Edit') }}</gl-button
-      >
-    </div>
-    <gl-form v-if="isEditing" @submit.prevent="blurInput">
-      <div class="gl-flex gl-items-center">
-        <label :for="$options.inputId" class="gl-mb-0">{{ label }}</label>
-        <gl-loading-icon v-if="isUpdating" size="sm" inline class="gl-ml-3" />
-        <gl-button
-          data-testid="apply-number"
-          category="tertiary"
-          size="small"
-          class="gl-ml-auto"
-          :disabled="isUpdating"
-          @click="isEditing = false"
-          >{{ __('Apply') }}</gl-button
-        >
-      </div>
-      <!-- wrapper for the form input so the borders fit inside the sidebar -->
+  <work-item-sidebar-widget
+    v-if="displayWidget"
+    :can-update="canUpdate"
+    :is-updating="isUpdating"
+    @stopEditing="updateNumber"
+  >
+    <template #title>
+      {{ customFieldName }}
+    </template>
+    <template #content>
+      <div v-if="hasValue" data-testid="custom-field-value">{{ value }}</div>
+      <div v-else class="gl-text-subtle" data-testid="custom-field-value">{{ __('None') }}</div>
+    </template>
+    <template #editing-content="{ stopEditing }">
       <div class="gl-relative gl-px-2">
-        <gl-form-input
-          :id="$options.inputId"
-          ref="input"
-          min="0"
-          class="hide-unfocused-input-decoration gl-block"
-          type="number"
-          :disabled="isUpdating"
-          :placeholder="__('Enter a number')"
-          :value="value"
-          autofocus
-          @blur="updateNumberFromInput"
-          @focus="handleFocus"
-          @keydown.exact.esc.stop="blurInput"
+        <gl-form-group :label="customFieldName" label-for="custom-field-number-input" label-sr-only>
+          <gl-form-input
+            id="custom-field-number-input"
+            v-model="value"
+            class="gl-block"
+            autofocus
+            :disabled="isUpdating"
+            min="0"
+            :placeholder="__('Enter a number')"
+            type="number"
+            @keydown.enter="stopEditing"
+            @keydown.exact.esc.stop="cancelEditing(stopEditing)"
+          />
+        </gl-form-group>
+        <gl-button
+          v-if="showRemoveValue"
+          v-gl-tooltip
+          class="gl-absolute gl-right-7 gl-top-2"
+          category="tertiary"
+          icon="clear"
+          size="small"
+          :title="__('Remove number')"
+          :aria-label="__('Remove number')"
+          @click="clearNumber(stopEditing)"
         />
       </div>
-    </gl-form>
-    <template v-else-if="hasValue">
-      <div data-testid="custom-field-value">{{ value }}</div>
     </template>
-    <template v-else>
-      <div class="gl-text-subtle" data-testid="custom-field-value">{{ __('None') }}</div>
-    </template>
-  </div>
+  </work-item-sidebar-widget>
 </template>

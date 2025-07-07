@@ -24,10 +24,13 @@ describe('AnalyticsDashboardsBreadcrumbs', () => {
 
   const findBreadcrumbs = () => wrapper.findComponent(GlBreadcrumb);
 
-  const createWrapper = () => {
+  const createWrapper = (props = {}) => {
     router = createRouter(base, breadcrumbState);
 
-    wrapper = shallowMount(AnalyticsDashboardsBreadcrumbs, { router });
+    wrapper = shallowMount(AnalyticsDashboardsBreadcrumbs, {
+      router,
+      propsData: { staticBreadcrumbs: [], ...props },
+    });
   };
 
   describe('when mounted', () => {
@@ -98,5 +101,22 @@ describe('AnalyticsDashboardsBreadcrumbs', () => {
     it('should disable auto-resize behavior', () => {
       expect(findBreadcrumbs().props('autoResize')).toEqual(false);
     });
+  });
+
+  it('should render the static breadcrumbs', async () => {
+    const staticBreadcrumb = { text: 'Static breadcrumb', href: '/static' };
+    createWrapper({
+      staticBreadcrumbs: [staticBreadcrumb],
+    });
+    await router.push('/data-explorer');
+
+    expect(findBreadcrumbs().props('items')).toStrictEqual([
+      staticBreadcrumb,
+      rootBreadcrumb,
+      {
+        text: 'Data explorer',
+        to: undefined,
+      },
+    ]);
   });
 });

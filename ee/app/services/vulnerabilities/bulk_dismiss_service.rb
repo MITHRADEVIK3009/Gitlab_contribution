@@ -12,21 +12,31 @@ module Vulnerabilities
     attr_reader :dismissal_reason
 
     def update(vulnerabilities_ids)
-      vulnerabilities = vulnerabilities_to_update(vulnerabilities_ids)
-      vulnerability_attrs = vulnerabilities_attributes(vulnerabilities)
+      selected_vulnerabilities = vulnerabilities_to_update(vulnerabilities_ids)
+      vulnerability_attrs = vulnerabilities_attributes(selected_vulnerabilities)
       return if vulnerability_attrs.empty?
 
       db_attributes = db_attributes_for(vulnerability_attrs)
 
-      Gitlab::Database::SecApplicationRecord.transaction do
-        update_support_tables(vulnerabilities, db_attributes)
-        vulnerabilities.update_all(db_attributes[:vulnerabilities])
+      SecApplicationRecord.transaction do
+        update_support_tables(selected_vulnerabilities, db_attributes)
+        Vulnerabilities::BulkEsOperationService.new(selected_vulnerabilities).execute do |vulnerabilities|
+          vulnerabilities.update_all(db_attributes[:vulnerabilities])
+        end
       end
 
-      Note.transaction do
-        notes_ids = Note.insert_all!(db_attributes[:system_notes], returning: %w[id])
-        SystemNoteMetadata.insert_all!(system_note_metadata_attributes_for(notes_ids))
+      attrs = vulnerability_attrs.map do |id, _, project_id, namespace_id|
+        {
+          vulnerability_id: id,
+          project_id: project_id,
+          namespace_id: namespace_id,
+          dismissal_reason: dismissal_reason.to_s,
+          comment: comment,
+          user_id: user.id
+        }
       end
+
+      Gitlab::EventStore.publish(::Vulnerabilities::BulkDismissedEvent.new(data: { vulnerabilities: attrs }))
     end
 
     def vulnerabilities_to_update(ids)

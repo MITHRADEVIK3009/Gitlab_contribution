@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 class AddIssuesAccessLevelInWorkItemIndex < Elastic::Migration
-  include Elastic::MigrationUpdateMappingsHelper
+  include ::Search::Elastic::MigrationUpdateMappingsHelper
 
   private
 
@@ -18,4 +18,4 @@ class AddIssuesAccessLevelInWorkItemIndex < Elastic::Migration
   end
 end
 
-AddIssuesAccessLevelInWorkItemIndex.prepend ::Elastic::MigrationObsolete
+AddIssuesAccessLevelInWorkItemIndex.prepend ::Search::Elastic::MigrationObsolete

@@ -5,9 +5,18 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 title: Assign GitLab Duo seats by using GraphQL
 ---
 
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** GitLab.com
+{{< details >}}
+
+- Tier: Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
+
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/146620) in GitLab 16.11.
+
+{{< /history >}}
 
 Use the GraphQL API to assign GitLab Duo seats to users.
 
@@ -18,11 +27,25 @@ Use the GraphQL API to assign GitLab Duo seats to users.
 
 ## Get the add-on purchase ID
 
-To start, retrieve the purchase ID for the GitLab Duo add-on:
+To start, retrieve the purchase ID for the GitLab Duo add-on. For GitLab.com:
 
 ```graphql
 query {
  addOnPurchases (namespaceId: "gid://gitlab/Group/YOUR_NAMESPACE_ID")
+ {
+  name
+  purchasedQuantity
+  assignedQuantity
+  id
+ }
+}
+```
+
+For GitLab Self-Managed and GitLab Dedicated:
+
+```graphql
+query {
+ addOnPurchases
  {
   name
   purchasedQuantity
@@ -63,26 +86,13 @@ mutation {
 }
 ```
 
-## Use GraphiQL
+## Use GraphQL
 
-You can use [GraphiQL](https://gitlab.com/-/graphql-explorer) to assign seats to users.
+You can use [GraphQL](https://gitlab.com/-/graphql-explorer) to assign seats to users.
 
 1. Copy the add-on purchase ID code excerpt.
-1. Open GraphiQL.
-1. In the left window, enter the query:
-
-   ```graphql
-   query {
-    addOnPurchases (namespaceId: "gid://gitlab/Group/YOUR_NAMESPACE_ID")
-    {
-     name
-     purchasedQuantity
-     assignedQuantity
-     id
-    }
-   }
-   ```
-
+1. Open GraphQL.
+1. In the left window, enter the query for [getting an add-on purchase ID](#get-the-add-on-purchase-id).
 1. Select **Play**.
 1. Repeat to assign a GitLab Duo seat to specific users.
 

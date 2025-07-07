@@ -1,13 +1,17 @@
 ---
-stage: Systems
+stage: Tenant Scale
 group: Geo
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
+gitlab_dedicated: no
 title: Geo Frequently Asked Questions
 ---
 
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** GitLab Self-Managed
+{{< details >}}
+
+- Tier: Premium, Ultimate
+- Offering: GitLab Self-Managed
+
+{{< /details >}}
 
 ## What are the minimum requirements to run Geo?
 
@@ -82,11 +86,11 @@ No, Geo sites can be based on different reference architectures. For example, yo
 
 ## Does Geo replicate archived projects?
 
-Yes, provided they are not excluded through [selective sync](../replication/selective_synchronization.md).
+Yes, provided they are not excluded through [selective sync](selective_synchronization.md).
 
 ## Does Geo replicate personal projects?
 
-Yes, provided they are not excluded through [selective sync](../replication/selective_synchronization.md).
+Yes, provided they are not excluded through [selective sync](selective_synchronization.md).
 
 ## Are delayed deletion projects replicated to secondary sites?
 

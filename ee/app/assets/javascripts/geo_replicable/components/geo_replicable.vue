@@ -16,9 +16,6 @@ export default {
   },
   methods: {
     ...mapActions(['fetchReplicableItems']),
-    buildName(item) {
-      return item.name ? item.name : item.id;
-    },
   },
   NEXT,
   PREV,
@@ -30,12 +27,14 @@ export default {
     <geo-replicable-item
       v-for="item in replicableItems"
       :key="item.id"
-      :name="buildName(item)"
       :registry-id="item.id"
       :model-record-id="item.modelRecordId"
-      :sync-status="item.state.toLowerCase()"
+      :sync-status="item.state"
+      :verification-state="item.verificationState"
       :last-synced="item.lastSyncedAt"
       :last-verified="item.verifiedAt"
+      :last-sync-failure="item.lastSyncFailure"
+      :verification-failure="item.verificationFailure"
     />
     <div class="gl-mt-6 gl-flex gl-justify-center">
       <gl-keyset-pagination

@@ -50,7 +50,7 @@ module EE
 
       def authorize_change_param(subject, *keys)
         keys.each do |key|
-          authorize!("change_#{key}".to_sym, subject) if params.has_key?(key)
+          authorize!(:"change_#{key}", subject) if params.has_key?(key)
         end
       end
 
@@ -131,10 +131,6 @@ module EE
         finder_params[:include_hidden] = declared_params[:include_hidden] if declared_params[:include_hidden]
         finder_params[:with_security_reports] = true if params[:with_security_reports].present?
 
-        if declared_params[:marked_for_deletion_on].present?
-          finder_params[:marked_for_deletion_on] = declared_params[:marked_for_deletion_on]
-        end
-
         finder_params
       end
 
@@ -183,14 +179,6 @@ module EE
 
       def authorize_manage_saml!(group)
         unauthorized! unless can?(current_user, :admin_group_saml, group)
-      end
-
-      def authorize_read_application_statistics!
-        return super unless ::Feature.enabled?(:custom_ability_read_admin_dashboard, current_user)
-
-        return true if current_user&.can?(:read_admin_dashboard)
-
-        super
       end
 
       def check_group_saml_configured

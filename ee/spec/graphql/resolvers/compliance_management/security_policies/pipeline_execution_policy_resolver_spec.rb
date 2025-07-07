@@ -16,7 +16,9 @@ RSpec.describe Resolvers::ComplianceManagement::SecurityPolicies::PipelineExecut
   let_it_be(:ref_project) { create(:project, :repository) }
   let_it_be(:content) { { project: ref_project.full_path, file: 'pipeline_execution_policy.yml' } }
   let_it_be(:policy) do
-    build(:pipeline_execution_policy, name: 'Run my custom script in every pipeline', policy_scope: policy_scope,
+    build(:pipeline_execution_policy, :variables_override_disallowed,
+      name: 'Run my custom script in every pipeline',
+      policy_scope: policy_scope,
       content: { include: [content] }
     )
   end
@@ -33,15 +35,6 @@ RSpec.describe Resolvers::ComplianceManagement::SecurityPolicies::PipelineExecut
     end
 
     context 'when user is authorized' do
-      let(:merged_policy) do
-        policy.merge({
-          config: policy_configuration,
-          project: project,
-          namespace: nil,
-          inherited: false
-        })
-      end
-
       let(:expected_response) do
         [
           {
@@ -59,13 +52,25 @@ RSpec.describe Resolvers::ComplianceManagement::SecurityPolicies::PipelineExecut
               including_groups: [],
               excluding_groups: []
             },
-            yaml: YAML.dump(policy.deep_stringify_keys),
+            yaml: YAML.dump({
+              name: policy[:name],
+              description: policy[:description],
+              enabled: policy[:enabled],
+              policy_scope: policy[:policy_scope],
+              pipeline_config_strategy: policy[:pipeline_config_strategy],
+              content: policy[:content],
+              metadata: policy[:metadata],
+              suffix: policy[:suffix],
+              skip_ci: policy[:skip_ci],
+              variables_override: policy[:variables_override]
+            }.deep_stringify_keys),
             updated_at: policy_configuration.policy_last_updated_at,
             source: {
               project: project,
               namespace: nil,
               inherited: false
             },
+            csp: false,
             warnings: []
           }
         ]

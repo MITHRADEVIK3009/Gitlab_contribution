@@ -1,10 +1,11 @@
 import { GlFilteredSearchToken } from '@gitlab/ui';
 
 import { OPERATORS_IS } from '~/vue_shared/components/filtered_search_bar/constants';
-import { s__, __ } from '~/locale';
+import { s__, __, sprintf } from '~/locale';
 
 export const I18N_USER_ACTIONS = {
   edit: __('Edit'),
+  editWithName: (name) => sprintf(__('Edit user: %{user_name}'), { user_name: name }),
   userAdministration: s__('AdminUsers|User administration'),
   unlock: __('Unlock'),
   block: s__('AdminUsers|Block'),
@@ -22,10 +23,13 @@ export const I18N_USER_ACTIONS = {
   untrust: s__('AdminUsers|Untrust user'),
 };
 
+// NOTE: the 'access_level' token is overridden in EE version
+export const ACCESS_LEVEL_TOKEN_TYPE = 'access_level';
+
 export const TOKENS = [
   {
     title: s__('AdminUsers|Access level'),
-    type: 'access_level',
+    type: ACCESS_LEVEL_TOKEN_TYPE,
     token: GlFilteredSearchToken,
     operators: OPERATORS_IS,
     unique: true,
@@ -63,6 +67,26 @@ export const TOKENS = [
       { value: 'two_factor_enabled', title: __('On') },
       { value: 'two_factor_disabled', title: __('Off') },
     ],
+  },
+  {
+    title: __('Type'),
+    type: 'type',
+    token: GlFilteredSearchToken,
+    operators: OPERATORS_IS,
+    unique: true,
+    options: [
+      { value: 'without_bots', title: s__('AdminUsers|Humans') },
+      { value: 'bots', title: s__('AdminUsers|Bots') },
+      { value: 'placeholder', title: s__('UserMapping|Placeholder') },
+    ],
+  },
+  {
+    title: s__('AdminUsers|LDAP sync'),
+    type: 'ldap_sync',
+    token: GlFilteredSearchToken,
+    operators: OPERATORS_IS,
+    unique: true,
+    options: [{ value: 'ldap_sync', title: __('True') }],
   },
 ];
 

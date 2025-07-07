@@ -5,9 +5,12 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 title: Database Load Balancing
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab Self-Managed
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab Self-Managed
+
+{{< /details >}}
 
 With Database Load Balancing, read-only queries can be distributed across
 multiple PostgreSQL nodes to increase performance.
@@ -95,12 +98,15 @@ nodes for each environment you want to balance:
 
 1. Save the file and [reconfigure GitLab](../restart_gitlab.md#reconfigure-a-linux-package-installation).
 
-NOTE:
+{{< alert type="note" >}}
+
 Adding the primary to the hosts list is optional, but recommended.
 This makes the primary eligible for load-balanced read queries, improving system performance
 when the primary has capacity for these queries.
 Very high-traffic instances may not have capacity on the primary for it to serve as a read replica.
 The primary will be used for write queries whether or not it is present in this list.
+
+{{< /alert >}}
 
 ### Service Discovery
 
@@ -142,13 +148,13 @@ record. For example:
 | `max_replica_pools`  | The maximum number of replicas each Rails process connects to. This is useful if you run a lot of Postgres replicas and a lot of Rails processes because without this limit every Rails process connects to every replica by default. The default behavior is unlimited if not set. | nil     |
 
 If `record_type` is set to `SRV`, then GitLab continues to use round-robin algorithm
-and ignores the `weight` and `priority` in the record. Since `SRV` records usually
+and ignores the `weight` and `priority` in the record. Because `SRV` records usually
 return hostnames instead of IPs, GitLab needs to look for the IPs of returned hostnames
 in the additional section of the `SRV` response. If no IP is found for a hostname, GitLab
 needs to query the configured `nameserver` for `ANY` record for each such hostname looking for `A` or `AAAA`
 records, eventually dropping this hostname from rotation if it can't resolve its IP.
 
-The `interval` value specifies the _minimum_ time between checks. If the `A`
+The `interval` value specifies the minimum time between checks. If the `A`
 record has a TTL greater than this value, then service discovery honors said
 TTL. For example, if the TTL of the `A` record is 90 seconds, then service
 discovery waits at least 90 seconds before checking the `A` record again.
@@ -159,7 +165,11 @@ upper limit on the time it takes to terminate all old database connections.
 
 ### Handling stale reads
 
-> - [Moved](https://gitlab.com/gitlab-org/gitlab/-/issues/327902) from GitLab Premium to GitLab Free in 14.0.
+{{< history >}}
+
+- [Moved](https://gitlab.com/gitlab-org/gitlab/-/issues/327902) from GitLab Premium to GitLab Free in 14.0.
+
+{{< /history >}}
 
 To prevent reading from an outdated secondary the load balancer checks if it
 is in sync with the primary. If the data is recent enough, the
@@ -246,4 +256,4 @@ without it immediately leading to errors being presented to the users.
 ### Development guide
 
 For detailed development guide on database load balancing,
-see [the development documentation](../../development/database/load_balancing.md).
+see the development documentation.

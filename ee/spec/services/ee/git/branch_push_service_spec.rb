@@ -16,9 +16,7 @@ RSpec.describe Git::BranchPushService, feature_category: :source_code_management
     { change: { oldrev: oldrev, newrev: newrev, ref: ref } }
   end
 
-  subject do
-    described_class.new(project, user, params)
-  end
+  subject(:branch_push_service) { described_class.new(project, user, params) }
 
   context 'with pull project' do
     let_it_be_with_reload(:project) { create(:project, :repository, :mirror) }
@@ -28,21 +26,24 @@ RSpec.describe Git::BranchPushService, feature_category: :source_code_management
       allow(project.repository).to receive(:commit).with("master").and_return(nil)
     end
 
-    context 'ElasticSearch indexing', :elastic, :clean_gitlab_redis_shared_state, feature_category: :global_search do
+    context 'with ElasticSearch indexing', :elastic, :clean_gitlab_redis_shared_state,
+      feature_category: :global_search do
       before do
         stub_ee_application_setting(elasticsearch_indexing?: true)
       end
 
-      it 'runs ElasticCommitIndexerWorker' do
-        expect(ElasticCommitIndexerWorker).to receive(:perform_async).with(project.id)
+      it 'runs Search::Elastic::CommitIndexerWorker' do
+        expect(Search::Elastic::CommitIndexerWorker).to receive(:perform_async).with(project.id)
 
-        subject.execute
+        branch_push_service.execute
       end
 
       it "triggers indexer when push to default branch", :sidekiq_might_not_need_inline do
-        expect_any_instance_of(Gitlab::Elastic::Indexer).to receive(:run)
+        expect_next_instance_of(Gitlab::Elastic::Indexer) do |instance|
+          expect(instance).to receive(:run)
+        end
 
-        subject.execute
+        branch_push_service.execute
       end
 
       context 'when push to non-default branch' do
@@ -51,7 +52,7 @@ RSpec.describe Git::BranchPushService, feature_category: :source_code_management
         it 'does not trigger indexer when push to non-default branch' do
           expect_any_instance_of(Gitlab::Elastic::Indexer).not_to receive(:run)
 
-          subject.execute
+          branch_push_service.execute
         end
       end
 
@@ -61,10 +62,10 @@ RSpec.describe Git::BranchPushService, feature_category: :source_code_management
         end
 
         context 'when the project is not enabled specifically' do
-          it 'does not run ElasticCommitIndexerWorker' do
-            expect(ElasticCommitIndexerWorker).not_to receive(:perform_async)
+          it 'does not run Search::Elastic::CommitIndexerWorker' do
+            expect(Search::Elastic::CommitIndexerWorker).not_to receive(:perform_async)
 
-            subject.execute
+            branch_push_service.execute
           end
         end
 
@@ -73,10 +74,10 @@ RSpec.describe Git::BranchPushService, feature_category: :source_code_management
             create :elasticsearch_indexed_project, project: project
           end
 
-          it 'runs ElasticCommitIndexerWorker' do
-            expect(ElasticCommitIndexerWorker).to receive(:perform_async).with(project.id)
+          it 'runs Search::Elastic::CommitIndexerWorker' do
+            expect(Search::Elastic::CommitIndexerWorker).to receive(:perform_async).with(project.id)
 
-            subject.execute
+            branch_push_service.execute
           end
         end
 
@@ -88,10 +89,10 @@ RSpec.describe Git::BranchPushService, feature_category: :source_code_management
             create :elasticsearch_indexed_namespace, namespace: group
           end
 
-          it 'runs ElasticCommitIndexerWorker' do
-            expect(ElasticCommitIndexerWorker).to receive(:perform_async).with(project.id)
+          it 'runs Search::Elastic::CommitIndexerWorker' do
+            expect(Search::Elastic::CommitIndexerWorker).to receive(:perform_async).with(project.id)
 
-            subject.execute
+            branch_push_service.execute
           end
         end
       end
@@ -107,7 +108,7 @@ RSpec.describe Git::BranchPushService, feature_category: :source_code_management
       it 'triggers async_update_zoekt_index' do
         expect(project.repository).to receive(:async_update_zoekt_index)
 
-        subject.execute
+        branch_push_service.execute
       end
 
       context 'when pushing to a non-default branch' do
@@ -116,7 +117,7 @@ RSpec.describe Git::BranchPushService, feature_category: :source_code_management
         it 'does not trigger async_update_zoekt_index' do
           expect(project.repository).not_to receive(:async_update_zoekt_index)
 
-          subject.execute
+          branch_push_service.execute
         end
       end
 
@@ -128,7 +129,7 @@ RSpec.describe Git::BranchPushService, feature_category: :source_code_management
         it 'does not trigger async_update_zoekt_index' do
           expect(project.repository).not_to receive(:async_update_zoekt_index)
 
-          subject.execute
+          branch_push_service.execute
         end
       end
 
@@ -138,16 +139,66 @@ RSpec.describe Git::BranchPushService, feature_category: :source_code_management
         it 'does not trigger async_update_zoekt_index' do
           expect(project.repository).not_to receive(:async_update_zoekt_index)
 
-          subject.execute
+          branch_push_service.execute
         end
       end
     end
 
-    context 'External pull requests' do
+    context 'with knowledge graph indexing', feature_category: :knowledge_graph do
+      let(:use_duo) { [:addon] }
+
+      before do
+        allow(GitlabSubscriptions::AddOnPurchase).to receive(:for_active_add_ons).and_return(use_duo)
+      end
+
+      it 'schedules IndexingTaskWorker' do
+        expect(::Ai::KnowledgeGraph::IndexingTaskWorker)
+          .to receive(:perform_async).with(project.project_namespace.id, :index_graph_repo)
+
+        branch_push_service.execute
+      end
+
+      context 'when pushing to a non-default branch' do
+        let(:ref) { 'refs/heads/other' }
+
+        it 'does not schedule IndexingTaskWorker' do
+          expect(::Ai::KnowledgeGraph::IndexingTaskWorker)
+            .not_to receive(:perform_async).with(project.project_namespace.id, :index_graph_repo)
+
+          branch_push_service.execute
+        end
+      end
+
+      context 'when zoekt_indexing_enabled flag is disabled' do
+        before do
+          stub_feature_flags(knowledge_graph_indexing: false)
+        end
+
+        it 'does not schedule IndexingTaskWorker' do
+          expect(::Ai::KnowledgeGraph::IndexingTaskWorker)
+            .not_to receive(:perform_async).with(project.project_namespace.id, :index_graph_repo)
+
+          branch_push_service.execute
+        end
+      end
+
+      context 'when duo features are not enabled for the project' do
+        let(:use_duo) { [] }
+
+        it 'does not schedule IndexingTaskWorker' do
+          expect(::Ai::KnowledgeGraph::IndexingTaskWorker)
+            .not_to receive(:perform_async).with(project.project_namespace.id, :index_graph_repo)
+
+          branch_push_service.execute
+        end
+      end
+    end
+
+    context 'with external pull requests' do
       it 'runs UpdateExternalPullRequestsWorker' do
         expect(UpdateExternalPullRequestsWorker).to receive(:perform_async).with(project.id, user.id, ref)
 
-        subject.execute
+        branch_push_service.execute
       end
 
       context 'when project is not mirror' do
@@ -158,7 +209,7 @@ RSpec.describe Git::BranchPushService, feature_category: :source_code_management
         it 'does nothing' do
           expect(UpdateExternalPullRequestsWorker).not_to receive(:perform_async)
 
-          subject.execute
+          branch_push_service.execute
         end
       end
 
@@ -170,12 +221,12 @@ RSpec.describe Git::BranchPushService, feature_category: :source_code_management
         it 'does nothing' do
           expect(UpdateExternalPullRequestsWorker).not_to receive(:perform_async)
 
-          subject.execute
+          branch_push_service.execute
         end
       end
     end
 
-    context 'Product Analytics' do
+    context 'for Product Analytics' do
       using RSpec::Parameterized::TableSyntax
 
       let(:group) { create(:group) }
@@ -211,7 +262,7 @@ RSpec.describe Git::BranchPushService, feature_category: :source_code_management
             expect(::ProductAnalytics::PostPushWorker).not_to receive(:perform_async)
           end
 
-          subject.execute
+          branch_push_service.execute
         end
       end
     end
@@ -222,10 +273,10 @@ RSpec.describe Git::BranchPushService, feature_category: :source_code_management
       end
 
       shared_examples 'does not enqueue the X-Ray worker' do
-        it do
+        it 'does not schedule a dependency scan' do
           expect(Ai::RepositoryXray::ScanDependenciesWorker).not_to receive(:perform_async)
 
-          subject.execute
+          branch_push_service.execute
         end
       end
 
@@ -233,7 +284,7 @@ RSpec.describe Git::BranchPushService, feature_category: :source_code_management
         it 'enqueues the X-Ray worker' do
           expect(Ai::RepositoryXray::ScanDependenciesWorker).to receive(:perform_async).with(project.id)
 
-          subject.execute
+          branch_push_service.execute
         end
 
         context 'when the project does not have Duo features enabled' do
@@ -282,7 +333,7 @@ RSpec.describe Git::BranchPushService, feature_category: :source_code_management
                   .with(project.id, user.id, oldrev, newrev, ref)
                   .ordered
 
-          subject.execute
+          branch_push_service.execute
         end
 
         context 'when feature is not licensed' do
@@ -290,18 +341,6 @@ RSpec.describe Git::BranchPushService, feature_category: :source_code_management
 
           it 'does not run the worker' do
             expect(Security::SyncLinkedPipelineExecutionPolicyConfigsWorker).not_to receive(:perform_async)
-          end
-        end
-
-        context 'when feature flag "pipeline_execution_policy_analyze_configs" is disabled' do
-          before do
-            stub_feature_flags(pipeline_execution_policy_analyze_configs: false)
-          end
-
-          it 'does not run the worker' do
-            expect(Security::SyncLinkedPipelineExecutionPolicyConfigsWorker).not_to receive(:perform_async)
-
-            subject.execute
           end
         end
       end

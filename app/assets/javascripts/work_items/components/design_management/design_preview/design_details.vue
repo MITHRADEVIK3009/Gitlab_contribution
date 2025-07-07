@@ -100,7 +100,6 @@ export default {
       prevCurrentUserTodos: null,
       maxScale: DEFAULT_MAX_SCALE,
       workItemId: '',
-      workItemTitle: '',
       isSidebarOpen: true,
     };
   },
@@ -112,11 +111,15 @@ export default {
       },
       update(data) {
         const { event, image, imageV432x230 } = data.designManagement.designAtVersion;
+        const {
+          userPermissions: { updateDesign },
+        } = data.designManagement.designAtVersion.design.issue;
         return {
           ...data.designManagement.designAtVersion.design,
           event,
           image,
           imageV432x230,
+          canUpdateDesign: updateDesign,
         };
       },
       result({ data }) {
@@ -211,6 +214,9 @@ export default {
     },
     isAnnotating() {
       return Boolean(this.annotationCoordinates);
+    },
+    canUpdateDesign() {
+      return this.design.canUpdateDesign || false;
     },
   },
   watch: {
@@ -360,7 +366,6 @@ export default {
   >
     <div class="gl-relative gl-flex gl-grow gl-flex-col gl-overflow-hidden">
       <design-toolbar
-        :work-item-title="workItemTitle"
         :design="design"
         :design-filename="$route.params.id"
         :is-loading="isLoading"
@@ -368,6 +373,7 @@ export default {
         :is-latest-version="isLatestVersion"
         :all-designs="allDesigns"
         :current-user-design-todos="currentUserDesignTodos"
+        :can-update-design="canUpdateDesign"
         @toggle-sidebar="toggleSidebar"
         @archive-design="onArchiveDesign"
         @todosUpdated="updateWorkItemDesignCurrentTodosWidgetCache"

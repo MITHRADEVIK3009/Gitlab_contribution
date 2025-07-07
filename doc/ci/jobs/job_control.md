@@ -5,9 +5,12 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 title: Control how jobs run
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 Before a new pipeline starts, GitLab checks the pipeline configuration to determine
 which jobs can run in that pipeline. You can configure jobs to run depending on
@@ -25,6 +28,8 @@ By default, manual jobs display as skipped when the pipeline starts.
 
 You can use [protected branches](../../user/project/repository/branches/protected.md) to more strictly
 [protect manual deployments](#protect-manual-jobs) from being run by unauthorized users.
+
+Manual jobs that are [archived](../../administration/settings/continuous_integration.md#archive-pipelines) do not run.
 
 ### Types of manual jobs
 
@@ -56,7 +61,7 @@ To run a manual job, you must have permission to merge to the assigned branch:
 
 1. Go to the pipeline, job, [environment](../environments/deployments.md#configure-manual-deployments),
    or deployment view.
-1. Next to the manual job, select **Run** (**{play}**).
+1. Next to the manual job, select **Run** ({{< icon name="play" >}}).
 
 ### Specify variables when running manual jobs
 
@@ -64,7 +69,7 @@ When running manual jobs you can supply additional job specific variables.
 
 You can do this from the job page of the manual job you want to run with
 additional variables. To access this page, select the **name** of the manual job in
-the pipeline view, *not* **Run** (**{play}**).
+the pipeline view, not **Run** ({{< icon name="play" >}}).
 
 Define CI/CD variables here when you want to alter the execution of a job that uses
 [CI/CD variables](../variables/_index.md).
@@ -86,9 +91,12 @@ Users are prompted to confirm the action before the manual job runs, which provi
 
 ### Protect manual jobs
 
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 Use [protected environments](../environments/protected_environments.md)
 to define a list of users authorized to run a manual job. You can authorize only
@@ -157,11 +165,14 @@ timed rollout 10%:
   environment: production
 ```
 
-To stop the active timer of a delayed job, select **Unschedule** (**{time-out}**).
+To stop the active timer of a delayed job, select **Unschedule** ({{< icon name="time-out" >}}).
 This job can no longer be scheduled to run automatically. You can, however, execute the job manually.
 
-To start a delayed job manually, select **Unschedule** (**{time-out}**) to stop the delay timer and then select **Run** (**{play}**).
+To start a delayed job manually, select **Unschedule** ({{< icon name="time-out" >}}) to stop the delay timer and then select **Run** ({{< icon name="play" >}}).
 Soon GitLab Runner starts the job.
+
+Delayed jobs that are [archived](../../administration/settings/continuous_integration.md#archive-pipelines)
+do not run.
 
 ## Parallelize large jobs
 
@@ -191,8 +202,11 @@ test:
 You can then go to the **Jobs** tab of a new pipeline build and see your RSpec
 job split into three separate jobs.
 
-WARNING:
+{{< alert type="warning" >}}
+
 Test Boosters reports usage statistics to the author.
+
+{{< /alert >}}
 
 ### Run a one-dimensional matrix of parallel jobs
 
@@ -298,7 +312,11 @@ Quotes around the `dependencies` entry are required.
 
 ## Specify a parallelized job using needs with multiple parallelized jobs
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/254821) in GitLab 16.3.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/254821) in GitLab 16.3.
+
+{{< /history >}}
 
 You can use variables defined in [`needs:parallel:matrix`](../yaml/_index.md#needsparallelmatrix) with multiple parallelized jobs.
 
@@ -372,3 +390,63 @@ The jobs have three paths of execution:
 - macOS path: The `mac:rspec` job runs as soon as the `mac:build: [gcp, data]` and
   `mac:build: [vultr, data]` jobs finish, without waiting for `linux:build` to finish.
 - The `production` job runs as soon as all previous jobs finish.
+
+## Specify needs between parallelized jobs
+
+You can further define the order of each parallel matrix job using [`needs:parallel:matrix`](../yaml/_index.md#needsparallelmatrix).
+
+For example:
+
+```yaml
+build_job:
+  stage: build
+  script:
+    # ensure that other parallel job other than build_job [1, A] runs longer
+    - '[[ "$VERSION" == "1" && "$MODE" == "A" ]] || sleep 30'
+    - echo build $VERSION $MODE
+  parallel:
+    matrix:
+      - VERSION: [1,2]
+        MODE: [A, B]
+
+deploy_job:
+  stage: deploy
+  script: echo deploy $VERSION $MODE
+  parallel:
+    matrix:
+      - VERSION: [3,4]
+        MODE: [C, D]
+
+'deploy_job: [3, D]':
+  stage: deploy
+  script: echo something
+  needs: 
+  - 'build_job: [1, A]'
+```
+
+This example generates several jobs. The parallel jobs each have different values
+for `VERSION` and `MODE`.
+
+- 4 parallel `build_job` jobs:
+  - `build_job: [1, A]`
+  - `build_job: [1, B]`
+  - `build_job: [2, A]`
+  - `build_job: [2, B]`
+- 4 parallel `deploy_job` jobs:
+  - `deploy_job: [3, C]`
+  - `deploy_job: [3, D]`
+  - `deploy_job: [4, C]`
+  - `deploy_job: [4, D]`
+
+The `deploy_job: [3, D]` job runs as soon as `build_job: [1, A]` job finishes, 
+without waiting for the other `build_job` jobs to finish.
+
+## Troubleshooting
+
+### Inconsistent user assignment when running manual jobs
+
+In some edge cases, the user that runs a manual job does not get assigned as the user for later jobs
+that depend on the manual job.
+
+If you need strict security over who is assigned as the user for jobs that depend on a manual job,
+you should [protect the manual job](#protect-manual-jobs).

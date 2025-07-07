@@ -14,10 +14,13 @@ module EE
           def configure_menu_items
             super
 
+            if can?(context.current_user, :read_web_hook, context.group)
+              insert_item_after(:integrations, webhooks_menu_item)
+            end
+
             if can?(context.current_user, :admin_group, context.group)
               insert_item_after(:general, service_accounts_menu_item)
               insert_item_after(:service_accounts, roles_and_permissions_menu_item)
-              insert_item_after(:integrations, webhooks_menu_item)
               insert_item_after(:group_projects, group_work_items_menu_item)
               insert_item_after(:ci_cd, analytics_menu_item)
               insert_item_after(:usage_quotas, gitlab_duo_settings_menu_item)
@@ -33,11 +36,12 @@ module EE
                 :manage_merge_request_settings])
               add_menu_item_for_abilities(integrations_menu_item, :admin_integrations)
               add_menu_item_for_abilities(access_tokens_menu_item, :read_resource_access_tokens)
+              add_item(group_work_items_menu_item)
               add_menu_item_for_abilities(repository_menu_item, [:admin_push_rules, :manage_deploy_tokens])
               add_menu_item_for_abilities(ci_cd_menu_item, [:admin_cicd_variables,
                 :admin_protected_environments, :admin_runner])
               add_menu_item_for_abilities(billing_menu_item, :read_billing)
-              add_menu_item_for_abilities(workspaces_menu_item, :read_remote_development_cluster_agent_mapping)
+              add_menu_item_for_abilities(workspaces_menu_item, :read_namespace_cluster_agent_mapping)
             end
           end
 
@@ -51,7 +55,7 @@ module EE
             return ::Sidebars::NilMenuItem.new(item_id: :service_accounts) unless service_accounts_available?
 
             ::Sidebars::MenuItem.new(
-              title: _('Service Accounts'),
+              title: _('Service accounts'),
               link: group_settings_service_accounts_path(context.group),
               active_routes: { controller: :service_accounts },
               item_id: :service_accounts
@@ -70,9 +74,9 @@ module EE
           end
 
           def service_accounts_available?
-            ::Feature.enabled?(:service_accounts_crud, context.group.root_ancestor) &&
-              context.group.root? &&
-              can?(context.current_user, :admin_service_accounts, context.group)
+            context.group.root? &&
+              can?(context.current_user, :create_service_account, context.group) &&
+              can?(context.current_user, :delete_service_account, context.group)
           end
 
           def custom_roles_enabled?
@@ -103,7 +107,7 @@ module EE
             ::Sidebars::MenuItem.new(
               title: _('SAML SSO'),
               link: group_saml_providers_path(context.group),
-              active_routes: { path: 'saml_providers#show' },
+              active_routes: { path: %w[saml_providers#show saml_providers#update] },
               item_id: :saml_sso
             )
           end
@@ -130,7 +134,7 @@ module EE
             ::Sidebars::MenuItem.new(
               title: _('Domain Verification'),
               link: group_settings_domain_verification_index_path(context.group),
-              active_routes: { path: 'domain_verification#index' },
+              active_routes: { controller: :domain_verification },
               item_id: :domain_verification
             )
           end
@@ -227,22 +231,21 @@ module EE
 
           def group_work_items_menu_item
             unless show_group_work_items_settings_menu_item?
-              return ::Sidebars::NilMenuItem.new(item_id: :group_work_items)
+              return ::Sidebars::NilMenuItem.new(item_id: :group_work_items_settings)
             end
 
             ::Sidebars::MenuItem.new(
               title: _('Issues'),
               link: group_settings_issues_path(context.group),
-              active_routes: { controller: :work_items },
-              item_id: :group_work_items
+              active_routes: { controller: 'groups/settings/work_items' },
+              item_id: :group_work_items_settings
             )
           end
 
           def show_group_work_items_settings_menu_item?
             context.group.root? &&
               context.group.licensed_feature_available?(:custom_fields) &&
-              can?(context.current_user, :admin_custom_field, context.group) &&
-              ::Feature.enabled?('custom_fields_feature', context.group)
+              can?(context.current_user, :admin_custom_field, context.group)
           end
         end
       end

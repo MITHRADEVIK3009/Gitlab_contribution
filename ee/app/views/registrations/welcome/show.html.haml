@@ -15,17 +15,17 @@
         = _('To personalize your GitLab experience, we\'d like to know a bit more about you. We won\'t share this information with anyone.')
       = gitlab_ui_form_for(current_user,
         url: users_sign_up_welcome_path,
-        html: { class: '!gl-w-full gl-p-5 js-users-signup-welcome',
+        html: { class: '!gl-w-full js-users-signup-welcome',
                 'aria-live' => 'assertive',
                 data: { testid: 'welcome-form' } }) do |f|
-        = render Pajamas::CardComponent.new do |c|
+        = render Pajamas::CardComponent.new( card_options: { class: 'gl-rounded-none' }, body_options: { class: 'gl-bg-default gl-p-6' }) do |c|
           - c.with_body do
             .devise-errors
               = render 'devise/shared/error_messages', resource: current_user
             .row
               .form-group.col-sm-12
                 = f.label :onboarding_status_role, _('Role')
-                = f.select :onboarding_status_role, ::UserDetail.onboarding_status_roles.map { |role, value| [role.titleize, value] }, { include_blank: _('Select a role') }, class: 'form-control js-track-error', required: true, data: { testid: 'role-dropdown', track_action_for_errors: onboarding_status_presenter.tracking_label }
+                = f.select :onboarding_status_role, ::UserDetail.onboarding_status_roles.map { |role, value| [role.titleize, value] }, { include_blank: s_('MemberRole|Select a role') }, class: 'form-control js-track-error', required: true, data: { testid: 'role-dropdown', track_action_for_errors: onboarding_status_presenter.tracking_label }
             = render 'jobs_to_be_done', f: f
             = render 'joining_project', f: f
             = render 'setup_for_company', f: f

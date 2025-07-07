@@ -2,6 +2,7 @@ import { GlLoadingIcon } from '@gitlab/ui';
 import Vue, { nextTick } from 'vue';
 // eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
+import waitForPromises from 'helpers/wait_for_promises';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import CrudComponent from '~/vue_shared/components/crud_component.vue';
 import ApprovalRulesApp from 'ee/approvals/components/approval_rules_app.vue';
@@ -40,8 +41,8 @@ describe('EE Approvals App', () => {
     });
   };
 
-  const findAddButton = () => wrapper.find('[data-testid="add-approval-rule"]');
-  const findResetButton = () => wrapper.find('[data-testid="reset-to-defaults"]');
+  const findAddButton = () => wrapper.findByTestId('add-approval-rule');
+  const findResetButton = () => wrapper.findByTestId('reset-to-defaults');
   const findLoadingIcon = () => wrapper.findComponent(GlLoadingIcon);
   const findRules = () => wrapper.find(`.${TEST_RULES_CLASS}`);
   const findRulesCount = () => wrapper.findByTestId('crud-count');
@@ -282,6 +283,7 @@ describe('EE Approvals App', () => {
         expect.anything(),
         { targetBranch, resetToDefault: true },
       );
+      await waitForPromises();
       expect(showToast).toHaveBeenCalledWith('Approval rules reset to project defaults', {
         action: {
           text: 'Undo',

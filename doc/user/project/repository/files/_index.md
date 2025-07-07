@@ -2,13 +2,16 @@
 stage: Create
 group: Remote Development
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
-description: "Search for files in your GitLab repository directly from the GitLab user interface."
+description: Search for files in your GitLab repository directly from the GitLab user interface.
 title: File management
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 The GitLab UI extends the history and tracking capabilities of Git with user-friendly
 features in your browser. You can:
@@ -76,9 +79,12 @@ To render an OpenAPI file:
 1. Select **Display rendered file**.
 1. To display the `operationId` in the operations list, add `displayOperationId=true` to the query string.
 
-NOTE:
-When `displayOperationId` is present in the query string and has _any_ value, it
+{{< alert type="note" >}}
+
+When `displayOperationId` is present in the query string and has any value, it
 evaluates to `true`. This behavior matches the default behavior of Swagger.
+
+{{< /alert >}}
 
 ## View Git records for a file
 
@@ -88,9 +94,57 @@ Historical information about files in your repository is available in the GitLab
 - [Git blame](git_blame.md): shows each line of a text-based file, and the most
   recent commit that changed the line.
 
+## Create permalinks
+
+Permalinks are permanent URLs that point to specific files, directories, or sections of code
+in your repository. They remain valid even when the repository changes, making them ideal for
+sharing and referencing code in documentation, issues, or merge requests.
+
+To create a permalink:
+
+1. On the left sidebar, select **Search or go to** and find your project.
+1. Go to the file or directory you want to link to.
+1. Optional. For specific code selections:
+   - **Single line**: Select the line number.
+   - **Multiple lines**: Select the first line number, then hold <kbd>Shift</kbd> and select the last line number.
+   - **Markdown anchor**: Hover over a heading to reveal the anchor link ({{< icon name="link" >}}), and select it.
+1. Select **Actions** ({{< icon name="ellipsis_v" >}}), then select **Copy Permalink**.
+   Alternatively, press <kbd>y</kbd>. For more shortcuts, see [keyboard shortcuts](../../../shortcuts.md).
+
+## View open merge requests for a file
+
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/448868) in GitLab 17.10 [with a flag](../../../../administration/feature_flags/_index.md) named `filter_blob_path`.
+- [Enabled on GitLab.com](https://gitlab.com/gitlab-org/gitlab/-/issues/505449) in GitLab 17.11.
+- [Enabled on GitLab Self-Managed and GitLab Dedicated](https://gitlab.com/gitlab-org/gitlab/-/issues/505449) in GitLab 18.0.
+
+{{< /history >}}
+
+{{< alert type="flag" >}}
+
+The availability of this feature is controlled by a feature flag. For more information, see the history.
+
+{{< /alert >}}
+
+When viewing a file in your repository, GitLab shows a badge with the number of open merge requests that target the current branch and modify the file. This helps you identify files that have pending changes.
+
+To view the open merge requests for a file:
+
+1. On the left sidebar, select **Search or go to** and find your project.
+1. Go to the file you want to view.
+1. At the top right of the screen, next to the filename, look for the green badge with the number
+   of {{< icon name="merge-request-open" >}} **Open** merge requests.
+1. Select the badge to see a list of open merge requests created in the past 30 days.
+1. Select any merge request in the list to go to that merge request.
+
 ## Search for a file
 
-> - [Changed](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/148025) to a dialog in GitLab 16.11.
+{{< history >}}
+
+- [Changed](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/148025) to a dialog in GitLab 16.11.
+
+{{< /history >}}
 
 Use the file finder to search directly from the GitLab UI for a file in your repository.
 The file finder uses fuzzy search and highlights results as you type.

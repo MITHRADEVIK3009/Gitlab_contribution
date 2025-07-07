@@ -33,7 +33,6 @@ export default {
     GlButton,
     GlAlert,
   },
-  inject: ['fullPath'],
   props: {
     designNoteMutation: {
       type: Object,
@@ -237,6 +236,7 @@ export default {
         variant="confirm"
         type="submit"
         data-track-action="click_button"
+        data-testid="save-comment-button"
         @click="submitForm"
       >
         {{ buttonText }}

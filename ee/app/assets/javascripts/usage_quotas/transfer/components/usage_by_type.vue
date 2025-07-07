@@ -90,7 +90,7 @@ export default {
           label: __('Packages'),
           description: s__('UsageQuota|Code packages and container images.'),
           icon: 'package',
-          helpPath: helpPagePath('user/packages/package_registry/index'),
+          helpPath: helpPagePath('user/packages/package_registry/_index'),
           humanSize: numberToHumanSize(this.egressTypesCombined[EGRESS_TYPE_PACKAGES]),
           value: this.egressTypesCombined[EGRESS_TYPE_PACKAGES],
           formattedValue: numberToHumanSize(this.egressTypesCombined[EGRESS_TYPE_PACKAGES]),
@@ -99,7 +99,7 @@ export default {
           id: EGRESS_TYPE_REGISTRY,
           label: s__('UsageQuota|Registry'),
           description: s__(
-            'UsageQuota|Gitlab-integrated Docker Container Registry for storing Docker Images.',
+            'UsageQuota|Gitlab-integrated Docker container registry for storing Docker Images.',
           ),
           icon: 'disk',
           helpPath: helpPagePath(

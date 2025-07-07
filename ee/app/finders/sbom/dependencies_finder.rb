@@ -22,6 +22,8 @@ module Sbom
       setuptools
       apk
       conda
+      pub
+      cargo
     ].freeze
 
     # @param dependable [Organization, Group, Project] the container for detected SBoM occurrences
@@ -40,6 +42,7 @@ module Sbom
       filter_by_component_names
       filter_by_component_ids
       filter_by_licences
+      filter_by_component_versions
       sort
     end
 
@@ -79,6 +82,18 @@ module Sbom
       @collection = @collection.by_licenses(params[:licenses])
     end
 
+    def filter_by_component_versions
+      negated_filter = params[:not]
+
+      return if params[:component_versions].blank? && negated_filter.nil?
+
+      if params[:component_versions]
+        @collection = @collection.filter_by_component_versions(params[:component_versions])
+      elsif negated_filter && negated_filter[:component_versions]
+        @collection = @collection.filter_by_non_component_versions(negated_filter[:component_versions])
+      end
+    end
+
     def sort_direction
       params[:sort]&.downcase == 'desc' ? 'desc' : 'asc'
     end
@@ -100,7 +115,8 @@ module Sbom
 
     def occurrences
       return Sbom::Occurrence.unarchived if organization?
-      return dependable.sbom_occurrences if params[:project_ids].blank? || project?
+      return dependable.sbom_occurrences.for_project(dependable) if project?
+      return dependable.sbom_occurrences if params[:project_ids].blank?
 
       project_ids = []
 

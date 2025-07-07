@@ -5,8 +5,8 @@ require 'spec_helper'
 RSpec.describe Sbom::Ingestion::Tasks::IngestOccurrences, feature_category: :dependency_management do
   let_it_be(:default_licenses) do
     [
-      { name: 'Apache 2.0 License', spdx_identifier: 'Apache-2.0', url: 'https://spdx.org/licenses/Apache-2.0.html' },
-      { name: 'MIT', spdx_identifier: 'MIT', url: 'https://spdx.org/licenses/MIT.html' }
+      { name: 'Apache License 2.0', spdx_identifier: 'Apache-2.0', url: 'https://spdx.org/licenses/Apache-2.0.html' },
+      { name: 'MIT License', spdx_identifier: 'MIT', url: 'https://spdx.org/licenses/MIT.html' }
     ]
   end
 
@@ -239,18 +239,10 @@ RSpec.describe Sbom::Ingestion::Tasks::IngestOccurrences, feature_category: :dep
         expect(occurrence_maps).to all(have_attributes(occurrence_id: Integer))
       end
 
-      context 'when sbom_ingest_unknown_licenses_with_count is disabled' do
-        it 'does not include licenses' do
-          expect(Sbom::Occurrence.pluck(:licenses)).to all(be_empty)
-        end
-      end
+      it 'associates the correct number of unknown licenses with each occurrence' do
+        task
 
-      context 'when sbom_ingest_unknown_licenses_with_count is enabled' do
-        it 'associates the correct number of unknown licenses with each occurrence' do
-          task
-
-          expect(Sbom::Occurrence.pluck(:licenses)).to match_array([unknown_licenses_arr] * count)
-        end
+        expect(Sbom::Occurrence.pluck(:licenses)).to match_array([unknown_licenses_arr] * count)
       end
     end
 
@@ -301,9 +293,9 @@ RSpec.describe Sbom::Ingestion::Tasks::IngestOccurrences, feature_category: :dep
     context 'when the components license are persisted in the database' do
       let_it_be(:default_licenses) do
         [
-          { "name" => 'Apache 2.0 License', "spdx_identifier" => 'Apache-2.0',
+          { "name" => 'Apache License 2.0', "spdx_identifier" => 'Apache-2.0',
             "url" => 'https://spdx.org/licenses/Apache-2.0.html' },
-          { "name" => 'MIT', "spdx_identifier" => 'MIT', "url" => 'https://spdx.org/licenses/MIT.html' }
+          { "name" => 'MIT License', "spdx_identifier" => 'MIT', "url" => 'https://spdx.org/licenses/MIT.html' }
         ]
       end
 
@@ -399,26 +391,11 @@ RSpec.describe Sbom::Ingestion::Tasks::IngestOccurrences, feature_category: :dep
 
         let(:occurrence_maps) { [occurrence_map_with_all_unknown_licenses] }
 
-        context 'when sbom_ingest_unknown_licenses_with_count is enabled' do
-          it 'ingests occurrences with an unknown license with name 2 unknown licenses' do
-            expect { task }.to change(Sbom::Occurrence, :count).by(1)
+        it 'ingests occurrences with an unknown license with name 2 unknown licenses' do
+          expect { task }.to change(Sbom::Occurrence, :count).by(1)
 
-            occurrence = Sbom::Occurrence.last
-            expect(occurrence.licenses).to match_array(report_licenses_unknown)
-          end
-        end
-
-        context 'when sbom_ingest_unknown_licenses_with_count is disabled' do
-          before do
-            stub_feature_flags(sbom_ingest_unknown_licenses_with_count: false)
-          end
-
-          it 'does not ingest unknown licenses' do
-            expect { task }.to change(Sbom::Occurrence, :count).by(1)
-
-            occurrence = Sbom::Occurrence.last
-            expect(occurrence.licenses).to be_empty
-          end
+          occurrence = Sbom::Occurrence.last
+          expect(occurrence.licenses).to match_array(report_licenses_unknown)
         end
       end
 
@@ -448,26 +425,11 @@ RSpec.describe Sbom::Ingestion::Tasks::IngestOccurrences, feature_category: :dep
 
         let(:occurrence_maps) { [occurrence_map_with_mixed_licenses] }
 
-        context 'when sbom_ingest_unknown_licenses_with_count is enabled' do
-          it 'ingests occurrences with mixed licenses, retaining all licenses' do
-            task
+        it 'ingests occurrences with mixed licenses, retaining all licenses' do
+          task
 
-            occurrence = Sbom::Occurrence.last
-            expect(occurrence.licenses).to match_array(licenses)
-          end
-        end
-
-        context 'when sbom_ingest_unknown_licenses_with_count is disabled' do
-          before do
-            stub_feature_flags(sbom_ingest_unknown_licenses_with_count: false)
-          end
-
-          it 'ingests occurrences with mixed licenses, retaining known licenses' do
-            task
-
-            occurrence = Sbom::Occurrence.last
-            expect(occurrence.licenses).to match_array([licenses.first])
-          end
+          occurrence = Sbom::Occurrence.last
+          expect(occurrence.licenses).to match_array(licenses)
         end
       end
     end

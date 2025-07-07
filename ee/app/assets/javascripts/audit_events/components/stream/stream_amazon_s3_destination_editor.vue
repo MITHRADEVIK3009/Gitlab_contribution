@@ -1,7 +1,14 @@
 <script>
-import { GlAlert, GlButton, GlForm, GlFormGroup, GlFormInput, GlFormTextarea } from '@gitlab/ui';
+import {
+  GlAlert,
+  GlButton,
+  GlForm,
+  GlFormGroup,
+  GlFormInput,
+  GlFormTextarea,
+  GlTooltipDirective as GlTooltip,
+} from '@gitlab/ui';
 import { isEmpty } from 'lodash';
-import { GlTooltipDirective as GlTooltip } from '@gitlab/ui/dist/directives/tooltip';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { createAlert } from '~/alert';
 import amazonS3ConfigurationCreate from '../../graphql/mutations/create_amazon_s3_destination.mutation.graphql';
@@ -42,10 +49,10 @@ export default {
   data() {
     return {
       name: this.item.name,
-      accessKeyXid: this.item.accessKeyXid,
+      accessKeyXid: this.item.accessKeyXid || this.item?.config?.accessKeyXid,
       secretAccessKey: null,
-      awsRegion: this.item.awsRegion,
-      bucketName: this.item.bucketName,
+      awsRegion: this.item.awsRegion || this.item?.config?.awsRegion,
+      bucketName: this.item.bucketName || this.item?.config?.bucketName,
       errors: [],
       loading: false,
       addingSecretAccessKey: false,
@@ -355,7 +362,7 @@ export default {
           class="gl-mr-3"
           variant="confirm"
           type="submit"
-          data-testid="stream-destination-add-button"
+          data-testid="stream-destination-submit-button"
           >{{ addButtonText }}</gl-button
         >
         <gl-button

@@ -12,6 +12,8 @@ module API
         include PaginationParams
         include APIGuard
 
+        helpers ::API::Helpers::DuoWorkflowHelpers
+
         allow_access_with_scope :ai_workflows
 
         feature_category :duo_workflow
@@ -20,10 +22,17 @@ module API
 
         helpers do
           def find_workflow!(id)
-            workflow = ::Ai::DuoWorkflows::Workflow.for_user_with_id!(current_user.id, id)
+            workflow = ::Ai::DuoWorkflows::Workflow.for_user_with_id!(human_user.id, id)
             return workflow if current_user.can?(:read_duo_workflow, workflow)
 
             forbidden!
+          end
+
+          def human_user
+            identity = ::Gitlab::Auth::Identity.fabricate(current_user)
+            return identity.scoped_user if identity&.composite? && identity.linked?
+
+            current_user
           end
 
           def find_event!(workflow, id)
@@ -49,6 +58,7 @@ module API
                 end
                 get do
                   workflow = find_workflow!(params[:id])
+                  push_ai_gateway_headers
 
                   present workflow, with: ::API::Entities::Ai::DuoWorkflows::Workflow
                 end
@@ -98,6 +108,21 @@ module API
                     workflow = find_workflow!(params[:id])
                     checkpoints = workflow.checkpoints.ordered_with_writes
                     present paginate(checkpoints), with: ::API::Entities::Ai::DuoWorkflows::Checkpoint
+                  end
+
+                  namespace '/:checkpoint_id' do
+                    params do
+                      requires :checkpoint_id, type: Integer, desc: 'The ID of the checkpoint',
+                        documentation: { example: 1 }
+                    end
+                    get do
+                      workflow = find_workflow!(params[:id])
+                      checkpoint = workflow.checkpoints.with_checkpoint_writes.find_by_id(params[:checkpoint_id])
+
+                      not_found! unless checkpoint
+
+                      present checkpoint, with: ::API::Entities::Ai::DuoWorkflows::Checkpoint
+                    end
                   end
                 end
 

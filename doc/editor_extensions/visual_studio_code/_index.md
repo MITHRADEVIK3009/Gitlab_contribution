@@ -2,20 +2,18 @@
 stage: Create
 group: Editor Extensions
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
-description: "Use the GitLab Workflow extension for VS Code to handle common GitLab tasks directly in VS Code."
+description: Use the GitLab Workflow extension for VS Code to handle common GitLab tasks directly in VS Code.
 title: GitLab Workflow extension for VS Code
 ---
 
 The [GitLab Workflow extension](https://marketplace.visualstudio.com/items?itemName=GitLab.gitlab-workflow)
 for Visual Studio Code integrates GitLab Duo and other GitLab features directly into your IDE. It adds a
-GitLab Workflow panel to the VS Code sidebar. You can view your issues, merge requests, and pipelines,
+GitLab Workflow panel to the VS Code sidebar where you can view issues, merge requests, and pipelines,
 and extend your view with [custom queries](custom_queries.md).
 
-[Install and configure the extension](setup.md).
+To get started, [install and configure the extension](setup.md).
 
-## Features
-
-This extension brings the GitLab features you use every day directly into your VS Code environment:
+When configured, this extension brings the GitLab features you use every day directly into your VS Code environment:
 
 - [View issues and merge requests](#view-issues-and-merge-requests).
 - [Run common commands](settings.md#command-palette-commands) from the Visual Studio Code Command Palette.
@@ -29,7 +27,7 @@ This extension brings the GitLab features you use every day directly into your V
 
 The GitLab Workflow extension also streamlines your VS Code workflow with AI-assisted features:
 
-- [GitLab Duo Chat](../../user/gitlab_duo_chat/index.md#use-gitlab-duo-chat-in-vs-code):
+- [GitLab Duo Chat](../../user/gitlab_duo_chat/_index.md#use-gitlab-duo-chat-in-vs-code):
   Interact with an AI assistant directly in VS Code.
 - [GitLab Duo Code Suggestions](../../user/project/repository/code_suggestions/_index.md#use-code-suggestions):
   Suggest completions to your current line of code, or write natural-language code comments to get
@@ -42,27 +40,26 @@ When you view a GitLab project in VS Code, the extension shows you information a
 - If the merge request includes an [issue closing pattern](../../user/project/issues/managing_issues.md#closing-issues-automatically),
   a link to the issue.
 
-### Customize keyboard shortcuts
-
-You can assign different keyboard shortcuts for **Accept Inline Suggestion**, **Accept Next Word Of Inline Suggestion**,
-or **Accept Next Line Of Inline Suggestion**:
-
-1. In VS Code, run the `Preferences: Open Keyboard Shortcuts` command.
-1. Find the shortcut you want to edit, and select **Change keybinding** (**{pencil}**).
-1. Assign your preferred shortcuts to **Accept Inline Suggestion**, **Accept Next Word Of Inline Suggestion**,
-   or **Accept Next Line Of Inline Suggestion**.
-1. Press <kbd>Enter</kbd> to save your changes.
-
 ## Switch GitLab accounts in VS Code
 
-The GitLab Workflow extension uses one account for each [VS Code Workspace](https://code.visualstudio.com/docs/editor/workspaces) (window). The extension automatically selects the account when:
+The GitLab Workflow extension uses one account for each
+[VS Code Workspace](https://code.visualstudio.com/docs/editor/workspaces) (window). The extension
+automatically selects the account when:
 
 - You have added only one GitLab account to the extension.
 - All workspaces in your VS Code window use the same GitLab account, based on the `git remote` configuration.
 
-In other cases, you must select a GitLab account for the active VS Code window.
+What the extension shows in the status bar depends on your account setup:
 
-To change the account selection:
+![Status bar for a user with multiple GitLab accounts, with one preselected.](img/preselected_account_v17_11.png)
+
+- If only one GitLab account exists, the status bar shows no information.
+- If multiple GitLab accounts exist, and the extension can determine which account to use,
+  the status bar shows the account name next to the tanuki ({{< icon name="tanuki">}}) icon.
+- If multiple GitLab accounts exist, and the extension can't determine which account to use,
+  the status bar shows **Multiple GitLab Accounts** ({{< icon name="question-o">}}).
+
+To select a GitLab account for the active VS Code window, select the status bar item, or:
 
 1. Open the Command Palette:
    - For macOS, press <kbd>Command</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>.
@@ -70,11 +67,10 @@ To change the account selection:
 1. Run the command `GitLab: Select Account for this Workspace`.
 1. Select your desired account from the list.
 
-You can also change accounts by selecting the GitLab account status bar item.
-
 ## Select your GitLab project
 
-When your Git repository can be associated with multiple GitLab projects, the extension cannot determine which account to use. This can happen when you have multiple remotes, for example:
+When your Git repository can be associated with multiple GitLab projects, the extension cannot
+determine which account to use. This can happen when you have multiple remotes, for example:
 
 - `origin`: `git@gitlab.com:gitlab-org/gitlab-vscode-extension.git`
 - `personal-fork`: `git@gitlab.com:myusername/gitlab-vscode-extension.git`
@@ -83,11 +79,11 @@ In these cases, the extension adds a **(multiple projects)** label to show you m
 
 To select an account:
 
-1. On the vertical menu bar, select **GitLab Workflow** (**{tanuki}**) to display the extension sidebar.
+1. On the vertical menu bar, select **GitLab Workflow** ({{< icon name="tanuki" >}}) to display the extension sidebar.
 1. Expand **Issues and Merge Requests**.
 1. Select the line containing **(multiple projects)** to expand the list of accounts.
 1. Select your desired project:
-   ![select project-account combination](../img/select-project-account_v17_7.png)
+   ![select project-account combination](img/select-project-account_v17_7.png)
 
 The **Issues and Merge requests** list updates with your selected project's information.
 
@@ -95,7 +91,7 @@ The **Issues and Merge requests** list updates with your selected project's info
 
 To change your project selection:
 
-1. On the vertical menu bar, select **GitLab Workflow** (**{tanuki}**) to display the extension sidebar.
+1. On the vertical menu bar, select **GitLab Workflow** ({{< icon name="tanuki" >}}) to display the extension sidebar.
 1. Expand **Issues and Merge Requests** to show the project list.
 1. Right-click the project's name.
 1. Select **Clear selected project**.
@@ -164,7 +160,7 @@ To insert an existing single-file or [multi-file](../../user/snippets.md#add-or-
 
 To view issues and merge requests for a specific project:
 
-1. On the menu bar, select **GitLab Workflow** (**{tanuki}**) to display the extension sidebar.
+1. On the menu bar, select **GitLab Workflow** ({{< icon name="tanuki" >}}) to display the extension sidebar.
 1. On the sidebar, expand **Issues and merge requests**.
 1. Select your desired project to expand it.
 1. Choose one of the following result types:
@@ -188,12 +184,12 @@ Use this extension to review, comment on, and approve merge requests without lea
 1. To review the proposed changes to a file, select the file from the list to show it in a VS Code tab.
    GitLab shows diff comments inline in the tab. In the list, deleted files are marked in red:
 
-   ![An alphabetical list of files changed in this merge request, including the change types.](../img/vscode_view_changed_file_v17_6.png)
+   ![An alphabetical list of files changed in this merge request, including the change types.](img/vscode_view_changed_file_v17_6.png)
 
 Use the diff to:
 
 - Review and create discussions.
-- Resolve and unresolve these discussions.
+- Resolve and reopen these discussions.
 - Delete and edit individual comments.
 
 ### Compare with default branch
@@ -225,9 +221,12 @@ To open a file from your current GitLab project in the GitLab UI, with specific 
 
 ## View security findings
 
-DETAILS:
-**Tier:** Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 Prerequisites:
 
@@ -239,7 +238,7 @@ Prerequisites:
 
 To view security findings:
 
-1. On the vertical menu bar, select **GitLab Workflow** (**{tanuki}**) to display the extension sidebar.
+1. On the vertical menu bar, select **GitLab Workflow** ({{< icon name="tanuki" >}}) to display the extension sidebar.
 1. On the sidebar, expand **Security scanning**.
 1. Select either **New findings** or **Fixed findings**.
 1. Select a desired severity level.
@@ -247,12 +246,19 @@ To view security findings:
 
 ## Perform SAST scanning
 
-DETAILS:
-**Tier:** Ultimate
-**Offering:** GitLab.com
-**Status:** Experiment
+{{< details >}}
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab-vscode-extension/-/issues/1675) in VS Code extension version 5.31.
+- Tier: Ultimate
+- Offering: GitLab.com
+- Status: Experiment
+
+{{< /details >}}
+
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab-vscode-extension/-/issues/1675) in VS Code extension version 5.31.
+
+{{< /history >}}
 
 Static application security testing (SAST) in VS Code detects vulnerabilities in the active file.
 With early detection, you can remediate vulnerabilities before you merge your changes into the
@@ -260,6 +266,11 @@ default branch.
 
 When you trigger a SAST scan, the content of the active file is passed to GitLab and checked against
 SAST vulnerability rules. GitLab shows scan results in the primary side bar.
+
+<i class="fa fa-youtube-play youtube" aria-hidden="true"></i>
+To learn about setting up SAST scanning, see
+[SAST scanning in VS Code](https://www.youtube.com/watch?v=s-qOSQO0i-8) on GitLab Unfiltered.
+<!-- Video published on 2025-02-10 -->
 
 Prerequisites:
 
@@ -352,6 +363,26 @@ This search query looks for:
 - Assignee: `jschatz1`
 - Labels: `frontend` and `performance`
 - Milestone: `17.5`
+
+## Customize keyboard shortcuts
+
+You can assign different keyboard shortcuts for **Accept Inline Suggestion**, **Accept Next Word Of Inline Suggestion**,
+or **Accept Next Line Of Inline Suggestion**:
+
+1. In VS Code, run the `Preferences: Open Keyboard Shortcuts` command.
+1. Find the shortcut you want to edit, and select **Change keybinding** ({{< icon name="pencil" >}}).
+1. Assign your preferred shortcuts to **Accept Inline Suggestion**, **Accept Next Word Of Inline Suggestion**,
+   or **Accept Next Line Of Inline Suggestion**.
+1. Press <kbd>Enter</kbd> to save your changes.
+
+## Update the extension
+
+To update your extension to the latest version:
+
+1. In Visual Studio Code, go to **Settings > Extensions**.
+1. Search for **GitLab Workflow** published by **GitLab (`gitlab.com`)**.
+1. From **Extension: GitLab Workflow**, select **Update to {later version}**.
+1. Optional. To enable automatic updates in the future, select **Auto-Update**
 
 ## Related topics
 

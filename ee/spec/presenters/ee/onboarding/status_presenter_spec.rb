@@ -8,16 +8,17 @@ RSpec.describe Onboarding::StatusPresenter, feature_category: :onboarding do
   context 'for delegations' do
     subject { described_class.new({}, nil, nil) }
 
-    it { is_expected.to delegate_method(:company_form_type).to(:registration_type) }
     it { is_expected.to delegate_method(:tracking_label).to(:registration_type) }
     it { is_expected.to delegate_method(:setup_for_company_label_text).to(:registration_type) }
     it { is_expected.to delegate_method(:setup_for_company_help_text).to(:registration_type) }
-    it { is_expected.to delegate_method(:show_company_form_illustration?).to(:registration_type) }
+    it { is_expected.to delegate_method(:show_company_form_footer?).to(:registration_type) }
+    it { is_expected.to delegate_method(:show_company_form_side_column?).to(:registration_type) }
     it { is_expected.to delegate_method(:redirect_to_company_form?).to(:registration_type) }
     it { is_expected.to delegate_method(:show_joining_project?).to(:registration_type) }
     it { is_expected.to delegate_method(:hide_setup_for_company_field?).to(:registration_type) }
     it { is_expected.to delegate_method(:read_from_stored_user_location?).to(:registration_type) }
     it { is_expected.to delegate_method(:preserve_stored_location?).to(:registration_type) }
+    it { is_expected.to delegate_method(:learn_gitlab_redesign?).to(:registration_type) }
   end
 
   describe '.glm_tracking_params' do
@@ -36,17 +37,13 @@ RSpec.describe Onboarding::StatusPresenter, feature_category: :onboarding do
 
   describe '.passed_through_params' do
     let(:params) do
-      ActionController::Parameters.new(role: '_role_', registration_objective: '_ro_', jobs_to_be_done_other: 'jtbd_o')
+      ActionController::Parameters.new(jobs_to_be_done_other: 'jtbd_o')
     end
 
     subject { described_class.passed_through_params(params) }
 
-    it { is_expected.to eq(params.slice(:role, :registration_objective, :jobs_to_be_done_other).permit!) }
-
-    context 'when not all are present' do
-      let(:params) { ActionController::Parameters.new(role: '_role_', registration_objective: '_ro_') }
-
-      it { is_expected.to eq(params.slice(:role, :registration_objective).permit!) }
+    it 'permits correct parameters' do
+      is_expected.to eq(params.slice(:jobs_to_be_done_other).permit!)
     end
   end
 
@@ -261,9 +258,9 @@ RSpec.describe Onboarding::StatusPresenter, feature_category: :onboarding do
 
   describe '#setup_for_company?' do
     where(:params, :expected_result) do
-      { setup_for_company: true }   | true
-      { setup_for_company: false }  | false
-      {}                            | false
+      { onboarding_status_setup_for_company: true }   | true
+      { onboarding_status_setup_for_company: false }  | false
+      {} | false
     end
 
     with_them do

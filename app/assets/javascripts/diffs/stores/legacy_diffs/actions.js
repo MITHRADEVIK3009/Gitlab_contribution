@@ -30,7 +30,6 @@ import { useNotes } from '~/notes/store/legacy_notes';
 import {
   INLINE_DIFF_VIEW_TYPE,
   DIFF_VIEW_COOKIE_NAME,
-  MR_TREE_SHOW_KEY,
   TREE_LIST_STORAGE_KEY,
   OLD_LINE_KEY,
   NEW_LINE_KEY,
@@ -450,6 +449,8 @@ export function assignDiscussionsToDiff(discussions) {
   Vue.nextTick(() => {
     eventHub.$emit(EVT_DISCUSSIONS_ASSIGNED);
   });
+
+  return Promise.resolve();
 }
 
 export function removeDiscussionsFromDiff(removeDiscussion) {
@@ -716,18 +717,6 @@ export function scrollToFile({ path }) {
       handleLocationHash();
     });
   }
-}
-
-export function setShowTreeList({ showTreeList, saving = true }) {
-  this[types.SET_SHOW_TREE_LIST](showTreeList);
-
-  if (saving) {
-    localStorage.setItem(MR_TREE_SHOW_KEY, showTreeList);
-  }
-}
-
-export function toggleTreeList() {
-  this[types.SET_SHOW_TREE_LIST](!this.showTreeList);
 }
 
 export function openDiffFileCommentForm(formData) {
@@ -1005,13 +994,15 @@ export function rereadNoteHash() {
 export function setCurrentDiffFileIdFromNote(noteId) {
   const note = useNotes().notesById[noteId];
 
-  if (!note) return;
+  if (!note) return Promise.resolve();
 
   const fileHash = useNotes().getDiscussion(note.discussion_id).diff_file?.file_hash;
 
   if (fileHash && this.flatBlobsList.some((f) => f.fileHash === fileHash)) {
     this[types.SET_CURRENT_DIFF_FILE](fileHash);
   }
+
+  return Promise.resolve();
 }
 
 export function navigateToDiffFileIndex(index) {
@@ -1059,7 +1050,7 @@ export function reviewFile({ file, reviewed = true }) {
 
   setReviewsForMergeRequest(mrPath, reviews);
 
-  this[types.SET_DIFF_FILE_VIEWED]({ id: file.file_hash, seen: reviewed });
+  this[types.SET_DIFF_FILE_VIEWED]({ id: file.id, seen: reviewed });
   this[types.SET_MR_FILE_REVIEWS](reviews);
 }
 
@@ -1139,6 +1130,7 @@ export function fetchLinkedExpandedLine({ fileHash, oldLine, newLine }) {
   const matchLine = findClosestMatchLine(lines, newLine);
   const { new_pos: matchNewPosition, old_pos: matchOldPosition } = matchLine.meta_data;
   const matchLineIndex = lines.indexOf(matchLine);
+  const targetIsBeforeMatch = newLine < matchNewPosition;
   const linesInBetween = countLinesInBetween(lines, matchLineIndex);
   const isExpandBoth = linesInBetween !== -1 && linesInBetween < 20;
   const previousLine = lines[matchLineIndex - 1];
@@ -1170,6 +1162,15 @@ export function fetchLinkedExpandedLine({ fileHash, oldLine, newLine }) {
       since: previousLine.new_line + 1,
       to: matchNewPosition - 1,
       bottom: false,
+    });
+  }
+
+  if (targetIsBeforeMatch && isExpandDown && previousLine && newLine < previousLine.new_line) {
+    return loadLines({
+      unfold: true,
+      since: newLine,
+      to: matchNewPosition - 1,
+      bottom: isLastMatchLine,
     });
   }
 

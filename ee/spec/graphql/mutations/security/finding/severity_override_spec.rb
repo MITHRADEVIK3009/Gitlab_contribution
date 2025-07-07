@@ -45,6 +45,7 @@ RSpec.describe Mutations::Security::Finding::SeverityOverride, feature_category:
     context 'when the user has permission to override severity' do
       before do
         stub_licensed_features(security_dashboard: true)
+        stub_feature_flags(hide_vulnerability_severity_override: false)
       end
 
       context 'when no uuid is provided' do
@@ -71,6 +72,11 @@ RSpec.describe Mutations::Security::Finding::SeverityOverride, feature_category:
             expect(resolve[:errors]).to be_empty
           end
 
+          it 'returns the updated severity' do
+            expect(mutated_finding.severity).to eq(new_severity)
+            expect(resolve[:security_finding].severity).to eq(new_severity)
+          end
+
           it 'updates the severity property for the security_finding matching vulnerability record' do
             expect(mutated_finding.severity).to eq(new_severity)
             expect(Vulnerability.last.severity).to eq(new_severity)
@@ -81,7 +87,7 @@ RSpec.describe Mutations::Security::Finding::SeverityOverride, feature_category:
             expect { resolve }.to change { Vulnerabilities::SeverityOverride.count }.by(1)
             last_severity_override = Vulnerabilities::SeverityOverride.last
             expect(last_severity_override.new_severity).to eq(new_severity)
-            expect(last_severity_override.original_severity).to eq(security_finding.severity)
+            expect(last_severity_override.original_severity).to eq(report_finding.severity)
             expect(last_severity_override.project).to eq(security_finding.project)
             expect(last_severity_override.author).to eq(current_user)
             expect(last_severity_override.vulnerability).to eq(Vulnerability.last)
@@ -127,7 +133,7 @@ RSpec.describe Mutations::Security::Finding::SeverityOverride, feature_category:
         context 'when vulnerability_severity_override feature flag is disabled' do
           before do
             security_finding.project.add_maintainer(current_user)
-            stub_feature_flags(vulnerability_severity_override: false)
+            stub_feature_flags(hide_vulnerability_severity_override: true)
           end
 
           it 'raises an error' do

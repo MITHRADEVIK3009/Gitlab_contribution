@@ -22,6 +22,8 @@ module Security
         handle_update_event(policy, event.data)
       when Security::PolicyDeletedEvent
         ::Security::DeleteSecurityPolicyWorker.perform_async(security_policy_id)
+      when Security::PolicyResyncEvent
+        handle_resync_event(policy, event)
       end
     end
 
@@ -31,9 +33,16 @@ module Security
       return unless policy.enabled
 
       sync_pipeline_execution_policy_metadata(policy)
-      all_project_ids(policy).each do |project_id|
-        ::Security::SyncProjectPolicyWorker.perform_async(project_id, policy.id, {})
-      end
+      sync_compliance_frameworks(policy)
+      sync_policy_for_projects(policy)
+    end
+
+    def handle_resync_event(policy, event)
+      return unless policy.enabled
+
+      sync_pipeline_execution_policy_metadata(policy)
+      sync_compliance_frameworks(policy)
+      sync_policy_for_projects(policy, {}, event)
     end
 
     def handle_update_event(policy, event_data)
@@ -42,19 +51,40 @@ module Security
       )
 
       sync_pipeline_execution_policy_metadata(policy) if policy_diff.content_changed?
+      sync_compliance_frameworks(policy, policy_diff) if policy_diff.scope_changed?
+
       return unless policy_diff.needs_refresh? || policy_diff.needs_rules_refresh?
 
-      all_project_ids(policy).each do |project_id|
-        ::Security::SyncProjectPolicyWorker.perform_async(project_id, policy.id, event_data)
+      sync_policy_for_projects(policy, event_data)
+    end
+
+    def sync_policy_for_projects(policy, event_data = {}, event = nil)
+      event_payload = event ? { event: { event_type: event.class.name, data: event.data } } : {}
+      config_context = if policy.security_orchestration_policy_configuration.namespace?
+                         { namespace: policy.security_orchestration_policy_configuration.namespace }
+                       else
+                         { project: policy.security_orchestration_policy_configuration.project }
+                       end
+
+      policy.security_orchestration_policy_configuration.all_project_ids do |project_ids|
+        ::Security::SyncProjectPolicyWorker.bulk_perform_async_with_contexts(
+          project_ids,
+          arguments_proc: ->(project_id) do
+            [project_id, policy.id, event_data, event_payload.deep_stringify_keys]
+          end,
+          context_proc: ->(_) { config_context }
+        )
       end
     end
 
-    def all_project_ids(policy)
-      policy.security_orchestration_policy_configuration.all_project_ids
+    def sync_compliance_frameworks(policy, policy_diff = nil)
+      Security::SecurityOrchestrationPolicies::ComplianceFrameworks::SyncService.new(
+        security_policy: policy,
+        policy_diff: policy_diff
+      ).execute
     end
 
     def sync_pipeline_execution_policy_metadata(policy)
-      return if ::Feature.disabled?(:pipeline_execution_policy_analyze_configs, policy.namespace)
       return unless policy.type_pipeline_execution_policy?
 
       config_project_id = policy.security_pipeline_execution_policy_config_link&.project_id

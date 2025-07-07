@@ -189,7 +189,7 @@ describe('InviteMembersModal', () => {
         createInviteMembersToProjectWrapper();
 
         expect(findBase().props('accessExpirationHelpLink')).toBe(
-          helpPagePath('user/project/members/index', { anchor: 'add-users-to-a-project' }),
+          helpPagePath('user/project/members/_index', { anchor: 'add-users-to-a-project' }),
         );
       });
     });
@@ -199,8 +199,16 @@ describe('InviteMembersModal', () => {
         createInviteMembersToGroupWrapper();
 
         expect(findBase().props('accessExpirationHelpLink')).toBe(
-          helpPagePath('user/group/index', { anchor: 'add-users-to-a-group' }),
+          helpPagePath('user/group/_index', { anchor: 'add-users-to-a-group' }),
         );
+      });
+    });
+
+    describe('hasErrorDuringInvite prop', () => {
+      it('does not pass hasErrorDuringInvite prop when function returns null', () => {
+        createInviteMembersToProjectWrapper();
+
+        expect(findBase().props('hasErrorDuringInvite')).toBeUndefined();
       });
     });
   });

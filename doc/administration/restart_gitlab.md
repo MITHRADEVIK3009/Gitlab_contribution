@@ -1,19 +1,25 @@
 ---
-stage: Systems
-group: Distribution
+stage: GitLab Delivery
+group: Self Managed
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 title: How to restart GitLab
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab Self-Managed
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab Self-Managed
+
+{{< /details >}}
 
 Depending on how you installed GitLab, there are different methods to restart
 its services.
 
-NOTE:
+{{< alert type="note" >}}
+
 A short downtime is expected for all methods.
+
+{{< /alert >}}
 
 ## Linux package installations
 

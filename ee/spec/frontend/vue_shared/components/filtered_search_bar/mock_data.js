@@ -4,17 +4,20 @@ import {
   TOKEN_TYPE_HEALTH,
   TOKEN_TYPE_ITERATION,
   TOKEN_TYPE_WEIGHT,
+  TOKEN_TYPE_STATUS,
 } from '~/vue_shared/components/filtered_search_bar/constants';
 import {
   TOKEN_TITLE_EPIC,
   TOKEN_TITLE_HEALTH,
   TOKEN_TITLE_ITERATION,
   TOKEN_TITLE_WEIGHT,
+  TOKEN_TITLE_STATUS,
 } from 'ee/vue_shared/components/filtered_search_bar/constants';
 import EpicToken from 'ee/vue_shared/components/filtered_search_bar/tokens/epic_token.vue';
 import HealthToken from 'ee/vue_shared/components/filtered_search_bar/tokens/health_token.vue';
 import IterationToken from 'ee/vue_shared/components/filtered_search_bar/tokens/iteration_token.vue';
 import WeightToken from 'ee/vue_shared/components/filtered_search_bar/tokens/weight_token.vue';
+import WorkItemStatusToken from 'ee/vue_shared/components/filtered_search_bar/tokens/work_item_status_token.vue';
 
 export const mockEpics = [
   { iid: 1, id: 1, title: 'Foo', group_full_path: 'gitlab-org' },
@@ -155,4 +158,149 @@ export const mockHealthToken = {
   unique: true,
   operators: OPERATORS_IS,
   token: HealthToken,
+};
+
+export const mockStatusToken = {
+  type: TOKEN_TYPE_STATUS,
+  title: TOKEN_TITLE_STATUS,
+  icon: 'status',
+  token: WorkItemStatusToken,
+  fullPath: `gitlab-org`,
+  unique: true,
+  operators: OPERATORS_IS,
+};
+
+export const mockNamespaceCustomFieldsResponse = {
+  data: {
+    namespace: {
+      id: 'gid://gitlab/Group/24',
+      customFields: {
+        count: 4,
+        nodes: [
+          {
+            id: 'gid://gitlab/Issuables::CustomField/26',
+            name: 'select type custom field',
+            fieldType: 'SINGLE_SELECT',
+            workItemTypes: [
+              {
+                id: 'gid://gitlab/WorkItems::Type/8',
+                name: 'Epic',
+                __typename: 'WorkItemType',
+              },
+              {
+                id: 'gid://gitlab/WorkItems::Type/1',
+                name: 'Issue',
+                __typename: 'WorkItemType',
+              },
+              {
+                id: 'gid://gitlab/WorkItems::Type/3',
+                name: 'Test Case',
+                __typename: 'WorkItemType',
+              },
+            ],
+            __typename: 'CustomField',
+          },
+          {
+            id: 'gid://gitlab/Issuables::CustomField/29',
+            name: 'Text type custom field',
+            fieldType: 'TEXT',
+            workItemTypes: [],
+            __typename: 'CustomField',
+          },
+          {
+            id: 'gid://gitlab/Issuables::CustomField/27',
+            name: 'Multi select custom field',
+            fieldType: 'MULTI_SELECT',
+            workItemTypes: [
+              {
+                id: 'gid://gitlab/WorkItems::Type/8',
+                name: 'Epic',
+                __typename: 'WorkItemType',
+              },
+              {
+                id: 'gid://gitlab/WorkItems::Type/1',
+                name: 'Issue',
+                __typename: 'WorkItemType',
+              },
+              {
+                id: 'gid://gitlab/WorkItems::Type/2',
+                name: 'Task',
+                __typename: 'WorkItemType',
+              },
+            ],
+            __typename: 'CustomField',
+          },
+          {
+            id: 'gid://gitlab/Issuables::CustomField/55',
+            name: 'Task only Multi select custom field',
+            fieldType: 'MULTI_SELECT',
+            workItemTypes: [
+              {
+                id: 'gid://gitlab/WorkItems::Type/2',
+                name: 'Task',
+                __typename: 'WorkItemType',
+              },
+            ],
+            __typename: 'CustomField',
+          },
+          {
+            id: 'gid://gitlab/Issuables::CustomField/28',
+            name: 'Number type custom field',
+            fieldType: 'NUMBER',
+            workItemTypes: [],
+            __typename: 'CustomField',
+          },
+        ],
+        __typename: 'CustomFieldConnection',
+      },
+      __typename: 'Group',
+    },
+  },
+};
+
+export const mockNamespaceCustomFieldsWithTaskResponse = {
+  data: {
+    namespace: {
+      id: 'gid://gitlab/Group/24',
+      customFields: {
+        count: 5,
+        nodes: [
+          {
+            id: 'gid://gitlab/Issuables::CustomField/30',
+            name: 'Task specific field',
+            fieldType: 'SINGLE_SELECT',
+            workItemTypes: [
+              {
+                id: 'gid://gitlab/WorkItems::Type/2',
+                name: 'Task',
+                __typename: 'WorkItemType',
+              },
+            ],
+            __typename: 'CustomField',
+          },
+          {
+            id: 'gid://gitlab/Issuables::CustomField/31',
+            name: 'Issue and Task field',
+            fieldType: 'MULTI_SELECT',
+            workItemTypes: [
+              {
+                id: 'gid://gitlab/WorkItems::Type/1',
+                name: 'Issue',
+                __typename: 'WorkItemType',
+              },
+              {
+                id: 'gid://gitlab/WorkItems::Type/2',
+                name: 'Task',
+                __typename: 'WorkItemType',
+              },
+            ],
+            __typename: 'CustomField',
+          },
+          ...mockNamespaceCustomFieldsResponse.data.namespace.customFields.nodes,
+        ],
+        __typename: 'CustomFieldConnection',
+      },
+      __typename: 'Group',
+    },
+  },
 };

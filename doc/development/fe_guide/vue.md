@@ -1,7 +1,7 @@
 ---
 stage: none
 group: unassigned
-info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/ee/development/development_processes.html#development-guidelines-review.
+info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/development/development_processes/#development-guidelines-review.
 title: Vue
 ---
 
@@ -11,7 +11,6 @@ To get started with Vue, read through [their documentation](https://v2.vuejs.org
 
 What is described in the following sections can be found in these examples:
 
-- [Web IDE](https://gitlab.com/gitlab-org/gitlab-foss/tree/master/app/assets/javascripts/ide/stores)
 - [Security products](https://gitlab.com/gitlab-org/gitlab/-/tree/master/ee/app/assets/javascripts/vue_shared/security_reports)
 - [Registry](https://gitlab.com/gitlab-org/gitlab-foss/tree/master/app/assets/javascripts/registry/stores)
 
@@ -20,6 +19,12 @@ What is described in the following sections can be found in these examples:
 Sometimes, HAML page is enough to satisfy requirements. This statement is correct primarily for the static pages or pages that have very little logic. How do we know it's worth adding a Vue application to the page? The answer is "when we need to maintain application state and synchronize the rendered page with it".
 
 To better explain this, let's imagine the page that has one toggle, and toggling it sends an API request. This case does not involve any state we want to maintain, we send the request and switch the toggle. However, if we add one more toggle that should always be the opposite to the first one, we need a _state_: one toggle should be "aware" about the state of another one. When written in plain JavaScript, this logic usually involves listening to DOM event and reacting with modifying DOM. Cases like this are much easier to handle with Vue.js so we should create a Vue application here.
+
+## How to add a Vue application to a page
+
+1. Create a new folder in `app/assets/javascripts` for your Vue application.
+1. Add [page-specific JavaScript](performance.md#page-specific-javascript) to load your application.
+1. You can use the [`initSimpleApp helper](#the-initsimpleapp-helper) to simplify [passing data from HAML to JS](#providing-data-from-haml-to-javascript).
 
 ### What are some flags signaling that you might need Vue application?
 
@@ -152,6 +157,56 @@ import { initSimpleApp } from '~/helpers/init_simple_app_helper'
 initSimpleApp('#js-my-element', MyComponent, { name: 'MyAppRoot' })
 ```
 
+###### Passing values as `provide`/`inject` instead of props
+
+To use `initSimpleApp` to pass values as `provide`/`inject` instead of props:
+
+1. Include an HTML element in the page with an ID or unique class.
+1. Add a `data-provide` attribute containing a JSON object.
+1. Import the desired Vue component, and pass it along with a valid CSS selector string
+   that selects the HTML element to `initSimpleApp`. This string mounts the component
+   at the specified location.
+
+`initSimpleApp` automatically retrieves the content of the data-provide attribute as a JSON object and passes it as inject to the mounted Vue component. This can be used to pre-populate the component with data.
+
+Example:
+
+```vue
+//my_component.vue
+<template>
+  <div>
+    <p>Inject1: {{ inject1 }}</p>
+    <p>Inject2: {{ inject2 }}</p>
+  </div>
+</template>
+
+<script>
+export default {
+  name: 'MyComponent',
+  inject: {
+    inject1: {
+      default: '',
+    },
+    inject2: {
+      default: 0
+    }
+  },
+}
+</script>
+```
+
+```html
+<div id="js-my-element" data-provide='{"inject1": "my object", "inject2": 42 }'></div>
+```
+
+```javascript
+//index.js
+import MyComponent from './my_component.vue'
+import { initSimpleApp } from '~/helpers/init_simple_app_helper'
+
+initSimpleApp('#js-my-element', MyComponent, { name: 'MyAppRoot' })
+```
+
 ##### `provide` and `inject`
 
 Vue supports dependency injection through [`provide` and `inject`](https://v2.vuejs.org/v2/api/#provide-inject).
@@ -242,9 +297,12 @@ return new Vue({
 });
 ```
 
-NOTE:
+{{< alert type="note" >}}
+
 When adding an `id` attribute to mount a Vue application, make sure this `id` is unique
 across the codebase.
+
+{{< /alert >}}
 
 For more information on why we explicitly declare the data being passed into the Vue app,
 refer to our [Vue style guide](style/vue.md#basic-rules).
@@ -257,7 +315,7 @@ a Rails form to Vue, or when [integrating components](https://gitlab.com/gitlab-
 The [`parseRailsFormFields`](https://gitlab.com/gitlab-org/gitlab/-/blob/fe88797f682c7ff0b13f2c2223a3ff45ada751c1/app/assets/javascripts/lib/utils/forms.js#L107) utility function can be used to parse the generated form input attributes so they can be passed to the Vue application.
 This enables us to integrate Vue components without changing how the form submits.
 
-```haml
+```ruby
 -# form.html.haml
 = form_for user do |form|
   .js-user-form
@@ -922,7 +980,11 @@ You should only apply to be a Vue.js expert when your own merge requests and you
 
 ## Vue 2 -> Vue 3 Migration
 
-> - This section is added temporarily to support the efforts to migrate the codebase from Vue 2.x to Vue 3.x
+{{< history >}}
+
+- This section is added temporarily to support the efforts to migrate the codebase from Vue 2.x to Vue 3.x
+
+{{< /history >}}
 
 We recommend to minimize adding certain features to the codebase to prevent increasing
 the tech debt for the eventual migration:

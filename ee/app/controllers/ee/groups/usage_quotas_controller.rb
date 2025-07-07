@@ -6,20 +6,19 @@ module EE
       extend ActiveSupport::Concern
       extend ::Gitlab::Utils::Override
 
-      include OneTrustCSP
-      include GoogleAnalyticsCSP
       include GitlabSubscriptions::SeatCountAlert
 
       prepended do
-        before_action only: [:index] do
+        include OneTrustCSP
+        include GoogleAnalyticsCSP
+
+        before_action only: [:root] do
           push_frontend_feature_flag(:data_transfer_monitoring, group)
-          push_frontend_feature_flag(:limited_access_modal)
           push_frontend_feature_flag(:enable_add_on_users_filtering, group)
           push_frontend_feature_flag(:enable_add_on_users_pagesize_selection, group)
           push_frontend_feature_flag(:product_analytics_usage_quota_annual_data, group)
           push_frontend_feature_flag(:product_analytics_billing, group, type: :development)
           push_frontend_feature_flag(:product_analytics_billing_override, group, type: :wip)
-          push_frontend_feature_flag(:billable_member_async_deletion, group, type: :gitlab_com_derisk)
         end
       end
 

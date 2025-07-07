@@ -38,11 +38,6 @@ module Mutations
         def resolve(group_path:, **args)
           group = authorized_find!(group_path: group_path)
 
-          unless args[:work_item_type_ids].nil?
-            args[:work_item_type_ids] = ::WorkItems::Type.with_correct_id_and_fallback(args[:work_item_type_ids])
-                                                         .map(&:correct_id)
-          end
-
           response = ::Issuables::CustomFields::CreateService.new(
             group: group,
             current_user: current_user,

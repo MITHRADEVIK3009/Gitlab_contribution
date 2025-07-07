@@ -96,7 +96,7 @@ export default {
           ],
           inputAttrs: {
             width: { md: 'lg' },
-            placeholder: __('My awesome group'),
+            placeholder: __('My group'),
           },
           groupAttrs: {
             description: s__(
@@ -124,9 +124,7 @@ export default {
             ),
           ],
           groupAttrs: {
-            description: this.isPathLoading
-              ? s__('Groups|Checking group URL availability...')
-              : null,
+            description: this.isPathLoading ? s__('Groups|Checking group URL availability…') : null,
           },
         },
         ...(this.isEditing

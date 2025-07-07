@@ -3,7 +3,8 @@
 require 'spec_helper'
 
 RSpec.describe Admin::ApplicationSettings::RolesAndPermissionsController, :enable_admin_mode, feature_category: :user_management do
-  let_it_be(:role_id) { Gitlab::Access.options.each_key.first }
+  let_it_be(:member_role) { create(:member_role, namespace: nil) }
+  let_it_be(:role_id) { member_role.id }
   let_it_be(:admin) { create(:admin) }
 
   shared_examples 'not found' do
@@ -112,8 +113,42 @@ RSpec.describe Admin::ApplicationSettings::RolesAndPermissionsController, :enabl
   describe 'GET #show' do
     subject(:get_method) { get admin_application_settings_roles_and_permission_path(role_id) }
 
-    it_behaves_like 'access control', [:custom_roles, :default_roles_assignees]
+    it_behaves_like 'access control', [:custom_roles]
     it_behaves_like 'role existence check'
+  end
+
+  describe 'GET #new' do
+    subject(:get_method) { get new_admin_application_settings_roles_and_permission_path }
+
+    it_behaves_like 'access control', [:custom_roles]
+
+    describe "Instrumentation" do
+      before do
+        stub_licensed_features(custom_roles: true)
+
+        sign_in(admin)
+      end
+
+      it 'tracks internal event and increments the metrics', :clean_gitlab_redis_shared_state do
+        expect { get_method }.to trigger_internal_events('view_admin_custom_roles_create_page').with(
+          user: admin,
+          namespace: nil,
+          project: nil
+        ).and increment_usage_metrics(
+          'redis_hll_counters.count_distinct_user_id_from_view_admin_custom_roles_create_page_monthly',
+          'redis_hll_counters.count_distinct_user_id_from_view_admin_custom_roles_create_page_weekly',
+          'counts.count_total_view_admin_custom_roles_create_page_monthly',
+          'counts.count_total_view_admin_custom_roles_create_page_weekly',
+          'counts.count_total_view_admin_custom_roles_create_page'
+        )
+      end
+    end
+  end
+
+  describe 'GET #show for default_roles_assignees license' do
+    subject(:get_method) { get admin_application_settings_roles_and_permission_path('GUEST') }
+
+    it_behaves_like 'access control', [:default_roles_assignees]
   end
 
   describe 'GET #edit' do
@@ -121,5 +156,27 @@ RSpec.describe Admin::ApplicationSettings::RolesAndPermissionsController, :enabl
 
     it_behaves_like 'access control', [:custom_roles]
     it_behaves_like 'role existence check'
+
+    describe 'Instrumentation' do
+      before do
+        stub_licensed_features(custom_roles: true)
+
+        sign_in(admin)
+      end
+
+      it 'tracks internal event and increments the metrics', :clean_gitlab_redis_shared_state do
+        expect { get_method }.to trigger_internal_events('view_admin_custom_roles_edit_page').with(
+          user: admin,
+          namespace: nil,
+          project: nil
+        ).and increment_usage_metrics(
+          'redis_hll_counters.count_distinct_user_id_from_view_admin_custom_roles_edit_page_monthly',
+          'redis_hll_counters.count_distinct_user_id_from_view_admin_custom_roles_edit_page_weekly',
+          'counts.count_total_view_admin_custom_roles_edit_page_monthly',
+          'counts.count_total_view_admin_custom_roles_edit_page_weekly',
+          'counts.count_total_view_admin_custom_roles_edit_page'
+        )
+      end
+    end
   end
 end

@@ -8,11 +8,15 @@ module EE
     def shuffled_registration_objective_options
       options = registration_objective_options
       other = options.extract!(:other).to_a.flatten
-      options.to_a.shuffle.append(other).map { |option| option.reverse }
+      status_values = ::UserDetail.onboarding_status_registration_objectives
+
+      options.to_a.shuffle.append(other).map do |key, label|
+        [label, status_values[key]]
+      end
     end
 
     def arkose_labs_data
-      path = data_exchange_payload_path if ::Feature.enabled?(:fetch_arkose_data_exchange_payload, :instance)
+      path = data_exchange_payload_path
 
       data = {
         api_key: ::AntiAbuse::IdentityVerification::Settings.arkose_public_api_key,
@@ -38,11 +42,6 @@ module EE
           "you will need to sign up for GitLab again."),
         cut_off_days: ::Gitlab::CurrentSettings.unconfirmed_users_delete_after_days
       )
-    end
-
-    def display_password_requirements?
-      ::License.feature_available?(:password_complexity) &&
-        ::Feature.enabled?(:display_password_requirements, :instance, type: :gitlab_com_derisk)
     end
 
     private

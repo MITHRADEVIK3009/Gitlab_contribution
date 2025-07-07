@@ -38,7 +38,8 @@ module QA
           expect_no_error_on_push(file: standard_file)
         end
 
-        it 'restricts files by name and size', testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347784',
+        it 'restricts files by name and size',
+          testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347784',
           quarantine: {
             only: { job: 'ee-qa-browser_ui-3_create' },
             type: :investigating,
@@ -50,12 +51,14 @@ module QA
           # on Staging where the tests are run in parallel).
           # See: https://gitlab.com/gitlab-org/gitlab/-/issues/218620#note_361634705
 
+          expected_error = 'You are attempting to check in one or more blobs which exceed the 1MiB limit'
+
           expect_error_on_push(
             file: {
               name: 'file',
               content: SecureRandom.hex(1000000)
             },
-            error: 'File "file" is larger than the allowed size of 1 MiB')
+            error: expected_error)
           expect_error_on_push(
             file: {
               name: file_name_limitation,

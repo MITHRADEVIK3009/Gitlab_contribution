@@ -1,21 +1,26 @@
 <script>
 import { GlCard, GlButton } from '@gitlab/ui';
 import { __, s__ } from '~/locale';
+import { DUO_IDENTIFIERS, DUO_TITLES } from 'ee/constants/duo';
 import { AVAILABILITY_OPTIONS } from '../constants';
 import DuoConfigurationSettingsRow from './duo_configuration_settings_row.vue';
 
 export default {
   name: 'DuoConfigurationSettingsInfoCard',
   i18n: {
-    duoConfigurationSettingsTitle: __('GitLab Duo'),
+    aiLogsText: s__('AiPowered|AI logs'),
+    aiGatewayUrlText: s__('AiPowered|Local AI gateway URL'),
     duoChangeConfigurationButtonText: s__('AiPowered|Change configuration'),
     experimentAndBetaFeaturesText: s__('AiPowered|Experiment and beta features'),
-    betaSelfHostedModelsText: s__('AiPowered|Beta self-hosted models'),
+    betaSelfHostedModelsText: s__('AiPowered|Self-hosted beta models and features'),
     directConnectionsText: s__('AiPowered|Direct connections'),
     enabledText: __('Enabled'),
     defaultOnText: s__('AiPowered|On by default'),
     defaultOffText: s__('AiPowered|Off by default'),
     alwaysOffText: s__('AiPowered|Always off'),
+    enabled: s__('AiPowered|Enabled'),
+    disabled: s__('AiPowered|Not enabled'),
+    duoCoreAvailabilityText: s__('AiPowered|GitLab Duo Core available to all users'),
   },
   components: {
     GlCard,
@@ -23,19 +28,30 @@ export default {
     DuoConfigurationSettingsRow,
   },
   inject: {
+    aiGatewayUrl: { default: '' },
+    canManageSelfHostedModels: { default: false },
     duoConfigurationPath: {},
     isSaaS: {},
     duoAvailability: {},
     directCodeSuggestionsEnabled: { default: false },
+    expandedLoggingEnabled: { default: false },
     experimentFeaturesEnabled: {},
     betaSelfHostedModelsEnabled: { default: false },
     areExperimentSettingsAllowed: {},
+    areDuoCoreFeaturesEnabled: { default: false },
+  },
+  props: {
+    activeDuoTier: {
+      type: String,
+      required: true,
+      validator: (val) => DUO_IDENTIFIERS.includes(val),
+    },
   },
   computed: {
-    onSelfManaged() {
+    isSelfManaged() {
       return !this.isSaaS;
     },
-    getAvailabilityStatus() {
+    availabilityStatusText() {
       switch (this.duoAvailability) {
         case AVAILABILITY_OPTIONS.DEFAULT_ON:
           return this.$options.i18n.defaultOnText;
@@ -46,6 +62,9 @@ export default {
         default:
           return null;
       }
+    },
+    title() {
+      return DUO_TITLES[this.activeDuoTier];
     },
   },
 };
@@ -59,27 +78,45 @@ export default {
     <template #default>
       <section class="gl-flex gl-flex-col">
         <h2 class="gl-m-0 gl-text-lg" data-testid="duo-configuration-settings-info">
-          {{ $options.i18n.duoConfigurationSettingsTitle }}
+          {{ title }}
         </h2>
         <p class="gl-mb-3 gl-text-size-h-display gl-font-bold">
-          <span data-testid="configuration-status">{{ getAvailabilityStatus }}</span>
+          <span data-testid="configuration-status">{{ availabilityStatusText }}</span>
         </p>
+      </section>
+      <section>
+        <duo-configuration-settings-row
+          :duo-configuration-settings-row-type-title="$options.i18n.duoCoreAvailabilityText"
+          :config-value="areDuoCoreFeaturesEnabled"
+        />
       </section>
       <section v-if="areExperimentSettingsAllowed">
         <duo-configuration-settings-row
           :duo-configuration-settings-row-type-title="$options.i18n.experimentAndBetaFeaturesText"
-          :is-enabled="experimentFeaturesEnabled"
+          :config-value="experimentFeaturesEnabled"
         />
       </section>
-      <section v-if="onSelfManaged">
+      <section v-if="isSelfManaged">
         <duo-configuration-settings-row
           :duo-configuration-settings-row-type-title="$options.i18n.directConnectionsText"
-          :is-enabled="directCodeSuggestionsEnabled"
+          :config-value="directCodeSuggestionsEnabled"
         />
-        <duo-configuration-settings-row
-          :duo-configuration-settings-row-type-title="$options.i18n.betaSelfHostedModelsText"
-          :is-enabled="betaSelfHostedModelsEnabled"
-        />
+        <template v-if="canManageSelfHostedModels">
+          <duo-configuration-settings-row
+            :duo-configuration-settings-row-type-title="$options.i18n.betaSelfHostedModelsText"
+            :config-value="betaSelfHostedModelsEnabled"
+          />
+          <duo-configuration-settings-row
+            :duo-configuration-settings-row-type-title="$options.i18n.aiLogsText"
+            :config-value="expandedLoggingEnabled"
+          />
+          <template v-if="aiGatewayUrl">
+            <duo-configuration-settings-row
+              :duo-configuration-settings-row-type-title="$options.i18n.aiGatewayUrlText"
+              :config-value="aiGatewayUrl"
+            />
+          </template>
+        </template>
       </section>
     </template>
     <template #footer>

@@ -14,10 +14,11 @@ import { generateRefDestinationPath } from '~/repository/utils/ref_switcher_util
 import RefSelector from '~/ref/components/ref_selector.vue';
 import Breadcrumbs from '~/repository/components/header_area/breadcrumbs.vue';
 import BlobControls from '~/repository/components/header_area/blob_controls.vue';
+import RepositoryOverflowMenu from '~/repository/components/header_area/repository_overflow_menu.vue';
 import CodeDropdown from '~/vue_shared/components/code_dropdown/code_dropdown.vue';
-import CompactCodeDropdown from '~/repository/components/code_dropdown/compact_code_dropdown.vue';
 import SourceCodeDownloadDropdown from '~/vue_shared/components/download_dropdown/download_dropdown.vue';
 import CloneCodeDropdown from '~/vue_shared/components/code_dropdown/clone_code_dropdown.vue';
+import AddToTree from '~/repository/components/header_area/add_to_tree.vue';
 import FileIcon from '~/vue_shared/components/file_icon.vue';
 
 export default {
@@ -31,14 +32,19 @@ export default {
     FileIcon,
     RefSelector,
     Breadcrumbs,
+    RepositoryOverflowMenu,
     BlobControls,
     CodeDropdown,
-    CompactCodeDropdown,
+    CompactCodeDropdown: () =>
+      import('ee_else_ce/repository/components/code_dropdown/compact_code_dropdown.vue'),
     SourceCodeDownloadDropdown,
     CloneCodeDropdown,
+    AddToTree,
     WebIdeLink: () => import('ee_else_ce/vue_shared/components/web_ide_link.vue'),
     LockDirectoryButton: () =>
       import('ee_component/repository/components/lock_directory_button.vue'),
+    HeaderLockIcon: () =>
+      import('ee_component/repository/components/header_area/header_lock_icon.vue'),
   },
   directives: {
     GlTooltip: GlTooltipDirective,
@@ -64,11 +70,11 @@ export default {
     'isReadmeView',
     'isFork',
     'needsToFork',
-    'gitpodEnabled',
+    'isGitpodEnabledForUser',
     'isBlob',
     'showEditButton',
     'showWebIdeButton',
-    'showGitpodButton',
+    'isGitpodEnabledForInstance',
     'showPipelineEditorUrl',
     'webIdeUrl',
     'editUrl',
@@ -83,7 +89,13 @@ export default {
     'downloadLinks',
     'downloadArtifacts',
     'isBinary',
+    'rootRef',
   ],
+  provide() {
+    return {
+      currentRef: this.currentRef,
+    };
+  },
   props: {
     projectPath: {
       type: String,
@@ -104,6 +116,13 @@ export default {
       required: true,
     },
   },
+  data() {
+    return {
+      directoryLocked: false,
+      fileLocked: false,
+      lockAuthor: undefined,
+    };
+  },
   computed: {
     isTreeView() {
       return this.$route.name !== 'blobPathDecoded';
@@ -121,6 +140,9 @@ export default {
     },
     fileIconName() {
       return this.isTreeView ? 'folder-open' : this.directoryName;
+    },
+    isLocked() {
+      return this.isTreeView ? this.directoryLocked : this.fileLocked;
     },
     getRefType() {
       return this.$route.query.ref_type;
@@ -167,6 +189,9 @@ export default {
     showCompactCodeDropdown() {
       return this.glFeatures.directoryCodeDropdownUpdates;
     },
+    showBlobControls() {
+      return this.$route.params.path && this.$route.name === 'blobPathDecoded';
+    },
   },
   methods: {
     onInput(selectedRef) {
@@ -176,6 +201,14 @@ export default {
     handleFindFile() {
       InternalEvents.trackEvent(FIND_FILE_BUTTON_CLICK);
       Shortcuts.focusSearchFile();
+    },
+    onLockedDirectory({ isLocked, lockAuthor }) {
+      this.directoryLocked = isLocked;
+      this.lockAuthor = lockAuthor;
+    },
+    onLockedFile({ isLocked, lockAuthor }) {
+      this.fileLocked = isLocked;
+      this.lockAuthor = lockAuthor;
     },
   },
 };
@@ -190,6 +223,7 @@ export default {
         data-testid="ref-dropdown-container"
         :project-id="projectId"
         :value="refSelectorValue"
+        :default-branch="rootRef"
         use-symbolic-ref-names
         :query-params="refSelectorQueryParams"
         @input="onInput"
@@ -222,7 +256,7 @@ export default {
     >
       <h1
         v-if="!isReadmeView && !isProjectOverview"
-        class="gl-mt-0 gl-flex-1 gl-break-words gl-text-size-h1 sm:gl-my-0"
+        class="gl-mt-0 gl-inline-flex gl-flex-1 gl-items-center gl-gap-3 gl-break-words gl-text-size-h1 sm:gl-my-0"
         data-testid="repository-heading"
       >
         <file-icon
@@ -230,22 +264,49 @@ export default {
           :folder="isTreeView"
           opened
           aria-hidden="true"
-          class="gl-mr-3 gl-inline-flex"
-          :class="{ 'gl-text-gray-700': isTreeView }"
+          class="gl-inline-flex"
+          :class="{ 'gl-text-subtle': isTreeView }"
         />{{ directoryName }}
+        <header-lock-icon
+          v-if="!isRoot"
+          :is-tree-view="isTreeView"
+          :is-locked="isLocked"
+          :lock-author="lockAuthor"
+        />
       </h1>
 
       <!-- Tree controls -->
-      <div v-if="isTreeView" class="tree-controls gl-mb-3 gl-flex gl-flex-wrap gl-gap-3 sm:gl-mb-0">
-        <!-- EE: = render_if_exists 'projects/tree/lock_link' -->
-        <lock-directory-button v-if="!isRoot" :project-path="projectPath" :path="currentPath" />
-        <gl-button
-          v-if="comparePath"
-          data-testid="tree-compare-control"
-          :href="comparePath"
-          class="shortcuts-compare"
-          >{{ $options.i18n.compare }}</gl-button
-        >
+      <div
+        v-if="!showBlobControls"
+        class="tree-controls gl-mb-3 gl-flex gl-flex-wrap gl-gap-3 sm:gl-mb-0"
+        data-testid="tree-controls-container"
+      >
+        <add-to-tree
+          v-if="!isReadmeView && showCompactCodeDropdown"
+          class="gl-hidden sm:gl-block"
+          :current-path="currentPath"
+          :can-collaborate="canCollaborate"
+          :can-edit-tree="canEditTree"
+          :can-push-code="canPushCode"
+          :can-push-to-branch="canPushToBranch"
+          :original-branch="originalBranch"
+          :selected-branch="selectedBranch"
+          :new-branch-path="newBranchPath"
+          :new-tag-path="newTagPath"
+          :new-blob-path="newBlobPath"
+          :fork-new-blob-path="forkNewBlobPath"
+          :fork-new-directory-path="forkNewDirectoryPath"
+          :fork-upload-blob-path="forkUploadBlobPath"
+          :upload-path="uploadPath"
+          :new-dir-path="newDirPath"
+        />
+        <!-- EE lock directory -->
+        <lock-directory-button
+          v-if="!isRoot"
+          :project-path="projectPath"
+          :path="currentPath"
+          @lockedDirectory="onLockedDirectory"
+        />
         <gl-button
           v-gl-tooltip.html="findFileTooltip"
           :aria-keyshortcuts="findFileShortcutKey"
@@ -263,11 +324,11 @@ export default {
           :project-path="projectPath"
           :is-fork="isFork"
           :needs-to-fork="needsToFork"
-          :gitpod-enabled="gitpodEnabled"
+          :is-gitpod-enabled-for-user="isGitpodEnabledForUser"
           :is-blob="isBlob"
           :show-edit-button="showEditButton"
           :show-web-ide-button="showWebIdeButton"
-          :show-gitpod-button="showGitpodButton"
+          :is-gitpod-enabled-for-instance="isGitpodEnabledForInstance"
           :show-pipeline-editor-url="showPipelineEditorUrl"
           :web-ide-url="webIDEUrl"
           :edit-url="editUrl"
@@ -280,17 +341,50 @@ export default {
           v-on="$listeners"
         />
         <!-- code + mobile panel -->
-        <div v-if="!isReadmeView" class="project-code-holder gl-w-full sm:gl-w-auto">
-          <compact-code-dropdown
-            v-if="showCompactCodeDropdown"
-            :ssh-url="sshUrl"
-            :http-url="httpUrl"
-            :kerberos-url="kerberosUrl"
-            :xcode-url="xcodeUrl"
-            :current-path="currentPath"
-            :directory-download-links="downloadLinks"
-          />
-          <template v-else>
+        <div class="project-code-holder gl-w-full sm:gl-w-auto">
+          <div v-if="showCompactCodeDropdown" class="gl-flex gl-justify-end gl-gap-3">
+            <add-to-tree
+              v-if="!isReadmeView"
+              class="sm:gl-hidden"
+              :current-path="currentPath"
+              :can-collaborate="canCollaborate"
+              :can-edit-tree="canEditTree"
+              :can-push-code="canPushCode"
+              :can-push-to-branch="canPushToBranch"
+              :original-branch="originalBranch"
+              :selected-branch="selectedBranch"
+              :new-branch-path="newBranchPath"
+              :new-tag-path="newTagPath"
+              :new-blob-path="newBlobPath"
+              :fork-new-blob-path="forkNewBlobPath"
+              :fork-new-directory-path="forkNewDirectoryPath"
+              :fork-upload-blob-path="forkUploadBlobPath"
+              :upload-path="uploadPath"
+              :new-dir-path="newDirPath"
+            />
+            <compact-code-dropdown
+              class="gl-ml-auto"
+              :ssh-url="sshUrl"
+              :http-url="httpUrl"
+              :kerberos-url="kerberosUrl"
+              :xcode-url="xcodeUrl"
+              :web-ide-url="webIDEUrl"
+              :gitpod-url="gitpodUrl"
+              :current-path="currentPath"
+              :directory-download-links="downloadLinks"
+              :project-id="projectId"
+              :project-path="projectPath"
+              :show-web-ide-button="showWebIdeButton"
+              :is-gitpod-enabled-for-instance="isGitpodEnabledForInstance"
+              :is-gitpod-enabled-for-user="isGitpodEnabledForUser"
+            />
+            <repository-overflow-menu
+              :full-path="projectPath"
+              :path="currentPath"
+              :current-ref="currentRef"
+            />
+          </div>
+          <template v-else-if="!isReadmeView">
             <code-dropdown
               class="git-clone-holder js-git-clone-holder gl-hidden sm:gl-inline-block"
               :ssh-url="sshUrl"
@@ -300,16 +394,23 @@ export default {
               :current-path="currentPath"
               :directory-download-links="downloadLinks"
             />
-            <div class="gl-flex gl-items-stretch gl-gap-3 sm:gl-hidden">
-              <source-code-download-dropdown
-                :download-links="downloadLinks"
-                :download-artifacts="downloadArtifacts"
-              />
-              <clone-code-dropdown
-                class="mobile-git-clone js-git-clone-holder !gl-w-full"
-                :ssh-url="sshUrl"
-                :http-url="httpUrl"
-                :kerberos-url="kerberosUrl"
+            <div class="gl-flex gl-w-full gl-gap-3 sm:gl-inline-block sm:gl-w-auto">
+              <div class="gl-flex gl-w-full gl-items-stretch gl-gap-3 sm:gl-hidden">
+                <source-code-download-dropdown
+                  :download-links="downloadLinks"
+                  :download-artifacts="downloadArtifacts"
+                />
+                <clone-code-dropdown
+                  class="mobile-git-clone js-git-clone-holder !gl-w-full"
+                  :ssh-url="sshUrl"
+                  :http-url="httpUrl"
+                  :kerberos-url="kerberosUrl"
+                />
+              </div>
+              <repository-overflow-menu
+                :full-path="projectPath"
+                :path="currentPath"
+                :current-ref="currentRef"
               />
             </div>
           </template>
@@ -317,7 +418,14 @@ export default {
       </div>
 
       <!-- Blob controls -->
-      <blob-controls :project-path="projectPath" :ref-type="getRefType" :is-binary="isBinary" />
+      <blob-controls
+        v-if="showBlobControls"
+        :project-path="projectPath"
+        :project-id-as-number="projectIdAsNumber"
+        :ref-type="getRefType"
+        :is-binary="isBinary"
+        @lockedFile="onLockedFile"
+      />
     </div>
   </section>
 </template>

@@ -2,6 +2,7 @@
 #import "~/graphql_shared/fragments/user.fragment.graphql"
 #import "~/work_items/graphql/milestone.fragment.graphql"
 #import "~/work_items/graphql/timelog.fragment.graphql"
+#import "./work_item_status.fragment.graphql"
 
 fragment WorkItemWidgets on WorkItemWidget {
   type
@@ -9,6 +10,10 @@ fragment WorkItemWidgets on WorkItemWidget {
     description
     descriptionHtml
     lastEditedAt
+    # @graphql-eslint/eslint-plugin@4.0.0 reports missing IDs in `FragmentDefinition`. For now, we are
+    # ignoring the newly uncovered error on this fragment. Please consider addressing the violation
+    # if you are modifying this file and it turns out selecting the ID makes sense here.
+    # eslint-disable-next-line @graphql-eslint/require-selections
     lastEditedBy {
       name
       webPath
@@ -83,6 +88,10 @@ fragment WorkItemWidgets on WorkItemWidget {
       iid
       title
       confidential
+      namespace {
+        id
+        fullPath
+      }
       webUrl
       workItemType {
         id
@@ -129,13 +138,13 @@ fragment WorkItemWidgets on WorkItemWidget {
       }
     }
   }
-
   ... on WorkItemWidgetColor {
     color
     textColor
   }
-
   ... on WorkItemWidgetLinkedItems {
+    blockedByCount
+    blockingCount
     linkedItems {
       nodes {
         linkId
@@ -143,8 +152,8 @@ fragment WorkItemWidgets on WorkItemWidget {
       }
     }
   }
-
   ... on WorkItemWidgetCrmContacts {
+    contactsAvailable
     contacts {
       nodes {
         id
@@ -160,6 +169,38 @@ fragment WorkItemWidgets on WorkItemWidget {
           defaultRate
         }
       }
+    }
+  }
+  ... on WorkItemWidgetErrorTracking {
+    identifier
+  }
+  ... on WorkItemWidgetCustomFields {
+    type
+    customFieldValues {
+      customField {
+        id
+        name
+        fieldType
+      }
+      ... on WorkItemNumberFieldValue {
+        value
+      }
+      ... on WorkItemTextFieldValue {
+        value
+      }
+      ... on WorkItemSelectFieldValue {
+        selectedOptions {
+          id
+          value
+        }
+      }
+    }
+  }
+
+  ... on WorkItemWidgetStatus {
+    type
+    status {
+      ...WorkItemStatusFragment
     }
   }
 }

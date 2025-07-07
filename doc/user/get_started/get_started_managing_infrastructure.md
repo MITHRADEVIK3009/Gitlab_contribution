@@ -1,8 +1,8 @@
 ---
 stage: Deploy
 group: Environments
-description: Terraform and Kubernetes deployments.
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
+description: Learn how to employ best practices for managing your infrastructure.
 title: Get started managing your infrastructure
 ---
 
@@ -33,7 +33,7 @@ The various GitLab integrations help you:
 
 For more information, see:
 
-- [Infrastructure as Code](../infrastructure/iac/index.md)
+- [Infrastructure as Code](../infrastructure/iac/_index.md)
 
 ## Step 2: Interact with Kubernetes clusters
 
@@ -60,4 +60,4 @@ to issues, merge requests, and other GitLab objects.
 
 For more information, see:
 
-- [How executable runbooks work in GitLab](../project/clusters/runbooks/index.md)
+- [How executable runbooks work in GitLab](../project/clusters/runbooks/_index.md)

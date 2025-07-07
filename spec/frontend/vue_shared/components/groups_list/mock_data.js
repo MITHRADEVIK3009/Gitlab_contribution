@@ -1,9 +1,15 @@
-import { ACTION_EDIT, ACTION_DELETE } from '~/vue_shared/components/list_actions/constants';
+import {
+  ACTION_EDIT,
+  ACTION_DELETE,
+  ACTION_LEAVE,
+  ACTION_RESTORE,
+} from '~/vue_shared/components/list_actions/constants';
 
 export const groups = [
   {
     id: 1,
     fullName: 'Gitlab Org',
+    fullPath: 'gitlab-org',
     parent: null,
     webUrl: 'http://127.0.0.1:3000/groups/gitlab-org',
     descriptionHtml:
@@ -18,15 +24,19 @@ export const groups = [
       integerValue: 10,
     },
     editPath: 'http://127.0.0.1:3000/groups/gitlab-org/-/edit',
-    availableActions: [ACTION_EDIT, ACTION_DELETE],
+    availableActions: [ACTION_EDIT, ACTION_DELETE, ACTION_RESTORE, ACTION_LEAVE],
     createdAt: '2023-09-19T14:42:38Z',
     updatedAt: '2024-04-24T03:47:38Z',
     lastActivityAt: '2024-05-24T03:47:38Z',
     isLinkedToSubscription: false,
+    markedForDeletion: false,
+    isSelfDeletionInProgress: false,
+    isSelfDeletionScheduled: false,
   },
   {
     id: 2,
     fullName: 'Gitlab Org / test subgroup',
+    fullPath: 'gitlab-org/test-subgroup',
     parent: {
       id: 1,
     },
@@ -42,10 +52,13 @@ export const groups = [
       integerValue: 20,
     },
     editPath: 'http://127.0.0.1:3000/groups/gitlab-org/test-subgroup/-/edit',
-    availableActions: [ACTION_EDIT, ACTION_DELETE],
+    availableActions: [ACTION_EDIT, ACTION_DELETE, ACTION_RESTORE, ACTION_LEAVE],
     createdAt: '2023-09-19T14:42:38Z',
     updatedAt: '2024-04-24T03:47:38Z',
     lastActivityAt: '2024-05-24T03:47:38Z',
     isLinkedToSubscription: false,
+    markedForDeletion: false,
+    isSelfDeletionInProgress: false,
+    isSelfDeletionScheduled: false,
   },
 ];

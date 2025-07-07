@@ -2,15 +2,35 @@
 
 module ResourceEvents
   class ChangeIterationService < ::ResourceEvents::BaseChangeTimeboxService
-    attr_reader :iteration, :old_iteration_id
+    attr_reader :iteration, :old_iteration, :automated, :triggered_by_work_item
 
-    def initialize(resource, user, old_iteration_id:)
+    def initialize(resource, user, old_iteration:, automated: false, triggered_by_work_item: nil)
       super(resource, user)
 
       @resource = resource
       @user = user
       @iteration = resource&.iteration
-      @old_iteration_id = old_iteration_id
+      @old_iteration = old_iteration
+      @automated = automated
+      @triggered_by_work_item = triggered_by_work_item
+    end
+
+    def build_resource_args
+      action, iteration_for_event = if iteration.blank?
+                                      [:remove, old_iteration]
+                                    else
+                                      [:add, iteration]
+                                    end
+
+      return if iteration_for_event.blank?
+
+      super.merge({
+        action: ResourceTimeboxEvent.actions[action],
+        iteration_id: iteration_for_event.id,
+        automated: automated,
+        triggered_by_id: triggered_by_work_item&.id,
+        namespace_id: iteration_for_event.group_id
+      })
     end
 
     private
@@ -22,16 +42,9 @@ module ResourceEvents
     end
 
     def create_event
-      ResourceIterationEvent.create(build_resource_args)
-    end
+      create_args = build_resource_args
 
-    def build_resource_args
-      action = iteration.blank? ? :remove : :add
-
-      super.merge({
-        action: ResourceTimeboxEvent.actions[action],
-        iteration_id: iteration.blank? ? old_iteration_id : iteration&.id
-      })
+      ResourceIterationEvent.create(create_args) if create_args.present?
     end
   end
 end

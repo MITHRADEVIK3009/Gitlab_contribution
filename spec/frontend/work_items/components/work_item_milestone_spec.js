@@ -10,13 +10,14 @@ import waitForPromises from 'helpers/wait_for_promises';
 import { TRACKING_CATEGORY_SHOW } from '~/work_items/constants';
 import updateWorkItemMutation from '~/work_items/graphql/update_work_item.mutation.graphql';
 import projectMilestonesQuery from '~/sidebar/queries/project_milestones.query.graphql';
+import { ISSUE_MR_CHANGE_MILESTONE } from '~/behaviors/shortcuts/keybindings';
 import {
+  updateWorkItemMutationErrorResponse,
+  updateWorkItemMutationResponse,
   projectMilestonesResponse,
   projectMilestonesResponseWithNoMilestones,
   mockMilestoneWidgetResponse,
-  updateWorkItemMutationErrorResponse,
-  updateWorkItemMutationResponse,
-} from '../mock_data';
+} from 'ee_else_ce_jest/work_items/mock_data';
 
 describe('WorkItemMilestone component', () => {
   Vue.use(VueApollo);
@@ -66,6 +67,12 @@ describe('WorkItemMilestone component', () => {
     createComponent();
 
     expect(findSidebarDropdownWidget().props('dropdownLabel')).toBe('Milestone');
+  });
+
+  it('has key shortcut tooltip', () => {
+    createComponent();
+
+    expect(findSidebarDropdownWidget().props('shortcut')).toBe(ISSUE_MR_CHANGE_MILESTONE);
   });
 
   describe('Default text with canUpdate false and milestone value', () => {
@@ -153,6 +160,15 @@ describe('WorkItemMilestone component', () => {
 
       await waitForPromises();
       expect(findSidebarDropdownWidget().props('updateInProgress')).toBe(false);
+      expect(findSidebarDropdownWidget().props('itemValue')).toBe(null);
+    });
+
+    it('clears the autofilled parent milestone when user clicks on Clear', async () => {
+      findSidebarDropdownWidget().vm.$emit('updateValue', null);
+
+      await waitForPromises();
+
+      expect(wrapper.emitted('parentMilestone')).toEqual([[null]]);
       expect(findSidebarDropdownWidget().props('itemValue')).toBe(null);
     });
 

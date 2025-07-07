@@ -304,6 +304,10 @@ RSpec.describe JwtController, feature_category: :system_access do
   context 'authenticating against dependency proxy' do
     let_it_be(:user) { create(:user) }
     let_it_be(:personal_access_token) { create(:personal_access_token, user: user) }
+    let_it_be(:personal_access_token_without_required_scopes) do
+      create(:personal_access_token, user: user, scopes: ['read_user'])
+    end
+
     let_it_be(:group) { create(:group) }
     let_it_be(:project) { create(:project, :private, group: group) }
     let_it_be(:bot_user) { create(:user, :project_bot) }
@@ -338,6 +342,12 @@ RSpec.describe JwtController, feature_category: :system_access do
 
       it_behaves_like 'with valid credentials'
       it_behaves_like 'a token that expires today'
+
+      context 'without the required scopes' do
+        let(:credential_password) { personal_access_token_without_required_scopes.token }
+
+        it_behaves_like 'returning response status', :forbidden
+      end
     end
 
     context 'with user credentials token' do
@@ -350,6 +360,10 @@ RSpec.describe JwtController, feature_category: :system_access do
     context 'with group access token' do
       let(:credential_user) { group_access_token.user.username }
       let(:credential_password) { group_access_token.token }
+
+      before_all do
+        group.add_guest(bot_user)
+      end
 
       context 'with the required scopes' do
         it_behaves_like 'with valid credentials'
@@ -378,14 +392,6 @@ RSpec.describe JwtController, feature_category: :system_access do
         end
 
         it_behaves_like 'returning response status', :forbidden
-
-        context 'packages_dependency_proxy_containers_scope_check disabled' do
-          before do
-            stub_feature_flags(packages_dependency_proxy_containers_scope_check: false)
-          end
-
-          it_behaves_like 'with valid credentials'
-        end
       end
     end
 

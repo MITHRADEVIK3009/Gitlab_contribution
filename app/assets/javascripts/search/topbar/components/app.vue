@@ -1,9 +1,10 @@
 <script>
 import { GlButton } from '@gitlab/ui';
+import { isEmpty, debounce } from 'lodash';
 // eslint-disable-next-line no-restricted-imports
 import { mapState, mapActions, mapGetters } from 'vuex';
+import { DEFAULT_DEBOUNCE_AND_THROTTLE_MS } from '~/lib/utils/constants';
 import { InternalEvents } from '~/tracking';
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { s__ } from '~/locale';
 import MarkdownDrawer from '~/vue_shared/components/markdown_drawer/markdown_drawer.vue';
 import {
@@ -17,7 +18,7 @@ import { SCOPE_BLOB } from '~/search/sidebar/constants';
 import { SYNTAX_OPTIONS_ADVANCED_DOCUMENT, SYNTAX_OPTIONS_ZOEKT_DOCUMENT } from '../constants';
 
 import SearchTypeIndicator from './search_type_indicator.vue';
-import GlSearchBoxByType from './search_box_by_type.vue';
+import GlobalSearchInput from './global_search_input.vue';
 
 const trackingMixin = InternalEvents.mixin();
 
@@ -32,24 +33,28 @@ export default {
   },
   components: {
     GlButton,
-    GlSearchBoxByType,
+    GlobalSearchInput,
     MarkdownDrawer,
     SearchTypeIndicator,
   },
-  mixins: [glFeatureFlagsMixin(), trackingMixin],
+  mixins: [trackingMixin],
   data() {
     return {
       regexEnabled: false,
     };
   },
   computed: {
-    ...mapState(['query', 'searchType', 'defaultBranchName', 'urlQuery']),
+    ...mapState(['query', 'searchType', 'defaultBranchName', 'urlQuery', 'projectInitialJson']),
     ...mapGetters(['currentScope']),
     search: {
       get() {
         return this.query ? this.query.search : '';
       },
       set(value) {
+        if (this.isMultiMatch) {
+          this.debouncedSetQuery({ key: 'search', value });
+          return;
+        }
         this.setQuery({ key: 'search', value });
       },
     },
@@ -65,22 +70,23 @@ export default {
         : SYNTAX_OPTIONS_ADVANCED_DOCUMENT;
     },
     isDefaultBranch() {
-      return !this.query.repository_ref || this.query.repository_ref === this.defaultBranchName;
+      return (
+        !this.query.repository_ref ||
+        this.query.repository_ref === this.defaultBranchName ||
+        isEmpty(this.projectInitialJson)
+      );
     },
     isRegexButtonVisible() {
       return this.searchType === ZOEKT_SEARCH_TYPE && this.isDefaultBranch;
     },
     isMultiMatch() {
-      return (
-        this.glFeatures.zoektMultimatchFrontend &&
-        this.searchType === ZOEKT_SEARCH_TYPE &&
-        this.currentScope === SCOPE_BLOB
-      );
+      return this.searchType === ZOEKT_SEARCH_TYPE && this.currentScope === SCOPE_BLOB;
     },
   },
   created() {
     this.preloadStoredFrequentItems();
     this.regexEnabled = loadDataFromLS(LS_REGEX_HANDLE);
+    this.debouncedSetQuery = debounce(this.setQuery, DEFAULT_DEBOUNCE_AND_THROTTLE_MS);
   },
   methods: {
     ...mapActions(['applyQuery', 'setQuery', 'preloadStoredFrequentItems']),
@@ -119,7 +125,7 @@ export default {
         </div>
         <markdown-drawer ref="markdownDrawer" :document-path="documentBasedOnSearchType" />
       </template>
-      <gl-search-box-by-type
+      <global-search-input
         id="dashboard_search"
         v-model="search"
         name="search"

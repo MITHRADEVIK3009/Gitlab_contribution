@@ -3,7 +3,7 @@
 require 'spec_helper'
 
 RSpec.describe Security::SecurityOrchestrationPolicies::PolicyRuleEvaluationService, feature_category: :security_policy_management do
-  let(:service) { described_class.new(merge_request, approval_rules, report_type) }
+  let(:service) { described_class.new(merge_request) }
   let_it_be_with_reload(:project) { create(:project, :repository) }
   let_it_be(:merge_request, reload: true) do
     create(:merge_request, source_project: project, target_project: project)
@@ -72,7 +72,6 @@ RSpec.describe Security::SecurityOrchestrationPolicies::PolicyRuleEvaluationServ
   end
 
   let(:report_type) { :scan_finding }
-  let(:approval_rules) { merge_request.approval_rules.scan_finding }
 
   def violated_policies
     merge_request.scan_result_policy_violations.reload.map(&:scan_result_policy_read)
@@ -384,6 +383,53 @@ RSpec.describe Security::SecurityOrchestrationPolicies::PolicyRuleEvaluationServ
       end
     end
 
+    describe '#skip!' do
+      it 'adds violations for the skipped rules', :aggregate_failures do
+        service.skip!(approval_rule_1)
+        execute
+
+        expect(violated_policies).to contain_exactly policy_a
+        violation = merge_request.scan_result_policy_violations.first
+        expect(violation).to be_skipped
+        expect(violation.violation_data).to eq({ 'errors' => ['error' => 'EVALUATION_SKIPPED'] })
+      end
+
+      it 'blocks the rule by resetting approvals' do
+        approval_rule_1.update!(approvals_required: 0)
+        service.skip!(approval_rule_1)
+
+        expect { execute }.to change { approval_rule_1.reload.approvals_required }.from(0).to(1)
+      end
+
+      context 'when approval rule has no scan_result_policy_read' do
+        it 'does not create violations' do
+          approval_project_rule_1.update!(scan_result_policy_read: nil)
+          approval_rule_1.update!(scan_result_policy_read: nil)
+          service.skip!(approval_rule_1)
+
+          expect { execute }.not_to change { violated_policies }
+        end
+      end
+
+      context 'when rule should fail open' do
+        before do
+          policy_b.update!(fallback_behavior: { fail: 'open' })
+          service.skip!(approval_rule_2)
+        end
+
+        it 'adds warning violations for the skipped rules' do
+          expect { execute }.to change { violated_policies.size }.from(0).to(1)
+          violation = merge_request.scan_result_policy_violations.first
+          expect(violation).to be_warn
+          expect(violation.violation_data).to eq({ 'errors' => ['error' => 'EVALUATION_SKIPPED'] })
+        end
+
+        it 'unblocks the rule by removing required approvals' do
+          expect { execute }.to change { approval_rule_2.reload.approvals_required }.from(1).to(0)
+        end
+      end
+    end
+
     describe 'policy bot comment' do
       context 'with failing rules' do
         before do
@@ -391,7 +437,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::PolicyRuleEvaluationServ
           service.pass!(approval_rule_2)
         end
 
-        it_behaves_like 'triggers policy bot comment', :scan_finding, true
+        it_behaves_like 'triggers policy bot comment', true
         it_behaves_like 'does not trigger policy bot comment for archived project' do
           let(:archived_project) { merge_request.project }
         end
@@ -403,7 +449,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::PolicyRuleEvaluationServ
           service.pass!(approval_rule_2)
         end
 
-        it_behaves_like 'triggers policy bot comment', :scan_finding, false, requires_approval: false
+        it_behaves_like 'triggers policy bot comment', false
         it_behaves_like 'does not trigger policy bot comment for archived project' do
           let(:archived_project) { merge_request.project }
         end

@@ -1,7 +1,7 @@
 ---
 stage: Monitor
 group: Analytics Instrumentation
-info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/ee/development/development_processes.html#development-guidelines-review.
+info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/development/development_processes/#development-guidelines-review.
 title: Service Ping development guidelines
 ---
 
@@ -18,7 +18,7 @@ and sales teams understand how GitLab is used. The data helps to:
 Service Ping information is not anonymous. It's linked to the instance's hostname, but does
 not contain project names, usernames, or any other specific data.
 
-Service Ping is enabled by default. However, you can [disable](../../../administration/settings/usage_statistics.md#enable-or-disable-service-ping) certain metrics on any self-managed instance. When Service Ping is enabled, GitLab gathers data from the other instances and can show your instance's usage statistics to your users.
+Service Ping is enabled by default. However, you can [disable](../../../administration/settings/usage_statistics.md#enable-or-disable-service-ping) certain metrics on any GitLab Self-Managed instance. When Service Ping is enabled, GitLab gathers data from the other instances and can show your instance's usage statistics to your users.
 
 ## Service Ping terminology
 
@@ -39,7 +39,7 @@ We use the following terminology to describe the Service Ping components:
 
 ## Service Ping request flow
 
-The following example shows a basic request/response flow between a GitLab instance, the Versions Application, the License Application, Salesforce, the GitLab S3 Bucket, the GitLab Snowflake Data Warehouse, and Tableau:
+The following example shows a basic request/response flow between a GitLab instance, the Versions Application, the License Application, Salesforce, the GitLab GCP Bucket, the GitLab Snowflake Data Warehouse, and Tableau:
 
 ```mermaid
 sequenceDiagram
@@ -47,7 +47,7 @@ sequenceDiagram
     participant Versions Application
     participant Licenses Application
     participant Salesforce
-    participant S3 Bucket
+    participant GCP Bucket
     participant Snowflake DW
     participant Tableau Dashboards
     GitLab Instance->>Versions Application: Send Service Ping
@@ -63,8 +63,8 @@ sequenceDiagram
         Salesforce-xVersions Application: Zuora account id
         Versions Application-xSalesforce: Usage data for the Zuora account
     end
-    Versions Application->>S3 Bucket: Export Versions database
-    S3 Bucket->>Snowflake DW: Import data
+    Versions Application->>GCP Bucket: Export Versions database
+    GCP Bucket->>Snowflake DW: Import data
     Snowflake DW->>Snowflake DW: Transform data using dbt
     Snowflake DW->>Tableau Dashboards: Data available for querying
     Versions Application->>GitLab Instance: DevOps Score (Conversational Development Index)
@@ -88,19 +88,19 @@ sequenceDiagram
    - `elapsed` - Amount of time which passed since Service Ping report process started and moment of error occurrence
    - `message` - Error message
 
-    ```ruby
-    {
-      "uuid"=>"02333324-1cd7-4c3b-a45b-a4993f05fb1d",
-      "hostname"=>"127.0.0.1",
-      "version"=>"14.7.0-pre",
-      "elapsed"=>0.006946,
-      "message"=>'PG::UndefinedColumn: ERROR:  column \"non_existent_attribute\" does not exist\nLINE 1: SELECT COUNT(non_existent_attribute) FROM \"issues\" /*applica...'
-    }
-    ```
+     ```ruby
+     {
+       "uuid"=>"02333324-1cd7-4c3b-a45b-a4993f05fb1d",
+       "hostname"=>"127.0.0.1",
+       "version"=>"14.7.0-pre",
+       "elapsed"=>0.006946,
+       "message"=>'PG::UndefinedColumn: ERROR:  column \"non_existent_attribute\" does not exist\nLINE 1: SELECT COUNT(non_existent_attribute) FROM \"issues\" /*applica...'
+     }
+     ```
 
 1. Finally, the timing metadata information that is used for diagnostic purposes is submitted to the Versions application. It consists of a list of metric identifiers and the time it took to calculate the metrics:
 
-   > - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/37911) in GitLab 15.0 [with a flag](../../../user/feature_flags.md), enabled by default.
+   > - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/37911) in GitLab 15.0 [with a flag](../../../administration/feature_flags/_index.md), enabled by default.
    > - [Generally available](https://gitlab.com/gitlab-org/gitlab/-/issues/295289) in GitLab 15.2. [Feature flag `measure_service_ping_metric_collection`](https://gitlab.com/gitlab-org/gitlab/-/issues/358128) removed.
 
 ```ruby

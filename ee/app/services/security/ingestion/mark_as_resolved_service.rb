@@ -60,33 +60,44 @@ module Security
 
       def process_batch(batch)
         (batch.pluck_primary_key - ingested_ids).then do |missing_ids|
-          mark_as_no_longer_detected(missing_ids)
-          auto_resolve(missing_ids)
+          next if missing_ids.blank?
+
+          no_longer_detected_vulnerability_ids = Vulnerability
+            .id_in(missing_ids)
+            .with_resolution(false)
+            .not_requiring_manual_resolution
+            .pluck_primary_key
+
+          next if no_longer_detected_vulnerability_ids.blank?
+
+          mark_as_no_longer_detected(no_longer_detected_vulnerability_ids)
+          auto_resolve(no_longer_detected_vulnerability_ids)
         end
       end
 
-      def mark_as_no_longer_detected(missing_ids)
-        return if missing_ids.blank?
+      def mark_as_no_longer_detected(no_longer_detected_vulnerability_ids)
+        vulnerabilities_relation = Vulnerability.id_in(no_longer_detected_vulnerability_ids)
 
-        no_longer_detected_vulnerability_ids = Vulnerability
-                  .id_in(missing_ids)
-                  .with_resolution(false)
-                  .not_requiring_manual_resolution
-                  .pluck_primary_key
-
-        Vulnerability.id_in(no_longer_detected_vulnerability_ids).update_all(resolved_on_default_branch: true)
+        ::Vulnerabilities::BulkEsOperationService.new(vulnerabilities_relation).execute do |relation|
+          relation.update_all(resolved_on_default_branch: true)
+        end
 
         CreateVulnerabilityRepresentationInformation.execute(pipeline, no_longer_detected_vulnerability_ids)
+
         track_no_longer_detected_vulnerabilities(no_longer_detected_vulnerability_ids.count)
       end
 
-      def auto_resolve(missing_ids)
+      def auto_resolve(no_longer_detected_vulnerability_ids)
         budget = AUTO_RESOLVE_LIMIT - auto_resolved_count
         return unless budget > 0
 
-        result = Vulnerabilities::AutoResolveService.new(project, missing_ids, budget).execute
+        result = Vulnerabilities::AutoResolveService.new(project, no_longer_detected_vulnerability_ids, budget).execute
 
-        @auto_resolved_count += result.payload[:count] if result.success?
+        if result.success?
+          @auto_resolved_count += result.payload[:count]
+        else
+          track_auto_resolve_error(result)
+        end
       end
 
       def process_existing_cvs_vulnerabilities_for_container_scanning
@@ -115,6 +126,23 @@ module Security
 
       def scanner_for_dependency_scanning?
         scanner.external_id.in?(DS_SCANNERS_EXTERNAL_IDS)
+      end
+
+      def track_auto_resolve_error(result)
+        # Log only once per pipeline
+        strong_memoize(:track_auto_resolve_error) do
+          exception = result.payload[:exception]
+
+          if exception
+            Gitlab::ErrorTracking.track_exception(exception)
+          else
+            Gitlab::AppJsonLogger.error(
+              class: self.class.name,
+              message: result.message,
+              reason: result.reason
+            )
+          end
+        end
       end
 
       def track_no_longer_detected_vulnerabilities(count)

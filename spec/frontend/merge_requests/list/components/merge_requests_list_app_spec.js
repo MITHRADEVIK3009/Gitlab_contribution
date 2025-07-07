@@ -33,6 +33,8 @@ import {
   TOKEN_TYPE_ENVIRONMENT,
   TOKEN_TYPE_DEPLOYED_AFTER,
   TOKEN_TYPE_DEPLOYED_BEFORE,
+  TOKEN_TYPE_SUBSCRIBED,
+  TOKEN_TYPE_SEARCH_WITHIN,
   OPERATOR_IS,
   OPERATOR_NOT,
 } from '~/vue_shared/components/filtered_search_bar/constants';
@@ -63,8 +65,9 @@ function createComponent({
   provide = {},
   response = getQueryResponse,
   mountFn = shallowMountExtended,
+  queryResponse = null,
 } = {}) {
-  getQueryResponseMock = jest.fn().mockResolvedValue(response);
+  getQueryResponseMock = queryResponse || jest.fn().mockResolvedValue(response);
   getCountsQueryResponseMock = jest.fn().mockResolvedValue(getCountsQueryResponse);
   const getApprovalsQueryResponseMock = jest.fn().mockResolvedValue(response);
 
@@ -143,7 +146,7 @@ describe('Merge requests list app', () => {
     expect(findIssuableList().props()).toMatchObject({
       namespace: 'gitlab-org/gitlab',
       recentSearchesStorageKey: 'merge_requests',
-      sortOptions: getSortOptions({ hasManualSort: false }),
+      sortOptions: getSortOptions({ hasManualSort: false, hasDueDate: false }),
       initialSortBy: 'CREATED_DESC',
       issuableSymbol: '!',
       issuables: getQueryResponse.data.namespace.mergeRequests.nodes,
@@ -326,6 +329,8 @@ describe('Merge requests list app', () => {
           { type: TOKEN_TYPE_ENVIRONMENT },
           { type: TOKEN_TYPE_DEPLOYED_BEFORE },
           { type: TOKEN_TYPE_DEPLOYED_AFTER },
+          { type: TOKEN_TYPE_SUBSCRIBED },
+          { type: TOKEN_TYPE_SEARCH_WITHIN },
         ]);
       });
     });
@@ -343,6 +348,7 @@ describe('Merge requests list app', () => {
         my_reaction_emoji: '🔥',
         'target_branches[]': 'branch-a',
         'source_branches[]': 'branch-b',
+        in: 'TITLE',
       };
 
       beforeEach(async () => {
@@ -386,6 +392,8 @@ describe('Merge requests list app', () => {
           { type: TOKEN_TYPE_ENVIRONMENT },
           { type: TOKEN_TYPE_DEPLOYED_BEFORE },
           { type: TOKEN_TYPE_DEPLOYED_AFTER },
+          { type: TOKEN_TYPE_SUBSCRIBED },
+          { type: TOKEN_TYPE_SEARCH_WITHIN },
         ]);
       });
 
@@ -402,6 +410,7 @@ describe('Merge requests list app', () => {
           { type: TOKEN_TYPE_MY_REACTION },
           { type: TOKEN_TYPE_TARGET_BRANCH },
           { type: TOKEN_TYPE_SOURCE_BRANCH },
+          { type: TOKEN_TYPE_SEARCH_WITHIN },
         ]);
       });
     });
@@ -682,6 +691,22 @@ describe('Merge requests list app', () => {
           assigneeUsernames: 'test-username',
         }),
       );
+    });
+  });
+
+  describe('errors', () => {
+    it('clears error message when "dismiss-alert" event is emitted from IssuableList', async () => {
+      createComponent({ queryResponse: jest.fn().mockRejectedValue(new Error()) });
+
+      await waitForPromises();
+
+      expect(findIssuableList().props('error')).not.toBeNull();
+
+      findIssuableList().vm.$emit('dismiss-alert');
+
+      await nextTick();
+
+      expect(findIssuableList().props('error')).toBeNull();
     });
   });
 });

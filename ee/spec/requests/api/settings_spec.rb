@@ -147,8 +147,10 @@ RSpec.describe API::Settings, 'EE Settings', :aggregate_failures, feature_catego
       end
 
       it 'sets setting when code suggestions are available' do
-        allow(CloudConnector::AvailableServices)
-          .to receive_message_chain(:find_by_name, :purchased?).and_return(true)
+        allow(GitlabSubscriptions::AddOnPurchase)
+          .to receive(:exists_for_unit_primitive?)
+          .with(:complete_code, :instance)
+          .and_return(true)
 
         api_request
 
@@ -157,9 +159,6 @@ RSpec.describe API::Settings, 'EE Settings', :aggregate_failures, feature_catego
       end
 
       it 'does not set the value when code suggestions are not available' do
-        allow(CloudConnector::AvailableServices)
-          .to receive_message_chain(:find_by_name, :purchased?).and_return(false)
-
         api_request
 
         expect(response).to have_gitlab_http_status(:ok)
@@ -395,13 +394,6 @@ RSpec.describe API::Settings, 'EE Settings', :aggregate_failures, feature_catego
     it_behaves_like 'settings for licensed features'
   end
 
-  context 'delayed deletion period' do
-    let(:settings) { { deletion_adjourned_period: 5 } }
-    let(:feature) { :adjourned_deletion_for_projects_and_groups }
-
-    it_behaves_like 'settings for licensed features'
-  end
-
   context 'custom file template project' do
     let(:settings) { { file_template_project_id: project.id } }
     let(:feature) { :custom_file_templates }
@@ -433,6 +425,13 @@ RSpec.describe API::Settings, 'EE Settings', :aggregate_failures, feature_catego
   context 'updating npm packages request forwarding' do
     let(:settings) { { npm_package_requests_forwarding: true } }
     let(:feature) { :package_forwarding }
+
+    it_behaves_like 'settings for licensed features'
+  end
+
+  context 'updating virtual registries endpoints api limit' do
+    let(:settings) { { virtual_registries_endpoints_api_limit: 500 } }
+    let(:feature) { :packages_virtual_registry }
 
     it_behaves_like 'settings for licensed features'
   end

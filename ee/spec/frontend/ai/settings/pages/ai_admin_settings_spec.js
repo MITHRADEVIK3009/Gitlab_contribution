@@ -16,6 +16,7 @@ import waitForPromises from 'helpers/wait_for_promises';
 import { AVAILABILITY_OPTIONS } from 'ee/ai/settings/constants';
 import updateAiSettingsMutation from 'ee/ai/graphql/update_ai_settings.mutation.graphql';
 import DuoExpandedLoggingForm from 'ee/ai/settings/components/duo_expanded_logging_form.vue';
+import DuoChatHistoryExpirationForm from 'ee/ai/settings/components/duo_chat_history_expiration.vue';
 
 jest.mock('~/rest_api');
 jest.mock('~/lib/utils/url_utility');
@@ -27,7 +28,7 @@ let wrapper;
 let axiosMock;
 
 const aiGatewayUrl = 'http://localhost:5052';
-const toggleBetaModelsPath = '/admin/ai/self_hosted_models/terms_and_condition';
+const toggleBetaModelsPath = '/admin/ai/duo_self_hosted/terms_and_condition';
 const updateAiSettingsSuccessHandler = jest.fn().mockResolvedValue({
   data: {
     duoSettings: {
@@ -59,6 +60,9 @@ const createComponent = async ({
       enabledExpandedLogging: false,
       toggleBetaModelsPath,
       aiGatewayUrl,
+      duoChatExpirationDays: 30,
+      duoChatExpirationColumn: 'last_updated_at',
+      duoCoreFeaturesEnabled: false,
       ...provide,
     },
   });
@@ -72,6 +76,7 @@ const findCodeSuggestionsConnectionForm = () =>
 const findAiModelsForm = () => wrapper.findComponent(AiModelsForm);
 const findAiGatewayUrlInputForm = () => wrapper.findComponent(AiGtewayUrlInputForm);
 const findDuoExpandedLoggingForm = () => wrapper.findComponent(DuoExpandedLoggingForm);
+const findDuoChatHistoryExpirationForm = () => wrapper.findComponent(DuoChatHistoryExpirationForm);
 
 describe('AiAdminSettings', () => {
   beforeEach(async () => {
@@ -85,7 +90,6 @@ describe('AiAdminSettings', () => {
 
     it('passes correct props to AiCommonSettings', () => {
       expect(findAiCommonSettings().props()).toEqual({
-        isGroup: false,
         hasParentFormChanged: false,
       });
     });
@@ -97,27 +101,64 @@ describe('AiAdminSettings', () => {
       await findAiCommonSettings().vm.$emit('submit', {
         duoAvailability: AVAILABILITY_OPTIONS.DEFAULT_OFF,
         experimentFeaturesEnabled: false,
+        duoCoreFeaturesEnabled: false,
+        promptCacheEnabled: true,
       });
       expect(updateApplicationSettings).toHaveBeenCalledTimes(1);
       expect(updateApplicationSettings).toHaveBeenCalledWith({
         duo_availability: AVAILABILITY_OPTIONS.DEFAULT_OFF,
         instance_level_ai_beta_features_enabled: false,
+        model_prompt_cache_enabled: true,
         disabled_direct_code_suggestions: false,
         enabled_expanded_logging: false,
+        duo_chat_expiration_days: 30,
+        duo_chat_expiration_column: 'last_updated_at',
       });
     });
 
-    describe('when the AI gateway url input has changed', () => {
-      it('invokes the updateAiSettings mutation', async () => {
-        const newAiGatewayUrl = 'http://new-ai-gateway-url.com';
+    describe('when AI settings have changed', () => {
+      describe('with canManageSelfHostedModels true', () => {
+        it('updates aiGatewayUrl', async () => {
+          const newAiGatewayUrl = 'http://new-ai-gateway-url.com';
 
-        findAiGatewayUrlInputForm().vm.$emit('change', newAiGatewayUrl);
+          await findAiGatewayUrlInputForm().vm.$emit('change', newAiGatewayUrl);
 
-        await findAiCommonSettings().vm.$emit('submit', {});
+          await findAiCommonSettings().vm.$emit('submit', { duoCoreFeaturesEnabled: false });
+
+          expect(updateAiSettingsSuccessHandler).toHaveBeenCalledWith({
+            input: {
+              aiGatewayUrl: 'http://new-ai-gateway-url.com',
+              duoCoreFeaturesEnabled: false,
+            },
+          });
+        });
+      });
+
+      describe('with canManageSelfHostedModels false', () => {
+        beforeEach(() => {
+          createComponent({ provide: { canManageSelfHostedModels: false } });
+        });
+
+        it('does not update aiGatewayUrl', async () => {
+          await findAiCommonSettings().vm.$emit('submit', { duoCoreFeaturesEnabled: true });
+
+          expect(updateAiSettingsSuccessHandler).toHaveBeenCalledWith({
+            input: {
+              duoCoreFeaturesEnabled: true,
+            },
+          });
+        });
+      });
+
+      it('updates duoCoreFeaturesEnabled', async () => {
+        await findAiCommonSettings().vm.$emit('submit', {
+          duoCoreFeaturesEnabled: true,
+        });
 
         expect(updateAiSettingsSuccessHandler).toHaveBeenCalledWith({
           input: {
-            aiGatewayUrl: 'http://new-ai-gateway-url.com',
+            aiGatewayUrl: 'http://localhost:5052',
+            duoCoreFeaturesEnabled: true,
           },
         });
       });
@@ -137,7 +178,7 @@ describe('AiAdminSettings', () => {
 
       it('triggers a post request to persist the change', async () => {
         await findAiModelsForm().vm.$emit('change', false);
-        await findAiCommonSettings().vm.$emit('submit', {});
+        await findAiCommonSettings().vm.$emit('submit', { duoCoreFeaturesEnabled: false });
         await waitForPromises();
 
         expect(axios.post).toHaveBeenCalledWith(toggleBetaModelsPath);
@@ -149,6 +190,7 @@ describe('AiAdminSettings', () => {
       await findAiCommonSettings().vm.$emit('submit', {
         duoAvailability: AVAILABILITY_OPTIONS.DEFAULT_OFF,
         experimentFeaturesEnabled: false,
+        duoCoreFeaturesEnabled: false,
       });
       await waitForPromises();
       expect(visitUrlWithAlerts).toHaveBeenCalledWith(
@@ -164,14 +206,18 @@ describe('AiAdminSettings', () => {
     it('shows error message on failed update', async () => {
       const error = new Error('Update failed');
       updateApplicationSettings.mockRejectedValue(error);
+
       await findAiCommonSettings().vm.$emit('submit', {
         duoAvailability: AVAILABILITY_OPTIONS.DEFAULT_OFF,
         experimentFeaturesEnabled: false,
+        duoCoreFeaturesEnabled: false,
       });
+
       await waitForPromises();
+
       expect(createAlert).toHaveBeenCalledWith(
         expect.objectContaining({
-          message: 'An error occurred while updating your settings. Reload the page to try again.',
+          message: error.message,
           error,
         }),
       );
@@ -273,6 +319,38 @@ describe('AiAdminSettings', () => {
       await findDuoExpandedLoggingForm().vm.$emit('change', true);
 
       expect(findAiCommonSettings().props('hasParentFormChanged')).toBe(true);
+    });
+  });
+
+  describe('onDuoChatHistoryExpirationFormChanged', () => {
+    beforeEach(async () => {
+      await createComponent();
+    });
+
+    it('renders the DuoChatHistoryExpirationForm component', () => {
+      expect(findDuoChatHistoryExpirationForm().exists()).toBe(true);
+    });
+
+    it('updates chatExpirationDays when days value changes', async () => {
+      await findDuoChatHistoryExpirationForm().vm.$emit('change-expiration-days', 15);
+
+      expect(findAiCommonSettings().props('hasParentFormChanged')).toBe(true);
+    });
+
+    it('updates chatExpirationColumn when column value changes', async () => {
+      await findDuoChatHistoryExpirationForm().vm.$emit('change-expiration-column', 'created_at');
+
+      expect(findAiCommonSettings().props('hasParentFormChanged')).toBe(true);
+    });
+
+    it('does not update hasParentFormChanged when the default expiration values are provided', async () => {
+      await findDuoChatHistoryExpirationForm().vm.$emit('change-expiration-days', 30);
+      await findDuoChatHistoryExpirationForm().vm.$emit(
+        'change-expiration-column',
+        'last_updated_at',
+      );
+
+      expect(findAiCommonSettings().props('hasParentFormChanged')).toBe(false);
     });
   });
 });

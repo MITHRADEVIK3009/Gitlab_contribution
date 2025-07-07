@@ -10,8 +10,6 @@ import LimitedAccessModal from 'ee/usage_quotas/components/limited_access_modal.
 import waitForPromises from 'helpers/wait_for_promises';
 import { getSubscriptionPermissionsData } from 'ee/fulfillment/shared_queries/subscription_actions_reason.customer.query.graphql';
 import { createMockClient } from 'helpers/mock_apollo_helper';
-import getGitlabSubscriptionQuery from 'ee/fulfillment/shared_queries/gitlab_subscription.query.graphql';
-import { PLAN_CODE_FREE } from 'ee/usage_quotas/seats/constants';
 
 Vue.use(VueApollo);
 
@@ -29,16 +27,14 @@ describe('StatisticsSeatsCard', () => {
 
   const explorePlansPath = 'https://gitlab.com/explore-plans-path';
   const purchaseButtonLink = 'https://gitlab.com/purchase-more-seats';
-  const subscriptionStartDate = '2023-03-16';
-  const subscriptionEndDate = '2024-03-16';
   const defaultProps = {
+    hasFreePlan: false,
     seatsUsed: 20,
     seatsOwed: 5,
-    namespaceId: 4321,
     purchaseButtonLink,
   };
 
-  const createMockApolloProvider = ({ subscriptionPlanData }) => {
+  const createMockApolloProvider = () => {
     const mockCustomersDotClient = createMockClient([
       [getSubscriptionPermissionsData, subscriptionPermissionsQueryHandlerMock],
     ]);
@@ -48,22 +44,19 @@ describe('StatisticsSeatsCard', () => {
       clients: { customersDotClient: mockCustomersDotClient, gitlabClient: mockGitlabClient },
     });
 
-    mockApollo.clients.defaultClient.cache.writeQuery({
-      query: getGitlabSubscriptionQuery,
-      data: subscriptionPlanData,
-    });
     return mockApollo;
   };
 
   const createComponent = (options = {}) => {
-    const { props = {}, subscriptionPlanData = {} } = options;
-    const apolloProvider = createMockApolloProvider({ subscriptionPlanData });
+    const { props = {} } = options;
+    const apolloProvider = createMockApolloProvider({});
 
     wrapper = shallowMountExtended(StatisticsSeatsCard, {
       propsData: { ...defaultProps, ...props },
       apolloProvider,
       provide: {
         explorePlansPath,
+        namespaceId: 4321,
       },
       stubs: {
         LimitedAccessModal,
@@ -74,7 +67,7 @@ describe('StatisticsSeatsCard', () => {
   const findSeatsUsedBlock = () => wrapper.findByTestId('seats-used');
   const findSeatsOwedBlock = () => wrapper.findByTestId('seats-owed');
   const findPurchaseButton = () => wrapper.findByTestId('purchase-button');
-  const findExplorePaidPlansButton = () => wrapper.findByTestId('explore-paid-plans');
+  const findExplorePlansButton = () => wrapper.findByTestId('explore-plans');
   const findLimitedAccessModal = () => wrapper.findComponent(LimitedAccessModal);
 
   describe('when `isLoading` computed value is `true`', () => {
@@ -242,13 +235,8 @@ describe('StatisticsSeatsCard', () => {
         beforeEach(async () => {
           subscriptionPermissionsQueryHandlerMock = jest.fn().mockResolvedValue({});
           createComponent({
-            subscriptionPlanData: {
-              subscription: {
-                id: '',
-                endDate: subscriptionEndDate,
-                startDate: subscriptionStartDate,
-                plan: { code: PLAN_CODE_FREE, name: 'Free' },
-              },
+            props: {
+              hasFreePlan: true,
             },
           });
 
@@ -263,8 +251,8 @@ describe('StatisticsSeatsCard', () => {
           expect(findLimitedAccessModal().exists()).toBe(false);
         });
 
-        it('renders the `Explore paid plans` button', () => {
-          expect(findExplorePaidPlansButton().exists()).toBe(true);
+        it('renders the `Explore plans` button', () => {
+          expect(findExplorePlansButton().exists()).toBe(true);
         });
       });
 
@@ -283,8 +271,8 @@ describe('StatisticsSeatsCard', () => {
           expect(findLimitedAccessModal().exists()).toBe(false);
         });
 
-        it('does not render the `Explore paid plans` button', () => {
-          expect(findExplorePaidPlansButton().exists()).toBe(false);
+        it('does not render the `Explore plans` button', () => {
+          expect(findExplorePlansButton().exists()).toBe(false);
         });
       });
     });
@@ -303,14 +291,7 @@ describe('StatisticsSeatsCard', () => {
           },
         });
         createComponent({
-          subscriptionPlanData: {
-            subscription: {
-              id: '',
-              endDate: subscriptionEndDate,
-              startDate: subscriptionStartDate,
-              plan: { code: PLAN_CODE_FREE, name: 'Free' },
-            },
-          },
+          props: { hasFreePlan: true },
         });
 
         await waitForPromises();
@@ -324,8 +305,8 @@ describe('StatisticsSeatsCard', () => {
         expect(findLimitedAccessModal().exists()).toBe(false);
       });
 
-      it('renders the `Explore paid plans` button', () => {
-        expect(findExplorePaidPlansButton().exists()).toBe(true);
+      it('renders the `Explore plans` button', () => {
+        expect(findExplorePlansButton().exists()).toBe(true);
       });
 
       describe('when it is a community plan', () => {
@@ -346,141 +327,95 @@ describe('StatisticsSeatsCard', () => {
           return waitForPromises();
         });
 
-        it('does not show the `Explore paid plans` button', () => {
-          expect(findExplorePaidPlansButton().exists()).toBe(false);
+        it('does not show the `Explore plans` button', () => {
+          expect(findExplorePlansButton().exists()).toBe(false);
         });
       });
     });
   });
 
   describe('limited access modal', () => {
-    describe('when limitedAccessModal FF is on', () => {
-      beforeEach(() => {
-        gon.features = { limitedAccessModal: true };
-      });
-
-      describe.each([
-        null,
-        { limitedAccessReason: null },
-        { limitedAccessReason: 'INVALID_REASON' },
-      ])('with userActionAccess = %s', (userActionAccess) => {
-        beforeEach(async () => {
-          subscriptionPermissionsQueryHandlerMock = jest.fn().mockResolvedValue({
-            data: {
-              subscription: {
-                canAddSeats: false,
-                canRenew: true,
-                communityPlan: false,
-                canAddDuoProSeats: true,
-              },
-              userActionAccess,
-            },
-          });
-          createComponent();
-
-          await waitForPromises();
-        });
-
-        it('does not render the `Add more seats` button', () => {
-          expect(findPurchaseButton().exists()).toBe(false);
-        });
-
-        it('does not render the modal', () => {
-          expect(findLimitedAccessModal().exists()).toBe(false);
-        });
-      });
-
-      describe.each`
-        canAddSeats | limitedAccessReason
-        ${false}    | ${'MANAGED_BY_RESELLER'}
-        ${false}    | ${'RAMP_SUBSCRIPTION'}
-      `(
-        'when canAddSeats=$canAddSeats and limitedAccessReason=$limitedAccessReason',
-        ({ canAddSeats, limitedAccessReason }) => {
-          beforeEach(async () => {
-            subscriptionPermissionsQueryHandlerMock = jest.fn().mockResolvedValue({
-              data: {
-                subscription: {
-                  canAddSeats,
-                  canRenew: true,
-                  communityPlan: false,
-                  canAddDuoProSeats: true,
-                },
-                userActionAccess: { limitedAccessReason },
-              },
-            });
-            createComponent();
-            await waitForPromises();
-
-            findPurchaseButton().vm.$emit('click');
-
-            await nextTick();
-          });
-
-          it('shows modal', () => {
-            expect(findLimitedAccessModal().isVisible()).toBe(true);
-          });
-
-          it('sends correct props', () => {
-            expect(findLimitedAccessModal().props('limitedAccessReason')).toBe(limitedAccessReason);
-          });
-
-          it('does not navigate to URL', () => {
-            expect(visitUrl).not.toHaveBeenCalled();
-          });
-
-          it('does not show the `Explore paid plans` button', () => {
-            expect(findExplorePaidPlansButton().exists()).toBe(false);
-          });
-        },
-      );
-
-      describe.each`
-        canAddSeats | limitedAccessReason
-        ${true}     | ${'MANAGED_BY_RESELLER'}
-        ${true}     | ${'RAMP_SUBSCRIPTION'}
-      `(
-        'when canAddSeats=$canAddSeats and limitedAccessReason=$limitedAccessReason',
-        ({ canAddSeats, limitedAccessReason }) => {
-          beforeEach(async () => {
-            subscriptionPermissionsQueryHandlerMock = jest.fn().mockResolvedValue({
-              data: {
-                subscription: {
-                  canAddSeats,
-                  canRenew: true,
-                  communityPlan: false,
-                  canAddDuoProSeats: true,
-                },
-                userActionAccess: { limitedAccessReason },
-              },
-            });
-            createComponent();
-            await waitForPromises();
-
-            findPurchaseButton().vm.$emit('click');
-            await nextTick();
-          });
-
-          it('does not show modal', () => {
-            expect(findLimitedAccessModal().exists()).toBe(false);
-          });
-
-          it('navigates to URL', () => {
-            expect(visitUrl).toHaveBeenCalledWith(purchaseButtonLink);
-          });
-
-          it('does not show the `Explore paid plans` button', () => {
-            expect(findExplorePaidPlansButton().exists()).toBe(false);
-          });
-        },
-      );
-    });
-
-    describe('when limitedAccessModal FF is off', () => {
+    describe('when subscription is limited for INVALID_REASON', () => {
       beforeEach(async () => {
-        gon.features = { limitedAccessModal: false };
+        subscriptionPermissionsQueryHandlerMock = jest.fn().mockResolvedValue({
+          data: {
+            subscription: {
+              canAddSeats: false,
+              canRenew: true,
+              communityPlan: false,
+              canAddDuoProSeats: true,
+            },
+            userActionAccess: { limitedAccessReason: 'INVALID_REASON' },
+          },
+        });
         createComponent();
 
+        await waitForPromises();
+      });
+
+      it('does not render the `Add more seats` button', () => {
+        expect(findPurchaseButton().exists()).toBe(false);
+      });
+
+      it('does not render the modal', () => {
+        expect(findLimitedAccessModal().exists()).toBe(false);
+      });
+    });
+  });
+
+  describe('when subscription is managed by reseller', () => {
+    describe('when user cannot add seats', () => {
+      beforeEach(async () => {
+        subscriptionPermissionsQueryHandlerMock = jest.fn().mockResolvedValue({
+          data: {
+            subscription: {
+              canAddSeats: false,
+              canRenew: true,
+              communityPlan: false,
+              canAddDuoProSeats: true,
+            },
+            userActionAccess: { limitedAccessReason: 'MANAGED_BY_RESELLER' },
+          },
+        });
+        createComponent();
+        await waitForPromises();
+
+        findPurchaseButton().vm.$emit('click');
+
+        await nextTick();
+      });
+
+      it('shows modal', () => {
+        expect(findLimitedAccessModal().isVisible()).toBe(true);
+      });
+
+      it('sends correct props', () => {
+        expect(findLimitedAccessModal().props('limitedAccessReason')).toBe('MANAGED_BY_RESELLER');
+      });
+
+      it('does not navigate to URL', () => {
+        expect(visitUrl).not.toHaveBeenCalled();
+      });
+
+      it('does not show the `Explore plans` button', () => {
+        expect(findExplorePlansButton().exists()).toBe(false);
+      });
+    });
+
+    describe('when user can add seats', () => {
+      beforeEach(async () => {
+        subscriptionPermissionsQueryHandlerMock = jest.fn().mockResolvedValue({
+          data: {
+            subscription: {
+              canAddSeats: true,
+              canRenew: true,
+              communityPlan: false,
+              canAddDuoProSeats: true,
+            },
+            userActionAccess: { limitedAccessReason: 'MANAGED_BY_RESELLER' },
+          },
+        });
+        createComponent();
         await waitForPromises();
 
         findPurchaseButton().vm.$emit('click');
@@ -492,7 +427,11 @@ describe('StatisticsSeatsCard', () => {
       });
 
       it('navigates to URL', () => {
-        expect(visitUrl).toHaveBeenCalledWith('https://gitlab.com/purchase-more-seats');
+        expect(visitUrl).toHaveBeenCalledWith(purchaseButtonLink);
+      });
+
+      it('does not show the `Explore plans` button', () => {
+        expect(findExplorePlansButton().exists()).toBe(false);
       });
     });
   });

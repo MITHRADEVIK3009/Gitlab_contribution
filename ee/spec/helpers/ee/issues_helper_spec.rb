@@ -3,16 +3,14 @@
 require "spec_helper"
 
 RSpec.describe EE::IssuesHelper, feature_category: :team_planning do
-  let(:group) { create :group }
-  let(:project) { create :project, group: group }
-  let(:issue) { create :issue, project: project }
+  let_it_be(:group) { create :group }
+  let_it_be(:project) { create :project, group: group }
+  let_it_be(:issue) { create :issue, project: project }
 
   describe '#issue_in_subepic?' do
     let_it_be(:epic) { create(:epic) }
-    let_it_be(:epic_issue) { create(:epic_issue, epic: epic) }
-
-    let(:issue) { build_stubbed(:issue, epic_issue: epic_issue) }
-    let(:new_issue) { build_stubbed(:issue) }
+    let_it_be(:epic_issue) { create(:epic_issue, epic: epic, issue: issue) }
+    let_it_be(:new_issue) { create(:issue, project: project) }
 
     it 'returns false if epic_id parameter is not set or is wildcard' do
       ['', nil, 'none', 'any'].each do |epic_id|
@@ -113,6 +111,7 @@ RSpec.describe EE::IssuesHelper, feature_category: :team_planning do
       before do
         stub_licensed_features(
           blocked_issues: true,
+          custom_fields: true,
           epics: true,
           issuable_health_status: true,
           issue_weights: true,
@@ -126,6 +125,7 @@ RSpec.describe EE::IssuesHelper, feature_category: :team_planning do
       it 'returns data with licensed features enabled' do
         expected = {
           has_blocked_issues_feature: 'true',
+          has_custom_fields_feature: 'true',
           has_issuable_health_status_feature: 'true',
           has_issue_weights_feature: 'true',
           has_iterations_feature: 'true',
@@ -151,6 +151,7 @@ RSpec.describe EE::IssuesHelper, feature_category: :team_planning do
       before do
         stub_licensed_features(
           blocked_issues: false,
+          custom_fields: false,
           epics: false,
           issuable_health_status: false,
           issue_weights: false,
@@ -164,6 +165,7 @@ RSpec.describe EE::IssuesHelper, feature_category: :team_planning do
       it 'returns data with licensed features disabled' do
         expected = {
           has_blocked_issues_feature: 'false',
+          has_custom_fields_feature: 'false',
           has_issuable_health_status_feature: 'false',
           has_issue_weights_feature: 'false',
           has_iterations_feature: 'false',
@@ -193,6 +195,7 @@ RSpec.describe EE::IssuesHelper, feature_category: :team_planning do
       before do
         stub_licensed_features(
           blocked_issues: true,
+          custom_fields: true,
           epics: true,
           group_bulk_edit: true,
           issuable_health_status: true,
@@ -208,6 +211,7 @@ RSpec.describe EE::IssuesHelper, feature_category: :team_planning do
         expected = {
           can_bulk_update: 'true',
           has_blocked_issues_feature: 'true',
+          has_custom_fields_feature: 'true',
           has_issuable_health_status_feature: 'true',
           has_issue_weights_feature: 'true',
           has_iterations_feature: 'true',
@@ -225,6 +229,7 @@ RSpec.describe EE::IssuesHelper, feature_category: :team_planning do
       before do
         stub_licensed_features(
           blocked_issues: false,
+          custom_fields: false,
           epics: false,
           group_bulk_edit: false,
           issuable_health_status: false,
@@ -240,6 +245,7 @@ RSpec.describe EE::IssuesHelper, feature_category: :team_planning do
         expected = {
           can_bulk_update: 'false',
           has_blocked_issues_feature: 'false',
+          has_custom_fields_feature: 'false',
           has_issuable_health_status_feature: 'false',
           has_issue_weights_feature: 'false',
           has_iterations_feature: 'false',

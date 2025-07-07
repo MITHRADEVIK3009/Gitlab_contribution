@@ -8,9 +8,12 @@ title: GitLab CycloneDX property taxonomy
 This document defines the namespaces and properties used by the `gitlab` namespace
 in the [CycloneDX Property Taxonomy](https://github.com/CycloneDX/cyclonedx-property-taxonomy).
 
-NOTE:
-Before making changes to this file, please reach out to the threat insights engineering team,
+{{< alert type="note" >}}
+
+Before making changes to this file, reach out to the threat insights engineering team,
 `@gitlab-org/govern/threat-insights`.
+
+{{< /alert >}}
 
 ## Where properties should be located
 
@@ -74,6 +77,12 @@ The `Property of` column describes what object a property may be attached to.
 | Property                                   | Description | Example values | Property of |
 | ------------------------------------------ | ----------- | -------------- | ----------- |
 | `gitlab:dependency_scanning:language:name` | The name of the programming language associated with the dependency | `JavaScript`, `Ruby`, `Go` | `metadata`, `component` |
+
+## `gitlab:dependency_scanning_component` namespace taxonomy
+
+| Property                                   | Description | Example values | Property of |
+| ------------------------------------------ | ----------- | -------------- | ----------- |
+| `gitlab:dependency_scanning_component:reachability` | Identifies if a component is used | `in_use`, `not_found` | `component` |
 
 ## `gitlab:container_scanning` namespace taxonomy
 

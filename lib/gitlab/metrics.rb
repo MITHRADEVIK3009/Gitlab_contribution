@@ -2,18 +2,18 @@
 
 module Gitlab
   module Metrics
-    include Gitlab::Metrics::Prometheus
+    # TODO: remove when we move away from Prometheus::Client to Labkit::Metrics::Client completely
+    # https://gitlab.com/gitlab-com/gl-infra/observability/team/-/issues/4160
+    if ENV["LABKIT_METRICS_ENABLED"] == "true"
+      include ::Gitlab::Metrics::Labkit
+    else
+      include ::Gitlab::Metrics::Prometheus
+    end
 
     EXECUTION_MEASUREMENT_BUCKETS = [0.001, 0.01, 0.1, 1].freeze
 
-    @error = false
-
     def self.enabled?
       prometheus_metrics_enabled?
-    end
-
-    def self.error?
-      @error
     end
 
     def self.record_duration_for_status?(status)
@@ -103,7 +103,28 @@ module Gitlab
     end
 
     def self.initialize_slis!
-      Gitlab::Metrics::SliConfig.enabled_slis.each(&:initialize_slis!)
+      preload_sli_modules!
+
+      Gitlab::Metrics::SliConfig.enabled_slis.each do |sli|
+        Gitlab::AppLogger.info "#{self}: enabling #{sli}, runtime=#{Gitlab::Runtime.safe_identify}"
+
+        sli.initialize_slis!
+      end
+    end
+
+    def self.preload_sli_modules!
+      sli_paths = [
+        Rails.root.join('lib/gitlab/metrics/*_slis.rb'),
+        Rails.root.join('ee/lib/gitlab/metrics/*_slis.rb')
+      ]
+      Gitlab::AppLogger.info "#{self}: preloading path(s) #{sli_paths.join(', ')}"
+
+      sli_paths.flat_map { |path| Dir.glob(path) }.each do |file|
+        require_dependency file # rubocop:disable Rails/RequireDependency -- This is required to
+        # load the SLI implementation modules, as they are not referred directly in code.
+        # The alternative would be a more convoluted implementation where we camelize and
+        # constantize based on filenames.
+      end
     end
   end
 end

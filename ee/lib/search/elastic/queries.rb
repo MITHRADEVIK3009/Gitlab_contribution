@@ -4,12 +4,14 @@ module Search
   module Elastic
     module Queries
       ADVANCED_QUERY_SYNTAX_REGEX = /[+*"\-|()~\\]/
+      DEFAULT_RELATED_ID_BOOST = 0.7
       UNIT_PRIMITIVE = 'semantic_search_issue'
       KNN_K = 25
       KNN_NUM_CANDIDATES = 100
       DEFAULT_HYBRID_SIMILARITY = 0.6
       DEFAULT_HYBRID_BOOST = 5
       SIMPLE_QUERY_STRING_BOOST = 0.2
+      ALLOWED_SEARCH_CLIENTS = %i[elasticsearch opensearch].freeze
 
       class << self
         include ::Elastic::Latest::QueryContext::Aware
@@ -30,89 +32,31 @@ module Search
         end
 
         def by_full_text(query:, options:)
-          if !ADVANCED_QUERY_SYNTAX_REGEX.match?(query) &&
-              Feature.enabled?(:search_uses_match_queries, options[:current_user])
-            by_multi_match_query(fields: options[:fields], query: query, options: options)
-          else
+          if ADVANCED_QUERY_SYNTAX_REGEX.match?(query)
             by_simple_query_string(fields: options[:fields], query: query, options: options)
+          else
+            by_multi_match_query(fields: options[:fields], query: query, options: options)
           end
         end
 
         def by_multi_match_query(fields:, query:, options:)
-          fields = ::Elastic::Latest::CustomLanguageAnalyzers.add_custom_analyzers_fields(fields)
-          fields = remove_fields_boost(fields) if options[:count_only]
-
-          bool_expr = ::Search::Elastic::BoolExpr.new
-
-          if query.present?
-            unless options[:no_join_project]
-              bool_expr.filter << {
-                term: {
-                  type: {
-                    _name: context.name(:doc, :is_a, options[:doc_type]),
-                    value: options[:doc_type]
-                  }
-                }
-              }
-            end
-
-            multi_match_bool = ::Search::Elastic::BoolExpr.new
-            multi_match_bool.should << multi_match_query(fields, query, options.merge(operator: :or))
-            multi_match_bool.should << multi_match_query(fields, query, options.merge(operator: :and))
-            multi_match_bool.should << multi_match_phrase_query(fields, query, options)
-            multi_match_bool.minimum_should_match = 1
-
-            if options[:count_only]
-              bool_expr.filter << { bool: multi_match_bool }
-            elsif options[:keyword_match_clause] == :should
-              bool_expr.should << { bool: multi_match_bool }
-            else
-              bool_expr.must << { bool: multi_match_bool }
-            end
-          else
-            bool_expr.must = { match_all: {} }
-          end
+          query_fields = prepare_query_fields(fields, options[:count_only])
+          bool_expr = build_multi_match_bool_expression(query, query_fields, options)
 
           query_hash = { query: { bool: bool_expr } }
           query_hash[:track_scores] = true unless query.present?
-
-          query_hash[:highlight] = apply_highlight(fields) unless options[:count_only]
+          query_hash[:highlight] = apply_highlight(query_fields) unless options[:count_only]
 
           query_hash
         end
 
         def by_simple_query_string(fields:, query:, options:)
-          fields = ::Elastic::Latest::CustomLanguageAnalyzers.add_custom_analyzers_fields(fields)
-          fields = remove_fields_boost(fields) if options[:count_only]
-
-          bool_expr = ::Search::Elastic::BoolExpr.new
-          if query.present?
-            unless options[:no_join_project]
-              bool_expr.filter << {
-                term: {
-                  type: {
-                    _name: context.name(:doc, :is_a, options[:doc_type]),
-                    value: options[:doc_type]
-                  }
-                }
-              }
-            end
-
-            if options[:count_only]
-              bool_expr.filter << simple_query_string(fields, query, options)
-            elsif options[:keyword_match_clause] == :should
-              bool_expr.should << simple_query_string(fields, query, options)
-            else
-              bool_expr.must << simple_query_string(fields, query, options)
-            end
-          else
-            bool_expr.must = { match_all: {} }
-          end
+          query_fields = prepare_query_fields(fields, options[:count_only])
+          bool_expr = build_simple_query_string_bool_expression(query, query_fields, options)
 
           query_hash = { query: { bool: bool_expr } }
           query_hash[:track_scores] = true unless query.present?
-
-          query_hash[:highlight] = apply_highlight(fields) unless options[:count_only]
+          query_hash[:highlight] = apply_highlight(query_fields) unless options[:count_only]
 
           query_hash
         end
@@ -122,11 +66,78 @@ module Search
 
           embedding = get_embedding_for_hybrid_query(query: query, options: options)
           return by_full_text(query: query, options: options) unless embedding
+          raise ArgumentError, 'Invalid search client' if ALLOWED_SEARCH_CLIENTS.exclude?(options[:vectors_supported])
 
-          send(:"build_#{options[:vectors_supported]}_knn_query", query: query, options: options, embedding: embedding) # rubocop:disable GitlabSecurity/PublicSend -- fields are controlled, it is safe
+          if options[:vectors_supported] == :opensearch
+            build_opensearch_knn_query(query: query, options: options, embedding: embedding)
+          else
+            build_elasticsearch_knn_query(query: query, options: options, embedding: embedding)
+          end
         end
 
         private
+
+        def prepare_query_fields(fields, count_only)
+          query_fields = fields.dup
+          query_fields = ::Elastic::Latest::CustomLanguageAnalyzers.add_custom_analyzers_fields(query_fields)
+          query_fields = remove_fields_boost(query_fields) if count_only
+          query_fields
+        end
+
+        def build_simple_query_string_bool_expression(query, query_fields, options)
+          bool_expr = ::Search::Elastic::BoolExpr.new
+
+          if query.present?
+            add_doc_type_filter(bool_expr, options) unless options[:no_join_project]
+            add_query_conditions(bool_expr, simple_query_string(query_fields, query, options), options)
+          else
+            bool_expr.must = { match_all: {} }
+          end
+
+          bool_expr
+        end
+
+        def build_multi_match_bool_expression(query, query_fields, options)
+          bool_expr = ::Search::Elastic::BoolExpr.new
+
+          if query.present?
+            add_doc_type_filter(bool_expr, options) unless options[:no_join_project]
+            multi_match_bool = ::Search::Elastic::BoolExpr.new
+            multi_match_bool.should << multi_match_query(query_fields, query, options.merge(operator: :and))
+            multi_match_bool.should << multi_match_phrase_query(query_fields, query, options)
+            multi_match_bool.minimum_should_match = 1
+            multi_match_query = { bool: multi_match_bool.to_h }
+
+            add_query_conditions(bool_expr, multi_match_query, options)
+          else
+            bool_expr.must = { match_all: {} }
+          end
+
+          bool_expr
+        end
+
+        def add_doc_type_filter(bool_expr, options)
+          bool_expr.filter << {
+            term: {
+              type: {
+                _name: context.name(:doc, :is_a, options[:doc_type]),
+                value: options[:doc_type]
+              }
+            }
+          }
+        end
+
+        def add_query_conditions(bool_expr, query, options)
+          if options[:count_only]
+            bool_expr.filter << query
+          elsif options[:keyword_match_clause] == :should || options[:related_ids].present?
+            bool_expr.should << query
+            bool_expr.should << related_ids_query(options) if options[:related_ids].present?
+            bool_expr.minimum_should_match = 1
+          else
+            bool_expr.must << query
+          end
+        end
 
         def get_embedding_for_hybrid_query(query:, options:)
           return options[:embeddings] if options[:embeddings]
@@ -217,6 +228,19 @@ module Search
           }
         end
 
+        def related_ids_query(options)
+          related_ids = options[:related_ids]
+          return unless related_ids.present?
+
+          {
+            terms: {
+              _name: context.name(options[:doc_type], :related, :ids),
+              id: related_ids,
+              boost: options.fetch(:related_ids_boost, DEFAULT_RELATED_ID_BOOST)
+            }
+          }
+        end
+
         def apply_highlight(fields)
           es_fields = fields.map { |field| field.split('^').first }.each_with_object({}) do |field, memo|
             memo[field.to_sym] = {}
@@ -235,13 +259,14 @@ module Search
         def embedding(query, options)
           tracking_context = { action: 'hybrid_issue_search_embedding' }
           user = options[:current_user]
+          model = options[:model]
 
           if embeddings_throttled_after_increment?
             raise StandardError, "Rate limited endpoint '#{ENDPOINT}' is throttled"
           end
 
           Gitlab::Llm::VertexAi::Embeddings::Text
-            .new(query, user: user, tracking_context: tracking_context, unit_primitive: UNIT_PRIMITIVE)
+            .new(query, user: user, tracking_context: tracking_context, unit_primitive: UNIT_PRIMITIVE, model: model)
             .execute
         end
       end

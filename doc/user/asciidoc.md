@@ -2,13 +2,16 @@
 stage: Create
 group: Source Code
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
-description: "Use AsciiDoc files in your GitLab project, and understand AsciiDoc syntax."
+description: Use AsciiDoc files in your GitLab project, and understand AsciiDoc syntax.
 title: AsciiDoc
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 GitLab uses the [Asciidoctor](https://asciidoctor.org) gem to convert AsciiDoc content to HTML5.
 Consult the [Asciidoctor User Manual](https://asciidoctor.org/docs/user-manual/) for a complete Asciidoctor reference.
@@ -53,12 +56,12 @@ fixed-width font:
 
 Admonition paragraphs grab the reader's attention:
 
-- `NOTE: This is a brief reference, please read the full documentation at https://asciidoctor.org/docs/.`
+- `NOTE: This is a brief reference, read the full documentation at https://asciidoctor.org/docs/.`
 - `TIP: Lists can be indented. Leading whitespace is not significant.`
 
 ## Text formatting
 
-- **Constrained (applied at word boundaries)**:
+- Constrained (applied at word boundaries):
 
   ```plaintext
   *strong importance* (aka bold)
@@ -69,7 +72,7 @@ Admonition paragraphs grab the reader's attention:
   `+literal text+` (monospaced with substitutions disabled)
   ```
 
-- **Unconstrained (applied anywhere)**:
+- Unconstrained (applied anywhere):
 
   ```plaintext
   **C**reate+**R**ead+**U**pdate+**D**elete
@@ -77,7 +80,7 @@ Admonition paragraphs grab the reader's attention:
   ``mono``culture
   ```
 
-- **Replacements**:
+- Replacements:
 
   ```plaintext
   A long time ago in a galaxy far, far away...
@@ -85,7 +88,7 @@ Admonition paragraphs grab the reader's attention:
   I believe I shall--no, actually I won't.
   ```
 
-- **Macros**:
+- Macros:
 
   ```plaintext
   // where c=specialchars, q=quotes, a=attributes, r=replacements, m=macros, p=post_replacements
@@ -204,10 +207,13 @@ v1.0, 2019-01-01
 
 ## Includes
 
-NOTE:
-[Wiki pages](project/wiki/index.md#create-a-new-wiki-page) created with the AsciiDoc
+{{< alert type="note" >}}
+
+[Wiki pages](project/wiki/_index.md#create-a-new-wiki-page) created with the AsciiDoc
 format are saved with the file extension `.asciidoc`. When working with AsciiDoc wiki
 pages, change the filename from `.adoc` to `.asciidoc`.
+
+{{< /alert >}}
 
 ```plaintext
 include::basics.adoc[]
@@ -228,9 +234,12 @@ inclusive of transitive dependencies. To customize the number of processed inclu
 the application setting `asciidoc_max_includes` with the
 [application settings API](../api/settings.md#available-settings).
 
-NOTE:
+{{< alert type="note" >}}
+
 The current maximum allowed value for `asciidoc_max_includes` is 64. If the value is
 too high, it might cause performance issues in some situations.
+
+{{< /alert >}}
 
 To use includes from separate pages or external URLs, enable the `allow-uri-read`
 in [application settings](../administration/wikis/_index.md#allow-uri-includes-for-asciidoc).
@@ -469,7 +478,7 @@ Read more in the [Kroki integration](../administration/integration/kroki.md) pag
 After Kroki is enabled, you can create diagrams in AsciiDoc and Markdown documents.
 Here's an example using a GraphViz diagram:
 
-- **AsciiDoc**:
+- AsciiDoc:
 
   ```plaintext
   [graphviz]
@@ -480,7 +489,7 @@ Here's an example using a GraphViz diagram:
   ....
   ```
 
-- **Markdown**:
+- Markdown:
 
   ````markdown
   ```graphviz

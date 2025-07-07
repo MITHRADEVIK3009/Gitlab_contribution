@@ -63,14 +63,14 @@ RSpec.shared_context 'with base security policies graphql context' do
     { "editPath" => edid_path }
   end
 
-  def expected_policy_response(policy, inherited = false)
+  def expected_policy_response(policy, inherited = false, yaml = nil)
     {
       "description" => policy[:description],
       "enabled" => policy[:enabled],
       "name" => policy[:name],
-      "yaml" => YAML.dump(policy.deep_stringify_keys),
+      "yaml" => yaml.presence || YAML.dump(policy.deep_stringify_keys),
       "updatedAt" => committed_date.iso8601,
-      "editPath" => edit_group_policy_path(group, 'scan_execution_policy', policy),
+      "editPath" => edit_group_policy_path(group, policy_type, policy),
       "policyScope" => {
         "complianceFrameworks" => { "nodes" => [] },
         "includingProjects" => { "nodes" => [] },
@@ -79,8 +79,8 @@ RSpec.shared_context 'with base security policies graphql context' do
     }.merge(expected_group_source_response(inherited))
   end
 
-  def expected_approval_policy_response(policy, inherited = false)
-    expected_policy_response(policy, inherited).merge({
+  def expected_approval_policy_response(policy, inherited = false, yaml = nil)
+    expected_policy_response(policy, inherited, yaml).merge({
       "userApprovers" => [
         {
           "id" => "gid://gitlab/User/#{user.id}",
@@ -116,8 +116,10 @@ end
 RSpec.shared_context 'with project level approval policies' do
   include_context 'with base security policies graphql context'
 
-  let_it_be(:policy) { build(:scan_result_policy, actions: [action]) }
-  let_it_be(:policy_yaml) { build(:orchestration_policy_yaml, scan_result_policy: [policy]) }
+  let(:policy_type) { 'merge_request_approval_policy' }
+
+  let_it_be(:policy) { build(:approval_policy, actions: [action]) }
+  let_it_be(:policy_yaml) { build(:orchestration_policy_yaml, approval_policy: [policy]) }
 
   let_it_be(:query) do
     <<~QUERY
@@ -197,8 +199,8 @@ end
 RSpec.shared_context 'with group level approval policies' do
   include_context 'with base security policies graphql context'
 
-  let_it_be(:policy) { build(:scan_result_policy, actions: [action]) }
-  let_it_be(:policy_yaml) { build(:orchestration_policy_yaml, scan_result_policy: [policy]) }
+  let_it_be(:policy) { build(:approval_policy, actions: [action]) }
+  let_it_be(:policy_yaml) { build(:orchestration_policy_yaml, approval_policy: [policy]) }
 
   let_it_be(:group_variables) do
     {
@@ -283,6 +285,8 @@ end
 
 RSpec.shared_context 'with project level scan execution policies' do
   include_context 'with base security policies graphql context'
+
+  let(:policy_type) { 'scan_execution_policy' }
 
   let_it_be(:policy) { build(:scan_execution_policy, name: 'Run DAST in every pipeline') }
   let_it_be(:policy_yaml) { build(:orchestration_policy_yaml, scan_execution_policy: [policy]) }
@@ -423,6 +427,79 @@ RSpec.shared_context 'with group level scan execution policies' do
   end
 end
 
+RSpec.shared_context 'with project level pipeline execution schedule policies' do
+  include_context 'with base security policies graphql context'
+
+  let(:policy_type) { 'pipeline_execution_schedule_policy' }
+
+  let_it_be(:policy) { build(:pipeline_execution_schedule_policy) }
+  let_it_be(:policy_yaml) { build(:orchestration_policy_yaml, pipeline_execution_schedule_policy: [policy]) }
+
+  let_it_be(:query) do
+    <<~QUERY
+      query($fullPath: ID!, $relationship: SecurityPolicyRelationType!) {
+        project(fullPath: $fullPath) {
+          pipelineExecutionSchedulePolicies(relationship: $relationship) {
+            nodes{
+              name
+              description
+              enabled
+              editPath
+              updatedAt
+              yaml
+              source {
+                __typename
+                ... on ProjectSecurityPolicySource {
+                  project {
+                    id
+                  }
+                }
+                ... on GroupSecurityPolicySource {
+                  inherited
+                  namespace {
+                    id
+                  }
+                }
+              }
+              policyScope {
+                complianceFrameworks {
+                  nodes {
+                    id
+                  }
+                }
+                includingProjects {
+                  nodes {
+                    id
+                  }
+                }
+                excludingProjects {
+                  nodes {
+                    id
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    QUERY
+  end
+
+  before_all do
+    project.add_maintainer(user)
+  end
+
+  before do
+    stub_licensed_features(security_orchestration_policies: true)
+    allow_next_instance_of(Repository) do |repository|
+      allow(repository).to receive(:blob_data_at).and_return(policy_yaml)
+      allow(repository).to receive(:last_commit_for_path).and_return(commit)
+    end
+
+    post_graphql(query, current_user: user, variables: project_variables)
+  end
+end
+
 RSpec.shared_context 'with policy_scope' do
   let_it_be(:framework) { create(:compliance_framework, namespace: group, name: 'GDPR') }
   let_it_be(:including_project) { create(:project, group: group) }
@@ -465,7 +542,7 @@ RSpec.shared_context 'with approval policy and policy_scope' do
   include_context 'with policy_scope'
 
   let_it_be(:policy) do
-    build(:scan_result_policy, actions: [action], policy_scope: {
+    build(:approval_policy, actions: [action], policy_scope: {
       compliance_frameworks: [{ id: framework.id }],
       projects: {
         including: [{ id: including_project.id }],
@@ -475,7 +552,7 @@ RSpec.shared_context 'with approval policy and policy_scope' do
   end
 
   let_it_be(:policy_yaml) do
-    build(:orchestration_policy_yaml, scan_result_policy: [policy])
+    build(:orchestration_policy_yaml, approval_policy: [policy])
   end
 end
 

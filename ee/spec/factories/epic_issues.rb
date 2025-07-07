@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 FactoryBot.define do
-  factory :epic_issue do
+  factory :epic_issue, traits: [:with_parent_link] do
     transient do
       epic { nil }
       issue { nil }
@@ -11,8 +11,12 @@ FactoryBot.define do
 
     trait :with_parent_link do
       work_item_parent_link do
-        association(:parent_link, work_item: WorkItem.find(issue.id), work_item_parent: epic.work_item,
-          relative_position: relative_position)
+        association(
+          :parent_link,
+          work_item_id: issue&.id || issue_id,
+          relative_position: relative_position,
+          work_item_parent: epic&.work_item
+        )
       end
     end
 

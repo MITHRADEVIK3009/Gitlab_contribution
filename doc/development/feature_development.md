@@ -1,7 +1,7 @@
 ---
 stage: none
 group: unassigned
-info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/ee/development/development_processes.html#development-guidelines-review.
+info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/development/development_processes/#development-guidelines-review.
 title: Feature development
 ---
 
@@ -27,7 +27,6 @@ Consult these topics for information on contributing to specific GitLab features
 - [Kubernetes integration guidelines](kubernetes.md)
 - [Permissions](permissions.md)
 - [Code comments](code_comments.md)
-- [Windows Development on GCP](windows.md)
 - [FIPS 140-2 and 140-3](fips_gitlab.md)
 - [`Gemfile` guidelines](gemfile.md)
 - [Ruby upgrade guidelines](ruby_upgrade.md)
@@ -98,6 +97,7 @@ Consult these topics for information on contributing to specific GitLab features
 - [Application settings](application_settings.md)
 - [Remote Development](remote_development/_index.md)
 - [Markdown (GLFM) development guide](gitlab_flavored_markdown/_index.md)
+- [Webhooks development guide](webhooks.md)
 
 ### Import and Export
 
@@ -108,6 +108,7 @@ Consult these topics for information on contributing to specific GitLab features
 - [Test Import Project](import_project.md)
 - [Group migration](bulk_import.md)
 - [Export to CSV](export_csv.md)
+- [User contribution mapping](user_contribution_mapping.md)
 
 ### Integrations
 
@@ -136,9 +137,11 @@ The following integration guides are internal. Some integrations require access 
 - [JSON guidelines](json.md) for how to handle JSON in a performant manner.
 - [GraphQL API optimizations](api_graphql_styleguide.md#optimizations) for how to optimize GraphQL code.
 
-## Database guides
+## Data stores guides
 
-See [database guidelines](database/_index.md).
+- [Database guidelines](database/_index.md).
+- [Data retention policies](data_retention_policies.md)
+- [Gitaly guidelines](gitaly.md)
 
 ## Testing guides
 

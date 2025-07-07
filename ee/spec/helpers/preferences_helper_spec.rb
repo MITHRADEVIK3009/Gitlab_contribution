@@ -48,7 +48,20 @@ RSpec.describe PreferencesHelper, feature_category: :shared do
   end
 
   describe '#extensions_marketplace_view' do
+    let(:application_setting_enabled) { true }
+
     subject { helper.extensions_marketplace_view }
+
+    before do
+      allow(::WebIde::ExtensionMarketplace).to receive(:feature_enabled_from_application_settings?)
+        .and_return(application_setting_enabled)
+    end
+
+    context 'when feature not enabled at application_settings' do
+      let(:application_setting_enabled) { false }
+
+      it { is_expected.to be_nil }
+    end
 
     context 'when remote_development licensed feature is enabled' do
       before do
@@ -56,28 +69,28 @@ RSpec.describe PreferencesHelper, feature_category: :shared do
       end
 
       context 'when Web IDE Extension Marketplace feature is enabled' do
-        before do
-          allow(::WebIde::ExtensionsMarketplace).to receive(:feature_enabled?).with(user: user).and_return(true)
-        end
+        let(:application_setting_enabled) { true }
 
         it { is_expected.to match(a_hash_including(title: 'Web IDE and Workspaces', message: /IDE and Workspaces/)) }
       end
 
       context 'when Web IDE Extension Marketplace feature not enabled' do
+        let(:application_setting_enabled) { false }
+
         it { is_expected.to match(a_hash_including(title: 'Workspaces', message: /for Workspaces/)) }
       end
     end
 
     context 'when remote_development licensed feature is not enabled' do
-      context 'when Web IDE Extension Marketplace feature is enabled' do
-        before do
-          allow(::WebIde::ExtensionsMarketplace).to receive(:feature_enabled?).with(user: user).and_return(true)
-        end
-
-        it { is_expected.to match(a_hash_including(title: 'Web IDE', message: /for the Web IDE/)) }
+      before do
+        stub_licensed_features(remote_development: false)
       end
 
-      it { is_expected.not_to match(a_hash_including(name: 'extensions_marketplace')) }
+      context 'when Web IDE Extension Marketplace feature is enabled' do
+        let(:application_setting_enabled) { true }
+
+        it { is_expected.to match(a_hash_including(name: 'extensions_marketplace')) }
+      end
     end
   end
 
@@ -118,7 +131,7 @@ RSpec.describe PreferencesHelper, feature_category: :shared do
 
     before do
       stub_ee_application_setting(zoekt_search_enabled: true)
-      allow(user).to receive(:has_zoekt_indexed_namespace?).and_return(true)
+      allow(user).to receive(:has_exact_code_search?).and_return(true)
     end
 
     it { is_expected.to eq(true) }
@@ -131,9 +144,9 @@ RSpec.describe PreferencesHelper, feature_category: :shared do
       it { is_expected.to eq(false) }
     end
 
-    context 'when has_zoekt_indexed_namespace? is false for a user' do
+    context 'when has_exact_code_search? is false for a user' do
       before do
-        allow(user).to receive(:has_zoekt_indexed_namespace?).and_return(false)
+        allow(user).to receive(:has_exact_code_search?).and_return(false)
       end
 
       it { is_expected.to eq(false) }

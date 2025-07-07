@@ -7,25 +7,38 @@ module Vulnerabilities
 
     def initialize(project, vulnerability_ids, budget)
       @project = project
-      @vulnerability_reads = Vulnerabilities::Read.by_vulnerabilities(vulnerability_ids).unresolved
+      @vulnerability_ids = vulnerability_ids
       @budget = budget
     end
 
     def execute
       return ServiceResponse.success(payload: { count: 0 }) if policies.blank?
-      return error_response unless can_create_state_transitions?
+
+      ensure_bot_user_exists
+
+      unless can_create_state_transitions?
+        return error_response(reason: 'Bot user does not have permission to create state transitions')
+      end
 
       resolve_vulnerabilities
       refresh_statistics
 
       ServiceResponse.success(payload: { count: vulnerabilities_to_resolve.size })
-    rescue ActiveRecord::ActiveRecordError
-      error_response
+    rescue ActiveRecord::ActiveRecordError => e
+      error_response(reason: 'ActiveRecord error', exception: e)
     end
 
     private
 
-    attr_reader :project, :vulnerability_reads, :budget
+    attr_reader :project, :vulnerability_ids, :budget
+
+    def vulnerability_reads
+      Vulnerabilities::Read.by_vulnerabilities(vulnerability_ids).with_states(auto_resolve_states)
+    end
+
+    def auto_resolve_states
+      ::Enums::Vulnerability.vulnerability_states.except(:resolved, :dismissed).values
+    end
 
     def vulnerabilities_to_resolve
       rules_by_vulnerability.keys.first(budget)
@@ -51,6 +64,10 @@ module Vulnerabilities
     end
     strong_memoize_attr :rules
 
+    def ensure_bot_user_exists
+      ::Security::Orchestration::CreateBotService.new(project, nil, skip_authorization: true).execute
+    end
+
     def resolve_vulnerabilities
       return if vulnerabilities_to_resolve.empty?
 
@@ -66,13 +83,16 @@ module Vulnerabilities
         # Theoretically we could sort them according to severity but this will also not work if you have a policy
         # that auto-resolves Critical and Low SAST vulnerabilities. First 100 will most certainly contain the Critical
         # ones but the Low ones are going to be at the end of the collection
-        Vulnerability.id_in(vulnerabilities_to_resolve.map(&:vulnerability_id)).update_all(
-          state: :resolved,
-          auto_resolved: true,
-          resolved_by_id: user.id,
-          resolved_at: now,
-          updated_at: now
-        )
+        vulnerabilities_to_update = Vulnerability.id_in(vulnerabilities_to_resolve.map(&:vulnerability_id))
+
+        Vulnerabilities::BulkEsOperationService.new(vulnerabilities_to_update).execute do |vulnerabilities|
+          vulnerabilities.update_all(
+            state: :resolved,
+            auto_resolved: true,
+            resolved_by_id: user.id,
+            resolved_at: now,
+            updated_at: now)
+        end
       end
 
       Note.transaction do
@@ -163,8 +183,12 @@ module Vulnerabilities
       @now ||= Time.current.utc
     end
 
-    def error_response
-      ServiceResponse.error(message: "Could not resolve vulnerabilities")
+    def error_response(reason:, exception: nil)
+      ServiceResponse.error(
+        message: "Could not resolve vulnerabilities",
+        reason: reason,
+        payload: { exception: exception }
+      )
     end
   end
 end

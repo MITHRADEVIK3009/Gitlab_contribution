@@ -1,7 +1,7 @@
 ---
 stage: none
 group: unassigned
-info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/ee/development/development_processes.html#development-guidelines-review.
+info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/development/development_processes/#development-guidelines-review.
 title: Go standards and style guidelines
 ---
 
@@ -86,7 +86,7 @@ of possible security breaches in our code:
 - SQL injections
 
 Remember to run
-[SAST](../../user/application_security/sast/index.md) and [Dependency Scanning](../../user/application_security/dependency_scanning/index.md) on your project (or at least the
+[SAST](../../user/application_security/sast/_index.md) and [Dependency Scanning](../../user/application_security/dependency_scanning/_index.md) on your project (or at least the
 [`gosec` analyzer](https://gitlab.com/gitlab-org/security-products/analyzers/gosec)),
 and to follow our [Security requirements](../code_review.md#security).
 
@@ -125,9 +125,12 @@ projects:
 
 ### Automatic linting
 
-WARNING:
+{{< alert type="warning" >}}
+
 The use of `registry.gitlab.com/gitlab-org/gitlab-build-images:golangci-lint-alpine` has been
 [deprecated as of 16.10](https://gitlab.com/gitlab-org/gitlab-build-images/-/issues/131).
+
+{{< /alert >}}
 
 Use the upstream version of [golangci-lint](https://golangci-lint.run/).
 See the list of linters [enabled/disabled by default](https://golangci-lint.run/usage/linters/#enabled-by-default).
@@ -173,7 +176,7 @@ If your Go project produces help text for users, consider following the advice g
 
 Dependencies should be kept to the minimum. The introduction of a new
 dependency should be argued in the merge request, as per our [Approval Guidelines](../code_review.md#approval-guidelines).
-[Dependency Scanning](../../user/application_security/dependency_scanning/index.md)
+[Dependency Scanning](../../user/application_security/dependency_scanning/_index.md)
 should be activated on all projects to ensure new dependencies
 security status and license compatibility.
 
@@ -256,7 +259,7 @@ func Test(t *testing.T) {
         want := TestData{}
         got := FuncUnderTest()
 
-        require.Equal(t, want, got) // note that expected value comes first, then comes the actual one ("diff" semantics)
+        require.Equal(t, want, got) // expected value comes first, then comes the actual one ("diff" semantics)
     })
 }
 ```
@@ -479,7 +482,7 @@ go: downloading gitlab.com/gitlab-org/security-products/analyzers/report/v3 v3.1
 If initializing a slice, provide a capacity where possible to avoid extra
 allocations.
 
-**Don't:**
+**Don't**:
 
 ```go
 var s2 []string
@@ -488,7 +491,7 @@ for _, val := range s1 {
 }
 ```
 
-**Do:**
+**Do**:
 
 ```go
 s2 := make([]string, 0, len(s1))

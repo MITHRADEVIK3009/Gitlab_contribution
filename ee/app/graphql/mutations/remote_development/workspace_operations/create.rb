@@ -67,9 +67,18 @@ module Mutations
           required: false,
           default_value: [],
           replace_null_with_default: true,
+          description: 'Variables to inject into the workspace.',
+          deprecated: { reason: 'Argument is renamed to workspace_variables', milestone: '18.0' }
+
+        argument :workspace_variables, [::Types::RemoteDevelopment::WorkspaceVariableInput],
+          required: false,
+          default_value: [],
+          replace_null_with_default: true,
+          experiment: { milestone: '18.0' },
           description: 'Variables to inject into the workspace.'
 
         # @param [Hash] args
+        # @return [Hash]
         def resolve(args)
           unless License.feature_available?(:remote_development)
             raise_resource_not_available_error!("'remote_development' licensed feature is not available")
@@ -92,35 +101,22 @@ module Mutations
           devfile_ref = args.delete(:devfile_ref)
           args[:project_ref] = devfile_ref if args[:project_ref].nil?
 
+          # If 'workspace_variables' is not specified, use 'variables' arg for backward compatibility.
+          workspace_variables = args.delete(:workspace_variables)
+          variables_array = workspace_variables.presence || args.fetch(:variables, [])
+
+          variables = variables_array.map(&:to_h)
+
           # NOTE: What the following line actually does - the agent is delegating to the project to check that the user
           # has the :create_workspace ability on the _agent's_ project, which will be true if the user is a developer
           # on the agent's project.
           agent = authorized_find!(id: cluster_agent_id)
-          relevant_mappings =
-            ::RemoteDevelopment::RemoteDevelopmentNamespaceClusterAgentMapping
-              .for_namespaces(project.project_namespace.traversal_ids)
-              .for_agents([agent.id])
-
-          unless relevant_mappings.present?
-            raise ::Gitlab::Graphql::Errors::ArgumentError,
-              "The provided agent provided must be mapped to an ancestor namespace of the workspace's project."
-          end
-
-          valid_relevant_mappings =
-            ::RemoteDevelopment::NamespaceClusterAgentMappingOperations::Validations
-              .filter_valid_namespace_cluster_agent_mappings(namespace_cluster_agent_mappings: relevant_mappings.to_a)
-
-          unless valid_relevant_mappings.present?
-            raise ::Gitlab::Graphql::Errors::ArgumentError,
-              "#{relevant_mappings.size} mapping(s) exist between the provided agent and the ancestor namespaces " \
-                "of the workspaces's project, but the agent does not reside within the hierarchy of any of the " \
-                "mapped ancestor namespaces."
-          end
+          # noinspection RubyNilAnalysis - RubyMine thinks project or agent may be nil, but this is not possible
+          #                                because authorized_find! would have thrown an exception.
 
           # noinspection RubyNilAnalysis - This is because the superclass #current_user uses #[], which can return nil
           track_usage_event(:users_creating_workspaces, current_user.id)
 
-          variables = args.fetch(:variables, []).map(&:to_h)
           params = args.merge(
             agent: agent,
             user: current_user,
@@ -129,28 +125,24 @@ module Mutations
           )
 
           WebIde::Settings.get(
-            [:vscode_extensions_gallery_metadata, :vscode_extensions_gallery],
-            user: current_user,
-            vscode_extensions_marketplace_feature_flag_enabled: true
+            [:vscode_extension_marketplace_metadata, :vscode_extension_marketplace],
+            user: current_user
           ) =>
             {
-              vscode_extensions_gallery_metadata: Hash => vscode_extensions_gallery_metadata,
-              vscode_extensions_gallery: Hash => vscode_extensions_gallery
+              vscode_extension_marketplace_metadata: Hash => vscode_extension_marketplace_metadata,
+              vscode_extension_marketplace: Hash => vscode_extension_marketplace
             }
 
           domain_main_class_args = {
             user: current_user,
             params: params,
-            vscode_extensions_gallery_metadata: vscode_extensions_gallery_metadata,
-            vscode_extensions_gallery: vscode_extensions_gallery
+            vscode_extension_marketplace_metadata: vscode_extension_marketplace_metadata,
+            vscode_extension_marketplace: vscode_extension_marketplace
           }
 
           response = ::RemoteDevelopment::CommonService.execute(
             domain_main_class: ::RemoteDevelopment::WorkspaceOperations::Create::Main,
-            domain_main_class_args: domain_main_class_args,
-            auth_ability: :create_workspace,
-            auth_subject: project,
-            current_user: current_user
+            domain_main_class_args: domain_main_class_args
           )
 
           response_object = response.success? ? response.payload[:workspace] : nil

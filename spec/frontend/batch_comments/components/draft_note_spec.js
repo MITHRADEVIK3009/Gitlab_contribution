@@ -1,5 +1,6 @@
 import { nextTick } from 'vue';
 import { GlBadge } from '@gitlab/ui';
+import { createTestingPinia } from '@pinia/testing';
 import { shallowMount } from '@vue/test-utils';
 import { stubComponent } from 'helpers/stub_component';
 import DraftNote from '~/batch_comments/components/draft_note.vue';
@@ -7,6 +8,10 @@ import { createStore } from '~/batch_comments/stores';
 import NoteableNote from '~/notes/components/noteable_note.vue';
 import { clearDraft } from '~/lib/utils/autosave';
 import * as types from '~/batch_comments/stores/modules/batch_comments/mutation_types';
+import { useNotes } from '~/notes/store/legacy_notes';
+import { globalAccessorPlugin } from '~/pinia/plugins';
+import { useLegacyDiffs } from '~/diffs/stores/legacy_diffs';
+import { useBatchComments } from '~/batch_comments/store';
 import { createDraft } from '../mock_data';
 
 jest.mock('~/behaviors/markdown/render_gfm');
@@ -32,15 +37,12 @@ describe('Batch comments draft note component', () => {
     },
   };
 
-  const createComponent = (propsData = { draft }, glFeatures = {}) => {
+  const createComponent = (propsData = { draft }) => {
     wrapper = shallowMount(DraftNote, {
       store,
       propsData,
       stubs: {
         NoteableNote: NoteableNoteStub,
-      },
-      provide: {
-        glFeatures,
       },
     });
 
@@ -51,6 +53,9 @@ describe('Batch comments draft note component', () => {
   const findNoteableNote = () => wrapper.findComponent(NoteableNote);
 
   beforeEach(() => {
+    createTestingPinia({ plugins: [globalAccessorPlugin] });
+    useLegacyDiffs();
+    useNotes();
     store = createStore();
     draft = createDraft();
   });
@@ -84,7 +89,7 @@ describe('Batch comments draft note component', () => {
 
       findNoteableNote().vm.$emit('handleUpdateNote', formData);
 
-      expect(store.dispatch).toHaveBeenCalledWith('batchComments/updateDraft', formData);
+      expect(useBatchComments().updateDraft).toHaveBeenCalledWith(formData);
     });
   });
 
@@ -95,7 +100,7 @@ describe('Batch comments draft note component', () => {
 
       findNoteableNote().vm.$emit('handleDeleteNote', draft);
 
-      expect(store.dispatch).toHaveBeenCalledWith('batchComments/deleteDraft', draft);
+      expect(useBatchComments().deleteDraft).toHaveBeenCalledWith(draft);
     });
   });
 
@@ -153,14 +158,10 @@ describe('Batch comments draft note component', () => {
     it(`sets opened state`, async () => {
       createComponent({ draft });
       await findNoteableNote().vm.$emit('handleEdit');
-      expect(store.commit).toHaveBeenCalledWith(
-        `batchComments/${types.SET_DRAFT_EDITING}`,
-        {
-          draftId: draft.id,
-          isEditing: true,
-        },
-        undefined,
-      );
+      expect(useBatchComments()[types.SET_DRAFT_EDITING]).toHaveBeenCalledWith({
+        draftId: draft.id,
+        isEditing: true,
+      });
     });
 
     it(`resets opened state on form close`, async () => {
@@ -168,14 +169,10 @@ describe('Batch comments draft note component', () => {
       createComponent({ draft });
       await findNoteableNote().vm.$emit('cancelForm');
       expect(findNoteableNote().props('restoreFromAutosave')).toBe(false);
-      expect(store.commit).toHaveBeenCalledWith(
-        `batchComments/${types.SET_DRAFT_EDITING}`,
-        {
-          draftId: draft.id,
-          isEditing: false,
-        },
-        undefined,
-      );
+      expect(useBatchComments()[types.SET_DRAFT_EDITING]).toHaveBeenCalledWith({
+        draftId: draft.id,
+        isEditing: false,
+      });
     });
 
     it(`clears autosave key on form cancel`, () => {

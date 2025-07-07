@@ -20,6 +20,11 @@ export default {
       required: false,
       default: false,
     },
+    fluidWidth: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
     label: {
       type: String,
       required: true,
@@ -85,7 +90,6 @@ export default {
       searchString: '',
       items: [],
       page: 1,
-      errorMessage: '',
       ...this.setInitialSelected(),
     };
   },
@@ -96,7 +100,7 @@ export default {
       return item || this.initialSelectedItem;
     },
     toggleText() {
-      return this.selectedItem?.text ?? this.defaultToggleText;
+      return this.selected ? this.selectedItem.text : this.defaultToggleText;
     },
     resetButtonLabel() {
       return this.clearable ? RESET_LABEL : '';
@@ -208,6 +212,7 @@ export default {
       ref="listbox"
       v-model="selected"
       :block="block"
+      :fluid-width="fluidWidth"
       :header-text="headerText"
       :reset-button-label="resetButtonLabel"
       :toggle-text="toggleText"

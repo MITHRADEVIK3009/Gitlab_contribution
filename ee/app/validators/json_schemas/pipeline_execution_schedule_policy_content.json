@@ -1,7 +1,18 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "Policy content for pipeline_execution_schedule_policy type",
   "type": "object",
+  "$defs": {
+    "schedule_branches": {
+      "type": "array",
+      "description": "List of branches to schedule pipelines for. Maximum five branches per schedule. The policy only schedules pipelines for branches that exist in the project.",
+      "maxItems": 5,
+      "uniqueItems": true,
+      "items": {
+        "type": "string"
+      }
+    }
+  },
   "properties": {
     "content": {
       "description": "Specifies the content of custom configuration.",
@@ -37,24 +48,254 @@
       ],
       "additionalProperties": false
     },
-    "schedule": {
-      "description": "Specifies the condition when this policy should be triggered.",
-      "type": "object",
-      "properties": {
-        "cadence": {
-          "description": "Specifies when this policy should schedule a new pipeline. Uses cron expression as a format (ie. `0 22 * * 1-5`).",
-          "type": "string",
-          "pattern": "(@(yearly|annually|monthly|weekly|daily|midnight|noon|hourly))|(((\\*|(\\-?\\d+\\,?)+)(\\/\\d+)?|last|L|(sun|mon|tue|wed|thu|fri|sat|SUN|MON|TUE|WED|THU|FRI|SAT\\-|\\,)+|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC|\\-|\\,)+)\\s?){5,6}"
-        },
-        "timezone": {
-          "type": "string",
-          "description": "Time zone to apply to the cadence. Value must be an IANA Time Zone Database identifier, for example: `America/New_York`."
-        }
-      },
-      "required": [
-        "cadence"
-      ],
-      "additionalProperties": false
+    "schedules": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "daily"
+                ]
+              },
+              "branches": {
+                "$ref": "#/$defs/schedule_branches"
+              },
+              "start_time": {
+                "type": "string",
+                "description": "HH:mm format",
+                "pattern": "^(0[0-9]|1[0-9]|2[0-3]):[0-5][0-9]$"
+              },
+              "time_window": {
+                "type": "object",
+                "description": "Specifies the time window on which scheduled runs can be distributed. The actual time window might be shorter based on the schedule frequency.",
+                "properties": {
+                  "value": {
+                    "type": "integer",
+                    "minimum": 600,
+                    "maximum": 2629746
+                  },
+                  "distribution": {
+                    "type": "string",
+                    "enum": [
+                      "random"
+                    ]
+                  }
+                },
+                "required": [
+                  "value",
+                  "distribution"
+                ],
+                "additionalProperties": false
+              },
+              "timezone": {
+                "type": "string",
+                "description": "IANA timezone identifier",
+                "default": "UTC"
+              },
+              "snooze": {
+                "type": "object",
+                "description": "Stop this schedule until a certain time.",
+                "properties": {
+                  "until": {
+                    "type": "string",
+                    "description": "Time until the execution should be paused. Format: 2025-6-13T20:20:00+00:00.",
+                    "format": "date-time"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "description": "Document a reason for snoozing the schedule."
+                  }
+                },
+                "required": [
+                  "until"
+                ]
+              }
+            },
+            "required": [
+              "type",
+              "start_time",
+              "time_window"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "weekly"
+                ]
+              },
+              "days": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "Monday",
+                    "Tuesday",
+                    "Wednesday",
+                    "Thursday",
+                    "Friday",
+                    "Saturday",
+                    "Sunday"
+                  ]
+                },
+                "description": "List of days. For example: ['Monday', 'Friday']"
+              },
+              "branches": {
+                "$ref": "#/$defs/schedule_branches"
+              },
+              "start_time": {
+                "type": "string",
+                "description": "HH:mm format",
+                "pattern": "^(0[0-9]|1[0-9]|2[0-3]):[0-5][0-9]$"
+              },
+              "time_window": {
+                "type": "object",
+                "description": "Specifies the time window on which scheduled runs can be distributed. The actual time window might be shorter based on the schedule frequency.",
+                "properties": {
+                  "value": {
+                    "type": "integer",
+                    "minimum": 600,
+                    "maximum": 2629746
+                  },
+                  "distribution": {
+                    "type": "string",
+                    "enum": [
+                      "random"
+                    ]
+                  }
+                },
+                "required": [
+                  "value",
+                  "distribution"
+                ],
+                "additionalProperties": false
+              },
+              "timezone": {
+                "type": "string",
+                "description": "IANA timezone identifier",
+                "default": "UTC"
+              },
+              "snooze": {
+                "type": "object",
+                "description": "Stop this schedule until a certain time.",
+                "properties": {
+                  "until": {
+                    "type": "string",
+                    "description": "Time until the execution should be paused. Format: 2025-6-13T20:20:00+00:00.",
+                    "format": "date-time"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "description": "Document a reason for snoozing the schedule."
+                  }
+                },
+                "required": [
+                  "until"
+                ]
+              }
+            },
+            "required": [
+              "type",
+              "days",
+              "start_time",
+              "time_window"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "monthly"
+                ]
+              },
+              "days_of_month": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 31
+                },
+                "description": "Dates within the month. For example: [3, 10, 17]"
+              },
+              "branches": {
+                "$ref": "#/$defs/schedule_branches"
+              },
+              "start_time": {
+                "type": "string",
+                "description": "HH:mm format",
+                "pattern": "^(0[0-9]|1[0-9]|2[0-3]):[0-5][0-9]$"
+              },
+              "time_window": {
+                "type": "object",
+                "description": "Specifies the time window on which scheduled runs can be distributed. The actual time window might be shorter based on the schedule frequency.",
+                "properties": {
+                  "value": {
+                    "type": "integer",
+                    "minimum": 600,
+                    "maximum": 2629746
+                  },
+                  "distribution": {
+                    "type": "string",
+                    "enum": [
+                      "random"
+                    ]
+                  }
+                },
+                "required": [
+                  "value",
+                  "distribution"
+                ],
+                "additionalProperties": false
+              },
+              "timezone": {
+                "type": "string",
+                "description": "IANA timezone identifier",
+                "default": "UTC"
+              },
+              "snooze": {
+                "type": "object",
+                "description": "Stop this schedule until a certain time.",
+                "properties": {
+                  "until": {
+                    "type": "string",
+                    "description": "Time until the execution should be paused. Format: 2025-6-13T20:20:00+00:00.",
+                    "format": "date-time"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "description": "Document a reason for snoozing the schedule."
+                  }
+                },
+                "required": [
+                  "until"
+                ]
+              }
+            },
+            "required": [
+              "type",
+              "days_of_month",
+              "start_time",
+              "time_window"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
     }
   },
   "additionalProperties": false

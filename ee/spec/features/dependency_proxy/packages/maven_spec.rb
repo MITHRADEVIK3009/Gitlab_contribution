@@ -49,14 +49,14 @@ RSpec.describe 'Dependency Proxy for maven packages', :js, :aggregate_failures, 
   shared_examples 'pulling and caching the remote file' do
     it 'pulls and caches the remote file' do
       expect { response }
-        .to change { project.packages.maven.count }.from(0).to(1)
+        .to change { ::Packages::Maven::Package.for_projects(project).count }.from(0).to(1)
         .and change { ::Packages::PackageFile.count }.from(0).to(1)
       expect(last_package.name).to eq('foo/bar')
       expect(last_package.version).to eq('1.2.3')
       expect(last_package_file.file_name).to eq('foo.bar-1.2.3.pom')
       expect(response.code).to eq(200)
       expect(response.body).to eq(remote_file_content)
-      expect(response.headers['Content-Security-Policy']).to eq("default-src 'none'")
+      expect_headers(response)
     end
   end
 
@@ -68,11 +68,11 @@ RSpec.describe 'Dependency Proxy for maven packages', :js, :aggregate_failures, 
       expect(Gitlab::Workhorse).not_to receive(:send_url)
       expect(Gitlab::Workhorse).not_to receive(:send_dependency)
       expect { response }
-        .to not_change { project.packages.maven.count }
+        .to not_change { ::Packages::Maven::Package.for_projects(project).count }
         .and not_change { ::Packages::PackageFile.count }
       expect(response.code).to eq(200)
       expect(response.body).to eq(remote_file_content)
-      expect(response.headers['Content-Security-Policy']).to eq("default-src 'none'")
+      expect_headers(response)
     end
   end
 
@@ -82,11 +82,11 @@ RSpec.describe 'Dependency Proxy for maven packages', :js, :aggregate_failures, 
         expect(Gitlab::Workhorse).to receive(:send_url).and_call_original
         expect(Gitlab::Workhorse).not_to receive(:send_dependency).and_call_original
         expect { response }
-          .to not_change { project.packages.maven.count }
+          .to not_change { ::Packages::Maven::Package.for_projects(project).count }
           .and not_change { ::Packages::PackageFile.pending_destruction.count }
         expect(response.code).to eq(200)
         expect(response.body).to eq(remote_file_content)
-        expect(response.headers['Content-Security-Policy']).to eq("default-src 'none'")
+        expect_headers(response)
       end
     end
   end
@@ -114,7 +114,7 @@ RSpec.describe 'Dependency Proxy for maven packages', :js, :aggregate_failures, 
     context 'with no existing file' do
       it 'pulls the remote file without caching' do
         expect { response }
-          .to not_change { project.packages.maven.count }
+          .to not_change { ::Packages::Maven::Package.for_projects(project).count }
           .and not_change { ::Packages::PackageFile.count }
         expect(response.code).to eq(200)
         expect(response.body).to eq(remote_file_content)
@@ -142,13 +142,13 @@ RSpec.describe 'Dependency Proxy for maven packages', :js, :aggregate_failures, 
 
         it 'times out and return service unavailable' do
           expect { response }
-            .to not_change { project.packages.maven.count }
+            .to not_change { ::Packages::Maven::Package.for_projects(project).count }
             .and not_change { ::Packages::PackageFile.count }
           expect(response.code).to eq(504)
         end
       end
 
-      it_behaves_like 'returning bad gateway error when local requests are not allowed', :maven
+      it_behaves_like 'returning forbidden error when local requests are not allowed', :maven
 
       context 'when local requests are allowed in settings' do
         before do
@@ -158,7 +158,7 @@ RSpec.describe 'Dependency Proxy for maven packages', :js, :aggregate_failures, 
 
         it 'pulls the remote file without caching' do
           expect { response }
-            .to not_change { project.packages.maven.count }
+            .to not_change { ::Packages::Maven::Package.for_projects(project).count }
             .and not_change { ::Packages::PackageFile.count }
           expect(response.code).to eq(200)
           expect(response.body).to eq(remote_file_content)
@@ -180,7 +180,7 @@ RSpec.describe 'Dependency Proxy for maven packages', :js, :aggregate_failures, 
 
       context 'with a wrong etag returned' do
         include_context 'with a wrong etag returned' do
-          it_behaves_like 'returning bad gateway error when local requests are not allowed', :maven
+          it_behaves_like 'returning forbidden error when local requests are not allowed', :maven
         end
 
         context 'when local requests are allowed in settings' do
@@ -237,7 +237,7 @@ RSpec.describe 'Dependency Proxy for maven packages', :js, :aggregate_failures, 
           expect(Gitlab::Workhorse).not_to receive(:send_url)
           expect(Gitlab::Workhorse).to receive(:send_dependency).and_call_original
           expect { response }
-            .to not_change { project.packages.maven.count }
+            .to not_change { ::Packages::Maven::Package.for_projects(project).count }
             .and change { ::Packages::PackageFile.pending_destruction.count }.from(0).to(1)
           expect(response.code).to eq(200)
           expect(response.body).to eq(remote_file_content)
@@ -249,5 +249,12 @@ RSpec.describe 'Dependency Proxy for maven packages', :js, :aggregate_failures, 
         it_behaves_like 'returning the cached file'
       end
     end
+  end
+
+  def expect_headers(response)
+    expect(response.headers['Content-Security-Policy'])
+      .to eq("sandbox; default-src 'none'; require-trusted-types-for 'script'")
+    expect(response.headers['X-Content-Type-Options']).to eq('nosniff')
+    expect(response.headers['Content-Disposition']).to include('attachment')
   end
 end

@@ -102,13 +102,12 @@ module Gitlab
           .cloud_event(request, metadata: metadata)
       end
 
-      def get_environment_template(environment:, template_name:)
-        project = environment.project
-        return unless project && environment.cluster_agent
+      def get_environment_template(agent:, template_name:)
+        project = agent.project
 
         request = Gitlab::Agent::ManagedResources::Rpc::GetEnvironmentTemplateRequest.new(
           template_name: template_name,
-          agent_name: environment.cluster_agent.name,
+          agent_name: agent.name,
           gitaly_info: gitaly_info(project),
           gitaly_repository: repository(project),
           default_branch: project.default_branch_or_main
@@ -145,6 +144,17 @@ module Gitlab
           info: templating_info(environment:, build:))
         stub_for(:managed_resources)
           .ensure_environment(request, metadata: metadata)
+      end
+
+      def delete_environment(managed_resource:)
+        request = ::Gitlab::Agent::ManagedResources::Rpc::DeleteEnvironmentRequest.new(
+          agent_id: managed_resource.cluster_agent_id,
+          project_id: managed_resource.project_id,
+          environment_slug: managed_resource.environment.slug,
+          objects: managed_resource.tracked_objects
+        )
+
+        stub_for(:managed_resources).delete_environment(request, metadata: metadata)
       end
 
       private
@@ -204,7 +214,7 @@ module Gitlab
           agent: Gitlab::Agent::ManagedResources::Agent.new(
             id: agent.id,
             name: agent.name,
-            url: agent_url(project, agent.name)),
+            url: agent_url(agent.project, agent.name)),
           environment: Gitlab::Agent::ManagedResources::Environment.new(
             id: environment.id,
             name: environment.name,

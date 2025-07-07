@@ -35,7 +35,7 @@ class WebHookService
   RESPONSE_BODY_SIZE_LIMIT = 8.kilobytes
   # The headers are for debugging purpose. They are displayed on the UI only.
   RESPONSE_HEADERS_COUNT_LIMIT = 50
-  RESPONSE_HEADERS_SIZE_LIMIT = 1.kilobytes
+  RESPONSE_HEADERS_SIZE_LIMIT = 1.kilobyte
 
   CUSTOM_TEMPLATE_INTERPOLATION_REGEX = /{{(.+?)}}/
 
@@ -149,6 +149,7 @@ class WebHookService
       headers: build_custom_headers.merge(build_headers),
       verify: hook.enable_ssl_verification,
       basic_auth: basic_auth,
+      max_bytes: Gitlab::CurrentSettings.max_http_response_size_limit.megabytes,
       **request_options)
   end
 
@@ -202,10 +203,8 @@ class WebHookService
   def response_category(response)
     if response.success? || response.redirection?
       :ok
-    elsif response.internal_server_error?
-      :error
     else
-      :failed
+      :error
     end
   end
 

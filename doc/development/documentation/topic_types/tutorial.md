@@ -8,7 +8,7 @@ title: Tutorial page type
 A tutorial is page that contains an end-to-end walkthrough of a complex workflow or scenario.
 In general, you might consider using a tutorial when:
 
-- The workflow requires a number of sequential steps where each step consists
+- The workflow requires sequential steps where each step consists
   of sub-steps.
 - The steps cover a variety of GitLab features or third-party tools.
 
@@ -20,16 +20,14 @@ In general, you might consider using a tutorial when:
   tutorial describes. If they can't replicate it exactly, they should be able
   to replicate something similar.
 - Tutorials do not introduce new features.
-- Tutorials do not need to adhere to the Single Source of Truth tenet. While it's not
-  ideal to duplicate content that is available elsewhere, it's worse to force the reader to
-  leave the page to find what they need.
+- Tutorials can include information that's also available elsewhere on the docs site.
 
 ## Tutorial filename and location
 
 For tutorial Markdown files, you can either:
 
 - Save the file in a directory with the product documentation.
-- Create a subfolder under `doc/tutorials` and name the file `index.md`.
+- Create a subfolder under `doc/tutorials` and name the file `_index.md`.
 
 In the left nav, add the tutorial near the relevant feature documentation.
 
@@ -40,7 +38,10 @@ Add a link to the tutorial on one of the [tutorial pages](../../../tutorials/_in
 Tutorials should be in this format:
 
 ```markdown
-# Title (starts with "Tutorial:" followed by an active verb, like "Tutorial: Create a website")
+title: Title (starts with "Tutorial:" followed by an active verb, like "Tutorial: Create a website")
+---
+
+<!-- vale gitlab_base.FutureTense = NO -->
 
 A paragraph that explains what the tutorial does, and the expected outcome.
 
@@ -108,6 +109,7 @@ you can:
 - Add encouraging or congratulatory phrases after tasks.
 - Use future tense from time to time, especially when you're introducing
   steps. For example, `Next, you will associate your issues with your epics`.
+  Disable the Vale rule `gitlab_base.FutureTense` to avoid false positives.
 - Be more conversational. For example, `This task might take a while to complete`.
 
 ## Metadata

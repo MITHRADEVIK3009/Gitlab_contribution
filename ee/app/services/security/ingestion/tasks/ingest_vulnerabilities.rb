@@ -7,6 +7,7 @@ module Security
         def execute
           create_new_vulnerabilities
           update_existing_vulnerabilities
+          apply_severity_overrides
           mark_resolved_vulnerabilities_as_detected
 
           finding_maps
@@ -23,8 +24,12 @@ module Security
           IngestVulnerabilities::SetPresentOnDefaultBranch.new(pipeline, partitioned_maps.second).execute
         end
 
+        def apply_severity_overrides
+          IngestVulnerabilities::ApplySeverityOverrides.new(pipeline, partitioned_maps.second).execute
+        end
+
         def mark_resolved_vulnerabilities_as_detected
-          IngestVulnerabilities::MarkResolvedAsDetected.execute(pipeline, partitioned_maps.second)
+          IngestVulnerabilities::MarkResolvedAsDetected.execute(pipeline, partitioned_maps.second, context)
         end
 
         def partitioned_maps

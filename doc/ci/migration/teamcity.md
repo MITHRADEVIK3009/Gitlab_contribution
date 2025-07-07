@@ -5,9 +5,12 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 title: Migrating from TeamCity
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 If you're migrating from TeamCity to GitLab CI/CD, you can create CI/CD
 pipelines that replicate and enhance your TeamCity workflows.
@@ -101,7 +104,7 @@ object BuildTest : BuildType({
 In GitLab CI/CD, you define jobs with the tasks to execute as part of the pipeline.
 Each job can have one or more build steps defined in it.
 
-The equivalent GitLab CI/CD `.gitlab-ci.yml` file for the example above would be:
+The equivalent GitLab CI/CD `.gitlab-ci.yml` file for the previous example would be:
 
 ```yaml
 workflow:
@@ -274,7 +277,7 @@ Before doing any migration work, you should first:
 ### Migration steps
 
 1. Migrate projects from your SCM solution to GitLab.
-   - (Recommended) You can use the available [importers](../../user/project/import/index.md)
+   - (Recommended) You can use the available [importers](../../user/project/import/_index.md)
      to automate mass imports from external SCM providers.
    - You can [import repositories by URL](../../user/project/import/repo_by_url.md).
 1. Create a `.gitlab-ci.yml` file in each project.

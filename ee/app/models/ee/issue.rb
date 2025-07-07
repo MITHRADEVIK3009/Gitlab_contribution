@@ -22,6 +22,7 @@ module EE
 
       # we'd need to make sure these override the existing associations so we prepend this.
       include ::WorkItems::EpicAsWorkItem
+      include ::WorkItems::HasStatus
 
       scope :order_blocking_issues_asc, -> { reorder(blocking_issues_count: :asc) }
       scope :order_blocking_issues_desc, -> { reorder(blocking_issues_count: :desc) }
@@ -104,11 +105,12 @@ module EE
           :timelogs,
           :assignees,
           :synced_epic,
-          ::Gitlab::Issues::TypeAssociationGetter.call,
+          :work_item_type,
           project: [:route, :namespace, :group]
         )
       end
       scope :searchable, -> { where.not(project_id: nil) }
+      scope :preload_iteration, -> { preload(:iteration) }
 
       belongs_to :iteration, foreign_key: 'sprint_id', inverse_of: :issues
 
@@ -203,6 +205,15 @@ module EE
       super if weight_available?
     end
 
+    def es_parent
+      "group_#{namespace.root_ancestor.id}"
+    end
+
+    override :elastic_reference
+    def elastic_reference
+      ::Search::Elastic::References::WorkItem.serialize(self)
+    end
+
     override :maintain_elasticsearch_update
     def maintain_elasticsearch_update(updated_attributes: previous_changes.keys)
       super
@@ -239,7 +250,7 @@ module EE
     end
 
     def can_assign_epic?(user)
-      user&.can?(:read_epic, project.group) && user&.can?(:admin_issue, project)
+      user&.can?(:read_epic, project.group) && user.can?(:admin_issue, project)
     end
 
     def can_be_promoted_to_epic?(user, group = nil)
@@ -280,7 +291,8 @@ module EE
       override :sort_by_attribute
       def sort_by_attribute(method, excluded_labels: [])
         case method.to_s
-        when 'blocking_issues_asc'  then order_blocking_issues_asc.with_order_id_desc
+        # aliases for blocking_issues
+        when 'blocking_issues_asc' then order_blocking_issues_asc.with_order_id_desc
         when 'blocking_issues_desc' then order_blocking_issues_desc.with_order_id_desc
         when 'weight', 'weight_asc' then order_weight_asc.with_order_id_desc
         when 'weight_desc'          then order_weight_desc.with_order_id_desc
@@ -375,6 +387,11 @@ module EE
       return false unless ::IncidentManagement::IncidentSla.available_for?(self)
 
       supports_sla?
+    end
+
+    override :supports_parent?
+    def supports_parent?
+      supports_epic? && licensed_feature_available?(:epics)
     end
 
     private

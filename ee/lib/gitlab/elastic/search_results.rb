@@ -5,13 +5,15 @@ module Gitlab
     class SearchResults
       include ActionView::Helpers::NumberHelper
       include Gitlab::Utils::StrongMemoize
+      include ::Search::Elastic::Concerns::SourceType
 
       ELASTIC_COUNT_LIMIT = 10000
       DEFAULT_PER_PAGE = Gitlab::SearchResults::DEFAULT_PER_PAGE
       DEFAULT_NUM_CONTEXT_LINES = 2
       MAX_NUM_CONTEXT_LINES = 20
 
-      attr_reader :current_user, :query, :public_and_internal_projects, :order_by, :sort, :filters, :root_ancestor_ids
+      attr_reader :current_user, :query, :public_and_internal_projects, :order_by, :sort, :filters, :root_ancestor_ids,
+        :source
 
       # Limit search results by passed projects
       # It allows us to search only for projects user has access to
@@ -103,17 +105,16 @@ module Gitlab
         result.dig('highlight', content_key)&.first || ''
       end
 
-      def initialize(
-        current_user, query, limit_project_ids = nil, root_ancestor_ids: nil,
-        public_and_internal_projects: true, order_by: nil, sort: nil, filters: {})
+      def initialize(current_user, query, limit_project_ids = nil, **opts)
         @current_user = current_user
         @query = query
         @limit_project_ids = limit_project_ids
-        @root_ancestor_ids = root_ancestor_ids
-        @public_and_internal_projects = public_and_internal_projects
-        @order_by = order_by
-        @sort = sort
-        @filters = filters
+        @root_ancestor_ids = opts.fetch(:root_ancestor_ids, nil)
+        @public_and_internal_projects = opts.fetch(:public_and_internal_projects, true)
+        @order_by = opts.fetch(:order_by, nil)
+        @sort = opts.fetch(:sort, nil)
+        @filters = opts.fetch(:filters, {})
+        @source = opts.fetch(:source, nil)
       end
 
       def failed?(scope)
@@ -305,6 +306,11 @@ module Gitlab
         end
       end
 
+      # TODO add call to Vulnerability Query builder https://gitlab.com/gitlab-org/gitlab/-/issues/525479
+      def counts(*)
+        {}
+      end
+
       private
 
       # Apply some eager loading to the `records` of an ES result object without
@@ -330,7 +336,8 @@ module Gitlab
           public_and_internal_projects: public_and_internal_projects,
           order_by: order_by,
           sort: sort,
-          search_level: 'global'
+          search_level: 'global',
+          source: source
         }
       end
 
@@ -338,8 +345,15 @@ module Gitlab
         case scope
         when :projects, :notes, :commits
           base_options.merge(filters.slice(:include_archived))
-        when :work_items
-          work_item_scope_options
+        when :work_items # issues
+          options = work_item_scope_options
+          if !glql_query?(source) &&
+              !::Gitlab::Saas.feature_available?(:advanced_search) &&
+              Feature.enabled?(:search_work_item_queries_notes, current_user)
+            options[:related_ids] = related_ids_for_notes(Issue.name)
+          end
+
+          options
         when :merge_requests
           base_options.merge(merge_request_scope_options)
         when :issues
@@ -358,7 +372,7 @@ module Gitlab
             work_item_type_ids: [::WorkItems::Type.find_by_name(::WorkItems::Type::TYPE_NAMES[:epic]).id]
           ).except(:fields)
         when :users
-          base_options.merge(admin: current_user&.admin?, routing_disabled: true) # rubocop:disable Cop/UserAdmin
+          user_scope_options
         when :blobs
           base_options.merge(filters.slice(:language, :include_archived, :num_context_lines))
         when :wiki_blobs
@@ -375,7 +389,7 @@ module Gitlab
             index_name: ::Search::Elastic::References::WorkItem.index,
             not_work_item_type_ids: [::WorkItems::Type.find_by_name(::WorkItems::Type::TYPE_NAMES[:epic]).id]
           },
-          filters.slice(:order_by, :sort, :confidential, :state, :label_name, :include_archived, :fields)
+          filters.slice(*::Search::Elastic::References::WorkItem::PERMITTED_FILTER_KEYS)
         )
 
         if filters[:type].present?
@@ -384,6 +398,16 @@ module Gitlab
         end
 
         work_item_scope_options
+      end
+
+      def user_scope_options
+        base_options.merge(
+          {
+            admin: current_user&.can_admin_all_resources?,
+            routing_disabled: true
+          },
+          filters.slice(:autocomplete)
+        )
       end
 
       def scope_results(scope, klass, count_only:)
@@ -404,8 +428,9 @@ module Gitlab
 
       def issues(page: 1, per_page: DEFAULT_PER_PAGE, count_only: false, preload_method: nil)
         strong_memoize(memoize_key('issues', count_only: count_only)) do
-          options = scope_options(:work_items)
-            .merge(count_only: count_only, per_page: per_page, page: page, preload_method: preload_method)
+          options = scope_options(:work_items).merge(count_only: count_only, per_page: per_page,
+            page: page, preload_method: preload_method)
+
           search_query = ::Search::Elastic::WorkItemQueryBuilder.build(query: query, options: options)
 
           ::Gitlab::Search::Client.execute_search(query: search_query, options: options) do |response|
@@ -424,6 +449,15 @@ module Gitlab
 
       def notes(count_only: false)
         scope_results :notes, Note, count_only: count_only
+      end
+
+      def related_ids_for_notes(noteable_type)
+        strong_memoize_with(:related_ids_for_notes, noteable_type) do
+          options = scope_options(:notes).merge(count_only: false, noteable_type: noteable_type)
+
+          notes_response = Note.elastic_search(query, options: options).response
+          notes_response['hits']['hits'].filter_map { |hit| hit['_source']['noteable_id'] }.uniq
+        end
       end
 
       def epics(page: 1, per_page: DEFAULT_PER_PAGE, count_only: false, preload_method: nil)

@@ -59,6 +59,7 @@ InitializerConnections.raise_if_new_database_connection do
     scope path: '/users/sign_up', module: :registrations, as: :users_sign_up do
       Gitlab.ee do
         resource :welcome, only: [:show, :update], controller: 'welcome'
+        resource :trial_welcome, only: [:new], controller: 'trial_welcome'
         resource :company, only: [:new, :create], controller: 'company'
         resources :groups, only: [:new, :create]
       end
@@ -172,7 +173,7 @@ InitializerConnections.raise_if_new_database_connection do
       draw :organizations
 
       Gitlab.ee do
-        draw :remote_development
+        draw 'remote_development/resources'
         draw :security
         draw :smartcard
         draw :trial_registration
@@ -182,7 +183,7 @@ InitializerConnections.raise_if_new_database_connection do
         draw :phone_verification
         draw :arkose
 
-        scope '/push_from_secondary/:geo_node_id' do
+        scope '/from_secondary/:geo_node_id' do
           draw :git_http
         end
       end
@@ -242,6 +243,12 @@ InitializerConnections.raise_if_new_database_connection do
       post '/track_namespace_visits' => 'users/namespace_visits#create'
 
       get '/external_redirect' => 'external_redirect/external_redirect#index'
+
+      post '/collect_events', to: 'event_forward/event_forward#forward', as: :event_forwarding
+
+      if Gitlab::Utils.to_boolean(ENV['COVERBAND_ENABLED'], default: false)
+        mount Coverband::Reporters::Web.new, at: '/coverage'
+      end
     end
     # End of the /-/ scope.
 
@@ -268,6 +275,8 @@ InitializerConnections.raise_if_new_database_connection do
           get :metrics_dashboard
           get :cluster_status, format: :json
           delete :clear_cache
+          post :migrate
+          put :update_migration
         end
       end
     end
@@ -337,6 +346,8 @@ InitializerConnections.raise_if_new_database_connection do
     end
 
     root to: "root#index"
+
+    get '/-/u/:id' => 'users/redirect#redirect_from_id'
 
     get '*unmatched_route', to: 'application#route_not_found', format: false
 

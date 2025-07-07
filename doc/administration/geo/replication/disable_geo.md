@@ -1,13 +1,16 @@
 ---
-stage: Systems
+stage: Tenant Scale
 group: Geo
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 title: Disabling Geo
 ---
 
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** GitLab Self-Managed
+{{< details >}}
+
+- Tier: Premium, Ultimate
+- Offering: GitLab Self-Managed
+
+{{< /details >}}
 
 If you want to revert to a regular Linux package installation setup after a test, or you have encountered a Disaster Recovery
 situation and you want to disable Geo momentarily, you can use these instructions to disable your
@@ -54,7 +57,7 @@ Geo node in a PostgreSQL console (`sudo gitlab-psql`):
 
   ```sql
   SELECT slot_name, slot_type, active FROM pg_replication_slots; -- view present replication slots
-  SELECT pg_drop_replication_slot('slot_name'); -- where slot_name is the one expected from above
+  SELECT pg_drop_replication_slot('slot_name'); -- where slot_name is the one expected from the previous command
   ```
 
 - To remove all secondary replication slots:

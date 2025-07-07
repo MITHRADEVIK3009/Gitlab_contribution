@@ -21,7 +21,7 @@ module ActiveContext
       start_time = current_time
       specs_buffer = []
       scores = {}
-      @failures = []
+      failures = []
 
       queue.each_queued_items_by_shard(redis, shards: [shard]) do |shard_number, specs|
         next if specs.empty?
@@ -34,7 +34,7 @@ module ActiveContext
           'queue' => queue,
           'message' => 'bulk_indexing_start',
           'meta.indexing.redis_set' => set_key,
-          'meta.indexing.records_count' => specs.count,
+          'meta.indexing.refs_count' => specs.count,
           'meta.indexing.first_score' => first_score,
           'meta.indexing.last_score' => last_score
         )
@@ -48,22 +48,24 @@ module ActiveContext
 
       refs = deserialize_all(specs_buffer)
 
-      Reference.preload(refs).each do |ref| # rubocop: disable Rails/FindEach -- not ActiveRecord
-        bulk_processor.process(ref)
-      end
+      preprocess_result = Reference.preprocess_references(refs)
+
+      preprocess_result[:successful].each { |ref| bulk_processor.process(ref) }
+
+      failures += preprocess_result[:failed]
 
       flushing_duration_s = Benchmark.realtime do
-        @failures = bulk_processor.flush
+        failures += bulk_processor.flush
       end
 
       logger.info(
         'class' => self.class.name,
         'message' => 'bulk_indexer_flushed',
-        'meta.indexing.search_flushing_duration_s' => flushing_duration_s
+        'meta.indexing.flushing_duration_s' => flushing_duration_s
       )
 
       # Re-enqueue any failures so they are retried
-      ActiveContext.track!(@failures, queue: queue)
+      ActiveContext.track!(failures, queue: queue)
 
       # Remove all the successes
       scores.each do |set_key, (first_score, last_score, count)|
@@ -73,15 +75,15 @@ module ActiveContext
           'class' => self.class.name,
           'message' => 'bulk_indexing_end',
           'meta.indexing.redis_set' => set_key,
-          'meta.indexing.records_count' => count,
+          'meta.indexing.refs_count' => count,
           'meta.indexing.first_score' => first_score,
           'meta.indexing.last_score' => last_score,
-          'meta.indexing.failures_count' => @failures.count,
+          'meta.indexing.failures_count' => failures.count,
           'meta.indexing.bulk_execution_duration_s' => current_time - start_time
         )
       end
 
-      [specs_buffer.count, @failures.count]
+      [specs_buffer.count, failures.count]
     end
 
     private

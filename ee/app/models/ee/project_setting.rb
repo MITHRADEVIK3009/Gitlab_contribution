@@ -6,7 +6,7 @@ module EE
     extend ::Gitlab::Utils::Override
 
     prepended do
-      cascading_attr :duo_features_enabled, :spp_repository_pipeline_access
+      cascading_attr :duo_features_enabled, :spp_repository_pipeline_access, :model_prompt_cache_enabled
 
       belongs_to :push_rule
 
@@ -29,6 +29,7 @@ module EE
         addressable_url: { schemes: %w[http https], allow_localhost: true, allow_local_network: true },
         allow_blank: true
       validates :cube_api_key, length: { maximum: 255 }, allow_blank: true
+      validates :duo_context_exclusion_settings, json_schema: { filename: 'duo_context_exclusion_settings' }
 
       validates :observability_alerts_enabled, inclusion: { in: [true, false] }
 

@@ -2,17 +2,24 @@
 stage: Plan
 group: Optimize
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
+description: Retrieve project and group DORA metrics with the REST API.
+title: DevOps Research and Assessment (DORA) metrics API
 ---
 
-# DevOps Research and Assessment (DORA) key metrics API
+{{< details >}}
 
-DETAILS:
-**Tier:** Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+- Tier: Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
 
-You can also retrieve [DORA metrics](../../user/analytics/dora_metrics.md) with the [GraphQL API](../graphql/reference/_index.md).
+{{< /details >}}
 
-All methods require at least the Reporter role.
+Use this API to retrieve details of [DORA metrics](../../user/analytics/dora_metrics.md) for your groups and projects.
+
+Additional endpoints are available with the [GraphQL API](../graphql/reference/_index.md).
+
+Prerequisites:
+
+- You must have at least the Reporter role.
 
 ## Get project-level DORA metrics
 
@@ -92,7 +99,7 @@ Example response:
 
 ## The `value` field
 
-For both the project and group-level endpoints above, the `value` field in the
+For both the project and group-level endpoints described previously, the `value` field in the
 API response has a different meaning depending on the provided `metric` query
 parameter:
 
@@ -103,5 +110,8 @@ parameter:
 | `lead_time_for_changes`    | The median number of seconds between the merge of the merge request (MR) and the deployment of the MR commits for all MRs deployed during the time period. |
 | `time_to_restore_service`  | The median number of seconds an incident was open during the time period. Available only for production environment. |
 
-NOTE:
+{{< alert type="note" >}}
+
 The API returns the `monthly` and `all` intervals by calculating the median of the daily median values. This can introduce a slight inaccuracy in the returned data.
+
+{{< /alert >}}

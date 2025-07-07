@@ -1,11 +1,9 @@
 ---
 stage: Create
 group: Source Code
-info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/ee/development/development_processes.html#development-guidelines-review.
+info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/development/development_processes/#development-guidelines-review.
 title: Code Owners development guidelines
 ---
-
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/219916) in GitLab 15.10.
 
 This document was created to help contributors understand the code design of
 [Code Owners](../../user/project/codeowners/_index.md). You should read this
@@ -16,9 +14,12 @@ designed, as code can change often. To understand how a specific part of the
 feature works, view the code and the specs. The details here explain how the
 major components of the Code Owners feature work.
 
-NOTE:
+{{< alert type="note" >}}
+
 This document should be updated when parts of the codebase referenced in this
 document are updated, removed, or new parts are added.
+
+{{< /alert >}}
 
 ## Business logic
 
@@ -48,9 +49,9 @@ namespace. Code Owners is an EE-only feature, so the files only exist in the `./
 - `Gitlab::CodeOwners::GroupsLoader`: finds the correct `CODEOWNER` file and loads
   the content into a `Gitlab::CodeOwners::File` instance.
   - Defined in `./ee/lib/gitlab/code_owners/groups_loader.rb`.
-- `Gitlab::CodeOwners::Validator`: validates no files in the `CODEOWNERS` entries
+- `Gitlab::Checks::Diffs::CodeOwnersCheck`: validates no files in the `CODEOWNERS` entries
   have been changed when a user pushes to a protected branch with `require_code_owner_approval` enabled.
-  - Defined in `./ee/lib/gitlab/code_owners/validator.rb`.
+  - Defined in `./ee/lib/gitlab/checks/diffs/code_owners_check.rb`.
 
 ## Where Code Owners sits in the Git access check execution order
 
@@ -106,7 +107,7 @@ Defined in `app/controllers/repositories/git_http_controller.rb`.
 ### `EE::Gitlab::Checks::DiffCheck`
 
 This module extends the CE `Gitlab::Checks::DiffChecks` class and adds code owner
-validation. It uses the `Gitlab::CodeOwner::Validator` class to verify users are
+validation. It uses the `Gitlab::Checks::Diffs::CodeOwnersCheck` class to verify users are
 not pushing files listed in `CODEOWNER` directly to a protected branch while the
 branch requires code owner approval.
 
@@ -131,9 +132,9 @@ A lot of the Code Owners implementations exist in the `EE` variants of the class
 graph TD
   Api::Internal::Base --> Gitlab::GitAccess
   Gitlab::GitAccess --> Gitlab::Checks::DiffCheck
-  Gitlab::Checks::DiffCheck --> Gitlab::CodeOwners::Validator
-  Gitlab::CodeOwners::Validator --> ProtectedBranch
-  Gitlab::CodeOwners::Validator --> Gitlab::CodeOwners::Loader
+  Gitlab::Checks::DiffCheck --> Gitlab::Checks::Diffs::CodeOwnersCheck
+  Gitlab::Checks::Diffs::CodeOwnersCheck --> ProtectedBranch
+  Gitlab::Checks::Diffs::CodeOwnersCheck --> Gitlab::CodeOwners::Loader
   Gitlab::CodeOwners::Loader --> Gitlab::CodeOwners::Entry
 ```
 
@@ -145,9 +146,9 @@ graph TD
   Repositories::GitHttpController --> Gitlab::GlRepository
   Gitlab::GlRepository --> Gitlab::GitAccessProject
   Gitlab::GitAccessProject --> Gitlab::Checks::DiffCheck
-  Gitlab::Checks::DiffCheck --> Gitlab::CodeOwners::Validator
-  Gitlab::CodeOwners::Validator --> ProtectedBranch
-  Gitlab::CodeOwners::Validator --> Gitlab::CodeOwners::Loader
+  Gitlab::Checks::DiffCheck --> Gitlab::Checks::Diffs::CodeOwnersCheck
+  Gitlab::Checks::Diffs::CodeOwnersCheck --> ProtectedBranch
+  Gitlab::Checks::Diffs::CodeOwnersCheck --> Gitlab::CodeOwners::Loader
   Gitlab::CodeOwners::Loader --> Gitlab::CodeOwners::Entry
 ```
 

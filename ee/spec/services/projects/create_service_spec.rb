@@ -78,7 +78,7 @@ RSpec.describe Projects::CreateService, '#execute', feature_category: :groups_an
     end
 
     context 'when the user is allowed to create projects within the namespace' do
-      let(:project_creation_level) { Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS }
+      let(:project_creation_level) { Gitlab::Access::DEVELOPER_PROJECT_ACCESS }
 
       it 'creates a project' do
         expect(created_project).to be_persisted
@@ -615,7 +615,7 @@ RSpec.describe Projects::CreateService, '#execute', feature_category: :groups_an
       end
 
       context 'when group has security_orchestration_policy_configuration' do
-        let(:policy) { build(:scan_result_policy, branches: []) }
+        let(:policy) { build(:approval_policy, branches: []) }
         let_it_be(:group_configuration, reload: true) do
           create(:security_orchestration_policy_configuration, project: nil, namespace: group)
         end
@@ -625,15 +625,18 @@ RSpec.describe Projects::CreateService, '#execute', feature_category: :groups_an
         end
 
         before do
+          create(:security_policy, :approval_policy,
+            security_orchestration_policy_configuration: group_configuration)
+          create(:security_policy, :approval_policy,
+            security_orchestration_policy_configuration: sub_group_configuration)
+
           allow_next_found_instance_of(Security::OrchestrationPolicyConfiguration) do |configuration|
             allow(configuration).to receive(:policy_last_updated_by).and_return(user)
           end
 
           allow_next_instance_of(Repository) do |repository|
-            allow(repository).to receive(:blob_data_at).and_return({ scan_result_policy: [policy] }.to_yaml)
+            allow(repository).to receive(:blob_data_at).and_return({ approval_policy: [policy] }.to_yaml)
           end
-
-          stub_feature_flags(use_approval_policy_rules_for_approval_rules: false)
         end
 
         it 'invokes workers', :sidekiq_inline do
@@ -667,7 +670,7 @@ RSpec.describe Projects::CreateService, '#execute', feature_category: :groups_an
       end
 
       context 'when group has security_orchestration_policy_configuration' do
-        let(:policy) { build(:scan_result_policy, branches: []) }
+        let(:policy) { build(:approval_policy, branches: []) }
         let_it_be(:group_configuration, reload: true) do
           create(:security_orchestration_policy_configuration, project: nil, namespace: group)
         end
@@ -678,7 +681,7 @@ RSpec.describe Projects::CreateService, '#execute', feature_category: :groups_an
           end
 
           allow_next_instance_of(Repository) do |repository|
-            allow(repository).to receive(:blob_data_at).and_return({ scan_result_policy: [policy] }.to_yaml)
+            allow(repository).to receive(:blob_data_at).and_return({ approval_policy: [policy] }.to_yaml)
           end
         end
 

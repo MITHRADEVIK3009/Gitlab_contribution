@@ -93,17 +93,27 @@ RSpec.describe Registrations::CompanyController, feature_category: :onboarding d
     let(:params) do
       {
         company_name: 'GitLab',
-        company_size: '1-99',
         phone_number: '+1 23 456-78-90',
         country: 'US',
-        state: 'CA',
-        website_url: 'gitlab.com'
+        state: 'CA'
       }
     end
 
     subject(:post_create) { post :create, params: params }
 
     it_behaves_like 'user not in onboarding'
+
+    it 'has an urgency of :low' do
+      expect_next_instance_of(
+        GitlabSubscriptions::CreateCompanyLeadService,
+        user: user,
+        params: ActionController::Parameters.new(params).permit!
+      ) do |service|
+        expect(service).to receive(:execute).and_return(ServiceResponse.success)
+      end
+
+      expect(post_create).to have_request_urgency(:low)
+    end
 
     context 'on success' do
       before do

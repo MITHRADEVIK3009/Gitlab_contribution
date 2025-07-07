@@ -85,7 +85,7 @@ export default {
           },
           inputAttrs: {
             class: 'gl-md-form-input-lg',
-            placeholder: s__('ProjectsNewEdit|My awesome project'),
+            placeholder: s__('ProjectsNewEdit|My project'),
           },
         },
         [FORM_FIELD_ID]: {
@@ -121,7 +121,7 @@ export default {
       }
 
       return {
-        class: 'gl-text-red-500',
+        class: 'gl-text-danger',
         text: this.$options.i18n.charactersOverLimit(Math.abs(remainingCharacters)),
       };
     },

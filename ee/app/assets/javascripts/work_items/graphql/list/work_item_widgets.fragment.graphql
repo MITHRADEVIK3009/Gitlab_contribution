@@ -3,19 +3,24 @@
 fragment WorkItemWidgets on WorkItemWidget {
   ...BaseWorkItemWidgets
   ... on WorkItemWidgetHealthStatus {
-    type
     healthStatus
   }
   ... on WorkItemWidgetWeight {
-    type
     weight
   }
   ... on WorkItemWidgetLinkedItems {
-    linkedItems {
-      nodes {
-        linkId
-        linkType
-        workItemState
+    blockingCount
+    blockedByCount
+  }
+  ... on WorkItemWidgetIteration {
+    iteration {
+      id
+      title
+      startDate
+      dueDate
+      iterationCadence {
+        id
+        title
       }
     }
   }

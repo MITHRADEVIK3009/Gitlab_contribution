@@ -31,7 +31,7 @@ module Elastic
           maintain_indexed_associations(project, INDEXED_PROJECT_ASSOCIATIONS)
 
           unless ::Gitlab::Geo.secondary?
-            ElasticCommitIndexerWorker.perform_async(project.id, false, { 'force' => true })
+            ::Search::Elastic::CommitIndexerWorker.perform_async(project.id, { 'force' => true })
           end
 
           ElasticWikiIndexerWorker.perform_async(project.id, project.class.name, { 'force' => true })

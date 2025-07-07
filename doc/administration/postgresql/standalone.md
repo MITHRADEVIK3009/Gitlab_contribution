@@ -5,9 +5,12 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 title: Standalone PostgreSQL for Linux package installations
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab Self-Managed
+{{< details >}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab Self-Managed
+
+{{< /details >}}
 
 If you wish to have your database service hosted separately from your GitLab
 application servers, you can do this using the PostgreSQL binaries packaged
@@ -18,7 +21,7 @@ together with the Linux package. This is recommended as part of our
 
 1. SSH in to the PostgreSQL server.
 1. [Download and install](https://about.gitlab.com/install/) the Linux
-   package you want using *steps 1 and 2* from the GitLab downloads page. Do not complete any other steps on the
+   package you want using steps 1 and 2 from the GitLab downloads page. Do not complete any other steps on the
    download page.
 1. Generate a password hash for PostgreSQL. This assumes you are using the default
    username of `gitlab` (recommended). The command requests a password

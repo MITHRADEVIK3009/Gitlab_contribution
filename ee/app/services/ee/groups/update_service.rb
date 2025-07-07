@@ -7,7 +7,8 @@ module EE
       EE_SETTINGS_PARAMS = [
         :prevent_forking_outside_group,
         :remove_dormant_members,
-        :remove_dormant_members_period
+        :remove_dormant_members_period,
+        :allow_enterprise_bypass_placeholder_confirmation
       ].freeze
 
       override :execute
@@ -37,9 +38,11 @@ module EE
         end
 
         update_cascading_settings
-        activate_pending_members
-        update_amazon_q_service_account!
+        handle_pending_members
+        update_amazon_q!
+        update_duo_workflow!
         publish_ai_settings_changed_event
+        schedule_remove_dormant_users
       end
 
       override :before_assignment_hook
@@ -66,8 +69,8 @@ module EE
           params.delete(:insight_attributes) unless group_projects.exists?(insight_project_id) # rubocop:disable CodeReuse/ActiveRecord
         end
 
-        if ::Feature.disabled?(:block_seat_overages, group, type: :beta) && params[:seat_control] == 'block_overages'
-          params.delete(:seat_control)
+        unless ::Gitlab::Saas.feature_available?(:repositories_web_based_commit_signing) && ::Feature.enabled?(:use_web_based_commit_signing_enabled, group)
+          params.delete(:web_based_commit_signing_enabled)
         end
 
         super
@@ -156,26 +159,50 @@ module EE
       end
 
       def update_cascading_settings
-        settings = group.namespace_settings
+        previous_changes = group.namespace_settings.previous_changes
 
-        if settings.previous_changes.include?(:duo_features_enabled)
+        if previous_changes.include?(:duo_features_enabled)
           ::Namespaces::CascadeDuoFeaturesEnabledWorker.perform_async(group.id)
         end
-      end
 
-      def activate_pending_members
-        settings = group.namespace_settings
-
-        if settings.previous_changes[:seat_control] == %w[user_cap off]
-          ::Members::ActivateService.for_group(group).execute(current_user: current_user)
+        if previous_changes.include?(:web_based_commit_signing_enabled)
+          ::Namespaces::CascadeWebBasedCommitSigningEnabledWorker.perform_async(group.id)
         end
       end
 
-      def update_amazon_q_service_account!
+      def handle_pending_members
+        settings = group.namespace_settings
+
+        case settings.previous_changes[:seat_control]
+        when %w[user_cap off]
+          ::Members::ActivateService.for_group(group).execute(current_user: current_user)
+        when %w[user_cap block_overages]
+          ::Members::DeletePendingMembersWorker.perform_async(group.id, current_user.id)
+        end
+      end
+
+      def update_amazon_q!
         return unless ::Ai::AmazonQ.connected?
+
+        integration_params = {
+          availability: params[:duo_availability], auto_review_enabled: params[:amazon_q_auto_review_enabled]
+        }.compact
+
+        if group.amazon_q_integration.update(integration_params)
+          PropagateIntegrationWorker.perform_async(group.amazon_q_integration.id)
+        end
+
         return unless params[:duo_availability] == 'never_on'
 
-        ::Ai::AmazonQ::ServiceAccountMemberRemoveService.new(current_user, group).execute
+        amazon_q_service_account_user = ::Ai::Setting.instance.amazon_q_service_account_user
+        ::Ai::ServiceAccountMemberRemoveService.new(current_user, group, amazon_q_service_account_user).execute
+      end
+
+      def update_duo_workflow!
+        return unless ::Ai::DuoWorkflow.connected? && params[:duo_availability] == 'never_on'
+
+        duo_workflow_service_account_user = ::Ai::Setting.instance.duo_workflow_service_account_user
+        ::Ai::ServiceAccountMemberRemoveService.new(current_user, group, duo_workflow_service_account_user).execute
       end
 
       def publish_ai_settings_changed_event
@@ -186,12 +213,23 @@ module EE
         )
       end
 
+      def schedule_remove_dormant_users
+        return unless group.namespace_settings.previous_changes.include?(:remove_dormant_members)
+        return unless group.namespace_settings.remove_dormant_members
+
+        ::Namespaces::RemoveDormantMembersWorker.perform_with_capacity
+      end
+
       def ai_settings_changed?
         return false unless group.namespace_settings
 
         ::NamespaceSettings::AiRelatedSettingsChangedEvent::AI_RELATED_SETTINGS.any? do |setting|
           group.namespace_settings.saved_change_to_attribute?(setting)
         end
+      end
+
+      def non_assignable_group_params
+        super + [:amazon_q_auto_review_enabled]
       end
     end
   end

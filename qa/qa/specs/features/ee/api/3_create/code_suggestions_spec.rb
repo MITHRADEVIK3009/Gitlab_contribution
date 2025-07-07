@@ -5,7 +5,7 @@ module QA
     include Support::API
 
     # These tests require several feature flags, user settings, and instance configurations.
-    # See https://docs.gitlab.com/ee/development/code_suggestions/#code-suggestions-development-setup
+    # See https://docs.gitlab.com/ee/development/ai_features/code_suggestions/#code-suggestions-development-setup
     # https://docs.gitlab.com/ee/api/code_suggestions.html
     describe 'Code Suggestions' do
       let(:expected_v3_response_data) do
@@ -176,13 +176,21 @@ module QA
                 it_behaves_like 'indirect code generation', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/462967'
               end
 
-              context 'when seat is not assigned', :ai_gateway_no_seat_assigned do
-                include_examples 'unauthorized', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/451487'
+              context 'when seat is not assigned', :ai_gateway_no_seat_assigned, quarantine: {
+                issue: 'https://gitlab.com/gitlab-org/gitlab/-/issues/547883',
+                type: :flaky
+              } do
+                # Code suggestions is included with Duo Core
+                include_examples 'indirect code generation', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/451487'
               end
             end
 
-            context 'with no Duo Enterprise add-on', :ai_gateway_no_add_on do
-              include_examples 'unauthorized', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/452448'
+            context 'with no Duo Enterprise add-on', :ai_gateway_no_add_on, quarantine: {
+              issue: 'https://gitlab.com/gitlab-org/gitlab/-/issues/547883',
+              type: :flaky
+            } do
+              # Code suggestions is included with Duo Core
+              include_examples 'indirect code generation', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/452448'
             end
           end
 

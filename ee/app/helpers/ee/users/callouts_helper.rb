@@ -15,6 +15,16 @@ module EE
       PROFILE_PERSONAL_ACCESS_TOKEN_EXPIRY = 'profile_personal_access_token_expiry'
       JOINING_A_PROJECT_ALERT = 'joining_a_project_alert'
       PIPL_COMPLIANCE_ALERT = 'pipl_compliance_alert'
+      DUO_CORE_RELEASE_DATE = Date.new(2025, 5, 15)
+      EXPLORE_DUO_CORE_BANNER = 'explore_duo_core_banner'
+
+      override :render_product_usage_data_collection_changes
+      def render_product_usage_data_collection_changes(current_user)
+        # Do not show the product usage data banner if the license is offline
+        return if ::License.current&.offline_cloud_license?
+
+        super
+      end
 
       override :render_dashboard_ultimate_trial
       def render_dashboard_ultimate_trial(user)
@@ -39,8 +49,14 @@ module EE
         ::Gitlab::Saas.feature_available?(:pipl_compliance) &&
           !user_dismissed?(PIPL_COMPLIANCE_ALERT) &&
           ::ComplianceManagement::Pipl.user_subject_to_pipl?(current_user) &&
-          ::Feature.enabled?(:enforce_pipl_compliance, current_user) &&
+          ::Gitlab::CurrentSettings.enforce_pipl_compliance? &&
           current_user.pipl_user.initial_email_sent_at.present?
+      end
+
+      def show_compromised_password_detection_alert?
+        return false unless ::Gitlab::Saas.feature_available?(:notify_compromised_passwords)
+
+        current_user&.compromised_password_detections&.unresolved&.exists?
       end
 
       def show_new_user_signups_cap_reached?
@@ -70,6 +86,23 @@ module EE
       override :show_transition_to_jihu_callout?
       def show_transition_to_jihu_callout?
         !gitlab_com_subscription? && !has_active_license? && super
+      end
+
+      def show_enable_duo_banner_sm?(callouts_feature_name)
+        !::Gitlab::Saas.feature_available?(:gitlab_duo_saas_only) &&
+          Date.current >= DUO_CORE_RELEASE_DATE &&
+          ::Feature.enabled?(:show_enable_duo_banner_sm, :instance) &&
+          current_user.can_admin_all_resources? &&
+          License.duo_core_features_available? &&
+          ::Ai::Setting.instance.duo_core_features_enabled.nil? &&
+          !::Ai::AmazonQ.enabled? &&
+          !user_dismissed?(callouts_feature_name)
+      end
+
+      def show_explore_duo_core_banner?(merge_request, namespace)
+        merge_request.assignees.include?(current_user) &&
+          ::GitlabSubscriptions::DuoCore.available?(current_user, namespace) &&
+          !user_dismissed?(EXPLORE_DUO_CORE_BANNER)
       end
 
       private

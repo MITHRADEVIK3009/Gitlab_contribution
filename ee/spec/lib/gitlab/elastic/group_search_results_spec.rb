@@ -9,15 +9,15 @@ RSpec.describe Gitlab::Elastic::GroupSearchResults, :elastic, feature_category: 
 
   let(:filters) { {} }
   let(:query) { '*' }
+  let(:source) { nil }
 
   subject(:results) do
-    described_class.new(user, query, group.projects.pluck_primary_key, group: group, filters: filters)
+    described_class.new(user, query, group.projects.pluck_primary_key, group: group, filters: filters, source: source)
   end
 
   before do
     stub_ee_application_setting(elasticsearch_search: true, elasticsearch_indexing: true)
     stub_licensed_features(epics: true, group_wikis: true)
-    stub_feature_flags(search_uses_match_queries: false)
   end
 
   context 'for issues' do
@@ -30,7 +30,6 @@ RSpec.describe Gitlab::Elastic::GroupSearchResults, :elastic, feature_category: 
     let(:scope) { 'issues' }
 
     before do
-      stub_feature_flags(search_uses_match_queries: true)
       ::Elastic::ProcessInitialBookkeepingService.backfill_projects!(project)
       ensure_elasticsearch_index!
     end
@@ -42,19 +41,6 @@ RSpec.describe Gitlab::Elastic::GroupSearchResults, :elastic, feature_category: 
       include_examples 'search results filtered by confidential'
       include_examples 'search results filtered by labels'
 
-      it_behaves_like 'namespace ancestry_filter for aggregations' do
-        let(:query_name) { 'filters:permissions:group:ancestry_filter:descendants' }
-      end
-    end
-
-    context 'when search_uses_match_queries flag is false' do
-      before do
-        stub_feature_flags(search_uses_match_queries: false)
-      end
-
-      include_examples 'search results filtered by state'
-      include_examples 'search results filtered by confidential'
-      include_examples 'search results filtered by labels'
       it_behaves_like 'namespace ancestry_filter for aggregations' do
         let(:query_name) { 'filters:permissions:group:ancestry_filter:descendants' }
       end
@@ -299,9 +285,13 @@ RSpec.describe Gitlab::Elastic::GroupSearchResults, :elastic, feature_category: 
         expect(epics).not_to include(confidential_child_group_epic)
 
         assert_named_queries(
-          'work_item:match:search_terms',
+          'work_item:multi_match:and:search_terms',
+          'work_item:multi_match_phrase:search_terms',
           'filters:level:group:ancestry_filter:descendants',
-          'filters:non_confidential:groups'
+          'filters:confidentiality:groups:non_confidential:public',
+          'filters:confidentiality:groups:non_confidential:internal',
+          'filters:confidentiality:groups:non_confidential:private',
+          without: %w[filters:confidentiality:groups:confidential:private]
         )
       end
 
@@ -319,9 +309,13 @@ RSpec.describe Gitlab::Elastic::GroupSearchResults, :elastic, feature_category: 
           expect(epics).not_to include(confidential_child_group_epic)
 
           assert_named_queries(
-            'work_item:match:search_terms',
+            'work_item:multi_match:and:search_terms',
+            'work_item:multi_match_phrase:search_terms',
             'filters:level:group:ancestry_filter:descendants',
-            'filters:non_confidential:groups'
+            'filters:confidentiality:groups:non_confidential:public',
+            'filters:confidentiality:groups:non_confidential:internal',
+            'filters:confidentiality:groups:non_confidential:private',
+            'filters:confidentiality:groups:confidential:private'
           )
         end
       end
@@ -440,10 +434,38 @@ RSpec.describe Gitlab::Elastic::GroupSearchResults, :elastic, feature_category: 
   end
 
   describe 'query performance' do
-    include_examples 'does not hit Elasticsearch twice for objects and counts',
-      %w[projects notes blobs wiki_blobs commits issues merge_requests epics milestones users]
-    include_examples 'does not load results for count only queries',
-      %w[projects notes blobs wiki_blobs commits issues merge_requests epics milestones users]
+    allowed_scopes = %w[projects notes blobs wiki_blobs commits issues merge_requests epics milestones users]
+    scopes_with_notes_query = %w[issues]
+
+    include_examples 'calls Elasticsearch the expected number of times', scopes: (allowed_scopes - scopes_with_notes_query), scopes_with_multiple: scopes_with_notes_query
+
+    context 'when search_work_item_queries_notes flag is false' do
+      before do
+        stub_feature_flags(search_work_item_queries_notes: false)
+      end
+
+      include_examples 'calls Elasticsearch the expected number of times', scopes: allowed_scopes, scopes_with_multiple: []
+    end
+
+    context 'when query source is GLQL' do
+      let(:source) { 'glql' }
+
+      include_examples 'calls Elasticsearch the expected number of times', scopes: allowed_scopes, scopes_with_multiple: []
+    end
+
+    allowed_scopes_and_index_names = [
+      %W[projects #{Project.index_name}],
+      %W[notes #{Note.index_name}],
+      %W[blobs #{Repository.index_name}],
+      %W[wiki_blobs #{Wiki.index_name}],
+      %W[commits #{Elastic::Latest::CommitConfig.index_name}],
+      %W[issues #{::Search::Elastic::References::WorkItem.index}],
+      %W[merge_requests #{MergeRequest.index_name}],
+      %W[epics #{::Search::Elastic::References::WorkItem.index}],
+      %W[milestones #{Milestone.index_name}],
+      %W[users #{User.index_name}]
+    ]
+    include_examples 'does not load results for count only queries', allowed_scopes_and_index_names
   end
 
   describe '#scope_options' do

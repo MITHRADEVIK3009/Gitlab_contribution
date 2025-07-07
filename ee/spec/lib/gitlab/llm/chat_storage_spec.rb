@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::Llm::ChatStorage, :clean_gitlab_redis_chat, feature_category: :duo_chat do
+RSpec.describe Gitlab::Llm::ChatStorage, feature_category: :duo_chat do
   let_it_be(:organization) { create(:organization) }
   let_it_be(:user) { create(:user, organizations: [organization]) }
   let_it_be(:request_id) { 'uuid' }
@@ -27,7 +27,6 @@ RSpec.describe Gitlab::Llm::ChatStorage, :clean_gitlab_redis_chat, feature_categ
 
   let_it_be(:agent_version_id) { 1 }
   let(:message) { build(:ai_chat_message, payload) }
-  let(:redis_storage) { Gitlab::Llm::ChatStorage::Redis.new(user, agent_version_id) }
   let(:postgres_storage) { Gitlab::Llm::ChatStorage::Postgresql.new(user, agent_version_id) }
 
   subject { described_class.new(user, agent_version_id) }
@@ -36,98 +35,7 @@ RSpec.describe Gitlab::Llm::ChatStorage, :clean_gitlab_redis_chat, feature_categ
     it 'stores the message in PostgreSQL' do
       subject.add(message)
 
-      expect(postgres_storage.messages).to include(message)
-      expect(redis_storage.messages).to be_empty
-    end
-
-    context 'when feature flag duo_chat_drop_redis_storage is disabled' do
-      before do
-        stub_feature_flags(duo_chat_drop_redis_storage: false)
-      end
-
-      it 'updates Redis storage as well' do
-        subject.add(message)
-
-        expect(redis_storage.messages).to include(message)
-      end
-    end
-  end
-
-  describe '#update_message_extras' do
-    let(:message) { build(:ai_chat_message, payload) }
-    let(:another_message) { build(:ai_chat_message) }
-    let(:resource_content) { 'message content' }
-    let(:key) { 'resource_content' }
-    let(:duo_chat_drop_redis_storage_enabled) { true }
-
-    before do
-      stub_feature_flags(duo_chat_drop_redis_storage: duo_chat_drop_redis_storage_enabled)
-
-      subject.add(message)
-      subject.add(another_message)
-    end
-
-    it 'updates message extras in PostgreSQL storage' do
-      subject.update_message_extras(message.request_id, key, resource_content)
-
-      expect(postgres_storage.messages.find { |m| m.request_id == message.request_id }.extras[key])
-        .to eq(resource_content)
-      expect(postgres_storage.messages.find { |m| m.request_id == another_message.request_id })
-        .to eq(another_message)
-    end
-
-    context 'when feature flag duo_chat_drop_redis_storage is disabled' do
-      let(:duo_chat_drop_redis_storage_enabled) { false }
-
-      it 'updates Redis storage as well' do
-        subject.update_message_extras(message.request_id, key, resource_content)
-
-        expect(redis_storage.messages.find { |m| m.request_id == message.request_id }.extras[key])
-          .to eq(resource_content)
-        expect(redis_storage.messages.find { |m| m.request_id == another_message.request_id })
-          .to eq(another_message)
-      end
-    end
-
-    context 'when the given request_id is not found' do
-      it 'does not update if the message' do
-        expect do
-          subject.update_message_extras('nonexistent_id', key, resource_content)
-        end.not_to change { subject.messages.map(&:extras) }
-      end
-    end
-
-    context 'when the key is not supported' do
-      let(:key) { 'invalid_key' }
-
-      it 'raises an ArgumentError' do
-        expect do
-          subject.update_message_extras(message.request_id, key, resource_content)
-        end.to raise_error(ArgumentError, "The key #{key} is not supported")
-      end
-    end
-  end
-
-  describe '#set_has_feedback' do
-    it 'updates the feedback flag in PostgreSQL' do
-      subject.add(message)
-      subject.set_has_feedback(message)
-
-      expect(subject.messages.find { |m| m.id == message.id }.extras['has_feedback']).to be(true)
-      expect(postgres_storage.messages.first.extras['has_feedback']).to be true
-    end
-
-    context 'when feature flag duo_chat_drop_redis_storage is disabled' do
-      before do
-        stub_feature_flags(duo_chat_drop_redis_storage: false)
-      end
-
-      it 'updates Redis storage as well' do
-        subject.add(message)
-        subject.set_has_feedback(message)
-
-        expect(redis_storage.messages.first.extras['has_feedback']).to be true
-      end
+      expect(postgres_storage.messages).to include(message.active_record)
     end
   end
 
@@ -148,6 +56,16 @@ RSpec.describe Gitlab::Llm::ChatStorage, :clean_gitlab_redis_chat, feature_categ
   end
 
   it_behaves_like '#messages'
+
+  describe '#messages without thread, and thread_fallback false' do
+    subject { described_class.new(user, thread_fallback: false) }
+
+    it 'returns []' do
+      expect do
+        expect(subject.messages).to eq([])
+      end.not_to change { ::Ai::Conversation::Thread.count }
+    end
+  end
 
   shared_examples_for '#messages_by' do
     let(:filters) { {} }
@@ -253,29 +171,10 @@ RSpec.describe Gitlab::Llm::ChatStorage, :clean_gitlab_redis_chat, feature_categ
     end
 
     it 'clears messages from PostgreSQL' do
-      expect_next_instance_of(Gitlab::Llm::ChatStorage::Redis) do |redis|
-        expect(redis).not_to receive(:clear!)
-      end
-
       subject.clear!
 
       expect(subject.messages).to be_empty
-      expect(redis_storage.messages).to be_empty
       expect(postgres_storage.messages).to be_empty
-    end
-
-    context 'when feature flag duo_chat_drop_redis_storage is disabled' do
-      before do
-        stub_feature_flags(duo_chat_drop_redis_storage: false)
-      end
-
-      it 'updates Redis storage as well' do
-        expect_next_instance_of(Gitlab::Llm::ChatStorage::Redis) do |redis|
-          expect(redis).to receive(:clear!)
-        end
-
-        subject.clear!
-      end
     end
   end
 
@@ -293,7 +192,8 @@ RSpec.describe Gitlab::Llm::ChatStorage, :clean_gitlab_redis_chat, feature_categ
     end
 
     it 'returns first n messages up to one with matching message id' do
-      expect(subject.messages_up_to(messages[1].id)).to eq(messages.first(2))
+      result = subject.messages_up_to(messages[1].id)
+      expect(result.map(&:message_xid)).to eq(messages.first(2).map(&:id))
     end
 
     it 'returns [] if message id is not found' do

@@ -21,6 +21,14 @@ FactoryBot.modify do
       user_type { :service_user }
     end
 
+    trait :service_account do
+      name { 'Service account user' }
+      user_type { :service_account }
+      skip_confirmation { true }
+      email { "#{User::SERVICE_ACCOUNT_PREFIX}_#{generate(:username)}@#{User::NOREPLY_EMAIL_DOMAIN}" }
+      association :provisioned_by_group, factory: :group
+    end
+
     trait :low_risk do
       after(:create) do |user|
         create(:user_custom_attribute,
@@ -47,6 +55,12 @@ FactoryBot.modify do
 
     trait :identity_verification_eligible do
       created_at { IdentityVerifiable::IDENTITY_VERIFICATION_RELEASE_DATE + 1.day }
+    end
+
+    trait :with_compromised_password_detection do
+      after(:create) do |user|
+        create(:compromised_password_detection, user: user)
+      end
     end
 
     trait :with_self_managed_duo_enterprise_seat do

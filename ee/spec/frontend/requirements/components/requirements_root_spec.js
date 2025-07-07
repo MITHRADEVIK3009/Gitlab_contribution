@@ -65,7 +65,6 @@ const defaultProps = {
   showCreateRequirement: false,
   emptyStatePath: '/assets/illustrations/empty-state/requirements.svg',
   canCreateRequirement: true,
-  requirementsWebUrl: '/gitlab-org/gitlab-shell/-/requirements',
   importCsvPath: '/gitlab-org/gitlab-shell/-/requirements/import_csv',
   currentUserEmail: 'admin@example.com',
 };
@@ -922,7 +921,7 @@ describe('RequirementsRoot', () => {
     });
 
     it('renders requirement-edit-form component', () => {
-      expect(wrapper.find('requirement-edit-form-stub').exists()).toBe(true);
+      expect(findRequirementEditForm().exists()).toBe(true);
     });
 
     it('does not render requirement-empty-state component when `showRequirementCreateDrawer` prop is `true`', async () => {

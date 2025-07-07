@@ -5,12 +5,15 @@ info: For assistance with this tutorial, see https://handbook.gitlab.com/handboo
 title: 'Tutorial: Scan a Docker container for vulnerabilities'
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
 
-You can use [container scanning](../../user/application_security/container_scanning/index.md) to check for vulnerabilities
-in container images stored in the [container registry](../../user/packages/container_registry/index.md).
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
+
+You can use [container scanning](../../user/application_security/container_scanning/_index.md) to check for vulnerabilities
+in container images stored in the [container registry](../../user/packages/container_registry/_index.md).
 
 Container scanning configuration is added to the pipeline configuration of a project. In this tutorial, you:
 
@@ -27,7 +30,7 @@ Container scanning configuration is added to the pipeline configuration of a pro
 
 To create the new project
 
-1. On the left sidebar, at the top, select **Create new** (**{plus}**) and **New project/repository**.
+1. On the left sidebar, at the top, select **Create new** ({{< icon name="plus" >}}) and **New project/repository**.
 1. Select **Create blank project**.
 1. In **Project name**, enter `Tutorial container scanning project`.
 1. In **Project URL**, select a namespace for the project.
@@ -37,7 +40,7 @@ To create the new project
 
 To provide something for container scanning to work on, create a `Dockerfile` with very minimal configuration:
 
-1. In your `Tutorial container scanning project` project, select **{plus}** > **New file**.
+1. In your `Tutorial container scanning project` project, select {{< icon name="plus" >}} > **New file**.
 1. Enter the filename `Dockerfile`, and provide the following contents for the file:
 
    ```Dockerfile
@@ -55,13 +58,12 @@ Now you're ready to create pipeline configuration. The pipeline configuration:
 
 1. Builds a Docker image from the `Dockerfile` file, and pushes the Docker image to the container registry. The
    `build-image` job uses [Docker-in-Docker](../../ci/docker/using_docker_build.md) as a
-   [CI/CD service](../../ci/services/_index.md) to build the Docker image. You can also
-   [use kaniko](../../ci/docker/using_kaniko.md) to build Docker images in a pipeline.
+   [CI/CD service](../../ci/services/_index.md) to build the Docker image.
 1. Includes the `Container-Scanning.gitlab-ci.yml` template, to scan the Docker image stored in the container registry.
 
 To create the pipeline configuration:
 
-1. In the root directory of your project, select **{plus}** > **New file**.
+1. In the root directory of your project, select {{< icon name="plus" >}} > **New file**.
 1. Enter the filename `.gitlab-ci.yml`, and provide the following contents for the file:
 
    ```yaml

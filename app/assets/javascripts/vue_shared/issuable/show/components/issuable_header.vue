@@ -47,11 +47,6 @@ export default {
       required: false,
       default: '',
     },
-    statusIconClass: {
-      type: String,
-      required: false,
-      default: '',
-    },
     blocked: {
       type: Boolean,
       required: false,
@@ -173,8 +168,8 @@ export default {
         :workspace-type="workspaceType"
       />
       <locked-badge v-if="blocked" :issuable-type="issuableType" />
-      <hidden-badge v-if="isHidden" :issuable-type="issuableType" />
-      <imported-badge v-if="isImported" :importable-type="issuableType" />
+      <hidden-badge v-if="isHidden" />
+      <imported-badge v-if="isImported" />
 
       <work-item-type-icon
         v-if="shouldShowWorkItemTypeIcon"

@@ -1,13 +1,8 @@
 import { shallowMount } from '@vue/test-utils';
-import { GlCard, GlButton } from '@gitlab/ui';
+import { GlCard, GlIcon, GlButton } from '@gitlab/ui';
 import UsageStatistics from 'ee/usage_quotas/components/usage_statistics.vue';
 import DuoSeatUtilizationInfoCard from 'ee/ai/settings/components/duo_seat_utilization_info_card.vue';
-import {
-  DUO_PRO,
-  DUO_ENTERPRISE,
-  CODE_SUGGESTIONS_TITLE,
-  DUO_ENTERPRISE_TITLE,
-} from 'ee/usage_quotas/code_suggestions/constants';
+import { DUO_PRO, DUO_ENTERPRISE, DUO_SELF_HOSTED, DUO_AMAZON_Q } from 'ee/constants/duo';
 import { useMockInternalEventsTracking } from 'helpers/tracking_internal_events_helper';
 
 jest.mock('~/lib/utils/url_utility');
@@ -20,6 +15,7 @@ describe('DuoSeatUtilizationInfoCard', () => {
       propsData: {
         usageValue: 5,
         totalValue: 10,
+        activeDuoTier: DUO_PRO,
         ...props,
       },
       provide: {
@@ -93,12 +89,15 @@ describe('DuoSeatUtilizationInfoCard', () => {
       expect(findSeatUtilizationDescription().text()).toContain('A user can be assigned a');
     });
 
-    it('sets duoTitle correctly based on duoTier', () => {
-      wrapper = createComponent({ duoTier: DUO_PRO });
-      expect(findSeatUtilizationDescription().text()).toContain(CODE_SUGGESTIONS_TITLE);
+    it('sets duoTitle correctly based on activeDuoTier', () => {
+      wrapper = createComponent({ activeDuoTier: DUO_PRO });
+      expect(findSeatUtilizationDescription().text()).toContain('GitLab Duo Pro');
 
-      wrapper = createComponent({ duoTier: DUO_ENTERPRISE });
-      expect(findSeatUtilizationDescription().text()).toContain(DUO_ENTERPRISE_TITLE);
+      wrapper = createComponent({ activeDuoTier: DUO_ENTERPRISE });
+      expect(findSeatUtilizationDescription().text()).toContain('GitLab Duo Enterprise');
+
+      wrapper = createComponent({ activeDuoTier: DUO_AMAZON_Q });
+      expect(findSeatUtilizationDescription().text()).toContain('GitLab Duo with Amazon Q');
     });
 
     it('renders subscription dates correctly', () => {
@@ -110,13 +109,29 @@ describe('DuoSeatUtilizationInfoCard', () => {
       expect(findActionButtons()).toHaveLength(2);
       expect(findActionButtons().at(0).text()).toBe('Assign seats');
       expect(findActionButtons().at(1).text()).toBe('Purchase seats');
+      expect(findActionButtons().at(1).findComponent(GlIcon).props('name')).toBe('external-link');
     });
 
-    it('renders only assign seats button for duo enterprise', () => {
-      wrapper = createComponent({ duoTier: DUO_ENTERPRISE });
+    describe('non Duo Pro add-ons', () => {
+      beforeEach(() => {
+        wrapper = createComponent({ activeDuoTier: DUO_ENTERPRISE });
+      });
 
-      expect(findActionButtons()).toHaveLength(1);
-      expect(findActionButtons().at(0).text()).toBe('Assign seats');
+      it('renders only assign seats button', () => {
+        expect(findActionButtons()).toHaveLength(1);
+        expect(findActionButtons().at(0).text()).toBe('Assign seats');
+      });
+    });
+
+    describe('Duo Pro add-on with Duo Self-Hosted add-on', () => {
+      beforeEach(() => {
+        wrapper = createComponent({ addOnPurchases: [{ name: DUO_SELF_HOSTED }] });
+      });
+
+      it('renders only assign seats button', () => {
+        expect(findActionButtons()).toHaveLength(1);
+        expect(findActionButtons().at(0).text()).toBe('Assign seats');
+      });
     });
   });
 });

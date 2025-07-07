@@ -17,10 +17,6 @@ module Onboarding
       PRODUCT_INTERACTION
     end
 
-    def self.company_form_type
-      'trial'
-    end
-
     # internalization methods
 
     def self.welcome_submit_button_text
@@ -37,7 +33,15 @@ module Onboarding
 
     # predicate methods
 
-    def self.show_company_form_illustration?
+    def self.show_company_form_footer?
+      false
+    end
+
+    def self.show_company_form_side_column?
+      false
+    end
+
+    def self.learn_gitlab_redesign?
       true
     end
 

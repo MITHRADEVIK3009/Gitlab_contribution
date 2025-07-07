@@ -6,56 +6,58 @@ module RemoteDevelopment
       class MainComponentUpdater
         include CreateConstants
         include Files
-
-        WORKSPACE_SSH_PORT = 60022
+        include RemoteDevelopmentConstants
 
         # @param [Hash] context
         # @return [Hash]
         def self.update(context)
           context => {
-            processed_devfile: Hash => processed_devfile,
+            processed_devfile: {
+              components: Array => components
+            },
             tools_dir: String => tools_dir,
-            vscode_extensions_gallery_metadata: Hash => vscode_extensions_gallery_metadata
+            vscode_extension_marketplace_metadata: Hash => vscode_extension_marketplace_metadata
           }
 
           # NOTE: We will always have exactly one main_component found, because we have already
-          #       validated this in post_flatten_devfile_validator.rb
-          main_component =
-            processed_devfile
-              .fetch(:components)
-              .find { |component| component.dig(:attributes, MAIN_COMPONENT_INDICATOR_ATTRIBUTE.to_sym) }
+          #       validated this in devfile processing
+          main_component = components.find do |component|
+            # NOTE: We can't use pattern matching here, because constants can't be used in pattern matching.
+            #       Otherwise, we could do this all in a single pattern match.
+            component.dig(:attributes, MAIN_COMPONENT_INDICATOR_ATTRIBUTE.to_sym)
+          end
 
-          container = main_component.fetch(:container)
+          main_component_container = main_component.fetch(:container)
 
           update_env_vars(
-            container: container,
+            main_component_container: main_component_container,
             tools_dir: tools_dir,
             editor_port: WORKSPACE_EDITOR_PORT,
             ssh_port: WORKSPACE_SSH_PORT,
-            enable_marketplace: vscode_extensions_gallery_metadata.fetch(:enabled)
+            enable_marketplace: vscode_extension_marketplace_metadata.fetch(:enabled)
           )
 
           update_endpoints(
-            container: container,
+            main_component_container: main_component_container,
             editor_port: WORKSPACE_EDITOR_PORT,
             ssh_port: WORKSPACE_SSH_PORT
           )
 
           override_command_and_args(
-            container: container
+            main_component_container: main_component_container
           )
 
           context
         end
 
-        # @param [Hash] container
+        # @param [Hash] main_component_container
         # @param [String] tools_dir
         # @param [Integer] editor_port
         # @param [Integer] ssh_port
         # @param [Boolean] enable_marketplace
         # @return [void]
-        def self.update_env_vars(container:, tools_dir:, editor_port:, ssh_port:, enable_marketplace:)
-          (container[:env] ||= []).append(
+        def self.update_env_vars(main_component_container:, tools_dir:, editor_port:, ssh_port:, enable_marketplace:)
+          (main_component_container[:env] ||= []).append(
             {
               # NOTE: Only "TOOLS_DIR" env var is extracted to a constant, because it is the only one referenced
               #       in multiple different classes.
@@ -63,11 +65,11 @@ module RemoteDevelopment
               value: tools_dir
             },
             {
-              name: "GL_EDITOR_LOG_LEVEL",
+              name: "GL_VSCODE_LOG_LEVEL",
               value: "info"
             },
             {
-              name: "GL_EDITOR_PORT",
+              name: "GL_VSCODE_PORT",
               value: editor_port.to_s
             },
             {
@@ -75,7 +77,7 @@ module RemoteDevelopment
               value: ssh_port.to_s
             },
             {
-              name: "GL_EDITOR_ENABLE_MARKETPLACE",
+              name: "GL_VSCODE_ENABLE_MARKETPLACE",
               value: enable_marketplace.to_s
             }
           )
@@ -83,12 +85,12 @@ module RemoteDevelopment
           nil
         end
 
-        # @param [Hash] container
+        # @param [Hash] main_component_container
         # @param [Integer] editor_port
         # @param [Integer] ssh_port
         # @return [void]
-        def self.update_endpoints(container:, editor_port:, ssh_port:)
-          (container[:endpoints] ||= []).append(
+        def self.update_endpoints(main_component_container:, editor_port:, ssh_port:)
+          (main_component_container[:endpoints] ||= []).append(
             {
               name: "editor-server",
               targetPort: editor_port,
@@ -107,16 +109,15 @@ module RemoteDevelopment
           nil
         end
 
-        # @param [Hash] container
+        # @param [Hash] main_component_container
         # @return [void]
-        def self.override_command_and_args(container:)
+        def self.override_command_and_args(main_component_container:)
           # This overrides the main container's command
           # Open issue to support both starting the editor and running the default command:
           # https://gitlab.com/gitlab-org/gitlab/-/issues/392853
-          container_args = MAIN_COMPONENT_UPDATER_CONTAINER_ARGS
 
-          container[:command] = %w[/bin/sh -c]
-          container[:args] = [container_args]
+          main_component_container[:command] = %w[/bin/sh -c]
+          main_component_container[:args] = [MAIN_COMPONENT_UPDATER_CONTAINER_ARGS]
 
           nil
         end

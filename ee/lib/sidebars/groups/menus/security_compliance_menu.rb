@@ -8,11 +8,13 @@ module Sidebars
         def configure_menu_items
           add_item(security_dashboard_menu_item)
           add_item(vulnerability_report_menu_item)
+          add_item(security_inventory_menu_item)
           add_item(dependencies_menu_item)
           add_item(compliance_menu_item)
           add_item(credentials_menu_item)
           add_item(scan_policies_menu_item)
           add_item(audit_events_menu_item)
+          add_item(configuration_menu_item)
 
           true
         end
@@ -78,6 +80,20 @@ module Sidebars
             super_sidebar_parent: ::Sidebars::Groups::SuperSidebarMenus::SecureMenu,
             active_routes: { path: 'vulnerabilities#index' },
             item_id: :vulnerability_report
+          )
+        end
+
+        def security_inventory_menu_item
+          unless can_access_security_inventory_dashboard?
+            return ::Sidebars::NilMenuItem.new(item_id: :security_inventory)
+          end
+
+          ::Sidebars::MenuItem.new(
+            title: _('Security inventory'),
+            link: group_security_inventory_path(context.group),
+            super_sidebar_parent: ::Sidebars::Groups::SuperSidebarMenus::SecureMenu,
+            active_routes: { path: 'inventory#show' },
+            item_id: :security_inventory
           )
         end
 
@@ -164,6 +180,20 @@ module Sidebars
           )
         end
 
+        def configuration_menu_item
+          unless can_access_group_security_configuration?
+            return ::Sidebars::NilMenuItem.new(item_id: :configuration)
+          end
+
+          ::Sidebars::MenuItem.new(
+            title: _('Security configuration'),
+            link: group_security_configuration_path(context.group),
+            super_sidebar_parent: ::Sidebars::Groups::SuperSidebarMenus::SecureMenu,
+            active_routes: { controller: ['groups/security/configuration'] },
+            item_id: :configuration
+          )
+        end
+
         def group_level_audit_events_available?
           context.group.licensed_feature_available?(:audit_events) &&
             can?(context.current_user, :read_group_audit_events, context.group)
@@ -177,6 +207,16 @@ module Sidebars
         def can_access_group_security_dashboard_and_vulnerability_report?
           context.group.licensed_feature_available?(:security_dashboard) &&
             can?(context.current_user, :read_vulnerability, context.group)
+        end
+
+        def can_access_security_inventory_dashboard?
+          can?(context.current_user, :read_security_inventory, context.group)
+        end
+
+        def can_access_group_security_configuration?
+          can?(context.current_user, :admin_security_labels, context.group) &&
+            Feature.enabled?(:security_context_labels, context.group.root_ancestor) &&
+            context.group.licensed_feature_available?(:security_labels)
         end
       end
     end

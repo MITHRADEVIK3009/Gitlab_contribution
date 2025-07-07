@@ -16,6 +16,7 @@ describe('RunnerDetails', () => {
   const createComponent = ({ props = {}, mountFn = shallowMountExtended, ...options } = {}) => {
     wrapper = mountFn(RunnerDetails, {
       propsData: {
+        runnerId: mockRunner.id,
         ...props,
       },
       ...options,
@@ -46,6 +47,11 @@ describe('RunnerDetails', () => {
     });
 
     it('displays note', () => {
+      expect(findRunnerMaintenanceNoteDetail().props('runner')).toEqual({
+        ...mockRunner,
+        maintenanceNoteHtml: mockNoteHtml,
+      });
+
       expect(findRunnerMaintenanceNoteDetail().text()).toContain(mockNoteHtml);
     });
   });

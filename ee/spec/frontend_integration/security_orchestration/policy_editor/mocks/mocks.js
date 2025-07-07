@@ -1,7 +1,7 @@
 import { NAMESPACE_TYPES } from 'ee/security_orchestration/constants';
 
 export const DEFAULT_PROVIDE = {
-  actionApprovers: [],
+  designatedAsCsp: false,
   disableScanPolicyUpdate: false,
   disableSecurityPolicyProject: false,
   policyEditorEmptyStateSvgPath: 'path/to/svg',
@@ -11,6 +11,7 @@ export const DEFAULT_PROVIDE = {
   scanPolicyDocumentationPath: 'path/to/policy-docs',
   assignedPolicyProject: {},
   createAgentHelpPath: 'path/to/agent-docs',
+  enabledExperiments: [],
   globalGroupApproversEnabled: false,
   maxActiveScanExecutionPoliciesReached: false,
   maxActiveScanResultPoliciesReached: false,

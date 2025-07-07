@@ -11,6 +11,7 @@ module EE
       include GoogleSyndicationCSP
 
       before_action :gitlab_geo_logout, only: [:destroy]
+      prepend_before_action :detect_and_notify_for_compromised_password, only: [:create]
       prepend_before_action :complete_identity_verification, only: :create
     end
 
@@ -72,7 +73,7 @@ module EE
     end
 
     def complete_identity_verification
-      user = ::User.find_by_login(user_params[:login].to_s)
+      user = find_user
 
       return if !user || !user.valid_password?(user_params[:password]) || user.access_locked?
       return if ::Gitlab::Qa.request?(request.user_agent)
@@ -82,6 +83,19 @@ module EE
       # identity verification page instead of displaying a Devise flash alert on the sign in page.
       session[:verification_user_id] = user.id
       redirect_to signup_identity_verification_path
+    end
+
+    def detect_and_notify_for_compromised_password
+      user = find_user
+
+      ::Gitlab::AppJsonLogger.info(
+        message: 'Checking for compromised password',
+        exposed_credential_check_header: request.headers['HTTP_EXPOSED_CREDENTIAL_CHECK'],
+        user_id: user&.id)
+
+      return unless user.present?
+
+      ::Users::CompromisedPasswords::DetectAndNotifyService.new(user, user_params[:password], request).execute
     end
 
     override :onboarding_status_tracking_label

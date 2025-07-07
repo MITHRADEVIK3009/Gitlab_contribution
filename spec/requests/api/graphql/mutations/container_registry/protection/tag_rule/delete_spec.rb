@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Deleting a container registry tag protection rule', :aggregate_failures, feature_category: :container_registry do
+RSpec.describe Mutations::ContainerRegistry::Protection::TagRule::Delete, :aggregate_failures, feature_category: :container_registry do
   include ContainerRegistryHelpers
   include GraphqlHelpers
 
@@ -21,6 +21,8 @@ RSpec.describe 'Deleting a container registry tag protection rule', :aggregate_f
     stub_gitlab_api_client_to_support_gitlab_api(supported: true)
   end
 
+  specify { expect(described_class).to require_graphql_authorizations(:destroy_container_registry_protection_tag_rule) }
+
   subject(:post_graphql_mutation_request) do
     post_graphql_mutation(mutation, current_user: current_user)
   end
@@ -36,16 +38,19 @@ RSpec.describe 'Deleting a container registry tag protection rule', :aggregate_f
 
   it 'responds with deleted container registry tag protection rule' do
     expect { post_graphql_mutation_request }
-      .to change { ::ContainerRegistry::Protection::TagRule.count }.from(1).to(0)
+      .to change { ::ContainerRegistry::Protection::TagRule.count }.by(-1)
 
     expect(mutation_response).to include(
       'errors' => be_blank,
-      'containerProtectionTagRule' => {
+      'containerProtectionTagRule' => hash_including(
         'id' => container_protection_rule.to_global_id.to_s,
         'tagNamePattern' => container_protection_rule.tag_name_pattern,
         'minimumAccessLevelForDelete' => container_protection_rule.minimum_access_level_for_delete.upcase,
-        'minimumAccessLevelForPush' => container_protection_rule.minimum_access_level_for_push.upcase
-      }
+        'minimumAccessLevelForPush' => container_protection_rule.minimum_access_level_for_push.upcase,
+        'userPermissions' => {
+          'destroyContainerRegistryProtectionTagRule' => true
+        }
+      )
     )
   end
 
@@ -64,6 +69,5 @@ RSpec.describe 'Deleting a container registry tag protection rule', :aggregate_f
   end
 
   include_examples 'when user does not have permission'
-  include_examples 'when feature flag container_registry_protected_tags is disabled'
   include_examples 'when the GitLab API is not supported'
 end

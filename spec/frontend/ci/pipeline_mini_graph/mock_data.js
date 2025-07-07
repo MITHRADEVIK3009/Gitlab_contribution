@@ -119,6 +119,14 @@ export const mockJobActions = [
     path: '/flightjs/Flight/-/jobs/1001/unschedule',
     title: 'Unschedule',
   },
+  {
+    __typename: 'StatusAction',
+    confirmationMessage: null,
+    id: 'Ci::Build-stop-1001',
+    icon: 'stop',
+    path: '/flightjs/Flight/-/jobs/1001/play',
+    title: 'Stop',
+  },
 ];
 
 export const mockJobMutationResponse = (dataName) => ({
@@ -177,7 +185,7 @@ export const mockPipelineJob = {
 };
 
 // for `pipeline_stage_spec.js`
-export const mockPipelineStageJobs = {
+export const createMockPipelineStageJobs = () => ({
   data: {
     ciPipelineStage: {
       __typename: 'CiStage',
@@ -200,6 +208,7 @@ export const mockPipelineStageJobs = {
                 title: 'Retry',
               },
               detailsPath: '/flightjs/Flight/-/pipelines/1176',
+              deploymentDetailsPath: '',
               group: 'success',
               hasDetails: true,
               icon: 'status_success',
@@ -224,6 +233,7 @@ export const mockPipelineStageJobs = {
                 title: 'Retry',
               },
               detailsPath: '/flightjs/Flight/-/pipelines/1176',
+              deploymentDetailsPath: '',
               group: 'failed',
               hasDetails: true,
               icon: 'status_failed',
@@ -237,21 +247,27 @@ export const mockPipelineStageJobs = {
       },
     },
   },
-};
+});
+
+export const mockPipelineStageJobs = createMockPipelineStageJobs();
 
 export const singlePipeline = {
   id: 'gid://gitlab/Ci::Pipeline/610',
-  project: {
-    id: 'gid://gitlab/Project/21',
-    name: 'trigger-downstream',
-    __typename: 'Project',
-  },
+  iid: 234,
   detailedStatus: {
     id: 'success-610-610',
     detailsPath: '/root/trigger-downstream/-/pipelines/610',
+    deploymentDetailsPath: '',
     icon: 'status_success',
     label: 'passed',
     __typename: 'DetailedStatus',
+  },
+  path: '/path/to/pipeline',
+  project: {
+    id: 'gid://gitlab/Project/21',
+    name: 'trigger-downstream',
+    fullPath: 'full/path',
+    __typename: 'Project',
   },
   __typename: 'Pipeline',
 };

@@ -4,6 +4,7 @@ module Resolvers
   module SecurityOrchestration
     class ScanExecutionPolicyResolver < BaseResolver
       include ResolvesOrchestrationPolicy
+      include ConstructScanExecutionPolicies
 
       type Types::SecurityOrchestration::ScanExecutionPolicyType, null: true
 
@@ -13,7 +14,7 @@ module Resolvers
         required: false
 
       argument :relationship, ::Types::SecurityOrchestration::SecurityPolicyRelationTypeEnum,
-        description: 'Filter policies by the given policy relationship.',
+        description: 'Filter policies by the given policy relationship. Default is DIRECT.',
         required: false,
         default_value: :direct
 

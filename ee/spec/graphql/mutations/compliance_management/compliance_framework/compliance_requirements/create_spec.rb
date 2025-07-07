@@ -10,6 +10,19 @@ RSpec.describe Mutations::ComplianceManagement::ComplianceFramework::ComplianceR
   let_it_be(:namespace) { create(:group) }
   let_it_be(:framework) { create(:compliance_framework, namespace: namespace) }
 
+  let_it_be(:controls) do
+    [
+      {
+        expression: "{\"operator\":\">=\",\"field\":\"minimum_approvals_required\",\"value\":2}",
+        name: "minimum_approvals_required_2"
+      },
+      {
+        expression: { operator: "=", field: "project_visibility_not_internal", value: true }.to_json,
+        name: "project_visibility_not_internal"
+      }
+    ]
+  end
+
   let(:params) { valid_params }
   let(:mutation) { described_class.new(object: nil, context: query_context, field: nil) }
 
@@ -72,9 +85,9 @@ RSpec.describe Mutations::ComplianceManagement::ComplianceFramework::ComplianceR
       compliance_framework_id: framework.to_gid,
       params: {
         name: 'Custom framework requirement',
-        description: 'Example Description',
-        control_expression: control_expression
-      }
+        description: 'Example Description'
+      },
+      controls: controls
     }
   end
 
@@ -83,17 +96,9 @@ RSpec.describe Mutations::ComplianceManagement::ComplianceFramework::ComplianceR
       compliance_framework_id: framework.to_gid,
       params: {
         name: '',
-        description: 'Example Description',
-        control_expression: control_expression
-      }
+        description: 'Example Description'
+      },
+      controls: controls
     }
-  end
-
-  def control_expression
-    {
-      operator: "=",
-      field: "minimum_approvals_required",
-      value: 2
-    }.to_json
   end
 end

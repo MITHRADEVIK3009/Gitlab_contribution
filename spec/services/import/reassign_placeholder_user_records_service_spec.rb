@@ -119,6 +119,11 @@ RSpec.describe Import::ReassignPlaceholderUserRecordsService, feature_category: 
     create_placeholder_reference(source_user, ci_build, user_column: 'user_id')
   end
 
+  before do
+    # Decrease the sleep in these tests, so the test suite runs faster.
+    stub_const("#{described_class}::RELATION_BATCH_SLEEP", 0.01)
+  end
+
   describe '#execute', :aggregate_failures do
     before do
       allow(service).to receive_messages(db_health_check!: nil, db_table_unavailable?: false)
@@ -126,7 +131,16 @@ RSpec.describe Import::ReassignPlaceholderUserRecordsService, feature_category: 
 
     shared_examples 'a successful reassignment' do
       it 'completes the reassignment' do
-        service.execute
+        expect { service.execute }
+          .to trigger_internal_events('complete_placeholder_user_reassignment')
+          .with(
+            namespace: namespace,
+            additional_properties: {
+              label: Gitlab::GlobalAnonymousId.user_id(source_user.placeholder_user),
+              property: Gitlab::GlobalAnonymousId.user_id(source_user.reassign_to_user),
+              import_type: source_user.import_type
+            }
+          )
 
         expect(source_user.reload).to be_completed
       end
@@ -149,19 +163,10 @@ RSpec.describe Import::ReassignPlaceholderUserRecordsService, feature_category: 
     context 'when a user can be reassigned without error' do
       it_behaves_like 'a successful reassignment'
 
-      context 'when reassignment throttling is disabled' do
-        before do
-          stub_feature_flags(reassignment_throttling: false)
-          # Decrease the sleep in this test, so the test suite runs faster.
-          # TODO: Remove with https://gitlab.com/gitlab-org/gitlab/-/issues/493977
-          stub_const("#{described_class}::RELATION_BATCH_SLEEP", 0.01)
-        end
+      it 'sleeps between processing each model relation batch' do
+        expect(Kernel).to receive(:sleep).with(0.01).exactly(8).times
 
-        it 'sleeps between processing each model relation batch' do
-          expect(Kernel).to receive(:sleep).with(0.01).exactly(8).times
-
-          service.execute
-        end
+        service.execute
       end
 
       it 'updates actual records from the source user\'s placeholder reference records' do
@@ -322,15 +327,35 @@ RSpec.describe Import::ReassignPlaceholderUserRecordsService, feature_category: 
 
       context 'when user has existing same level INHERITED membership' do
         before_all do
-          namespace.add_reporter(real_user)
+          namespace.add_developer(real_user)
         end
 
-        it 'still creates the project membership' do
-          expect { service.execute }.to change { project.reload.members.count }.to(1)
+        let(:existing_membership_logged_params) do
+          {
+            'id' => real_user.members.first.id,
+            'access_level' => Gitlab::Access::DEVELOPER,
+            'source_id' => namespace.id,
+            'source_type' => 'Namespace',
+            'user_id' => real_user.id
+          }
         end
 
-        it 'still creates the group membership' do
-          expect { service.execute }.to change { subgroup.reload.members.count }.to(1)
+        it 'does not create the project membership, and logs' do
+          expect_skipped_membership_log(
+            'Existing membership of same or higher access level found for user, skipping',
+            { 'project_id' => project.id }, existing_membership_logged_params
+          )
+
+          expect { service.execute }.not_to change { project.reload.members.count }
+        end
+
+        it 'does not create the group membership, and logs' do
+          expect_skipped_membership_log(
+            'Existing membership of same or higher access level found for user, skipping',
+            { 'group_id' => subgroup.id }, existing_membership_logged_params
+          )
+
+          expect { service.execute }.not_to change { subgroup.reload.members.count }
         end
       end
 
@@ -351,7 +376,7 @@ RSpec.describe Import::ReassignPlaceholderUserRecordsService, feature_category: 
 
         it 'does not create the project membership, and logs' do
           expect_skipped_membership_log(
-            'Existing membership of higher access level found for user, skipping',
+            'Existing membership of same or higher access level found for user, skipping',
             { 'project_id' => project.id }, existing_membership_logged_params
           )
 
@@ -360,7 +385,7 @@ RSpec.describe Import::ReassignPlaceholderUserRecordsService, feature_category: 
 
         it 'does not create the group membership, and logs' do
           expect_skipped_membership_log(
-            'Existing membership of higher access level found for user, skipping',
+            'Existing membership of same or higher access level found for user, skipping',
             { 'group_id' => subgroup.id }, existing_membership_logged_params
           )
 
@@ -375,7 +400,7 @@ RSpec.describe Import::ReassignPlaceholderUserRecordsService, feature_category: 
 
         it 'does not create a new membership, and logs' do
           expect_skipped_membership_log(
-            'Existing direct membership of lower or equal access level found for user, skipping',
+            'Existing direct membership of lower access level found for user, skipping',
             {
               'project_id' => project.id
             },
@@ -399,7 +424,7 @@ RSpec.describe Import::ReassignPlaceholderUserRecordsService, feature_category: 
 
         it 'does not create a new membership, and logs' do
           expect_skipped_membership_log(
-            'Existing direct membership of lower or equal access level found for user, skipping',
+            'Existing membership of same or higher access level found for user, skipping',
             {
               'project_id' => project.id
             },
@@ -593,7 +618,8 @@ RSpec.describe Import::ReassignPlaceholderUserRecordsService, feature_category: 
         expect(::Import::Framework::Logger).to receive(:error).with(
           hash_including(
             message: "#{invalid_model} is not a model, #{user_reference_column} cannot be reassigned.",
-            error: "ALIASES must be extended to include ThisWillNeverMapToARealModel for version 1",
+            error: "ALIASES must be extended to include ThisWillNeverMapToARealModel for version 1. See " \
+              "#{Import::PlaceholderReferences::AliasResolver::DOCS_URL} for more information",
             source_user_id: source_user.id
           )
         )
@@ -673,8 +699,21 @@ RSpec.describe Import::ReassignPlaceholderUserRecordsService, feature_category: 
         stub_feature_flags(reassignment_throttling: false)
       end
 
-      it 'does not check database health' do
+      it 'does not check database or table health' do
         expect(service).not_to receive(:db_health_check!)
+        expect(service).not_to receive(:db_table_unavailable?)
+
+        service.execute
+      end
+    end
+
+    context 'when reassignment throttling table check is disabled' do
+      before do
+        stub_feature_flags(reassignment_throttling_table_check: false)
+      end
+
+      it 'checks the database health, but not the table health' do
+        expect(service).to receive(:db_health_check!)
         expect(service).not_to receive(:db_table_unavailable?)
 
         service.execute

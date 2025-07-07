@@ -25,7 +25,7 @@ import {
   workItemByIidResponseFactory,
   workItemHierarchyTreeResponse,
   mockMoveWorkItemMutationResponse,
-} from '../../mock_data';
+} from 'ee_else_ce_jest/work_items/mock_data';
 
 jest.mock('~/lib/utils/common_utils');
 
@@ -42,7 +42,7 @@ describe('WorkItemChildrenWrapper', () => {
   const getWorkItemTreeQueryHandler = jest.fn().mockResolvedValue(workItemHierarchyTreeResponse);
   const moveWorkItemMutationSuccessHandler = jest
     .fn()
-    .mockResolvedValue(mockMoveWorkItemMutationResponse);
+    .mockResolvedValue(mockMoveWorkItemMutationResponse());
   const moveWorkItemMutationFailureHandler = jest
     .fn()
     .mockResolvedValue(mockMoveWorkItemMutationResponse({ error: 'Error' }));
@@ -92,7 +92,6 @@ describe('WorkItemChildrenWrapper', () => {
         fullPath: 'test/project',
         workItemType,
         workItemId: 'gid://gitlab/WorkItem/515',
-        workItemIid: '1',
         confidential,
         children,
         isTopLevel,
@@ -124,24 +123,28 @@ describe('WorkItemChildrenWrapper', () => {
     expect(workItemLinkChildren).toHaveLength(3);
   });
 
-  it('emits `show-modal` on `click` event', () => {
+  it('emits `show-modal` on `toggleDrawer` event', () => {
     createComponent();
     const event = {
       childItem: 'gid://gitlab/WorkItem/2',
+      stopPropagation: jest.fn(),
     };
 
-    findFirstWorkItemLinkChildItem().vm.$emit('click', event);
+    findFirstWorkItemLinkChildItem().vm.$emit('toggleDrawer', event);
 
     expect(wrapper.emitted('show-modal')).toEqual([[{ event, child: event.childItem }]]);
   });
 
-  it('emits `click` event when clicking on nested child', () => {
+  it('emits `toggleDrawer` event when clicking on nested child', () => {
     createComponent({ isTopLevel: false });
-    const event = expect.anything();
+    const event = {
+      childItem: 'gid://gitlab/WorkItem/2',
+      stopPropagation: jest.fn(),
+    };
 
-    findFirstWorkItemLinkChildItem().vm.$emit('click', event);
+    findFirstWorkItemLinkChildItem().vm.$emit('toggleDrawer', event);
 
-    expect(wrapper.emitted('click')).toEqual([[{ event, childItem: 'gid://gitlab/WorkItem/2' }]]);
+    expect(wrapper.emitted('click')).toEqual([[event]]);
   });
 
   it.each`

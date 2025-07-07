@@ -3,6 +3,8 @@
 module Gitlab
   module Import
     class PlaceholderUserCreator
+      include ::Gitlab::InternalEventsTracking
+
       delegate :import_type, :namespace, :source_user_identifier, :source_name, :source_username, to: :source_user,
         private: true
 
@@ -26,18 +28,22 @@ module Gitlab
       end
 
       def execute
-        user = User.new(
+        user_params = {
           user_type: :placeholder,
           name: placeholder_name,
           username: username_and_email_generator.username,
-          email: username_and_email_generator.email
-        )
+          email: username_and_email_generator.email,
+          organization_id: namespace.organization_id,
+          skip_confirmation: true
+        }
 
-        user.skip_confirmation_notification!
-        user.assign_personal_namespace(namespace.organization)
+        user = Users::AuthorizedBuildService.new(nil, user_params).execute
+
+        user.build_placeholder_user_detail(namespace: namespace, organization: namespace.organization)
         user.save!
 
         log_placeholder_user_creation(user)
+        track_placeholder_user_creation(user)
 
         user
       end
@@ -86,6 +92,18 @@ module Gitlab
           import_type: source_user.import_type,
           namespace_id: source_user.namespace_id,
           user_id: user.id
+        )
+      end
+
+      def track_placeholder_user_creation(user)
+        track_internal_event(
+          'create_placeholder_user',
+          namespace: source_user.namespace,
+          additional_properties: {
+            label: Gitlab::GlobalAnonymousId.user_id(user),
+            property: nil,
+            import_type: source_user.import_type
+          }
         )
       end
     end

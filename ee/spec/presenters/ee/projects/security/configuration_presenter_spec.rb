@@ -12,6 +12,12 @@ RSpec.describe Projects::Security::ConfigurationPresenter, feature_category: :so
   describe '#to_h' do
     subject(:result) { presenter.to_h }
 
+    it 'includes the vulnerability archive export path' do
+      expect(result[:vulnerability_archive_export_path]).to eq(
+        "/api/v4/security/projects/#{project.id}/vulnerability_archive_exports"
+      )
+    end
+
     it 'reports security_training_enabled' do
       allow(project).to receive(:security_training_available?).and_return(true)
 
@@ -24,6 +30,14 @@ RSpec.describe Projects::Security::ConfigurationPresenter, feature_category: :so
 
     it 'includes a default value for secret_push_protection_enabled' do
       expect(result[:secret_push_protection_enabled]).to eq(false)
+    end
+
+    it 'includes a default value for validity_checks_enabled' do
+      expect(result[:validity_checks_enabled]).to eq(false)
+    end
+
+    it 'includes validity_checks_available' do
+      expect(result).to have_key(:validity_checks_available)
     end
   end
 

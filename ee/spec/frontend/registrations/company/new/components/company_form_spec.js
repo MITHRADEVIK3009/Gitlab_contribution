@@ -17,16 +17,20 @@ describe('CompanyForm', () => {
         user: {
           firstName: 'Joe',
           lastName: 'Doe',
+          showNameFields: true,
+          companyName: null,
+          phoneNumber: null,
+          country: '',
+          state: '',
           emailDomain: '_email_domain_',
         },
         trackActionForErrors: '_trackActionForErrors_',
-        formType: 'registration',
+        showFormFooter: true,
         ...provideData,
       },
     });
   };
 
-  const findDescription = () => wrapper.findByTestId('description');
   const findSubmitButton = () => wrapper.findComponent(GlButton);
   const findForm = () => wrapper.findComponent(GlForm);
   const findFormInput = (testId) => wrapper.findByTestId(testId);
@@ -42,48 +46,34 @@ describe('CompanyForm', () => {
       ${'first_name'}
       ${'last_name'}
       ${'company_name'}
-      ${'company_size'}
       ${'country'}
       ${'phone_number'}
-      ${'website_url'}
     `('has the correct form input in the form content', ({ testid }) => {
       expect(findFormInput(testid).exists()).toBe(true);
     });
   });
 
-  describe('when formType is trial', () => {
+  describe('when showFormFooter is false', () => {
     beforeEach(() => {
-      wrapper = createComponent({ formType: 'trial' });
-    });
-
-    it('displays correct description text', () => {
-      expect(findDescription().text()).toBe(
-        'To activate your trial, we need additional details from you.',
-      );
+      wrapper = createComponent({ showFormFooter: false });
     });
 
     it('displays correct text on submit button', () => {
       expect(findSubmitButton().text()).toBe('Continue');
     });
 
-    it('does not display footer text', () => {
-      expect(findFooterDescriptionText().text()).toBe('');
+    it('does not display footer', () => {
+      expect(findFooterDescriptionText().exists()).toBe(false);
     });
   });
 
-  describe('when formType is registration', () => {
+  describe('when showFormFooter is true', () => {
     beforeEach(() => {
       wrapper = createComponent();
     });
 
-    it('displays correct description text', () => {
-      expect(findDescription().text()).toBe(
-        'To complete registration, we need additional details from you.',
-      );
-    });
-
     it('displays correct text on submit button', () => {
-      expect(findSubmitButton().text()).toBe('Start free Ultimate + GitLab Duo Enterprise trial');
+      expect(findSubmitButton().text()).toBe('Continue with trial');
     });
 
     it('displays correct footer text', () => {
@@ -99,7 +89,7 @@ describe('CompanyForm', () => {
       wrapper = createComponent();
     });
 
-    it('submits the form when button is clicked', () => {
+    it('has a submit button', () => {
       expect(findSubmitButton().attributes('type')).toBe('submit');
     });
 

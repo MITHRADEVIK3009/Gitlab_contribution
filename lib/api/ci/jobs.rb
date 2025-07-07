@@ -123,6 +123,7 @@ module API
         end
         params do
           requires :job_id, type: Integer, desc: 'The ID of a job', documentation: { example: 88 }
+          optional :force, type: Boolean, desc: 'Force cancellation for a job with a state of `canceling`', documentation: { example: true }
         end
         post ':id/jobs/:job_id/cancel', urgency: :low, feature_category: :continuous_integration do
           authorize_cancel_builds!
@@ -130,7 +131,12 @@ module API
           build = find_build!(params[:job_id])
           authorize!(:cancel_build, build)
 
-          build.cancel
+          if params[:force]
+            authorize!(:maintainer_access, build)
+            build.force_cancel
+          else
+            build.cancel
+          end
 
           present build, with: Entities::Ci::Job
         end
@@ -232,14 +238,10 @@ module API
 
       resource :job do
         before do
-          if Feature.enabled?(:jobs_api_use_primary_to_authenticate) # rubocop: disable Gitlab/FeatureFlagWithoutActor -- Actor isn't known prior to authentication
-            # Use primary for both main and ci database as authenticating in the scope of runners will load
-            # Ci::Build model and other standard authn related models like License, Project and User.
-            ::Gitlab::Database::LoadBalancing::SessionMap
-              .with_sessions([::ApplicationRecord, ::Ci::ApplicationRecord]).use_primary { authenticate! }
-          else
-            authenticate!
-          end
+          # Use primary for both main and ci database as authenticating in the scope of runners will load
+          # Ci::Build model and other standard authn related models like License, Project and User.
+          ::Gitlab::Database::LoadBalancing::SessionMap
+            .with_sessions([::ApplicationRecord, ::Ci::ApplicationRecord]).use_primary { authenticate! }
         end
 
         desc 'Get current job using job token' do

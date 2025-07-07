@@ -289,8 +289,9 @@ RSpec.describe Issues::CreateService, feature_category: :team_planning do
               allow(instance).to receive(:valid?).and_return(false)
             end
 
-            expect { service.execute }.to change { Issue.count }.by(0)
-              .and change { RequirementsManagement::Requirement.count }.by(0)
+            expect { service.execute }
+              .to not_change { Issue.count }
+              .and not_change { RequirementsManagement::Requirement.count }
           end
         end
 
@@ -300,8 +301,9 @@ RSpec.describe Issues::CreateService, feature_category: :team_planning do
               allow(instance).to receive(:valid?).and_return(false)
             end
 
-            expect { service.execute }.to change { Issue.count }.by(0)
-              .and change { RequirementsManagement::Requirement.count }.by(0)
+            expect { service.execute }
+              .to not_change { Issue.count }
+              .and not_change { RequirementsManagement::Requirement.count }
           end
         end
 
@@ -311,8 +313,9 @@ RSpec.describe Issues::CreateService, feature_category: :team_planning do
           end
 
           it 'creates a issue work item' do
-            expect { service.execute }.to change { Issue.with_issue_type(:issue).count }.by(1)
-              .and change { RequirementsManagement::Requirement.count }.by(0)
+            expect { service.execute }
+              .to change { Issue.with_issue_type(:issue).count }.by(1)
+              .and not_change { RequirementsManagement::Requirement.count }
           end
         end
       end
@@ -528,6 +531,35 @@ RSpec.describe Issues::CreateService, feature_category: :team_planning do
 
         it "creates no traces connection" do
           expect { execute }.not_to change { ::Observability::TracesIssuesConnection.count }
+        end
+      end
+    end
+
+    context "when handling status" do
+      let(:other_status) { build(:work_item_system_defined_status, :wont_do) }
+
+      before do
+        project.add_developer(user)
+        stub_licensed_features(work_item_status: true)
+      end
+
+      context "without status params" do
+        let(:additional_params) { {} }
+
+        it 'creates new issue and creates a current status record' do
+          expect { created_issue }.to change { Issue.count }.by(1).and(
+            change { WorkItems::Statuses::CurrentStatus.count }.by(1)
+          )
+        end
+      end
+
+      context "with status params" do
+        let(:additional_params) { { status: other_status } }
+
+        it 'creates new issue and creates a current status recor' do
+          expect { created_issue }.to change { Issue.count }.by(1).and(
+            change { WorkItems::Statuses::CurrentStatus.count }.by(1)
+          )
         end
       end
     end

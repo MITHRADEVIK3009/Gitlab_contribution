@@ -53,9 +53,12 @@ namespace :admin do
   get '/code_suggestions', to: redirect('admin/gitlab_duo/seat_utilization')
 
   namespace :ai do
-    resources :self_hosted_models, only: [:index], path: 'self_hosted_models(/*vueroute)' do
+    get 'duo_self_hosted(/*vueroute)', to: 'duo_self_hosted#index', as: :duo_self_hosted
+    post 'duo_self_hosted/toggle_beta_models', to: 'terms_and_conditions#toggle_beta_models'
+
+    resources :duo_workflow_settings, only: [:create] do
       collection do
-        post 'toggle_beta_models', to: 'terms_and_conditions#toggle_beta_models'
+        post :disconnect
       end
     end
 
@@ -116,4 +119,6 @@ namespace :admin do
       get :dashboard
     end
   end
+
+  resources :targeted_messages, only: [:index, :new, :create, :edit, :update]
 end

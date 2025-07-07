@@ -9,14 +9,6 @@ module EE
     include ::Gitlab::Utils::StrongMemoize
     include FromUnion
 
-    USES_MERGE_BASE_PIPELINE_FOR_COMPARISON = {
-      ::Ci::CompareMetricsReportsService => ->(_project) { true },
-      ::Ci::CompareCodequalityReportsService => ->(_project) { true },
-      ::Ci::CompareSecurityReportsService => ->(_project) { true },
-      ::Ci::CompareLicenseScanningReportsCollapsedService => ->(_project) { true },
-      ::Ci::CompareLicenseScanningReportsService => ->(_project) { true }
-    }.freeze
-
     MAX_CHECKED_PIPELINES_FOR_SECURITY_REPORT_COMPARISON = 10
 
     prepended do
@@ -101,11 +93,18 @@ module EE
 
       has_many :merge_request_stage_events, class_name: 'Analytics::CycleAnalytics::MergeRequestStageEvent'
 
+      # WIP v2 approval rules as part of https://gitlab.com/groups/gitlab-org/-/epics/12955
+      has_many :v2_approval_rules_merge_requests, class_name: 'MergeRequests::ApprovalRulesMergeRequest',
+        inverse_of: :merge_request
+      has_many :v2_approval_rules, through: :v2_approval_rules_merge_requests,
+        class_name: 'MergeRequests::ApprovalRule', source: :approval_rule
+
       delegate :sha, to: :head_pipeline, prefix: :head_pipeline, allow_nil: true
       delegate :sha, to: :base_pipeline, prefix: :base_pipeline, allow_nil: true
       delegate :wrapped_approval_rules, :invalid_approvers_rules, to: :approval_state
 
       accepts_nested_attributes_for :approval_rules, allow_destroy: true
+      accepts_nested_attributes_for :v2_approval_rules, allow_destroy: true
 
       scope :not_merged, -> { where.not(merge_requests: { state_id: ::MergeRequest.available_states[:merged] }) }
 
@@ -198,6 +197,9 @@ module EE
 
       # It allows us to finalize the approval rules of merged merge requests
       attr_accessor :finalizing_rules
+
+      # Used to show warning messages when Duo Code Review is attempted without a seat
+      attr_accessor :duo_code_review_attempted
     end
 
     class_methods do
@@ -213,8 +215,27 @@ module EE
         super.preload(
           :blocking_merge_requests, :scan_result_policy_reads_through_violations,
           :scan_result_policy_reads_through_approval_rules,
-          :approval_rules, :running_scan_result_policy_violations,
-          target_project: [:regular_or_any_approver_approval_rules, { group: :saml_provider }]
+          :running_scan_result_policy_violations, :requested_changes,
+          :approvals, :approved_by_users, :scan_result_policy_violations,
+          applicable_post_merge_approval_rules: [
+            :approved_approvers, :group_users, :users, :approval_policy_rule,
+            { approval_project_rule: [:protected_branches, :group_users, :users] }
+          ],
+          approval_rules: [
+            :group_users, :users,
+            { approval_project_rule: [:group_users, :users] }
+          ],
+          target_project: [
+            :regular_or_any_approver_approval_rules,
+            {
+              regular_or_any_approver_approval_rules: [
+                :group_users, :users
+              ]
+            },
+            :protected_branches,
+            { protected_branches: [:squash_option] },
+            { group: :saml_provider }
+          ]
         )
       end
 
@@ -326,7 +347,7 @@ module EE
         sast: report_type_enabled?(:sast),
         container_scanning: report_type_enabled?(:container_scanning),
         dast: report_type_enabled?(:dast),
-        dependency_scanning: report_type_enabled?(:dependency_scanning),
+        dependency_scanning: report_type_enabled?(:dependency_scanning) || report_type_enabled?(:cyclonedx),
         license_scanning: report_type_enabled?(:license_scanning),
         coverage_fuzzing: report_type_enabled?(:coverage_fuzzing),
         secret_detection: report_type_enabled?(:secret_detection),
@@ -335,11 +356,13 @@ module EE
     end
 
     def has_security_reports?
-      !!diff_head_pipeline&.complete_or_manual_and_has_reports?(::Ci::JobArtifact.security_reports(project: project))
+      !!diff_head_pipeline&.complete_or_manual_and_has_reports?(::Ci::JobArtifact.security_reports)
     end
 
     def has_dependency_scanning_reports?
-      !!diff_head_pipeline&.complete_or_manual_and_has_reports?(::Ci::JobArtifact.of_report_type(:dependency_list))
+      !!diff_head_pipeline&.complete_or_manual_and_has_reports?(::Ci::JobArtifact.with_file_types(%w[
+        dependency_scanning cyclonedx
+      ]))
     end
 
     def compare_dependency_scanning_reports(current_user)
@@ -390,7 +413,11 @@ module EE
     end
 
     def has_metrics_reports?
-      !!diff_head_pipeline&.complete_and_has_reports?(::Ci::JobArtifact.of_report_type(:metrics))
+      if ::Feature.enabled?(:show_child_reports_in_mr_page, project)
+        !!diff_head_pipeline&.complete_and_has_self_or_descendant_reports?(::Ci::JobArtifact.of_report_type(:metrics))
+      else
+        !!diff_head_pipeline&.complete_and_has_reports?(::Ci::JobArtifact.of_report_type(:metrics))
+      end
     end
 
     def compare_metrics_reports
@@ -419,11 +446,6 @@ module EE
       compare_reports(::Ci::CompareSecurityReportsService, current_user, 'api_fuzzing')
     end
 
-    override :use_merge_base_pipeline_for_comparison?
-    def use_merge_base_pipeline_for_comparison?(service_class)
-      !!USES_MERGE_BASE_PIPELINE_FOR_COMPARISON[service_class]&.call(project)
-    end
-
     def synchronize_approval_rules_from_target_project
       return if merged?
 
@@ -432,10 +454,43 @@ module EE
 
       project_rules.find_each do |project_rule|
         project_rule.apply_report_approver_rules_to(self) do |rule_attributes|
-          rule_attributes[:approvals_required] = 0 if feature_enabled
+          rule_attributes[:approvals_required] = 0 if feature_enabled && project_rule.from_scan_result_policy?
         end
       end
     end
+
+    def schedule_policy_synchronization
+      if project.scan_result_policy_reads.targeting_commits.any?
+        # We need to make sure to run the merge request worker after hooks were called to
+        # get correct commit signatures
+        ::Security::ScanResultPolicies::SyncAnyMergeRequestApprovalRulesWorker.perform_async(id)
+      end
+
+      if approval_rules.by_report_types([:scan_finding, :license_scanning]).any?
+        ::Security::ScanResultPolicies::SyncPreexistingStatesApprovalRulesWorker.perform_async(id)
+      end
+
+      if head_pipeline_id
+        ::Ci::SyncReportsToReportApprovalRulesWorker.perform_async(head_pipeline_id)
+
+        # This is needed here to avoid inconsistent state when the scan result policy is updated after the
+        # head pipeline completes and before the merge request is created, we might have inconsistent state.
+        ::Security::ScanResultPolicies::SyncMergeRequestApprovalsWorker.perform_async(head_pipeline_id, id)
+        ::Security::UnenforceablePolicyRulesPipelineNotificationWorker.perform_async(head_pipeline_id)
+      else
+        ::Security::UnenforceablePolicyRulesNotificationWorker.perform_async(id)
+      end
+    end
+
+    def security_policies_with_branch_exceptions
+      approval_rules
+        .includes(approval_policy_rule: :security_policy)
+        .select(&:branches_exempted_by_policy?)
+        .map(&:approval_policy_rule)
+        .map(&:security_policy)
+        .uniq
+    end
+    strong_memoize_attr :security_policies_with_branch_exceptions
 
     # TODO: Will be removed with https://gitlab.com/gitlab-org/gitlab/-/issues/504296
     def sync_project_approval_rules_for_policy_configuration(configuration_id)
@@ -507,15 +562,13 @@ module EE
     end
 
     def latest_comparison_pipeline_with_sbom_reports
-      find_merge_base_pipeline_with_sbom_report || find_base_pipeline_with_sbom_report
+      target_shas = [diff_head_pipeline&.target_sha, diff_base_sha, diff_start_sha]
+      find_target_branch_pipeline_by_sha_in_order_of_preference(target_shas, :has_sbom_reports?)
     end
 
     def latest_scan_finding_comparison_pipeline
-      find_common_ancestor_pipeline_with_security_reports
-    end
-
-    def find_pipeline_with_dependency_scanning_reports(pipelines)
-      find_pipeline_with_reports(pipelines, :has_dependency_scanning_reports?)
+      target_shas = [diff_head_pipeline&.target_sha, diff_base_sha, diff_start_sha]
+      find_target_branch_pipeline_by_sha_in_order_of_preference(target_shas, :has_security_reports?)
     end
 
     def diff_head_pipeline?(pipeline)
@@ -565,9 +618,9 @@ module EE
 
     override :comparison_base_pipeline
     def comparison_base_pipeline(service_class)
-      return super unless security_comparision?(service_class)
+      return super unless security_comparison?(service_class)
 
-      find_common_ancestor_pipeline_with_security_reports
+      latest_scan_finding_comparison_pipeline
     end
 
     def blocking_merge_requests_feature_available?
@@ -618,52 +671,45 @@ module EE
       approval_state.temporarily_unapproved?
     end
 
+    override :squash_option
+    def squash_option
+      protected_branch = target_project.protected_branches.then do |protected_branches|
+        if protected_branches.loaded?
+          protected_branches.find { |protected_branch| protected_branch.name == target_branch }
+        else
+          protected_branches.find_by(name: target_branch)
+        end
+      end
+
+      return protected_branch.squash_option if protected_branch&.squash_option
+
+      super
+    end
+    strong_memoize_attr :squash_option
+
+    def policy_bot_comment
+      notes
+        .authored_by(::Users::Internal.security_bot)
+        .note_starting_with(Security::ScanResultPolicies::PolicyViolationComment::MESSAGE_HEADER).first
+    end
+
     private
 
-    def security_comparision?(service_class)
+    def security_comparison?(service_class)
       service_class == ::Ci::CompareSecurityReportsService
     end
 
-    def find_common_ancestor_pipeline_with_security_reports
-      find_merge_base_pipeline_with_security_reports || find_base_pipeline_with_security_reports
-    end
+    def find_target_branch_pipeline_by_sha_in_order_of_preference(shas, predicate)
+      pipelines = shas
+        .compact
+        .lazy
+        .flat_map do |sha|
+          target_branch_pipelines_for(sha: sha)
+            .order(id: :desc)
+            .limit(MAX_CHECKED_PIPELINES_FOR_SECURITY_REPORT_COMPARISON)
+        end
 
-    def find_merge_base_pipeline_with_security_reports
-      find_pipeline_with_reports(
-        last_merge_base_pipelines(limit: MAX_CHECKED_PIPELINES_FOR_SECURITY_REPORT_COMPARISON),
-        :has_security_reports?)
-    end
-
-    def find_base_pipeline_with_security_reports
-      find_pipeline_with_reports(
-        last_base_pipelines(limit: MAX_CHECKED_PIPELINES_FOR_SECURITY_REPORT_COMPARISON),
-        :has_security_reports?)
-    end
-
-    def find_merge_base_pipeline_with_sbom_report
-      find_pipeline_with_reports(
-        last_merge_base_pipelines(limit: MAX_CHECKED_PIPELINES_FOR_SECURITY_REPORT_COMPARISON),
-        :has_sbom_reports?)
-    end
-
-    def find_base_pipeline_with_sbom_report
-      find_pipeline_with_reports(
-        last_base_pipelines(limit: MAX_CHECKED_PIPELINES_FOR_SECURITY_REPORT_COMPARISON),
-        :has_sbom_reports?)
-    end
-
-    def find_pipeline_with_reports(pipelines, report_method)
-      pipelines.find do |pipeline|
-        pipeline.self_and_project_descendants.any?(&report_method)
-      end
-    end
-
-    def last_merge_base_pipelines(limit:)
-      merge_base_pipelines.order(id: :desc).limit(limit)
-    end
-
-    def last_base_pipelines(limit:)
-      base_pipelines.order(id: :desc).limit(limit)
+      pipelines.find { |pipeline| pipeline.self_and_project_descendants.any?(&predicate) }
     end
 
     def has_approved_license_check?

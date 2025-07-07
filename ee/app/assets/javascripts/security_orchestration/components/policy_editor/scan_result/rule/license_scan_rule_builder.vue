@@ -1,7 +1,6 @@
 <script>
 import { GlSprintf, GlAlert } from '@gitlab/ui';
 import { s__ } from '~/locale';
-import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import {
   buildFiltersFromLicenseRule,
   getDefaultRule,
@@ -20,7 +19,6 @@ import StatusFilter from './scan_filters/status_filter.vue';
 import LicenseFilter from './scan_filters/license_filter.vue';
 import DenyAllowList from './deny_allow_list.vue';
 import {
-  FILTERS_STATUS_INDEX,
   STATUS,
   LICENCE_FILTERS,
   DENIED,
@@ -35,6 +33,7 @@ export default {
   STATUS,
   ALLOW_DENY,
   TYPE,
+  LICENCE_FILTERS,
   components: {
     GlAlert,
     BranchExceptionSelector,
@@ -48,7 +47,6 @@ export default {
     ScanTypeSelect,
     StatusFilter,
   },
-  mixins: [glFeatureFlagMixin()],
   inject: ['namespaceType'],
   props: {
     initRule: {
@@ -60,9 +58,6 @@ export default {
     licenseStatuses: s__('ScanResultPolicy|license status'),
     licenseScanResultRuleCopy: s__(
       'ScanResultPolicy|When %{scanType} in an open merge request targeting %{branches} %{branchExceptions} and the licenses match all of the following criteria:',
-    ),
-    tooltipFilterDisabledTitle: s__(
-      'ScanResultPolicy|License scanning allows only one criteria: Status',
     ),
     validationErrorMessage: s__(
       'ScanResultPolicy|You can specify either a license state (allowlist or denylist) or a license type, not both.',
@@ -82,22 +77,11 @@ export default {
     hasValidationError() {
       return 'license_types' in this.initRule && 'licenses' in this.initRule;
     },
-    showLicenseExcludePackages() {
-      return this.glFeatures.excludeLicensePackages;
-    },
     showDenyAllowListFilter() {
-      return this.showLicenseExcludePackages && this.isFilterSelected(this.$options.ALLOW_DENY);
+      return this.isFilterSelected(this.$options.ALLOW_DENY);
     },
     showLicensesTypesFilter() {
       return this.isFilterSelected(this.$options.TYPE);
-    },
-    filters() {
-      return this.showLicenseExcludePackages
-        ? LICENCE_FILTERS
-        : [LICENCE_FILTERS[FILTERS_STATUS_INDEX]];
-    },
-    filtersTooltip() {
-      return this.showLicenseExcludePackages ? '' : this.$options.i18n.tooltipFilterDisabledTitle;
     },
     branchExceptions() {
       return this.initRule.branch_exceptions;
@@ -148,6 +132,14 @@ export default {
       return Boolean(this.selectedFilters[filter]);
     },
     shouldDisableFilterSelector(filter) {
+      if (filter === TYPE) {
+        return this.isFilterSelected(filter) || this.isFilterSelected(ALLOW_DENY);
+      }
+
+      if (filter === ALLOW_DENY) {
+        return this.isFilterSelected(filter) || this.isFilterSelected(TYPE);
+      }
+
       return this.isFilterSelected(filter);
     },
     selectFilter(filter, value = true) {
@@ -191,7 +183,7 @@ export default {
   <div>
     <section-layout class="gl-pb-0 gl-pr-0" :show-remove-button="false">
       <template #content>
-        <section-layout class="!gl-bg-white" :show-remove-button="false">
+        <section-layout class="!gl-bg-default" :show-remove-button="false">
           <template #content>
             <gl-sprintf :message="$options.i18n.licenseScanResultRuleCopy">
               <template #scanType>
@@ -224,8 +216,8 @@ export default {
       <template #content>
         <status-filter
           :show-remove-button="false"
-          class="!gl-bg-white md:gl-items-center"
-          label-classes="!gl-text-base !gl-w-12 !gl-pl-0"
+          class="!gl-bg-default md:gl-items-center"
+          label-classes="!gl-text-base !gl-w-12 !gl-pl-0 !gl-font-bold"
         >
           <rule-multi-select
             v-model="licenseStatuses"
@@ -242,7 +234,7 @@ export default {
 
         <license-filter
           v-if="showLicensesTypesFilter"
-          class="!gl-bg-white"
+          class="!gl-bg-default"
           :has-error="hasValidationError"
           :init-rule="initRule"
           @changed="triggerChanged"
@@ -260,11 +252,9 @@ export default {
         />
 
         <scan-filter-selector
-          :disabled="!showLicenseExcludePackages"
-          :filters="filters"
-          :tooltip-title="filtersTooltip"
+          :filters="$options.LICENCE_FILTERS"
           :should-disable-filter="shouldDisableFilterSelector"
-          class="gl-w-full gl-bg-white"
+          class="gl-w-full gl-bg-default"
           @select="selectFilter"
         />
       </template>

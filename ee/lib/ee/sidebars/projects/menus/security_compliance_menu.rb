@@ -20,6 +20,7 @@ module EE
             add_item(scan_policies_menu_item)
             add_item(audit_events_menu_item)
             add_item(configuration_menu_item)
+            add_item(secrets_manager_menu_item)
 
             true
           end
@@ -108,7 +109,13 @@ module EE
               title: _('Vulnerability report'),
               link: project_security_vulnerability_report_index_path(context.project),
               super_sidebar_parent: ::Sidebars::Projects::SuperSidebarMenus::SecureMenu,
-              active_routes: { path: %w[projects/security/vulnerability_report#index projects/security/vulnerabilities#show] },
+              active_routes: {
+                path: %w[
+                  projects/security/vulnerability_report#index
+                  projects/security/vulnerabilities#show
+                  projects/security/vulnerabilities#new
+                ]
+              },
               item_id: :vulnerability_report
             )
           end
@@ -148,6 +155,21 @@ module EE
               super_sidebar_parent: ::Sidebars::Projects::SuperSidebarMenus::SecureMenu,
               active_routes: { path: 'projects/dependencies#index' },
               item_id: :dependency_list
+            )
+          end
+
+          def secrets_manager_menu_item
+            unless ::Feature.enabled?(:ci_tanukey_ui, context.project) &&
+                SecretsManagement::ProjectSecretsManager.find_by_project_id(context.project)
+              return ::Sidebars::NilMenuItem.new(item_id: :secrets_manager)
+            end
+
+            ::Sidebars::MenuItem.new(
+              title: _('Secrets manager'),
+              link: project_secrets_path(context.project),
+              super_sidebar_parent: ::Sidebars::Projects::SuperSidebarMenus::SecureMenu,
+              active_routes: { path: 'projects/secrets' },
+              item_id: :secrets_manager
             )
           end
 

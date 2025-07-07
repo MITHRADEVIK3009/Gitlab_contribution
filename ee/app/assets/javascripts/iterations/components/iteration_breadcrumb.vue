@@ -38,6 +38,12 @@ export default {
       },
     },
   },
+  props: {
+    staticBreadcrumbs: {
+      type: Array,
+      required: true,
+    },
+  },
   data() {
     return {
       cadenceTitle: '',
@@ -69,7 +75,7 @@ export default {
         }
       });
 
-      return breadcrumbs;
+      return [...this.staticBreadcrumbs, ...breadcrumbs];
     },
   },
   methods: {

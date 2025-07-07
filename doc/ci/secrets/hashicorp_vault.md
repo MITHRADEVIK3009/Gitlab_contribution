@@ -5,18 +5,27 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 title: Use HashiCorp Vault secrets in GitLab CI/CD
 ---
 
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** GitLab.com, GitLab Self-Managed, GitLab Dedicated
+{{< details >}}
 
-WARNING:
+- Tier: Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
+
+{{< alert type="warning" >}}
+
 Authenticating with `CI_JOB_JWT` was [deprecated in GitLab 15.9 and removed in GitLab 17.0](../../update/deprecations.md#old-versions-of-json-web-tokens-are-deprecated).
 Use [ID tokens to authenticate with HashiCorp Vault](hashicorp_vault.md#example)
 instead, as demonstrated on this page.
 
-NOTE:
+{{< /alert >}}
+
+{{< alert type="note" >}}
+
 Starting in Vault 1.17, [JWT auth login requires bound audiences on the role](https://developer.hashicorp.com/vault/docs/upgrading/upgrade-to-1.17.x#jwt-auth-login-requires-bound-audiences-on-the-role)
 when the JWT contains an `aud` claim. The `aud` claim can be a single string or a list of strings.
+
+{{< /alert >}}
 
 This tutorial demonstrates how to authenticate, configure, and read secrets with HashiCorp's Vault from GitLab CI/CD.
 
@@ -30,11 +39,14 @@ To follow along, you must have:
 - Access to a running Vault server (at least v1.2.0) to configure authentication and to create roles and policies.
   For HashiCorp Vaults, this can be the Open Source or Enterprise version.
 
-NOTE:
-You must replace the `vault.example.com` URL below with the URL of your Vault server,
+{{< alert type="note" >}}
+
+You must replace the `vault.example.com` URL in the following example with the URL of your Vault server,
 and `gitlab.example.com` with the URL of your GitLab instance.
 
-## How it works
+{{< /alert >}}
+
+## HashiCorp Vault secrets integration
 
 ID tokens are JSON Web Tokens (JWTs) used for OIDC authentication with third-party services.
 If a job has at least one ID token defined, the `secrets` keyword automatically uses that token
@@ -118,12 +130,15 @@ To communicate with Vault, you can use either its CLI client or perform API requ
 
 ## Example
 
-WARNING:
+{{< alert type="warning" >}}
+
 JWTs are credentials, which can grant access to resources. Be careful where you paste them!
 
-Let's say you have the passwords for your staging and production databases stored in a Vault server
-that is running on `http://vault.example.com:8200`. Your staging password is `pa$$w0rd`
-and your production password is `real-pa$$w0rd`.
+{{< /alert >}}
+
+Consider a scenario where you store passwords for your staging and production databases in a Vault server.
+
+You can retrieve the passwords with the `vault kv get` command.
 
 ```shell
 $ vault kv get -field=password secret/myproject/staging/db
@@ -132,6 +147,9 @@ pa$$w0rd
 $ vault kv get -field=password secret/myproject/production/db
 real-pa$$w0rd
 ```
+
+Your staging password is `pa$$w0rd`,
+and your production password is `real-pa$$w0rd`.
 
 To configure your Vault server, start by enabling the [JWT Auth](https://developer.hashicorp.com/vault/docs/auth/jwt) method:
 
@@ -211,7 +229,7 @@ EOF
 Combined with [protected branches](../../user/project/repository/branches/protected.md),
 you can restrict who is able to authenticate and read the secrets.
 
-Any of the claims [included in the JWT](#how-it-works) can be matched against a list of values
+Any of the claims [included in the JWT](#hashicorp-vault-secrets-integration) can be matched against a list of values
 in the bound claims. For example:
 
 ```json
@@ -247,11 +265,11 @@ specifies the name for the Identity alias created by Vault upon a successful log
 configures the interpretation of the `bound_claims` values. If set to `glob`, the values are interpreted as globs,
 with `*` matching any number of characters.
 
-The claim fields listed in [the table above](#how-it-works) can also be accessed for
+The claim fields listed in [the previous table](#hashicorp-vault-secrets-integration) can also be accessed for
 [Vault's policy path templating](https://developer.hashicorp.com/vault/tutorials/policies/policy-templating?in=vault%2Fpolicies)
 purposes by using the accessor name of the JWT auth in Vault.
 The [mount accessor name](https://developer.hashicorp.com/vault/tutorials/auth-methods/identity#step-1-create-an-entity-with-alias)
-(`ACCESSOR_NAME` in the example below) can be retrieved by running `vault auth list`.
+(`ACCESSOR_NAME` in the following example) can be retrieved by running `vault auth list`.
 
 Policy template example making use of a named metadata field named `project_path`:
 
@@ -261,7 +279,7 @@ path "secret/data/{{identity.entity.aliases.ACCESSOR_NAME.metadata.project_path}
 }
 ```
 
-Role example to support the templated policy above, mapping the claim field `project_path`
+Role example to support the previous templated policy mapping the claim field, `project_path`,
 as a metadata field through use of [`claim_mappings`](https://developer.hashicorp.com/vault/api-docs/auth/jwt#claim_mappings)
 configuration:
 
@@ -277,10 +295,13 @@ configuration:
 
 For the full list of options, see Vault's [Create Role documentation](https://developer.hashicorp.com/vault/api-docs/auth/jwt#create-role).
 
-WARNING:
+{{< alert type="warning" >}}
+
 Always restrict your roles to project or namespace by using one of the provided claims
 (for example, `project_id` or `namespace_id`). Otherwise any JWT generated by this instance
 may be allowed to authenticate using this role.
+
+{{< /alert >}}
 
 Now, configure the JWT Authentication method:
 
@@ -301,7 +322,8 @@ In GitLab, create the following [CI/CD variables](../variables/_index.md#for-a-p
 to provide details about your Vault server:
 
 - `VAULT_SERVER_URL` - The URL of your Vault server, for example `https://vault.example.com:8200`.
-- `VAULT_AUTH_ROLE` - Optional. The role to use when attempting to authenticate. If no role is specified,
+- `VAULT_AUTH_ROLE` - Optional. Name of the Vault JWT Auth role to use when attempting to authenticate. In this tutorial,
+  we already created two roles with the names `myproject-staging` and `myproject-production`. If no role is specified,
   Vault uses the [default role](https://developer.hashicorp.com/vault/api-docs/auth/jwt#default_role)
   specified when the authentication method was configured.
 - `VAULT_AUTH_PATH` - Optional. The path where the authentication method is mounted.
@@ -322,7 +344,7 @@ job_with_secrets:
       aud: https://vault.example.com
   secrets:
     STAGING_DB_PASSWORD:
-      vault: secret/myproject/staging/db/password@secrets # authenticates using $VAULT_ID_TOKEN
+      vault: myproject/staging/db/password@secret  # translates to a path of 'secret/myproject/staging/db' and field 'password'. Authenticates using $VAULT_ID_TOKEN.
   script:
     - access-staging-db.sh --token $STAGING_DB_PASSWORD
 ```
@@ -330,9 +352,9 @@ job_with_secrets:
 In this example:
 
 - `id_tokens` - The JSON Web Token (JWT) used for OIDC authentication. The `aud` claim
-  is set to match the `bound_audiences` parameter of the Vault JWT authentication method.
-- `@secrets` - The vault name, where your Secrets Engines are enabled.
-- `secret/myproject/staging/db` - The path location of the secret in Vault.
+  is set to match the `bound_audiences` parameter of the `role` used for the Vault JWT authentication method.
+- `@secret` - The vault name, where your Secrets Engines are enabled.
+- `myproject/staging/db` - The path location of the secret in Vault.
 - `password` The field to be fetched in the referenced secret.
 
 If more than one ID token is defined, use the `token` keyword to specify which token should be used. For example:
@@ -405,3 +427,18 @@ The secrets provider can not be found. Check your CI/CD variables and try again.
 The job can't be created because the required variable is not defined:
 
 - `VAULT_SERVER_URL`
+
+### `api error: status code 400: missing role` error
+
+You might receive a `missing role` error when attempting to start a job configured to access HashiCorp Vault.
+The error could be because the `VAULT_AUTH_ROLE` variable is not defined, so the job cannot authenticate
+with the vault server.
+
+### `audience claim does not match any expected audience` error
+
+If there is a mismatch between values of `aud:` claim of the ID token specified in the YAML file
+and the `bound_audiences` parameter of the `role` used for JWT authentication, you can get this error:
+
+`invalid audience (aud) claim: audience claim does not match any expected audience`
+
+Make sure these values are the same.

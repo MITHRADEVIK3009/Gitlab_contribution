@@ -3,7 +3,6 @@ import { isEmpty } from 'lodash';
 import { GlCollapsibleListbox, GlSprintf, GlButton } from '@gitlab/ui';
 import { s__ } from '~/locale';
 import { REPORT_TYPE_DAST } from '~/vue_shared/security_reports/constants';
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { isProject, isGroup, isScanningReport } from 'ee/security_orchestration/components/utils';
 import SectionLayout from '../../section_layout.vue';
 import { ACTION_AND_LABEL, RULE_MODE_SCANNERS } from '../../constants';
@@ -42,7 +41,6 @@ export default {
     RunnerTagsFilter,
     TemplateSelector,
   },
-  mixins: [glFeatureFlagsMixin()],
   inject: ['namespacePath', 'namespaceType'],
   props: {
     initAction: {
@@ -61,9 +59,11 @@ export default {
     },
   },
   data() {
+    const hasVariables = !isEmpty(this.initAction.variables);
+
     return {
       filters: {
-        [CI_VARIABLE]: false,
+        [CI_VARIABLE]: hasVariables,
       },
       selectedScanner: this.initAction.scan || DEFAULT_SCANNER,
     };
@@ -114,6 +114,15 @@ export default {
       return isScanningReport(this.selectedScanner)
         ? SCANNER_HUMANIZED_TEMPLATE_ALT
         : SCANNER_HUMANIZED_TEMPLATE;
+    },
+  },
+  watch: {
+    initAction(action) {
+      const hasVariables = !isEmpty(action.variables);
+      this.filters = {
+        ...this.filters,
+        [CI_VARIABLE]: hasVariables,
+      };
     },
   },
   methods: {
@@ -198,7 +207,7 @@ export default {
       <div class="gl-flex-1">
         <section-layout class="gl-pb-0 gl-pr-0" :show-remove-button="false">
           <template #content>
-            <section-layout class="gl-w-full gl-bg-white" :show-remove-button="false">
+            <section-layout class="gl-w-full gl-bg-default" :show-remove-button="false">
               <template #content>
                 <gl-sprintf :message="scannerHumanizedMessage">
                   <template #scan>

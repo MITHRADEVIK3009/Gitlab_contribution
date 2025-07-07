@@ -6,12 +6,12 @@ module EE
       extend ActiveSupport::Concern
 
       prepended do
-        use ::Gitlab::Middleware::IpRestrictor
-
         mount ::EE::API::GroupBoards
 
+        mount ::API::AdminMemberRoles
         mount ::API::Admin::Search::Zoekt
         mount ::API::Admin::Search::Migrations
+        mount ::API::Admin::Security::CompliancePolicySettings
         mount ::API::AuditEvents
         mount ::API::Clusters::AgentUrlConfigurations
         mount ::API::ProjectApprovalRules
@@ -54,6 +54,7 @@ module EE
         mount ::API::Vulnerabilities
         mount ::API::VulnerabilityFindings
         mount ::API::VulnerabilityIssueLinks
+        mount ::API::VulnerabilityArchiveExports
         mount ::API::VulnerabilityExports
         mount ::API::MergeRequestApprovalRules
         mount ::API::ProjectAliases
@@ -80,6 +81,12 @@ module EE
         mount ::API::Chat
         mount ::API::DuoCodeReview
         mount ::API::SecurityScans
+        mount ::API::ComplianceExternalControls
+        mount ::API::VirtualRegistries::Packages::Maven::Registries
+        mount ::API::VirtualRegistries::Packages::Maven::Upstreams
+        mount ::API::VirtualRegistries::Packages::Maven::RegistryUpstreams
+        mount ::API::VirtualRegistries::Packages::Maven::Cache::Entries
+        mount ::API::VirtualRegistries::Packages::Maven::Endpoints
 
         mount ::API::Internal::AppSec::Dast::SiteValidations
         mount ::API::Internal::Search::Zoekt

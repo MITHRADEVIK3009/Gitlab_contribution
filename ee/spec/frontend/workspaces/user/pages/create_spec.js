@@ -42,19 +42,16 @@ describe('workspaces/user/pages/create.vue', () => {
     fullPath: 'gitlab-org/gitlab',
     nameWithNamespace: 'GitLab Org / GitLab',
   };
-  const clusterAgentOneDefaultMaxHours = 100;
-  const clusterAgentTwoDefaultMaxHours = 200;
+
   const selectedClusterAgentOneIDFixture = 'agents/1';
   const selectedClusterAgentTwoIDFixture = 'agents/2';
   const clusterAgentOne = {
     text: 'Agent',
     value: selectedClusterAgentOneIDFixture,
-    defaultMaxHoursBeforeTermination: clusterAgentOneDefaultMaxHours,
   };
   const clusterAgentTwo = {
     text: 'Agent 2',
     value: selectedClusterAgentTwoIDFixture,
-    defaultMaxHoursBeforeTermination: clusterAgentTwoDefaultMaxHours,
   };
   const clusterAgentsFixture = [clusterAgentOne];
   const twoClusterAgentsFixture = [clusterAgentOne, clusterAgentTwo];
@@ -125,6 +122,9 @@ describe('workspaces/user/pages/create.vue', () => {
         GlSprintf,
         GlFormGroup,
       },
+      provide: {
+        organizationId: '1',
+      },
       mocks: {
         $router: mockRouter,
       },
@@ -170,9 +170,6 @@ describe('workspaces/user/pages/create.vue', () => {
   };
   const findDevfileDropDown = () => findDevfileField().findComponent(DevfileListbox);
   const findDevfileHelpDrawer = () => findDevfileField().findComponent(DevfileHelpDrawer);
-
-  const findMaxHoursBeforeTerminationField = () =>
-    wrapper.findByTestId('max-hours-before-termination');
 
   const emitGetProjectDetailsQueryResult = ({
     clusterAgents = [],
@@ -242,10 +239,6 @@ describe('workspaces/user/pages/create.vue', () => {
 
     it('does not display devfile path field', () => {
       expect(findDevfileField().exists()).toBe(false);
-    });
-
-    it('does not display max hours before termination field', () => {
-      expect(findMaxHoursBeforeTerminationField().exists()).toBe(false);
     });
 
     it('shows a link to the troubleshooting page', () => {
@@ -336,7 +329,6 @@ describe('workspaces/user/pages/create.vue', () => {
 
         expect(workspaceCreateMutationHandler).toHaveBeenCalledWith({
           input: expect.objectContaining({
-            maxHoursBeforeTermination: clusterAgentTwoDefaultMaxHours,
             clusterAgentId: selectedClusterAgentTwoIDFixture,
           }),
         });
@@ -357,7 +349,7 @@ describe('workspaces/user/pages/create.vue', () => {
           'A devfile defines the development environment for a GitLab project. A workspace must have a valid devfile in the Git reference you use.',
         popoverTextParagraph2:
           'If your devfile is not in the root directory of your project, specify a relative path.',
-        popoverLinkHref: '/help/user/workspace/index.md#devfile',
+        popoverLinkHref: '/help/user/workspace/_index.md#devfile',
         popoverLinkText: 'Learn more.',
       });
     });
@@ -392,7 +384,6 @@ describe('workspaces/user/pages/create.vue', () => {
 
     describe('when clicking Create Workspace button', () => {
       it('submits workspaceCreate mutation', async () => {
-        const maxHoursBeforeTermination = 100;
         const devfileRef = 'mybranch';
         findDevfileRefRefSelector().vm.$emit('input', devfileRef);
         await waitForPromises();
@@ -405,7 +396,6 @@ describe('workspaces/user/pages/create.vue', () => {
             projectId: projectGid,
             desiredState: DEFAULT_DESIRED_STATE,
             devfilePath: null,
-            maxHoursBeforeTermination,
             devfileRef,
             variables: findWorkspaceVariables().props().variables,
           },
@@ -432,7 +422,7 @@ describe('workspaces/user/pages/create.vue', () => {
             {
               key: '',
               value: '',
-              type: WORKSPACE_VARIABLE_INPUT_TYPE_ENUM.env,
+              variableType: WORKSPACE_VARIABLE_INPUT_TYPE_ENUM.env,
               valid: false,
             },
           ];

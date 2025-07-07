@@ -84,7 +84,7 @@ RSpec.describe ProjectsController, feature_category: :groups_and_projects do
 
         context 'when usage_ratio < 0.75' do
           before do
-            allow_next_instance_of(Namespaces::Storage::RootExcessSize) do |root_storage|
+            allow_next_instance_of(Namespaces::Storage::RepositoryLimit::Enforcement) do |root_storage|
               allow(root_storage).to receive(:usage_ratio).and_return(0.5)
               allow(root_storage).to receive(:above_size_limit?).and_return(true)
             end
@@ -99,7 +99,7 @@ RSpec.describe ProjectsController, feature_category: :groups_and_projects do
 
         context 'when usage_ratio >= 0.75' do
           before do
-            allow_next_instance_of(Namespaces::Storage::RootExcessSize) do |root_storage|
+            allow_next_instance_of(Namespaces::Storage::RepositoryLimit::Enforcement) do |root_storage|
               allow(root_storage).to receive(:usage_ratio).and_return(0.75)
               allow(root_storage).to receive(:above_size_limit?).and_return(true)
             end
@@ -171,54 +171,6 @@ RSpec.describe ProjectsController, feature_category: :groups_and_projects do
 
       it_behaves_like 'seat count alert'
     end
-
-    context 'adjourned deletion' do
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
-      end
-
-      let(:ancestor_notice_regex) do
-        /The parent group of this project is pending deletion, so this project will also be deleted on .*./
-      end
-
-      context 'when the parent group has not been scheduled for deletion' do
-        it 'does not show the notice' do
-          subject
-
-          expect(response.body).not_to match(ancestor_notice_regex)
-        end
-      end
-
-      context 'when the parent group has been scheduled for deletion' do
-        before do
-          create(:group_deletion_schedule,
-            group: public_project.group,
-            marked_for_deletion_on: Date.current,
-            deleting_user: user
-          )
-        end
-
-        it 'shows the notice that the parent group has been scheduled for deletion' do
-          subject
-
-          expect(response.body).to match(ancestor_notice_regex)
-        end
-
-        context 'when the project itself has also been scheduled for deletion' do
-          it 'does not show the notice that the parent group has been scheduled for deletion' do
-            public_project.update!(marked_for_deletion_at: Date.current)
-
-            subject
-
-            expect(response.body).not_to match(ancestor_notice_regex)
-            # However, shows the notice that the project has been marked for deletion.
-            expect(response.body).to match(
-              /This project is pending deletion, and will be deleted on .*. Repository and other project resources are read-only./
-            )
-          end
-        end
-      end
-    end
   end
 
   describe 'POST create', feature_category: :groups_and_projects do
@@ -260,7 +212,7 @@ RSpec.describe ProjectsController, feature_category: :groups_and_projects do
 
         created_project = Project.find_by_path('foo')
         expect(created_project.reload.mirror).to be false
-        expect(created_project.reload.mirror_user).to be nil
+        expect(created_project.reload.mirror_user).to be_nil
       end
     end
 
@@ -301,14 +253,14 @@ RSpec.describe ProjectsController, feature_category: :groups_and_projects do
           before do
             stub_uploads_object_storage(FileUploader)
             # TODO: https://gitlab.com/gitlab-org/gitlab/-/issues/474656
-            allow(Gitlab::QueryLimiting).to receive(:threshold).and_return(206)
+            allow(Gitlab::QueryLimiting).to receive(:threshold).and_return(208)
           end
 
           it 'creates the project from project template', :sidekiq_might_not_need_inline do
             post :create, params: { project: templates_params }
 
             created_project = Project.find_by_path('foo')
-            expect(flash[:notice]).to eq "Project 'foo' was successfully created."
+            expect(flash[:notice]).to eq "Project &#39;foo&#39; was successfully created."
             expect(created_project.repository.empty?).to be false
           end
         end
@@ -770,14 +722,14 @@ RSpec.describe ProjectsController, feature_category: :groups_and_projects do
           namespace_id: project.namespace,
           project: {
             project_setting_attributes: {
-              spp_repository_pipeline_access: true
+              spp_repository_pipeline_access: false
             }
           }
         }
       end
 
       it 'does not update the setting' do
-        expect { request }.not_to change { project.reload.project_setting.spp_repository_pipeline_access }.from(false)
+        expect { request }.not_to change { project.reload.project_setting.spp_repository_pipeline_access }.from(true)
       end
 
       context 'with licensed feature' do
@@ -787,7 +739,7 @@ RSpec.describe ProjectsController, feature_category: :groups_and_projects do
 
         it 'sets spp_repository_pipeline_access' do
           expect { request }
-            .to change { project.reload.project_setting.spp_repository_pipeline_access }.from(false).to(true)
+            .to change { project.reload.project_setting.spp_repository_pipeline_access }.from(true).to(false)
         end
       end
     end
@@ -897,194 +849,26 @@ RSpec.describe ProjectsController, feature_category: :groups_and_projects do
       sign_in(user)
     end
 
-    shared_examples 'deletes project right away' do
-      it do
-        delete :destroy, params: { namespace_id: project.namespace, id: project }
+    context 'when project is linked as security policy project' do
+      subject(:delete_project) { delete :destroy, params: { namespace_id: project.namespace, id: project } }
 
-        expect(project.marked_for_deletion?).to be_falsey
-        expect(response).to have_gitlab_http_status(:found)
-        expect(response).to redirect_to(dashboard_projects_path)
-      end
-    end
-
-    shared_examples 'marks project for deletion' do
-      it do
-        delete :destroy, params: { namespace_id: project.namespace, id: project }
-
-        expect(project.reload.marked_for_deletion?).to be_truthy
-        expect(project.reload.hidden?).to be_falsey
-        expect(response).to have_gitlab_http_status(:found)
-        expect(response).to redirect_to(project_path(project))
-        expect(flash[:toast]).to be_nil
-      end
-    end
-
-    shared_examples 'marks free project for deletion' do
-      it do
-        delete :destroy, params: { namespace_id: project.namespace, id: project }
-
-        expect(project.reload.marked_for_deletion?).to be_truthy
-        expect(project.reload.marked_for_deletion_at).to be_truthy
-        expect(project.reload.hidden?).to be_truthy
-        expect(response).to have_gitlab_http_status(:found)
-        expect(response).to redirect_to(dashboard_projects_path)
-        expect(flash[:toast]).to eq("Deleting project '#{project.full_name}'. All data will be removed on 2025-02-11.")
-      end
-    end
-
-    context 'feature is available' do
       before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
+        stub_licensed_features(security_orchestration_policies: true)
+
+        create(:security_orchestration_policy_configuration, security_policy_management_project: project)
       end
 
-      it_behaves_like 'marks project for deletion'
+      let(:error_message) { 'Project cannot be deleted because it is linked as a security policy project' }
 
-      it 'does not mark project for deletion because of error' do
-        message = 'Error'
+      it 'alerts' do
+        delete_project
 
-        expect(::Projects::MarkForDeletionService).to receive_message_chain(:new, :execute).and_return({ status: :error, message: message })
-
-        delete :destroy, params: { namespace_id: project.namespace, id: project }
-
-        expect(response).to have_gitlab_http_status(:ok)
-        expect(response).to render_template(:edit)
-        expect(flash[:alert]).to include(message)
+        expect(flash[:alert]).to eq(error_message)
       end
 
-      context 'when instance setting is set to 0 days' do
-        it 'deletes project right away' do
-          stub_ee_application_setting(deletion_adjourned_period: 0)
-
-          delete :destroy, params: { namespace_id: project.namespace, id: project }
-
-          expect(project.marked_for_deletion?).to be_falsey
-          expect(response).to have_gitlab_http_status(:found)
-          expect(response).to redirect_to(dashboard_projects_path)
-        end
+      it "doesn't mark for deletion" do
+        expect { delete_project }.not_to change { project.reload.self_deletion_scheduled? }.from(false)
       end
-
-      context 'when project is already marked for deletion' do
-        let_it_be(:project) { create(:project, group: group, marked_for_deletion_at: Date.current) }
-
-        context 'when permanently_delete param is set' do
-          it 'deletes project right away' do
-            expect(ProjectDestroyWorker).to receive(:perform_async)
-
-            delete :destroy, params: { namespace_id: project.namespace, id: project, permanently_delete: true }
-
-            expect(project.reload.pending_delete).to eq(true)
-            expect(response).to have_gitlab_http_status(:found)
-            expect(response).to redirect_to(dashboard_projects_path)
-          end
-        end
-
-        context 'when permanently_delete param is not set' do
-          it 'does nothing' do
-            expect(ProjectDestroyWorker).not_to receive(:perform_async)
-
-            delete :destroy, params: { namespace_id: project.namespace, id: project }
-
-            expect(project.reload.pending_delete).to eq(false)
-            expect(response).to have_gitlab_http_status(:found)
-            expect(response).to redirect_to(project_path(project))
-          end
-        end
-      end
-
-      context 'when project is linked as security policy project' do
-        subject(:delete_project) { delete :destroy, params: { namespace_id: project.namespace, id: project } }
-
-        before do
-          stub_licensed_features(
-            adjourned_deletion_for_projects_and_groups: true,
-            security_orchestration_policies: true)
-
-          create(
-            :security_orchestration_policy_configuration,
-            security_policy_management_project: project)
-        end
-
-        let(:error_message) { 'Project cannot be deleted because it is linked as a security policy project' }
-
-        it 'alerts' do
-          delete_project
-
-          expect(flash[:alert]).to eq(error_message)
-        end
-
-        it "doesn't mark for deletion" do
-          expect { delete_project }.not_to change { project.reload.marked_for_deletion? }.from(false)
-        end
-
-        context 'with feature disabled' do
-          before do
-            stub_feature_flags(reject_security_policy_project_deletion: false)
-          end
-
-          it "doesn't alert" do
-            delete_project
-
-            expect(flash[:alert]).to be_nil
-          end
-
-          it 'marks for deletion' do
-            expect { delete_project }.to change { project.reload.marked_for_deletion? }.from(false).to(true)
-          end
-        end
-      end
-
-      context 'when feature is not available for the project' do
-        before do
-          allow(project).to receive(:licensed_feature_available?).and_call_original
-          allow(project).to receive(:licensed_feature_available?).with(:adjourned_deletion_for_projects_and_groups).and_return(false)
-          allow(project).to receive(:feature_available?).and_call_original
-          allow(project).to receive(:feature_available?).with(:adjourned_deletion_for_projects_and_groups).and_return(false)
-        end
-
-        it_behaves_like 'marks free project for deletion'
-      end
-
-      context 'for projects in user namespace' do
-        let(:project) { create(:project, namespace: user.namespace) }
-
-        it_behaves_like 'deletes project right away'
-      end
-    end
-
-    context 'feature is not available' do
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: false)
-      end
-
-      it_behaves_like 'deletes project right away'
-    end
-  end
-
-  describe 'POST #restore', feature_category: :groups_and_projects do
-    let(:project) { create(:project, namespace: user.namespace) }
-
-    before do
-      sign_in(user)
-    end
-
-    it 'restores project deletion' do
-      post :restore, params: { namespace_id: project.namespace, project_id: project }
-
-      expect(project.reload.marked_for_deletion_at).to be_nil
-      expect(project.reload.archived).to be_falsey
-      expect(response).to have_gitlab_http_status(:found)
-      expect(response).to redirect_to(edit_project_path(project))
-    end
-
-    it 'does not restore project because of error' do
-      message = 'Error'
-      expect(::Projects::RestoreService).to receive_message_chain(:new, :execute).and_return({ status: :error, message: message })
-
-      post :restore, params: { namespace_id: project.namespace, project_id: project }
-
-      expect(response).to have_gitlab_http_status(:ok)
-      expect(response).to render_template(:edit)
-      expect(flash[:alert]).to include(message)
     end
   end
 end

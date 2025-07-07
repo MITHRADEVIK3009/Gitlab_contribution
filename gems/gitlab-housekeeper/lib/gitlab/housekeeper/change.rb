@@ -25,6 +25,7 @@ module Gitlab
         @reviewers = []
         @non_housekeeper_changes = []
         @push_options = PushOptions.new
+        @aborted = false
       end
 
       def assignees=(assignees)
@@ -33,6 +34,14 @@ module Gitlab
 
       def reviewers=(reviewers)
         @reviewers = Array(reviewers)
+      end
+
+      def abort!
+        @aborted = true
+      end
+
+      def aborted?
+        @aborted
       end
 
       def mr_description
@@ -50,21 +59,13 @@ module Gitlab
 
       def commit_message
         <<~MARKDOWN.chomp
-        #{title}
+        #{truncated_title}
 
         #{mr_description}
 
         Changelog: #{changelog_type || 'other'}
         #{changelog_ee ? "EE: true\n" : ''}
         MARKDOWN
-      end
-
-      def matches_filters?(filters)
-        filters.all? do |filter|
-          identifiers.any? do |identifier|
-            identifier.match?(filter)
-          end
-        end
       end
 
       def update_required?(category)
@@ -76,7 +77,17 @@ module Gitlab
       end
 
       def valid?
-        @identifiers && @title && @description && @changed_files
+        @identifiers && @title && @description && @changed_files.present?
+      end
+
+      def truncated_title
+        truncate(title, 72)
+      end
+
+      def truncate(text, limit)
+        return text if text.length <= limit
+
+        text[0...limit]
       end
     end
   end

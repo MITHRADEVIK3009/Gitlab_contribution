@@ -5,13 +5,19 @@ info: To determine the technical writer assigned to the Stage/Group associated w
 title: Working with the bundled PgBouncer service
 ---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab Self-Managed
+{{< details >}}
 
-NOTE:
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab Self-Managed
+
+{{< /details >}}
+
+{{< alert type="note" >}}
+
 PgBouncer is bundled in the `gitlab-ee` package, but is free to use.
 For support, you need a [Premium subscription](https://about.gitlab.com/pricing/).
+
+{{< /alert >}}
 
 [PgBouncer](https://www.pgbouncer.org/) is used to seamlessly migrate database
 connections between servers in a failover scenario. Additionally, it can be used
@@ -42,8 +48,11 @@ This content has been moved to a [new location](replication_and_failover.md#conf
 
 1. Run `gitlab-ctl reconfigure`
 
-   NOTE:
+   {{< alert type="note" >}}
+
    If the database was already running, it needs to be restarted after reconfigure by running `gitlab-ctl restart postgresql`.
+
+   {{< /alert >}}
 
 1. On the node you are running PgBouncer on, make sure the following is set in `/etc/gitlab/gitlab.rb`
 
@@ -94,7 +103,7 @@ Do not backup or restore GitLab through a PgBouncer connection: it causes a GitL
 
 ## Enable Monitoring
 
-If you enable Monitoring, it must be enabled on **all** PgBouncer servers.
+If you enable Monitoring, it must be enabled on all PgBouncer servers.
 
 1. Create/edit `/etc/gitlab/gitlab.rb` and add the following configuration:
 
@@ -246,7 +255,7 @@ the database. Each of the listed services below use the following formula to def
   - `headroom` can be configured via `DB_POOL_HEADROOM` environment variable (default to `10`)
 
 To calculate the `default_pool_size`, multiply the number of instances of `puma`, `sidekiq` and `geo-logcursor` by the
-number of connections each can consume as per listed above. The total is the suggested `default_pool_size`.
+number of connections each can consume as per listed previously. The total is the suggested `default_pool_size`.
 
 If you are using more than one PgBouncer with an internal Load Balancer, you may be able to divide the
 `default_pool_size` by the number of instances to guarantee an evenly distributed load between them.

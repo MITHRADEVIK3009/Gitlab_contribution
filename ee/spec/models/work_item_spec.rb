@@ -21,6 +21,8 @@ RSpec.describe WorkItem, :elastic_helpers, feature_category: :team_planning do
       .inverse_of(:work_item)
   end
 
+  it { is_expected.to have_one(:current_status).class_name('WorkItems::Statuses::CurrentStatus') }
+
   describe 'custom validations' do
     subject(:valid?) { work_item.valid? }
 
@@ -52,14 +54,16 @@ RSpec.describe WorkItem, :elastic_helpers, feature_category: :team_planning do
 
     context 'with existent callback class' do
       it 'returns nil' do
-        expect(described_class.sync_callback_class('related_vulnerabilities')).to eq(
-          ::WorkItems::DataSync::NonWidgets::RelatedVulnerabilities
+        expect(described_class.sync_callback_class('pending_escalations')).to eq(
+          ::WorkItems::DataSync::NonWidgets::PendingEscalations
         )
       end
     end
   end
 
   describe '#supported_quick_action_commands' do
+    let(:work_item) { build(:work_item, :issue) }
+
     subject { work_item.supported_quick_action_commands }
 
     before do
@@ -97,6 +101,10 @@ RSpec.describe WorkItem, :elastic_helpers, feature_category: :team_planning do
         is_expected.not_to include(:weight, :clear_weight)
       end
     end
+
+    it 'includes ee specific quick actions' do
+      is_expected.to include(:q)
+    end
   end
 
   describe '#widgets' do
@@ -128,7 +136,7 @@ RSpec.describe WorkItem, :elastic_helpers, feature_category: :team_planning do
       end
     end
 
-    context 'for status widget', feature_category: :requirements_management do
+    context 'for verification status widget', feature_category: :requirements_management do
       subject { build(:work_item, :requirement).widgets }
 
       context 'when requirements is licensed' do
@@ -137,24 +145,27 @@ RSpec.describe WorkItem, :elastic_helpers, feature_category: :team_planning do
         end
 
         it 'returns an instance of the status widget' do
-          is_expected.to include(instance_of(WorkItems::Widgets::Status))
+          is_expected.to include(instance_of(WorkItems::Widgets::VerificationStatus))
         end
       end
 
-      context 'when status is unlicensed' do
+      context 'when verification status is unlicensed' do
         before do
           stub_licensed_features(requirements: false)
         end
 
-        it 'omits an instance of the status widget' do
-          is_expected.not_to include(instance_of(WorkItems::Widgets::Status))
+        it 'omits an instance of the verification status widget' do
+          is_expected.not_to include(instance_of(WorkItems::Widgets::VerificationStatus))
         end
       end
     end
 
     context 'for iteration widget' do
       context 'when iterations is licensed' do
-        subject { build(:work_item, *work_item_type).widgets }
+        let(:group) { create(:group) }
+        let(:project) { create(:project, group: group) }
+
+        subject { build(:work_item, *work_item_type, project: project).widgets }
 
         before do
           stub_licensed_features(iterations: true)
@@ -499,6 +510,221 @@ RSpec.describe WorkItem, :elastic_helpers, feature_category: :team_planning do
     it { is_expected.to contain_exactly(work_item_without_progress, work_item_with_stale_reminder) }
   end
 
+  describe 'status scopes' do
+    let_it_be(:project) { create(:project, group: reusable_group) }
+
+    let_it_be(:wi_no_status) { create(:work_item, :incident, project: project) }
+    let_it_be(:wi_default_open) { create(:work_item, project: project) }
+    let_it_be(:wi_default_closed) { create(:work_item, :closed, project: project) }
+    let_it_be(:wi_default_duplicated) do
+      create(:work_item, :closed, project: project, duplicated_to_id: wi_default_closed.id)
+    end
+
+    let_it_be(:system_defined_todo_status) { build(:work_item_system_defined_status, :to_do) }
+    let_it_be(:system_defined_done_status) { build(:work_item_system_defined_status, :done) }
+    let_it_be(:system_defined_duplicate_status) { build(:work_item_system_defined_status, :duplicate) }
+    let_it_be(:system_defined_wont_do_status) { build(:work_item_system_defined_status, :wont_do) }
+
+    let_it_be(:wi_system_defined_todo) do
+      create(:work_item, project: project, system_defined_status_id: system_defined_todo_status.id)
+    end
+
+    let_it_be(:wi_system_defined_done) do
+      create(:work_item, :closed, project: project, system_defined_status_id: system_defined_done_status.id)
+    end
+
+    let_it_be(:wi_system_defined_duplicated) do
+      create(:work_item, :closed, project: project, system_defined_status_id: system_defined_duplicate_status.id)
+    end
+
+    let_it_be(:wi_system_defined_wont_do) do
+      create(:work_item, :closed, project: project, system_defined_status_id: system_defined_wont_do_status.id)
+    end
+
+    let_it_be(:lifecycle) do
+      create(:work_item_custom_lifecycle, namespace: reusable_group).tap do |lifecycle|
+        # Skip validations so that we can skip the license check.
+        # We can't stub licensed features for let_it_be blocks.
+        build(:work_item_type_custom_lifecycle,
+          namespace: reusable_group,
+          work_item_type: create(:work_item_type, :issue),
+          lifecycle: lifecycle
+        ).save!(validate: false)
+      end
+    end
+
+    let_it_be(:custom_status) do
+      create(:work_item_custom_status,
+        namespace: reusable_group,
+        lifecycles: [lifecycle],
+        converted_from_system_defined_status_identifier: nil
+      )
+    end
+
+    let_it_be(:wi_custom_todo) do
+      create(:work_item, project: project, custom_status_id: lifecycle.default_open_status_id)
+    end
+
+    let_it_be(:wi_custom_done) do
+      create(:work_item, project: project, custom_status_id: lifecycle.default_closed_status_id)
+    end
+
+    let_it_be(:wi_custom_duplicated) do
+      create(:work_item, project: project, custom_status_id: lifecycle.default_duplicate_status_id)
+    end
+
+    let_it_be(:wi_custom) { create(:work_item, project: project, custom_status_id: custom_status.id) }
+
+    describe '.with_status' do
+      subject { described_class.with_status(status) }
+
+      context 'with a system defined status' do
+        let(:status) { system_defined_todo_status }
+
+        it 'returns items with matching current_status or its equivalent fallback state' do
+          is_expected.to contain_exactly(wi_system_defined_todo, wi_default_open)
+        end
+      end
+
+      context 'with custom todo status' do
+        let(:status) { lifecycle.default_open_status }
+
+        it 'returns items with matching current_status or the system defined status it was converted from' do
+          is_expected.to contain_exactly(wi_custom_todo, wi_system_defined_todo, wi_default_open)
+        end
+      end
+
+      context 'with custom done status' do
+        let(:status) { lifecycle.default_closed_status }
+
+        it 'returns items with matching current_status or the system defined status it was converted from' do
+          is_expected.to contain_exactly(wi_custom_done, wi_system_defined_done, wi_default_closed)
+        end
+      end
+
+      context 'with custom duplicated status' do
+        let(:status) { lifecycle.default_duplicate_status }
+
+        it 'returns items with matching current_status or the system defined status it was converted from' do
+          is_expected.to contain_exactly(wi_custom_duplicated, wi_system_defined_duplicated, wi_default_duplicated)
+        end
+      end
+
+      context 'with a custom status' do
+        let(:status) { custom_status }
+
+        it 'returns items with matching current_status' do
+          is_expected.to contain_exactly(wi_custom)
+        end
+      end
+    end
+
+    describe '.with_system_defined_status' do
+      subject { described_class.with_system_defined_status(status) }
+
+      context 'with todo status' do
+        let(:status) { system_defined_todo_status }
+
+        it 'returns items with matching current_status or open items' do
+          is_expected.to contain_exactly(wi_system_defined_todo, wi_default_open)
+        end
+      end
+
+      context 'with done status' do
+        let(:status) { system_defined_done_status }
+
+        it 'returns items with matching current_status or closed items' do
+          is_expected.to contain_exactly(wi_system_defined_done, wi_default_closed)
+        end
+      end
+
+      context 'with duplicate status' do
+        let(:status) { system_defined_duplicate_status }
+
+        it 'returns items with matching current_status or duplicated items' do
+          is_expected.to contain_exactly(wi_system_defined_duplicated, wi_default_duplicated)
+        end
+      end
+
+      context 'with wont_do status' do
+        let(:status) { system_defined_wont_do_status }
+
+        it 'returns items with matching current_status' do
+          is_expected.to contain_exactly(wi_system_defined_wont_do)
+        end
+      end
+
+      context 'with a custom status' do
+        let(:status) { custom_status }
+
+        it 'returns no items' do
+          is_expected.to be_empty
+        end
+      end
+    end
+
+    describe '.without_current_status' do
+      it 'returns items that do not have an associated current_status' do
+        expect(described_class.without_current_status).to contain_exactly(
+          wi_default_open, wi_default_closed, wi_default_duplicated, wi_no_status
+        )
+      end
+    end
+
+    describe '.not_in_statuses' do
+      subject { described_class.not_in_statuses(statuses) }
+
+      context 'with empty statuses' do
+        let(:statuses) { [] }
+
+        it 'returns all work items' do
+          is_expected.to contain_exactly(
+            wi_default_open, wi_default_closed, wi_default_duplicated,
+            wi_system_defined_todo, wi_system_defined_done, wi_system_defined_duplicated, wi_system_defined_wont_do,
+            wi_custom_todo, wi_custom_done, wi_custom_duplicated, wi_custom, wi_no_status
+          )
+        end
+      end
+
+      context 'with system-defined statuses' do
+        let(:statuses) do
+          [
+            system_defined_todo_status, system_defined_done_status,
+            system_defined_duplicate_status, system_defined_wont_do_status
+          ]
+        end
+
+        it 'excludes items with matching current_status or its equivalent fallback status' do
+          is_expected.to contain_exactly(
+            wi_custom_todo, wi_custom_done, wi_custom_duplicated, wi_custom, wi_no_status
+          )
+        end
+      end
+
+      context 'with custom statuses' do
+        context 'with statuses that has system-defined mapping' do
+          let(:statuses) do
+            [lifecycle.default_open_status, lifecycle.default_closed_status, lifecycle.default_duplicate_status]
+          end
+
+          it 'excludes items with custom status and mapped system-defined items' do
+            is_expected.to contain_exactly(
+              wi_system_defined_wont_do, wi_custom, wi_no_status
+            )
+          end
+        end
+
+        context 'with status without system-defined mapping' do
+          let(:statuses) { [custom_status] }
+
+          it 'excludes only items with the custom status' do
+            is_expected.not_to include(wi_custom)
+          end
+        end
+      end
+    end
+  end
+
   describe 'versioned descriptions' do
     it_behaves_like 'versioned description'
 
@@ -523,22 +749,36 @@ RSpec.describe WorkItem, :elastic_helpers, feature_category: :team_planning do
   end
 
   describe '#ensure_metrics!' do
-    subject(:create_work_item) { create(:work_item, project: reusable_project, work_item_type: type) }
+    context 'with project-level work item' do
+      subject(:create_work_item) { create(:work_item, project: reusable_project, work_item_type: type) }
 
-    context 'when it is not a work item of type epic' do
-      let(:type) { create(:work_item_type, :issue) }
+      context 'when it is not a work item of type epic' do
+        let(:type) { WorkItems::Type.default_by_type(:issue) }
 
-      it 'creates metrics after saving' do
-        expect(create_work_item).to be_persisted
+        it 'creates metrics after saving' do
+          expect(create_work_item).to be_persisted
 
-        expect(Issue::Metrics.count).to eq(1)
+          expect(Issue::Metrics.count).to eq(1)
+        end
+      end
+
+      context 'when it is a project work item of type epic' do
+        let(:type) { WorkItems::Type.default_by_type(:epic) }
+
+        it 'creates metrics after saving' do
+          expect(create_work_item).to be_persisted
+
+          expect(Issue::Metrics.count).to eq(1)
+        end
       end
     end
 
-    context 'when it is a work item of type epic' do
-      let(:type) { create(:work_item_type, :epic) }
+    context 'with grup-level work item' do
+      subject(:create_work_item) do
+        create(:work_item, namespace: reusable_group, work_item_type: WorkItems::Type.default_by_type(:epic))
+      end
 
-      it 'does not create metrics after saving' do
+      it 'does not create metrics after saving work item with type epic' do
         expect(create_work_item).to be_persisted
 
         expect(Issue::Metrics.count).to eq(0)
@@ -676,20 +916,9 @@ RSpec.describe WorkItem, :elastic_helpers, feature_category: :team_planning do
         work_item.namespace
         work_item.labels
         work_item.project.project_feature
-        work_item.notes
+        work_item.milestone
       end
       expect(recorder.count).to be_zero
-    end
-
-    context 'when search_work_items_index_notes feature flag is false' do
-      before do
-        stub_feature_flags(search_work_items_index_notes: false)
-      end
-
-      it 'does not preload notes' do
-        work_item = described_class.preload_indexing_data.first
-        expect(work_item.notes).not_to be_loaded
-      end
     end
   end
 
@@ -736,6 +965,177 @@ RSpec.describe WorkItem, :elastic_helpers, feature_category: :team_planning do
         it 'returns subscriptions from both' do
           expect(epic.reload.subscriptions).to contain_exactly(epic_subscription)
           expect(work_item.reload.subscriptions).to contain_exactly(epic_subscription)
+        end
+      end
+    end
+  end
+
+  describe '.linked_items_for' do
+    let_it_be(:items) { create_list(:work_item, 3, project: reusable_project) }
+    let_it_be(:linked_items) { create_list(:work_item, 3, project: reusable_project) }
+
+    subject(:linked_by_type) { described_class.linked_items_for(items.pluck(:id), link_type: type_filter) }
+
+    before do
+      create(:work_item_link, source: items[0], target: linked_items[0], link_type: 'relates_to')
+      create(:work_item_link, source: items[1], target: linked_items[1], link_type: 'blocks')
+      create(:work_item_link, source: linked_items[2], target: items[2], link_type: 'blocks')
+    end
+
+    where(type_filter: %w[relates_to blocks is_blocked_by])
+
+    with_them do
+      it 'returns the linked items with the specified link type' do
+        expect(linked_by_type.first.issue_link_type).to eq(type_filter)
+        expect(linked_by_type.first.issue_link_type).to eq(type_filter)
+      end
+    end
+  end
+
+  describe '#status_with_fallback' do
+    let_it_be(:group) { create(:group) }
+    let_it_be(:project) { create(:project, group: group) }
+
+    let_it_be(:work_item, reload: true) { create(:work_item, :task, project: project) }
+
+    before do
+      stub_licensed_features(work_item_status: true)
+    end
+
+    subject(:status_with_fallback) { work_item.status_with_fallback }
+
+    context 'with system-defined lifecycle' do
+      let(:lifecycle) do
+        WorkItems::Statuses::SystemDefined::Lifecycle.of_work_item_base_type(work_item.work_item_type.base_type)
+      end
+
+      context 'when current_status exists' do
+        before do
+          create(:work_item_current_status,
+            work_item: work_item,
+            system_defined_status_id: lifecycle.default_open_status_id
+          )
+        end
+
+        it 'returns the current status' do
+          expect(status_with_fallback.class).to eq(WorkItems::Statuses::SystemDefined::Status)
+          expect(status_with_fallback.id).to eq(lifecycle.default_open_status_id)
+        end
+      end
+
+      context 'when current_status does not exist' do
+        context 'when state is open' do
+          before do
+            work_item.state = :opened
+          end
+
+          it 'returns the default open status' do
+            expect(status_with_fallback.class).to eq(WorkItems::Statuses::SystemDefined::Status)
+            expect(status_with_fallback.id).to eq(lifecycle.default_open_status_id)
+          end
+        end
+
+        context 'when state is closed' do
+          before do
+            work_item.state = :closed
+          end
+
+          it 'returns the default closed status' do
+            expect(status_with_fallback.class).to eq(WorkItems::Statuses::SystemDefined::Status)
+            expect(status_with_fallback.id).to eq(lifecycle.default_closed_status_id)
+          end
+
+          context 'when work item is a duplicate' do
+            before do
+              work_item.duplicated_to = build_stubbed(:work_item)
+            end
+
+            it 'returns the default duplicated status' do
+              expect(status_with_fallback.class).to eq(WorkItems::Statuses::SystemDefined::Status)
+              expect(status_with_fallback.id).to eq(lifecycle.default_duplicate_status_id)
+            end
+          end
+        end
+
+        context 'when work item type does not have a lifecycle' do
+          before do
+            work_item.work_item_type = create(:work_item_type, :incident)
+          end
+
+          it 'returns nil' do
+            expect(status_with_fallback).to be_nil
+          end
+        end
+      end
+    end
+
+    context 'with custom lifecycle' do
+      let!(:lifecycle) do
+        create(:work_item_custom_lifecycle, namespace: group, work_item_types: [work_item.work_item_type])
+      end
+
+      context 'when current_status exists with custom_status_id' do
+        before do
+          create(:work_item_current_status,
+            work_item: work_item,
+            custom_status_id: lifecycle.default_open_status_id
+          )
+        end
+
+        it 'returns the current custom status' do
+          expect(status_with_fallback.class).to eq(WorkItems::Statuses::Custom::Status)
+          expect(status_with_fallback.id).to eq(lifecycle.default_open_status_id)
+        end
+      end
+
+      context 'when current_status exists with system_defined_status_id' do
+        before do
+          # Skip validations since we are simulating an old record
+          # when the namespace still used the system defined lifecycle
+          build(:work_item_current_status,
+            work_item: work_item,
+            system_defined_status_id: lifecycle.default_open_status.converted_from_system_defined_status_identifier
+          ).save!(validate: false)
+        end
+
+        it 'returns the converted custom status' do
+          expect(status_with_fallback.class).to eq(WorkItems::Statuses::Custom::Status)
+          expect(status_with_fallback.id).to eq(lifecycle.default_open_status_id)
+        end
+      end
+
+      context 'when current_status does not exist' do
+        context 'when state is open' do
+          before do
+            work_item.state = :opened
+          end
+
+          it 'returns the converted default open status' do
+            expect(status_with_fallback.class).to eq(WorkItems::Statuses::Custom::Status)
+            expect(status_with_fallback.id).to eq(lifecycle.default_open_status_id)
+          end
+        end
+
+        context 'when state is closed' do
+          before do
+            work_item.state = :closed
+          end
+
+          it 'returns the converted default closed status' do
+            expect(status_with_fallback.class).to eq(WorkItems::Statuses::Custom::Status)
+            expect(status_with_fallback.id).to eq(lifecycle.default_closed_status_id)
+          end
+
+          context 'when work item is a duplicate' do
+            before do
+              work_item.duplicated_to = build_stubbed(:work_item)
+            end
+
+            it 'returns the converted default duplicated status' do
+              expect(status_with_fallback.class).to eq(WorkItems::Statuses::Custom::Status)
+              expect(status_with_fallback.id).to eq(lifecycle.default_duplicate_status_id)
+            end
+          end
         end
       end
     end

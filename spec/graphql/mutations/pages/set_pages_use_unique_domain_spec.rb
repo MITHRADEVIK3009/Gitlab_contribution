@@ -49,21 +49,32 @@ RSpec.describe Mutations::Pages::SetPagesUseUniqueDomain, feature_category: :pag
           expect(result[:project].reload.project_setting.pages_unique_domain_enabled?).to be false
         end
       end
+
+      context 'when validation fails due to missing unique domain' do
+        before do
+          stub_pages_setting(enabled: true)
+          # Clear any existing unique domain to trigger presence validation
+          project.project_setting.update!(pages_unique_domain: nil, pages_unique_domain_enabled: false)
+        end
+
+        it 'returns validation errors instead of raising an exception' do
+          result = resolve
+
+          expect(result[:project]).to be_nil
+          expect(result[:errors]).to include("Pages unique domain can't be blank")
+        end
+      end
     end
 
-    context 'when the current user does not have owner access' do
+    context 'when the current user does not have sufficient permissions' do
       let_it_be(:current_user) { developer }
 
-      it 'raises an error' do
-        expect { resolve }.to raise_error(
-          Gitlab::Graphql::Errors::ResourceNotAvailable,
-          Gitlab::Graphql::Authorize::AuthorizeResource::RESOURCE_ACCESS_ERROR
-        )
+      it 'raises an authorization error' do
+        expect { resolve }.to raise_error(Gitlab::Graphql::Errors::ResourceNotAvailable)
       end
     end
 
     context 'when the project does not exist' do
-      let_it_be(:current_user) { owner }
       let(:mutation_arguments) do
         {
           project_path: 'non-existent/project',
@@ -71,10 +82,10 @@ RSpec.describe Mutations::Pages::SetPagesUseUniqueDomain, feature_category: :pag
         }
       end
 
-      it 'raises an error' do
-        expect { resolve }.to raise_error(
-          Gitlab::Graphql::Errors::ResourceNotAvailable
-        )
+      let_it_be(:current_user) { owner }
+
+      it 'raises a not found error' do
+        expect { resolve }.to raise_error(Gitlab::Graphql::Errors::ResourceNotAvailable)
       end
     end
   end

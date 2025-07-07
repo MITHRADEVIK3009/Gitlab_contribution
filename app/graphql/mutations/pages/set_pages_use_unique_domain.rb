@@ -15,11 +15,11 @@ module Mutations
       def resolve(project_path:, value:)
         project = authorized_find!(project_path)
 
-        project.set_pages_use_unique_domain(value)
+        success = project.set_pages_use_unique_domain(value)
 
         {
-          project: project,
-          errors: errors_on_object(project)
+          project: success ? project : nil,
+          errors: errors_on_object(project) + errors_on_object(project.project_setting)
         }
       end
     end

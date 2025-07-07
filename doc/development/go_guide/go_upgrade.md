@@ -224,4 +224,4 @@ projects with:
 
 #### Upgrade process for components
 
-- [Gitaly](go_upgrade_gitlay.md)
+- [Gitaly](go_upgrade_gitaly.md)

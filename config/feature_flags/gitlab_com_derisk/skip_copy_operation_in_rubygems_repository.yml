@@ -1,9 +1,9 @@
 ---
 name: skip_copy_operation_in_rubygems_repository
-description: 
+description:
 feature_issue_url: https://gitlab.com/gitlab-org/gitlab/-/issues/439814
 introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/194085
-rollout_issue_url: 
+rollout_issue_url:
 milestone: '18.1'
 group: group::package registry
 type: gitlab_com_derisk

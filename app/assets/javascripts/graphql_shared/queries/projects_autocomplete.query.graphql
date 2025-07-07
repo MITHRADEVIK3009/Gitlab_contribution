@@ -1,0 +1,10 @@
+query projectsAutocomplete($search: String) {
+  projects(search: $search) {
+    nodes {
+      id
+      name
+      fullPath
+      avatarUrl
+    }
+  }
+}

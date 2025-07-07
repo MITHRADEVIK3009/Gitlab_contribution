@@ -2,7 +2,7 @@
 
 module Gitlab
   module DataBuilder
-    module DeployTokenPayload
+    module ResourceDeployTokenPayload
       extend self
 
       def build(resource_deploy_token, event, resource, data = {})
@@ -15,6 +15,8 @@ module Gitlab
         base_data[:event_name] = event_data(event)
         base_data.merge(data)
       end
+
+      private
 
       def event_data(event)
         case event

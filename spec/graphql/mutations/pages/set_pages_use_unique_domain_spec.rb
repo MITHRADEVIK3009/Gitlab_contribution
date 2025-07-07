@@ -23,8 +23,13 @@ RSpec.describe Mutations::Pages::SetPagesUseUniqueDomain, feature_category: :pag
     context 'when the current user has owner access to the project' do
       let_it_be(:current_user) { owner }
 
-      it 'raises validation error when enabling without existing domain' do
-        expect { resolve }.to raise_error(ActiveRecord::RecordInvalid, /Pages unique domain can't be blank/)
+      it 'enables pages unique domain for the project' do
+        stub_pages_setting(enabled: true)
+        project.project_setting.update!(pages_unique_domain_enabled: false, pages_unique_domain: 'test-domain')
+
+        result = resolve
+
+        expect(result[:project].reload.project_setting.pages_unique_domain_enabled?).to be true
       end
 
       context 'when setting unique domain to false' do
@@ -37,7 +42,6 @@ RSpec.describe Mutations::Pages::SetPagesUseUniqueDomain, feature_category: :pag
 
         it 'disables pages unique domain for the project' do
           stub_pages_setting(enabled: true)
-          # First enable it
           project.project_setting.update!(pages_unique_domain_enabled: true, pages_unique_domain: 'test-domain')
 
           result = resolve

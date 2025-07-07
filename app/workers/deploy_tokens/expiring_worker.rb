@@ -91,6 +91,29 @@ module DeployTokens
             )
           end
         end
+
+        # Execute webhook
+        execute_resource_deploy_token_web_hooks(deploy_token, interval, interval_days)
+      end
+    end
+
+    def execute_resource_deploy_token_web_hooks(deploy_token, interval, days_to_expire)
+      resources = deploy_token.project_type? ? deploy_token.projects : deploy_token.groups
+
+      resources.each do |resource|
+        next unless resource.has_active_hooks?(:resource_deploy_token_hooks)
+
+        hook_data = Gitlab::DataBuilder::ResourceDeployTokenPayload.build(
+          deploy_token,
+          :expiring,
+          resource,
+          {
+            days_to_expire: days_to_expire,
+            interval: interval
+          }
+        )
+
+        resource.execute_hooks(hook_data, :resource_deploy_token_hooks)
       end
     end
 

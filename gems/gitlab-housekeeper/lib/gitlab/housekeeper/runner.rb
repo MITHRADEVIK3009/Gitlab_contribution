@@ -11,7 +11,7 @@ require 'gitlab/housekeeper/git'
 require 'gitlab/housekeeper/change'
 require 'gitlab/housekeeper/substitutor'
 require 'gitlab/housekeeper/filter_identifiers'
-require 'awesome_print'
+require 'amazing_print'
 require 'digest'
 
 module Gitlab

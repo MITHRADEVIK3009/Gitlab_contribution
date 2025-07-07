@@ -11063,7 +11063,6 @@ Input type: `SetPagesForceHttpsInput`
 | Name | Type | Description |
 | ---- | ---- | ----------- |
 | <a id="mutationsetpagesforcehttpsclientmutationid"></a>`clientMutationId` | [`String`](#string) | A unique identifier for the client performing the mutation. |
-| <a id="mutationsetpagesforcehttpsid"></a>`id` | [`ProjectID!`](#projectid) | Indicates the id of the project. |
 | <a id="mutationsetpagesforcehttpsprojectpath"></a>`projectPath` | [`ID!`](#id) | Full path of the project. |
 | <a id="mutationsetpagesforcehttpsvalue"></a>`value` | [`Boolean!`](#boolean) | Indicates if user want to enforce https for their pages. |
 
@@ -11072,8 +11071,7 @@ Input type: `SetPagesForceHttpsInput`
 | Name | Type | Description |
 | ---- | ---- | ----------- |
 | <a id="mutationsetpagesforcehttpsclientmutationid"></a>`clientMutationId` | [`String`](#string) | A unique identifier for the client performing the mutation. |
-| <a id="mutationsetpagesforcehttpserrors"></a>`errors` | [`[String!]!`](#string) | Errors encountered during execution of the mutation. |
-| <a id="mutationsetpagesforcehttpsproject"></a>`project` | [`Project!`](#project) | All information of the project. |
+| <a id="mutationsetpagesforcehttpserrors"></a>`errors` | [`[String!]!`](#string) | Errors encountered during the mutation. |
 
 ### `Mutation.setPagesUseUniqueDomain`
 
@@ -11084,7 +11082,6 @@ Input type: `SetPagesUseUniqueDomainInput`
 | Name | Type | Description |
 | ---- | ---- | ----------- |
 | <a id="mutationsetpagesuseuniquedomainclientmutationid"></a>`clientMutationId` | [`String`](#string) | A unique identifier for the client performing the mutation. |
-| <a id="mutationsetpagesuseuniquedomainid"></a>`id` | [`ProjectID!`](#projectid) | Indicates the id of the project. |
 | <a id="mutationsetpagesuseuniquedomainprojectpath"></a>`projectPath` | [`ID!`](#id) | Full path of the project. |
 | <a id="mutationsetpagesuseuniquedomainvalue"></a>`value` | [`Boolean!`](#boolean) | Indicates if user want to use unique subdomain for their pages. |
 
@@ -11093,8 +11090,7 @@ Input type: `SetPagesUseUniqueDomainInput`
 | Name | Type | Description |
 | ---- | ---- | ----------- |
 | <a id="mutationsetpagesuseuniquedomainclientmutationid"></a>`clientMutationId` | [`String`](#string) | A unique identifier for the client performing the mutation. |
-| <a id="mutationsetpagesuseuniquedomainerrors"></a>`errors` | [`[String!]!`](#string) | Errors encountered during execution of the mutation. |
-| <a id="mutationsetpagesuseuniquedomainproject"></a>`project` | [`Project`](#project) | All information of the project. |
+| <a id="mutationsetpagesuseuniquedomainerrors"></a>`errors` | [`[String!]!`](#string) | Errors encountered during the mutation. |
 
 ### `Mutation.setPreReceiveSecretDetection`
 

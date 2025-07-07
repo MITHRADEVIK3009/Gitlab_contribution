@@ -21,7 +21,7 @@ RSpec.describe Mutations::Pages::SetPagesUseUniqueDomain, feature_category: :pag
     subject(:resolve) { mutation.resolve(**mutation_arguments) }
 
     context 'when the current user has owner access to the project' do
-      let(:current_user) { owner }
+      let_it_be(:current_user) { owner }
 
       it 'raises validation error when enabling without existing domain' do
         expect { resolve }.to raise_error(ActiveRecord::RecordInvalid, /Pages unique domain can't be blank/)
@@ -48,7 +48,7 @@ RSpec.describe Mutations::Pages::SetPagesUseUniqueDomain, feature_category: :pag
     end
 
     context 'when the current user does not have owner access' do
-      let(:current_user) { developer }
+      let_it_be(:current_user) { developer }
 
       it 'raises an error' do
         expect { resolve }.to raise_error(
@@ -59,7 +59,7 @@ RSpec.describe Mutations::Pages::SetPagesUseUniqueDomain, feature_category: :pag
     end
 
     context 'when the project does not exist' do
-      let(:current_user) { owner }
+      let_it_be(:current_user) { owner }
       let(:mutation_arguments) do
         {
           project_path: 'non-existent/project',

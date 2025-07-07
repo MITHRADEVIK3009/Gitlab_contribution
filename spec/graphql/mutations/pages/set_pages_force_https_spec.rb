@@ -23,7 +23,7 @@ RSpec.describe Mutations::Pages::SetPagesForceHttps, feature_category: :pages do
     subject(:resolve) { mutation.resolve(**mutation_arguments) }
 
     context 'when the current user has owner access to the project' do
-      let(:current_user) { owner }
+      let_it_be(:current_user) { owner }
 
       it 'calls set_pages_force_https on the project' do
         allow_next_instance_of(::Project) do |project|
@@ -54,7 +54,7 @@ RSpec.describe Mutations::Pages::SetPagesForceHttps, feature_category: :pages do
     end
 
     context 'when the current user does not have owner access' do
-      let(:current_user) { developer }
+      let_it_be(:current_user) { developer }
 
       it 'raises an error' do
         expect { resolve }.to raise_error(
@@ -65,8 +65,8 @@ RSpec.describe Mutations::Pages::SetPagesForceHttps, feature_category: :pages do
     end
 
     context 'when the project does not exist' do
-      let(:current_user) { owner }
-      let(:project) { create(:project) }
+      let_it_be(:current_user) { owner }
+      let_it_be(:project) { create(:project) }
 
       it 'raises an error' do
         expect { resolve }.to raise_error(

@@ -133,6 +133,19 @@ gdk_install() {
   $install_prefix gdk install gitlab_repo="$GITLAB_REPO_URL" telemetry_enabled="$ENABLE_TELEMETRY"
 }
 
+add_license() {
+  local install_prefix="$1"
+  cd gitlab || error "gdk install should have created gitlab directory."
+
+  # Create a file containing the license creation Rails command
+  cat > license_creation.rb << EOF
+License.create!(data: ENV['GITLAB_LICENSE_KEY'])
+EOF
+
+  $install_prefix gdk rails runner license_creation.rb
+  rm license_creation.rb
+}
+
 echo
 echo "INFO: This is the GDK + Geo one line installation. For more information, please visit:"
 echo "INFO: https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/doc/howto/geo.md#easy-installation"
@@ -219,9 +232,7 @@ cd "${GDK_PRIMARY_INSTALL_DIR}" || error "Clone of GDK should have created ${GDK
 setup_tool_version_manager
 bootstrap
 gdk_install "$INSTALL_PREFIX"
-cd gitlab || error "gdk install should have created gitlab directory."
-bundle install
-bin/rails runner 'License.create!(data: ENV["GITLAB_LICENSE_KEY"])'
+add_license "$INSTALL_PREFIX"
 
 echo
 if [[ ${TOOL_VERSION_MANAGER} == "asdf" ]]; then

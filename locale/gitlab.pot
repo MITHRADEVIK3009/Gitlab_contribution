@@ -62944,6 +62944,9 @@ msgstr ""
 msgid "There are currently no mirrored repositories."
 msgstr ""
 
+msgid "There are no Expired Artifacts to show."
+msgstr ""
+
 msgid "There are no GPG keys associated with this account."
 msgstr ""
 

@@ -12,6 +12,9 @@ import {
   GlFormCheckbox,
   GlTooltipDirective,
   GlAnimatedChevronRightDownIcon,
+  GlToggle,
+  GlAlert,
+  GlFilteredSearch,
 } from '@gitlab/ui';
 import CiIcon from '~/vue_shared/components/ci_icon/ci_icon.vue';
 import { s__, sprintf } from '~/locale';
@@ -75,6 +78,9 @@ export default {
     GlPopover,
     GlFormCheckbox,
     GlAnimatedChevronRightDownIcon,
+    GlToggle,
+    GlAlert,
+    GlFilteredSearch,
     TimeAgo,
     CiIcon,
     JobCheckbox,
@@ -131,6 +137,8 @@ export default {
       jobArtifactsToDelete: [],
       isBulkDeleting: false,
       page: INITIAL_CURRENT_PAGE,
+      toggle: false,
+      showAlert: false,
     };
   },
   computed: {
@@ -141,6 +149,7 @@ export default {
         lastPageSize: this.pagination.lastPageSize,
         prevPageCursor: this.pagination.prevPageCursor,
         nextPageCursor: this.pagination.nextPageCursor,
+        withExpiredArtifacts: false,
       };
     },
     showPagination() {
@@ -393,6 +402,29 @@ export default {
     popoverTarget(id) {
       return `artifact-popover-${id}`;
     },
+    toggleExpiredArtifacts() {
+      this.toggle = !this.toggle;
+
+      this.$apollo.queries.jobArtifacts
+        .refetch({
+          ...this.queryVariables,
+          withExpiredArtifacts: this.toggle,
+        })
+        .then(({ data }) => {
+          const jobs = data?.project?.jobs?.nodes || [];
+          if (this.toggle && jobs.length === 0) {
+            this.showAlert = true;
+          } else {
+            this.showAlert = false;
+          }
+        })
+        .catch(() => {
+          this.error();
+        });
+    },
+    hideAlert() {
+      this.showAlert = false;
+    },
   },
   fields: [
     {
@@ -457,6 +489,24 @@ export default {
       @primary="onConfirmBulkDelete"
       @hidden="handleBulkDeleteModalHidden"
     />
+    <div class="gl-mb-6 gl-flex gl-flex-col gl-gap-3 md:gl-flex-row">
+      <gl-filtered-search class="gl-flex-item w-80" />
+      <gl-toggle
+        :value="toggle"
+        class="gl-flex-item"
+        label="Show Expired Artifacts"
+        label-position="left"
+        label-id="dark-mode-toggle"
+        @change="toggleExpiredArtifacts"
+      />
+    </div>
+    <gl-alert
+      v-if="showAlert && toggle && jobArtifacts.length === 0"
+      :show-icon="false"
+      :dismissible="true"
+      @dismiss="hideAlert"
+      >{{ __('There are no Expired Artifacts to show.') }}</gl-alert
+    >
     <gl-table
       :items="jobArtifacts"
       :fields="fields"

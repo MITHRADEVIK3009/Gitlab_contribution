@@ -128,6 +128,20 @@ describe('JobArtifactsTable component', () => {
       },
     },
   };
+  const getJobArtifactsResponseWithProjectIdThatPaginates = {
+    data: {
+      project: {
+        id: getJobArtifactsResponse.data.project.id,
+        jobs: {
+          nodes: enoughJobsToPaginate,
+          pageInfo: {
+            ...getJobArtifactsResponse.data.project.jobs.pageInfo,
+            hasNextPage: true,
+          },
+        },
+      },
+    },
+  };
 
   const job = getJobArtifactsResponse.data.project.jobs.nodes[0];
   const emptyJob = {
@@ -912,31 +926,36 @@ describe('JobArtifactsTable component', () => {
         lastPageSize: null,
         nextPageCursor: '',
         prevPageCursor: '',
+        withExpiredArtifacts: false,
       });
     });
 
     it('updates query variables when going to previous page', async () => {
       await setPage(1);
 
-      expect(query).toHaveBeenLastCalledWith({
-        projectPath: 'project/path',
-        firstPageSize: null,
-        lastPageSize: JOBS_PER_PAGE,
-        prevPageCursor: pageInfo.startCursor,
-      });
+      expect(query).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          projectPath: 'project/path',
+          firstPageSize: null,
+          lastPageSize: JOBS_PER_PAGE,
+          prevPageCursor: pageInfo.startCursor,
+        }),
+      );
       expect(findPagination().props('value')).toEqual(1);
     });
 
     it('updates query variables when going to next page', async () => {
       await setPage(2);
 
-      expect(query).toHaveBeenLastCalledWith({
-        projectPath: 'project/path',
-        firstPageSize: JOBS_PER_PAGE,
-        lastPageSize: null,
-        prevPageCursor: '',
-        nextPageCursor: pageInfo.endCursor,
-      });
+      expect(query).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          projectPath: 'project/path',
+          firstPageSize: JOBS_PER_PAGE,
+          lastPageSize: null,
+          prevPageCursor: '',
+          nextPageCursor: pageInfo.endCursor,
+        }),
+      );
       expect(findPagination().props('value')).toEqual(2);
     });
   });
@@ -985,13 +1004,15 @@ describe('JobArtifactsTable component', () => {
 
         // updates artifact data  and page in pagination
         expect(findPagination().props('value')).toBe(toPage);
-        expect(query).toHaveBeenLastCalledWith({
-          projectPath: 'project/path',
-          firstPageSize: expectedFirstPageSize,
-          lastPageSize: expectedLastPageSize,
-          prevPageCursor: expectedPrevPageCursor,
-          nextPageCursor: expectedNextPageCursor,
-        });
+        expect(query).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            projectPath: 'project/path',
+            firstPageSize: expectedFirstPageSize,
+            lastPageSize: expectedLastPageSize,
+            prevPageCursor: expectedPrevPageCursor,
+            nextPageCursor: expectedNextPageCursor,
+          }),
+        );
       },
     );
 
@@ -1041,6 +1062,45 @@ describe('JobArtifactsTable component', () => {
       it('displays security badge first in the list', () => {
         expect(findVisibleFileTypeBadge().text()).toBe('sast');
       });
+    });
+  });
+
+  describe('expired artifacts toggle', () => {
+    const query = jest.fn().mockResolvedValue(getJobArtifactsResponseWithProjectIdThatPaginates);
+
+    beforeEach(async () => {
+      createComponent({
+        handlers: {
+          getJobArtifactsQuery: query,
+        },
+      });
+
+      await waitForPromises();
+    });
+
+    it('refetches data with withExpiredArtifacts:true when toggled on', async () => {
+      const toggle = wrapper.findComponent({ name: 'GlToggle' });
+
+      await toggle.vm.$emit('change', true);
+
+      expect(query).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          withExpiredArtifacts: true,
+        }),
+      );
+    });
+
+    it('refetches data with withExpiredArtifacts:false when toggled off', async () => {
+      const toggle = wrapper.findComponent({ name: 'GlToggle' });
+
+      await toggle.vm.$emit('change', true);
+      await toggle.vm.$emit('change', false);
+
+      expect(query).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          withExpiredArtifacts: false,
+        }),
+      );
     });
   });
 });

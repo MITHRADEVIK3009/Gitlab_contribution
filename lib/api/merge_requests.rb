@@ -686,6 +686,9 @@ module API
         optional :discussion_locked, type: Boolean,
           desc: 'Flag indicating if the merge request’s discussion is locked. If the discussion is locked only project members can add, edit or resolve comments.'
         optional :auto_merge, type: Boolean, desc: 'If `true`, the merge request is set to auto merge.'
+        optional :merge_commit_message, type: String, desc: 'Custom merge commit message. Relevant only if `auto_merge`.'
+        optional :squash_commit_message, type: String, desc: 'Custom squash commit message. Relevant only if `auto_merge`.'
+        optional :sha, type: String, desc: 'If present, then this SHA must match the HEAD of the source branch, otherwise the merge fails. Relevant only if `auto_merge`.'
 
         use :optional_params
         at_least_one_of(*::API::MergeRequests.update_params_at_least_one_of)
@@ -693,25 +696,30 @@ module API
       put ':id/merge_requests/:merge_request_iid', feature_category: :code_review_workflow, urgency: :low do
         Gitlab::QueryLimiting.disable!('https://gitlab.com/gitlab-org/gitlab/-/issues/20772')
 
-        auto_merge = to_boolean(params.delete(:auto_merge))
+        auto_merge = params.key?(:auto_merge) ? to_boolean(params.delete(:auto_merge)) : nil
         merge_request = find_merge_request_with_access(params.delete(:merge_request_iid), :update_merge_request)
+
+        merge_params = HashWithIndifferentAccess.new(
+          commit_message: params.delete(:merge_commit_message),
+          squash_commit_message: params.delete(:squash_commit_message),
+          should_remove_source_branch: params[:remove_source_branch],
+          sha: params.delete(:sha) || merge_request.diff_head_sha
+        ).merge(ci_params).compact
+
+        # If auto_merge set to false, and auto_merge was already enabled, cancel auto merge
+        if auto_merge == false && merge_request.auto_merge_enabled?
+          unauthorized! unless merge_request.can_cancel_auto_merge?(current_user)
+
+          AutoMergeService.new(merge_request.target_project, current_user).cancel(merge_request)
+        elsif auto_merge
+          # Check if user can activate auto_merge (has merge permissions), if not fail the request
+          unauthorized! unless merge_request.can_be_merged_by?(current_user)
+        end
 
         mr_params = declared_params(include_missing: false)
         mr_params[:force_remove_source_branch] = mr_params.delete(:remove_source_branch) if mr_params.has_key?(:remove_source_branch)
         mr_params = convert_parameters_from_legacy_format(mr_params)
         mr_params[:use_specialized_service] = true
-
-        # If auto_merge is defined, set to false, and auto_merge was already enabled, cancel auto merge
-        if mr_params.key?(:auto_merge) && !auto_merge && merge_request.auto_merge_enabled?
-          unauthorized! unless merge_request.can_cancel_auto_merge?(current_user)
-
-          AutoMergeService.new(merge_request.target_project, current_user).cancel(merge_request)
-        end
-
-        # Check if user can activate auto_merge (has merge permissions), if not fail the request
-        if auto_merge
-          unauthorized! unless merge_request.can_be_merged_by?(current_user)
-        end
 
         # Update merge request parameters
         merge_request = ::MergeRequests::UpdateService
@@ -723,21 +731,11 @@ module API
 
         # If auto_merge is enabled, check if it can be automatically merged
         if auto_merge && !merge_request.auto_merge_enabled?
-          automatically_mergeable = automatically_mergeable?(true, merge_request)
-          immediately_mergeable = immediately_mergeable?(true, merge_request)
-
-          merge_params = HashWithIndifferentAccess.new(
-            commit_message: params[:merge_commit_message],
-            squash_commit_message: params[:squash_commit_message],
-            should_remove_source_branch: params[:should_remove_source_branch],
-            sha: params[:sha] || merge_request.diff_head_sha
-          ).merge(ci_params).compact
-
-          if immediately_mergeable
+          if immediately_mergeable?(true, merge_request)
             ::MergeRequests::MergeService
               .new(project: merge_request.target_project, current_user: current_user, params: merge_params)
               .execute(merge_request)
-          elsif automatically_mergeable
+          elsif automatically_mergeable?(true, merge_request)
             AutoMergeService.new(merge_request.target_project, current_user, merge_params)
                             .execute(merge_request, merge_request.default_auto_merge_strategy)
           end

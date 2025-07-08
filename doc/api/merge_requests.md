@@ -2318,6 +2318,9 @@ PUT /projects/:id/merge_requests/:merge_request_iid
 | `target_branch`            | string  | No       | The target branch. |
 | `title`                    | string  | No       | Title of MR. |
 | `auto_merge`               | boolean | No       | If `true`, the merge request will automatically merged when all the checks pass. If all check were passed it will imidiatly be merged. If set to `false` it will cancel the auto merge (smae as [Cancel merge when pipeline succeeds](#cancel-merge-when-pipeline-succeeds)) |
+| `merge_commit_message`     | string  | No       | Custom merge commit message. Relevant only if `auto_merge`.|
+| `sha`                      | string  | No       | If present, then this SHA must match the HEAD of the source branch, otherwise the merge fails. Relevant only if `auto_merge`.|
+| `squash_commit_message`    | string  | No       | Custom squash commit message. Relevant only if `auto_merge`.|
 
 Must include at least one non-required attribute.
 

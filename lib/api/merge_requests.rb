@@ -433,14 +433,13 @@ module API
       put ':id/merge_requests/:merge_request_iid', feature_category: :code_review_workflow, urgency: :low do
         Gitlab::QueryLimiting.disable!('https://gitlab.com/gitlab-org/gitlab/-/issues/20772')
 
+        auto_merge = to_boolean(params.delete(:auto_merge))
         merge_request = find_merge_request_with_access(params.delete(:merge_request_iid), :update_merge_request)
 
         mr_params = declared_params(include_missing: false)
         mr_params[:force_remove_source_branch] = mr_params.delete(:remove_source_branch) if mr_params.has_key?(:remove_source_branch)
         mr_params = convert_parameters_from_legacy_format(mr_params)
         mr_params[:use_specialized_service] = true
-
-        auto_merge = to_boolean(mr_params[:auto_merge])
 
         # If auto_merge is defined, set to false, and auto_merge was already enabled, cancel auto merge
         if mr_params.key?(:auto_merge) && !auto_merge && merge_request.auto_merge_enabled?

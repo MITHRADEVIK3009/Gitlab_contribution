@@ -2550,7 +2550,6 @@ RSpec.describe API::MergeRequests, :aggregate_failures, feature_category: :sourc
           expect(json_response['force_remove_source_branch']).to be_truthy
         end
       end
-
     end
 
     context 'forked projects', :sidekiq_might_not_need_inline do
@@ -2980,7 +2979,7 @@ RSpec.describe API::MergeRequests, :aggregate_failures, feature_category: :sourc
     end
 
     context 'when auto_merge' do
-      let(:params) do { title: 'Updated merge request' } end
+      let(:params) { { title: 'Updated merge request' } }
 
       it 'sets auto_merge_enabled to true and merge immediately' do
         put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}", user), params: params.merge(auto_merge: true)
@@ -3001,8 +3000,8 @@ RSpec.describe API::MergeRequests, :aggregate_failures, feature_category: :sourc
       end
 
       context 'when auto merge is waiting for approvals' do
-
         let_it_be(:approver) { create :user }
+
         project.add_developer(approver)
         create(:approval, user: approver, merge_request: merge_request)
 
@@ -3056,9 +3055,7 @@ RSpec.describe API::MergeRequests, :aggregate_failures, feature_category: :sourc
         expect(json_response['detailed_merge_status']).to eq('ci_still_running')
         expect(json_response['merge_when_pipeline_succeeds']).to be_truthy
       end
-
     end
-
   end
 
   describe "POST /projects/:id/merge_requests/:merge_request_iid/context_commits" do

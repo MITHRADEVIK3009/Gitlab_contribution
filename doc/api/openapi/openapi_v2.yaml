@@ -58295,6 +58295,9 @@ definitions:
         type: integer
         format: int32
         description: Number of approvals required before this can be merged
+      auto_merge:
+        type: boolean
+        description: Enable auto-merge
     description: Update merge request
   putApiV4ProjectsIdMergeRequestsMergeRequestIidMerge:
     type: object

@@ -2317,7 +2317,7 @@ PUT /projects/:id/merge_requests/:merge_request_iid
 | `state_event`              | string  | No       | New state (close/reopen).                                                                                                                                                                                                                                                    |
 | `target_branch`            | string  | No       | The target branch.                                                                                                                                                                                                                                                           |
 | `title`                    | string  | No       | Title of MR.                                                                                                                                                                                                                                                                 |
-| `auto_merge`             | boolean | No       | If `true`, the merge request will automatically merged when all the checks pass. If all check were passed it will imidiatly be merged. If set to `false` it will cancel the auto merge (smae as [Cancel merge when pipeline succeeds](#Cancel-merge-when-pipeline-succeeds)) |
+| `auto_merge`             | boolean | No       | If `true`, the merge request will automatically merged when all the checks pass. If all check were passed it will imidiatly be merged. If set to `false` it will cancel the auto merge (smae as [Cancel merge when pipeline succeeds](#cancel-merge-when-pipeline-succeeds)) |
 
 Must include at least one non-required attribute.
 

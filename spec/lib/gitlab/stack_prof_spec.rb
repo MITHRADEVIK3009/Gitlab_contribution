@@ -41,7 +41,20 @@ RSpec.describe Gitlab::StackProf, feature_category: :shared do
       on_worker_start
     end
 
+    it 'creates a Thread that aborts on exception' do
+      thread = instance_double(Thread)
+      allow(Thread).to receive(:new).and_return(thread)
+
+      expect(thread).to receive(:abort_on_exception=).with(true)
+
+      on_worker_start
+    end
+
     it 'creates a Thread to start StackProf profile when StackProf is not running' do
+      handler = nil
+      # Isolate IO write to a Proc
+      allow(Signal).to receive(:trap).with("SIGUSR2") { |&block| handler = block }
+
       expect(described_class).to receive(:log_event).with('starting profile',
         { profile_interval: described_class::DEFAULT_INTERVAL_US,
           profile_mode: described_class::DEFAULT_MODE,
@@ -51,11 +64,14 @@ RSpec.describe Gitlab::StackProf, feature_category: :shared do
         interval: described_class::DEFAULT_INTERVAL_US)
 
       on_worker_start
-
-      Process.kill("SIGUSR2", Process.pid)
+      handler.call
     end
 
     it 'creates a Thread to stop StackProf profile when StackProf is already running.' do
+      handler = nil
+      # Isolate IO write to a Proc
+      allow(Signal).to receive(:trap).with("SIGUSR2") { |&block| handler = block }
+
       allow(::StackProf).to receive(:running?).and_return(true)
 
       expect(described_class).to receive(:log_event).with('stopping profile',
@@ -64,8 +80,7 @@ RSpec.describe Gitlab::StackProf, feature_category: :shared do
       expect(::StackProf).to receive(:results)
 
       on_worker_start
-
-      Process.kill("SIGUSR2", Process.pid)
+      handler.call
     end
   end
 
@@ -101,7 +116,7 @@ RSpec.describe Gitlab::StackProf, feature_category: :shared do
       end
     end
 
-    context "when interval is not :object" do
+    context "when mode is not :object" do
       subject(:interval) { described_class.interval(:cpu) }
 
       it "returns DEFAULT_INTERVAL_US" do

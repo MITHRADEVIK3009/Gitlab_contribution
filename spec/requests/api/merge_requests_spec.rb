@@ -2551,37 +2551,6 @@ RSpec.describe API::MergeRequests, :aggregate_failures, feature_category: :sourc
         end
       end
 
-      context 'when created with auto merge' do
-        let(:params) do
-          { title: 'Test merge_request',
-            source_branch: 'feature_conflict',
-            target_branch: 'master',
-            author: user }
-        end
-
-        it 'sets auto_merge_enabled to false by default' do
-          post api("/projects/#{project.id}/merge_requests", user), params: params
-
-          expect(response).to have_gitlab_http_status(:created)
-          expect(json_response['merge_when_pipeline_succeeds']).to be_falsy
-        end
-
-        it 'sets auto_merge_enabled to false' do
-          post api("/projects/#{project.id}/merge_requests", user), params: params.merge(auto_merge: false)
-
-          expect(response).to have_gitlab_http_status(:created)
-          expect(json_response['merge_when_pipeline_succeeds']).to be_falsy
-        end
-
-        it 'sets auto_merge_enabled to true' do
-          post api("/projects/#{project.id}/merge_requests", user), params: params.merge(auto_merge: true)
-
-          expect(response).to have_gitlab_http_status(:created)
-          expect(json_response['merge_when_pipeline_succeeds']).to be_truthy
-        end
-
-      end
-
     end
 
     context 'forked projects', :sidekiq_might_not_need_inline do

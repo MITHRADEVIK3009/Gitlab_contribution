@@ -2158,7 +2158,6 @@ POST /projects/:id/merge_requests
 | `reviewer_ids`             | integer array | No | The ID of the users added as a reviewer to the merge request. If set to `0` or left empty, no reviewers are added.                                                                                                                                                                      |
 | `squash`                   | boolean | No       | If `true`, squash all commits into a single commit on merge. [Project settings](../user/project/merge_requests/squash_and_merge.md#configure-squash-options-for-a-project) might override this value.                                                                                   |
 | `target_project_id`        | integer | No       | Numeric ID of the target project.                                                                                                                                                                                                                                                       |
-| `auto_merge`             | boolean | No       | If `true`, the merge request will automatically merged when all the checks pass. |
 
 Example response:
 

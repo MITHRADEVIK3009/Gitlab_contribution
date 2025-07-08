@@ -58234,6 +58234,9 @@ definitions:
         description: Flag indicating if the merge request’s discussion is locked.
           If the discussion is locked only project members can add, edit or resolve
           comments.
+      auto_merge:
+        type: boolean
+        description: If `true`, the merge request is set to auto merge.
       assignee_id:
         type: integer
         format: int32
@@ -58295,9 +58298,6 @@ definitions:
         type: integer
         format: int32
         description: Number of approvals required before this can be merged
-      auto_merge:
-        type: boolean
-        description: Enable auto-merge
     description: Update merge request
   putApiV4ProjectsIdMergeRequestsMergeRequestIidMerge:
     type: object

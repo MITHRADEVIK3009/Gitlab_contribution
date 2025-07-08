@@ -76,6 +76,7 @@ module API
         state_event
         discussion_locked
         merge_after
+        auto_merge
       ]
     end
 
@@ -423,7 +424,7 @@ module API
         optional :target_branch, type: String, allow_blank: false, desc: 'The target branch.'
         optional :state_event, type: String, values: %w[close reopen], desc: 'New state (close/reopen).'
         optional :discussion_locked, type: Boolean,
-         desc: 'Flag indicating if the merge request’s discussion is locked. If the discussion is locked only project members can add, edit or resolve comments.'
+          desc: 'Flag indicating if the merge request’s discussion is locked. If the discussion is locked only project members can add, edit or resolve comments.'
         optional :auto_merge, type: Boolean, desc: 'If `true`, the merge request is set to auto merge.'
 
         use :optional_params

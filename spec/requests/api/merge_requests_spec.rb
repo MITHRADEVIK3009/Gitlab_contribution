@@ -3002,8 +3002,10 @@ RSpec.describe API::MergeRequests, :aggregate_failures, feature_category: :sourc
       context 'when auto merge is waiting for approvals' do
         let_it_be(:approver) { create :user }
 
-        project.add_developer(approver)
-        create(:approval, user: approver, merge_request: merge_request)
+        before do
+          project.add_developer(approver)
+          create(:approval, user: approver, merge_request: merge_request)
+        end
 
         it 'sets auto_merge_enabled to true and merge immediately' do
           put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}", user), params: params.merge(auto_merge: true)

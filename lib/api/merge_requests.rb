@@ -341,6 +341,8 @@ module API
         requires :target_branch, type: String, desc: 'The target branch.'
         optional :target_project_id, type: Integer,
           desc: 'The target project of the merge request defaults to the :id of the project.'
+        optional :auto_merge, type: Boolean,
+                 desc: 'If `true`, the merge request is set to auto merge.'
         use :optional_params
       end
       post ":id/merge_requests", feature_category: :code_review_workflow, urgency: :low do
@@ -352,13 +354,33 @@ module API
         mr_params[:force_remove_source_branch] = mr_params.delete(:remove_source_branch)
         mr_params = convert_parameters_from_legacy_format(mr_params)
 
+        auto_merge = to_boolean(mr_params[:auto_merge])
+
+        if auto_merge
+          unauthorized! unless merge_request.can_be_merged_by?(current_user)
+        end
+
         merge_request = ::MergeRequests::CreateService.new(project: user_project, current_user: current_user, params: mr_params).execute
 
         handle_merge_request_errors!(merge_request)
 
+        if auto_merge
+          merge_params = HashWithIndifferentAccess.new(
+            commit_message: params[:merge_commit_message],
+            squash_commit_message: params[:squash_commit_message],
+            should_remove_source_branch: params[:should_remove_source_branch],
+            sha: params[:sha] || merge_request.diff_head_sha
+          ).merge(ci_params).compact
+
+          automatically_mergeable = automatically_mergeable?(true, merge_request)
+          if automatically_mergeable
+          AutoMergeService.new(merge_request.target_project, current_user, merge_params)
+                          .execute(merge_request, merge_request.default_auto_merge_strategy)
+          end
+        end
+
         present merge_request, with: Entities::MergeRequest, current_user: current_user, project: user_project
       end
-
       desc 'Delete a merge request' do
         detail 'Only for administrators and project owners. Deletes the merge request in question. '
         failure [
@@ -408,7 +430,87 @@ module API
           include_diverged_commits_count: params[:include_diverged_commits_count],
           include_rebase_in_progress: params[:include_rebase_in_progress]
       end
+      desc 'Update merge request' do
+        detail 'Updates an existing merge request. You can change the target branch, title, or even close the merge request.'
+        success Entities::MergeRequest
+        failure [
+                  { code: 400, message: 'Bad request' },
+                  { code: 404, message: 'Not found' },
+                  { code: 409, message: 'Conflict' },
+                  { code: 422, message: 'Unprocessable entity' }
+                ]
+        tags %w[merge_requests]
+      end
+      params do
+        optional :title, type: String, allow_blank: false, desc: 'The title of the merge request.'
+        optional :target_branch, type: String, allow_blank: false, desc: 'The target branch.'
+        optional :state_event, type: String,
+                 values: %w[close reopen],
+                 desc: 'New state (close/reopen).'
+        optional :discussion_locked, type: Boolean,
+                 desc: 'Flag indicating if the merge request’s discussion is locked. If the discussion is locked only project members can add, edit or resolve comments.'
+        optional :auto_merge, type: Boolean,
+                 desc: 'If `true`, the merge request is set to auto merge.'
 
+        use :optional_params
+        at_least_one_of(*::API::MergeRequests.update_params_at_least_one_of)
+      end
+      put ':id/merge_requests/:merge_request_iid', feature_category: :code_review_workflow, urgency: :low do
+        Gitlab::QueryLimiting.disable!('https://gitlab.com/gitlab-org/gitlab/-/issues/20772')
+
+        merge_request = find_merge_request_with_access(params.delete(:merge_request_iid), :update_merge_request)
+
+        mr_params = declared_params(include_missing: false)
+        mr_params[:force_remove_source_branch] = mr_params.delete(:remove_source_branch) if mr_params.has_key?(:remove_source_branch)
+        mr_params = convert_parameters_from_legacy_format(mr_params)
+        mr_params[:use_specialized_service] = true
+
+        auto_merge = to_boolean(mr_params[:auto_merge])
+
+        # If auto_merge is defined, set to false, and auto_merge was already enabled, cancel auto merge
+        if mr_params.key?(:auto_merge) && not auto_merge && merge_request.auto_merge_enabled?
+          unauthorized! unless merge_request.can_cancel_auto_merge?(current_user)
+
+          AutoMergeService.new(merge_request.target_project, current_user).cancel(merge_request)
+        end
+
+        # Check if user can activate auto_merge (has merge permissions), if not fail the request
+        if auto_merge
+          unauthorized! unless merge_request.can_be_merged_by?(current_user)
+        end
+
+        # Update merge request parameters
+        merge_request = ::MergeRequests::UpdateService
+                          .new(project: user_project, current_user: current_user, params: mr_params)
+                          .execute(merge_request)
+
+        # If the merge request is not valid, return the errors
+        handle_merge_request_errors!(merge_request)
+
+        # If auto_merge is enabled, check if it can be automatically merged
+        if auto_merge && not merge_request.auto_merge_enabled?
+          automatically_mergeable = automatically_mergeable?(true, merge_request)
+          immediately_mergeable = immediately_mergeable?(true, merge_request)
+
+          merge_params = HashWithIndifferentAccess.new(
+            commit_message: params[:merge_commit_message],
+            squash_commit_message: params[:squash_commit_message],
+            should_remove_source_branch: params[:should_remove_source_branch],
+            sha: params[:sha] || merge_request.diff_head_sha
+          ).merge(ci_params).compact
+
+          if immediately_mergeable
+            ::MergeRequests::MergeService
+              .new(project: merge_request.target_project, current_user: current_user, params: merge_params)
+              .execute(merge_request)
+          elsif automatically_mergeable
+            AutoMergeService.new(merge_request.target_project, current_user, merge_params)
+                            .execute(merge_request, merge_request.default_auto_merge_strategy)
+          end
+        end
+
+        present merge_request, with: Entities::MergeRequest, current_user: current_user, project: user_project
+      end
       desc 'Get single merge request participants' do
         detail 'Get a list of merge request participants.'
         success Entities::UserBasic
@@ -664,49 +766,6 @@ module API
           render_validation_error!(pipeline)
         end
       end
-
-      desc 'Update merge request' do
-        detail 'Updates an existing merge request. You can change the target branch, title, or even close the merge request.'
-        success Entities::MergeRequest
-        failure [
-          { code: 400, message: 'Bad request' },
-          { code: 404, message: 'Not found' },
-          { code: 409, message: 'Conflict' },
-          { code: 422, message: 'Unprocessable entity' }
-        ]
-        tags %w[merge_requests]
-      end
-      params do
-        optional :title, type: String, allow_blank: false, desc: 'The title of the merge request.'
-        optional :target_branch, type: String, allow_blank: false, desc: 'The target branch.'
-        optional :state_event, type: String,
-          values: %w[close reopen],
-          desc: 'New state (close/reopen).'
-        optional :discussion_locked, type: Boolean,
-          desc: 'Flag indicating if the merge request’s discussion is locked. If the discussion is locked only project members can add, edit or resolve comments.'
-
-        use :optional_params
-        at_least_one_of(*::API::MergeRequests.update_params_at_least_one_of)
-      end
-      put ':id/merge_requests/:merge_request_iid', feature_category: :code_review_workflow, urgency: :low do
-        Gitlab::QueryLimiting.disable!('https://gitlab.com/gitlab-org/gitlab/-/issues/20772')
-
-        merge_request = find_merge_request_with_access(params.delete(:merge_request_iid), :update_merge_request)
-
-        mr_params = declared_params(include_missing: false)
-        mr_params[:force_remove_source_branch] = mr_params.delete(:remove_source_branch) if mr_params.has_key?(:remove_source_branch)
-        mr_params = convert_parameters_from_legacy_format(mr_params)
-        mr_params[:use_specialized_service] = true
-
-        merge_request = ::MergeRequests::UpdateService
-          .new(project: user_project, current_user: current_user, params: mr_params)
-          .execute(merge_request)
-
-        handle_merge_request_errors!(merge_request)
-
-        present merge_request, with: Entities::MergeRequest, current_user: current_user, project: user_project
-      end
-
       desc 'Merge a merge request' do
         detail 'Accept and merge changes submitted with the merge request using this API.'
         success Entities::MergeRequest

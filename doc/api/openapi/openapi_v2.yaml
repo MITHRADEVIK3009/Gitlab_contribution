@@ -58237,6 +58237,16 @@ definitions:
       auto_merge:
         type: boolean
         description: If `true`, the merge request is set to auto merge.
+      merge_commit_message:
+        type: string
+        description: Custom merge commit message. Relevant only if `auto_merge`.
+      squash_commit_message:
+        type: string
+        description: Custom squash commit message. Relevant only if `auto_merge`.
+      sha:
+        type: string
+        description: If present, then this SHA must match the HEAD of the source branch,
+          otherwise the merge fails. Relevant only if `auto_merge`.
       assignee_id:
         type: integer
         format: int32

@@ -2981,7 +2981,7 @@ RSpec.describe API::MergeRequests, :aggregate_failures, feature_category: :sourc
     context 'when auto_merge' do
       let(:params) { { title: 'Updated merge request' } }
 
-      it 'sets auto_merge_enabled to true and merge immediately' do
+      it 'is set to true, set merge_when_pipeline_succeeds to true and merge immediately' do
         put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}", user), params: params.merge(auto_merge: true)
 
         expect(response).to have_gitlab_http_status(:ok)
@@ -2990,7 +2990,7 @@ RSpec.describe API::MergeRequests, :aggregate_failures, feature_category: :sourc
         expect(json_response['merge_when_pipeline_succeeds']).to be_truthy
       end
 
-      it 'sets auto_merge_enabled to true and merge immediately' do
+      it 'not set, auto merge is not activated' do
         put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}", user), params: params
 
         expect(response).to have_gitlab_http_status(:ok)
@@ -2999,64 +2999,93 @@ RSpec.describe API::MergeRequests, :aggregate_failures, feature_category: :sourc
         expect(json_response['merge_when_pipeline_succeeds']).to be_falsy
       end
 
-      context 'when auto merge is waiting for approvals' do
-        let_it_be(:approver) { create :user }
+      context ', while is waiting for ci' do
+        let(:pipeline) { create(:ci_pipeline, project: project) }
+        allow_any_instance_of(MergeRequest).to receive_messages(head_pipeline: pipeline, diff_head_pipeline: pipeline)
+        allow(pipeline).to receive(:active?).and_return(true)
 
-        before do
-          project.add_developer(approver)
-          create(:approval, user: approver, merge_request: merge_request)
-        end
-
-        it 'sets auto_merge_enabled to true and merge immediately' do
+        it ', is set to true, set merge_when_pipeline_succeeds to true and dont merge' do
           put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}", user), params: params.merge(auto_merge: true)
 
           expect(response).to have_gitlab_http_status(:ok)
           expect(json_response['title']).to eq('Updated merge request')
           expect(json_response['state']).to eq('opened')
-          expect(json_response['detailed_merge_status']).to eq('not_approved')
+          expect(json_response['detailed_merge_status']).to eq('ci_still_running')
           expect(json_response['merge_when_pipeline_succeeds']).to be_truthy
         end
 
-        context 'when auto merge is waiting for approvals and auto_merge is activated' do
+        context 'and auto merge was activated,' do
           before do
             ::AutoMergeService.new(merge_request.target_project, user).execute(merge_request, AutoMergeService::STRATEGY_MERGE_WHEN_CHECKS_PASS)
           end
 
-          it 'auto merge does not canceled when not specified' do
+          it 'is not defined, do not cancel the auto merge' do
             put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}", user), params: params
 
             expect(response).to have_gitlab_http_status(:ok)
             expect(json_response['title']).to eq('Updated merge request')
             expect(json_response['state']).to eq('opened')
-            expect(json_response['detailed_merge_status']).to eq('not_approved')
+            expect(json_response['detailed_merge_status']).to eq('ci_still_running')
             expect(json_response['merge_when_pipeline_succeeds']).to be_truthy
           end
 
-          it 'cancel auto merge' do
+          it 'is set to true, cancel the auto merge' do
             put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}", user), params: params.merge(auto_merge: false)
 
             expect(response).to have_gitlab_http_status(:ok)
             expect(json_response['title']).to eq('Updated merge request')
             expect(json_response['state']).to eq('opened')
-            expect(json_response['detailed_merge_status']).to eq('not_approved')
+            expect(json_response['detailed_merge_status']).to eq('ci_still_running')
             expect(json_response['merge_when_pipeline_succeeds']).to be_falsy
           end
         end
       end
 
-      it 'when auto merge is waiting for pipeline' do
-        let(:pipeline) { create(:ci_pipeline, project: project) }
-        allow_any_instance_of(MergeRequest).to receive_messages(head_pipeline: pipeline, diff_head_pipeline: pipeline)
-        allow(pipeline).to receive(:active?).and_return(true)
-
-        put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}", user), params: params.merge(auto_merge: true)
-
-        expect(response).to have_gitlab_http_status(:ok)
-        expect(json_response['title']).to eq('Updated merge request')
-        expect(json_response['state']).to eq('opened')
-        expect(json_response['detailed_merge_status']).to eq('ci_still_running')
-        expect(json_response['merge_when_pipeline_succeeds']).to be_truthy
-      end
+      # Move to ee
+      # context 'when auto merge is waiting for approvals' do
+      #   let_it_be(:approver) { create :user }
+      #
+      #   before do
+      #     project.add_developer(approver)
+      #     create(:approval, user: approver, merge_request: merge_request)
+      #   end
+      #
+      #   it 'sets auto_merge_enabled to true and merge immediately' do
+      #     put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}", user), params: params.merge(auto_merge: true)
+      #
+      #     expect(response).to have_gitlab_http_status(:ok)
+      #     expect(json_response['title']).to eq('Updated merge request')
+      #     expect(json_response['state']).to eq('opened')
+      #     expect(json_response['detailed_merge_status']).to eq('not_approved')
+      #     expect(json_response['merge_when_pipeline_succeeds']).to be_truthy
+      #   end
+      #
+      #   context 'when auto merge is waiting for approvals and auto_merge is activated' do
+      #     before do
+      #       ::AutoMergeService.new(merge_request.target_project, user).execute(merge_request, AutoMergeService::STRATEGY_MERGE_WHEN_CHECKS_PASS)
+      #     end
+      #
+      #     it 'auto merge does not canceled when not specified' do
+      #       put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}", user), params: params
+      #
+      #       expect(response).to have_gitlab_http_status(:ok)
+      #       expect(json_response['title']).to eq('Updated merge request')
+      #       expect(json_response['state']).to eq('opened')
+      #       expect(json_response['detailed_merge_status']).to eq('not_approved')
+      #       expect(json_response['merge_when_pipeline_succeeds']).to be_truthy
+      #     end
+      #
+      #     it 'cancel auto merge' do
+      #       put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}", user), params: params.merge(auto_merge: false)
+      #
+      #       expect(response).to have_gitlab_http_status(:ok)
+      #       expect(json_response['title']).to eq('Updated merge request')
+      #       expect(json_response['state']).to eq('opened')
+      #       expect(json_response['detailed_merge_status']).to eq('not_approved')
+      #       expect(json_response['merge_when_pipeline_succeeds']).to be_falsy
+      #     end
+      #   end
+      # end
     end
   end
 

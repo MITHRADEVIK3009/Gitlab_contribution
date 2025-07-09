@@ -3005,6 +3005,7 @@ RSpec.describe API::MergeRequests, :aggregate_failures, feature_category: :sourc
         before do
           allow_any_instance_of(MergeRequest).to receive_messages(head_pipeline: pipeline, diff_head_pipeline: pipeline)
           allow(pipeline).to receive(:active?).and_return(true)
+          project.update_attribute(:only_allow_merge_if_pipeline_succeeds, true)
         end
 
         it ', is set to true, set merge_when_pipeline_succeeds to true and dont merge' do

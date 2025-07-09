@@ -688,7 +688,7 @@ module API
         optional :auto_merge, type: Boolean, desc: 'If `true`, the merge request merges automatically after all checks are passed.'
         optional :merge_commit_message, type: String, desc: 'Custom merge commit message. `auto_merge`. must be `true`.'
         optional :squash_commit_message, type: String, desc: 'Custom squash commit message. `auto_merge`. must be `true`.'
-        optional :sha, type: String, desc: 'If defined, the SHA value must match the HEAD of the source branch, otherwise the merge fails. `auto_merge`. must be `true`.'
+        optional :sha, type: String, desc: 'If defined, the SHA value must match the HEAD of the source branch, otherwise the merge fails. `auto_merge` must be `true`.'
 
         use :optional_params
         at_least_one_of(*::API::MergeRequests.update_params_at_least_one_of)
@@ -696,8 +696,10 @@ module API
       put ':id/merge_requests/:merge_request_iid', feature_category: :code_review_workflow, urgency: :low do
         Gitlab::QueryLimiting.disable!('https://gitlab.com/gitlab-org/gitlab/-/issues/20772')
 
-        auto_merge = params.key?(:auto_merge) ? to_boolean(params.delete(:auto_merge)) : nil
+        auto_merge = to_boolean(params.delete(:auto_merge))
         merge_request = find_merge_request_with_access(params.delete(:merge_request_iid), :update_merge_request)
+
+        check_sha_param!(params, merge_request)
 
         merge_params = HashWithIndifferentAccess.new(
           commit_message: params.delete(:merge_commit_message),
@@ -731,7 +733,7 @@ module API
 
         # If auto_merge is enabled, check if it can be automatically merged
         if auto_merge && !merge_request.auto_merge_enabled?
-          if immediately_mergeable?(true, merge_request)
+          if merge_request.mergeable_state?
             ::MergeRequests::MergeService
               .new(project: merge_request.target_project, current_user: current_user, params: merge_params)
               .execute(merge_request)

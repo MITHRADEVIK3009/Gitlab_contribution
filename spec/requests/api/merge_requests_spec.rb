@@ -3001,8 +3001,11 @@ RSpec.describe API::MergeRequests, :aggregate_failures, feature_category: :sourc
 
       context ', while is waiting for ci' do
         let(:pipeline) { create(:ci_pipeline, project: project) }
-        allow_any_instance_of(MergeRequest).to receive_messages(head_pipeline: pipeline, diff_head_pipeline: pipeline)
-        allow(pipeline).to receive(:active?).and_return(true)
+
+        before do
+          allow_any_instance_of(MergeRequest).to receive_messages(head_pipeline: pipeline, diff_head_pipeline: pipeline)
+          allow(pipeline).to receive(:active?).and_return(true)
+        end
 
         it ', is set to true, set merge_when_pipeline_succeeds to true and dont merge' do
           put api("/projects/#{project.id}/merge_requests/#{merge_request.iid}", user), params: params.merge(auto_merge: true)

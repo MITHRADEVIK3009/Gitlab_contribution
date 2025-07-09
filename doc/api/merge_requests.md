@@ -2296,31 +2296,31 @@ Updates an existing merge request. You can change the target branch, title, or e
 PUT /projects/:id/merge_requests/:merge_request_iid
 ```
 
-| Attribute                  | Type    | Required | Description |
-| ---------                  | ----    | -------- | ----------- |
-| `id`                       | integer or string | Yes  | The ID or [URL-encoded path of the project](rest/_index.md#namespaced-paths). |
-| `merge_request_iid`        | integer | Yes      | The ID of a merge request. |
-| `add_labels`               | string  | No       | Comma-separated label names to add to a merge request. If a label does not already exist, this creates a new project label and assigns it to the merge request. |
-| `allow_collaboration`      | boolean | No       | Allow commits from members who can merge to the target branch. |
-| `allow_maintainer_to_push` | boolean | No       | Alias of `allow_collaboration`. |
-| `assignee_id`              | integer | No       | The ID of the user to assign the merge request to. Set to `0` or provide an empty value to unassign all assignees. |
-| `assignee_ids`             | integer array | No | The ID of the users to assign the merge request to. Set to `0` or provide an empty value to unassign all assignees. |
-| `description`              | string  | No       | Description of the merge request. Limited to 1,048,576 characters. |
-| `discussion_locked`        | boolean | No       | Flag indicating if the merge request's discussion is locked. Only project members can add, edit or resolve comments to locked discussions. |
-| `labels`                   | string  | No       | Comma-separated label names for a merge request. Set to an empty string to unassign all labels. If a label does not already exist, this creates a new project label and assigns it to the merge request. |
-| `merge_after`              | string  | No       | Date after which the merge request can be merged. [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/510992) in GitLab 17.8. |
-| `milestone_id`             | integer | No       | The global ID of a milestone to assign the merge request to. Set to `0` or provide an empty value to unassign a milestone.|
-| `remove_labels`            | string  | No       | Comma-separated label names to remove from a merge request. |
-| `remove_source_branch`     | boolean | No       | Flag indicating if a merge request should remove the source branch when merging. |
-| `reviewer_ids`             | integer array | No | The ID of the users set as a reviewer to the merge request. Set the value to `0` or provide an empty value to unset all reviewers. |
-| `squash`                   | boolean | No       | If `true`, squash all commits into a single commit on merge. [Project settings](../user/project/merge_requests/squash_and_merge.md#configure-squash-options-for-a-project) might override this value. |
-| `state_event`              | string  | No       | New state (close/reopen). |
-| `target_branch`            | string  | No       | The target branch. |
-| `title`                    | string  | No       | Title of MR. |
-| `auto_merge`               | boolean | No       | If `true`, the merge request will automatically merged when all the checks pass. If all check were passed it will imidiatly be merged. If set to `false` it will cancel the auto merge (smae as [Cancel merge when pipeline succeeds](#cancel-merge-when-pipeline-succeeds)) |
-| `merge_commit_message`     | string  | No       | Custom merge commit message. Relevant only if `auto_merge`.|
-| `sha`                      | string  | No       | If present, then this SHA must match the HEAD of the source branch, otherwise the merge fails. Relevant only if `auto_merge`.|
-| `squash_commit_message`    | string  | No       | Custom squash commit message. Relevant only if `auto_merge`.|
+| Attribute                  | Type              | Required | Description                                                                                                                                                                                                 |
+|----------------------------|-------------------|----------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `id`                       | integer or string | Yes      | The ID or [URL-encoded path of the project](rest/_index.md#namespaced-paths).                                                                                                                               |
+| `merge_request_iid`        | integer           | Yes      | The ID of a merge request.                                                                                                                                                                                  |
+| `add_labels`               | string            | No       | Comma-separated label names to add to a merge request. If a label does not already exist, this creates a new project label and assigns it to the merge request.                                             |
+| `allow_collaboration`      | boolean           | No       | If `true`, allows commits from members who can merge to the target branch.                                                                                                                                  |
+| `allow_maintainer_to_push` | boolean           | No       | Alias of the `allow_collaboration` attribute.                                                                                                                                                               |
+| `assignee_id`              | integer           | No       | User ID of the assignee. Use if only a single user is assigned. If empty or set to `0`, unassigns all assignees.                                                                                            |
+| `assignee_ids`             | integer array     | No       | User IDs of the assignees. Use if multiple users are assigned. If empty or set to `0`, unassign all assignees.                                                                                              |
+| `auto_merge`               | boolean           | No       | If `true`, the merge request will automatically merged when all checks pass. If `false`, operates similar to using the [cancel merge when pipeline succeeds](#cancel-merge-when-pipeline-succeeds) endpoint |
+| `description`              | string            | No       | Description of the merge request. Limited to 1,048,576 characters.                                                                                                                                          |
+| `discussion_locked`        | boolean           | No       | Flag indicating if the merge request's discussion is locked. Only project members can add, edit or resolve comments to locked discussions.                                                                  |
+| `labels`                   | string            | No       | Comma-separated label names for a merge request. Set to an empty string to unassign all labels. If a label does not already exist, this creates a new project label and assigns it to the merge request.    |
+| `merge_after`              | string            | No       | Date after which the merge request can be merged. [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/510992) in GitLab 17.8.                                                                        |
+| `merge_commit_message`     | string            | No       | Custom merge commit message. `auto_merge`. must be `true`.                                                                                                                                                  |
+| `milestone_id`             | integer           | No       | The global ID of a milestone to assign the merge request to. Set to `0` or provide an empty value to unassign a milestone.                                                                                  |
+| `remove_labels`            | string            | No       | Comma-separated label names to remove from a merge request.                                                                                                                                                 |
+| `remove_source_branch`     | boolean           | No       | If `true`, removes the source branch after merging.                                                                                                                                                         |
+| `reviewer_ids`             | integer array     | No       | User IDs of the reviewers. If empty or set to `0`, no reviewers are added.                                                                                                                                  |
+| `sha`                      | string            | No       | If defined, the SHA value must match the HEAD of the source branch or the merge fails. `auto_merge`. must be `true`.                                                                                        |
+| `squash`                   | boolean           | No       | If `true`, squash all commits into a single commit on merge. [Project settings](../user/project/merge_requests/squash_and_merge.md#configure-squash-options-for-a-project) might override this value.       |
+| `squash_commit_message`    | string            | No       | Custom squash commit message.  `auto_merge`. must be `true`.                                                                                                                                                |
+| `state_event`              | string            | No       | New state (close or reopen).                                                                                                                                                                                |
+| `target_branch`            | string            | No       | The target branch.                                                                                                                                                                                          |
+| `title`                    | string            | No       | Title of the merge request.                                                                                                                                                                                 |
 
 Must include at least one non-required attribute.
 

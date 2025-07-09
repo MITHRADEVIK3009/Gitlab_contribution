@@ -682,13 +682,13 @@ module API
         optional :target_branch, type: String, allow_blank: false, desc: 'The target branch.'
         optional :state_event, type: String,
           values: %w[close reopen],
-          desc: 'New state (close/reopen).'
+          desc: 'New state (close or reopen).'
         optional :discussion_locked, type: Boolean,
           desc: 'Flag indicating if the merge request’s discussion is locked. If the discussion is locked only project members can add, edit or resolve comments.'
-        optional :auto_merge, type: Boolean, desc: 'If `true`, the merge request is set to auto merge.'
-        optional :merge_commit_message, type: String, desc: 'Custom merge commit message. Relevant only if `auto_merge`.'
-        optional :squash_commit_message, type: String, desc: 'Custom squash commit message. Relevant only if `auto_merge`.'
-        optional :sha, type: String, desc: 'If present, then this SHA must match the HEAD of the source branch, otherwise the merge fails. Relevant only if `auto_merge`.'
+        optional :auto_merge, type: Boolean, desc: 'If `true`, the merge request merges automatically after all checks are passed.'
+        optional :merge_commit_message, type: String, desc: 'Custom merge commit message. `auto_merge`. must be `true`.'
+        optional :squash_commit_message, type: String, desc: 'Custom squash commit message. `auto_merge`. must be `true`.'
+        optional :sha, type: String, desc: 'If defined, the SHA value must match the HEAD of the source branch, otherwise the merge fails. `auto_merge`. must be `true`.'
 
         use :optional_params
         at_least_one_of(*::API::MergeRequests.update_params_at_least_one_of)
@@ -735,6 +735,10 @@ module API
             ::MergeRequests::MergeService
               .new(project: merge_request.target_project, current_user: current_user, params: merge_params)
               .execute(merge_request)
+
+            # return an error if the merge request was not merged
+            render_api_error!("Branch cannot be merged", 422) unless merge_request.merged?
+
           elsif automatically_mergeable?(true, merge_request)
             AutoMergeService.new(merge_request.target_project, current_user, merge_params)
                             .execute(merge_request, merge_request.default_auto_merge_strategy)

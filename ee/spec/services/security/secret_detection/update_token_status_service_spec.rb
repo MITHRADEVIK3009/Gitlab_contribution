@@ -263,6 +263,10 @@ RSpec.describe Security::SecretDetection::UpdateTokenStatusService, feature_cate
               {
                 factory: [:ci_trigger],
                 identifier: 'gitlab_pipeline_trigger_token'
+              },
+              {
+                factory: [:oauth_access_token],
+                identifier: 'gitlab_oauth_access_token'
               }
             ]
           end

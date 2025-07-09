@@ -76,7 +76,12 @@ module Security
         'gitlab_ci_build_token' => CI_BUILD_TOKEN_CONFIG,
         'gitlab_incoming_email_token' => INCOMING_EMAIL_TOKEN_CONFIG,
         'gitlab_feed_token_v2' => FEED_TOKEN_CONFIG,
-        'gitlab_pipeline_trigger_token' => PIPELINE_TRIGGER_CONFIG
+        'gitlab_pipeline_trigger_token' => PIPELINE_TRIGGER_CONFIG,
+        'gitlab_oauth_access_token' => {
+          model: Security::SecretDetection::AccessToken,
+          lookup_method: :with_token_digests,
+          token_method: :token
+        }
       }.freeze
 
       # Checks if a given token type is supported by this service

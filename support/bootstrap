@@ -139,7 +139,7 @@ mise_activate() {
     eval "$($MISE_INSTALL_PATH activate bash --shims)"
   fi
 
-  "${MISE_INSTALL_PATH}" trust
+  "${MISE_INSTALL_PATH}" trust "${ROOT_PATH}/.mise.toml"
 }
 
 mise_install_tools() {

@@ -190,6 +190,7 @@ RSpec.describe 'rake gdk:migrate:mise_trust' do
 
   let(:mise_enabled) { true }
   let(:cache_file) { File.join(GDK.config.gdk_root, '.cache', '.mise_trusted') }
+  let(:mise_config) { File.join(GDK.config.gdk_root, '.mise.toml') }
   let(:shellout_double) { gdk_shellout_double(success?: true) }
 
   before(:all) do
@@ -200,7 +201,7 @@ RSpec.describe 'rake gdk:migrate:mise_trust' do
     allow(GDK.config).to receive_message_chain(:mise, :enabled).and_return(mise_enabled)
     allow(File).to receive(:exist?).with(cache_file).and_return(false)
     allow(shellout_double).to receive(:execute).and_return(shellout_double)
-    allow_gdk_shellout_command('mise trust').and_return(shellout_double)
+    allow_gdk_shellout_command("mise trust #{mise_config}").and_return(shellout_double)
     allow(FileUtils).to receive(:mkdir_p)
     allow(FileUtils).to receive(:touch)
   end
@@ -230,7 +231,7 @@ RSpec.describe 'rake gdk:migrate:mise_trust' do
   context 'when mise trust should run' do
     context 'when command succeeds' do
       it 'runs mise trust and creates cache file' do
-        expect_gdk_shellout_command('mise trust')
+        expect_gdk_shellout_command("mise trust #{mise_config}")
         expect(FileUtils).to receive(:mkdir_p).with(File.dirname(cache_file))
         expect(FileUtils).to receive(:touch).with(cache_file)
 
@@ -242,7 +243,7 @@ RSpec.describe 'rake gdk:migrate:mise_trust' do
       let(:shellout_double) { gdk_shellout_double(success?: false) }
 
       it 'runs mise trust but does not create cache file' do
-        expect_gdk_shellout_command('mise trust')
+        expect_gdk_shellout_command("mise trust #{mise_config}")
         expect(FileUtils).not_to receive(:mkdir_p)
         expect(FileUtils).not_to receive(:touch)
 

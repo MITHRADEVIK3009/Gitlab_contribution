@@ -54,7 +54,8 @@ namespace :gdk do
       cache_file = File.join(GDK.config.gdk_root, '.cache', '.mise_trusted')
       next if File.exist?(cache_file)
 
-      sh = GDK::Shellout.new('mise trust').execute
+      mise_config = File.join(GDK.config.gdk_root, '.mise.toml')
+      sh = GDK::Shellout.new("mise trust #{mise_config}").execute
       if sh.success?
         FileUtils.mkdir_p(File.dirname(cache_file))
         FileUtils.touch(cache_file)

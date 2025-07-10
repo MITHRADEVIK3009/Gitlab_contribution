@@ -138,6 +138,8 @@ mise_activate() {
     # https://mise.jdx.dev/dev-tools/shims.html#shims-vs-path
     eval "$($MISE_INSTALL_PATH activate bash --shims)"
   fi
+
+  "${MISE_INSTALL_PATH}" trust "${ROOT_PATH}/.mise.toml"
 }
 
 mise_install_tools() {

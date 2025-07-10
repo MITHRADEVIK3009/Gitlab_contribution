@@ -9,6 +9,7 @@ RSpec.describe 'rake gdk:migrate' do
     expect(task.prerequisites).to eq(%w[
       migrate:update_telemetry_settings
       migrate:mise
+      migrate:mise_trust
     ])
   end
 end
@@ -177,6 +178,74 @@ RSpec.describe 'rake gdk:migrate:mise' do
         expect(GDK::Output).to receive(:info).with("No worries. We'll remind you again in 5 days.")
         expect(GDK::ReminderHelper).to receive(:update_reminder_timestamp!).with('mise_migration')
         expect(diagnostic).not_to receive(:correct!)
+
+        task.invoke
+      end
+    end
+  end
+end
+
+RSpec.describe 'rake gdk:migrate:mise_trust' do
+  include ShelloutHelper
+
+  let(:mise_enabled) { true }
+  let(:cache_file) { File.join(GDK.config.gdk_root, '.cache', '.mise_trusted') }
+  let(:mise_config) { File.join(GDK.config.gdk_root, '.mise.toml') }
+  let(:shellout_double) { gdk_shellout_double(success?: true) }
+
+  before(:all) do
+    Rake.application.rake_require('tasks/gdk')
+  end
+
+  before do
+    allow(GDK.config).to receive_message_chain(:mise, :enabled).and_return(mise_enabled)
+    allow(File).to receive(:exist?).with(cache_file).and_return(false)
+    allow(shellout_double).to receive(:execute).and_return(shellout_double)
+    allow_gdk_shellout_command("mise trust #{mise_config}").and_return(shellout_double)
+    allow(FileUtils).to receive(:mkdir_p)
+    allow(FileUtils).to receive(:touch)
+  end
+
+  context 'when mise is disabled' do
+    let(:mise_enabled) { false }
+
+    it 'skips trusting the configuration' do
+      expect_no_gdk_shellout
+
+      task.invoke
+    end
+  end
+
+  context 'when cache file already exists' do
+    before do
+      allow(File).to receive(:exist?).with(cache_file).and_return(true)
+    end
+
+    it 'skips trusting the configuration' do
+      expect_no_gdk_shellout
+
+      task.invoke
+    end
+  end
+
+  context 'when mise trust should run' do
+    context 'when command succeeds' do
+      it 'runs mise trust and creates cache file' do
+        expect_gdk_shellout_command("mise trust #{mise_config}")
+        expect(FileUtils).to receive(:mkdir_p).with(File.dirname(cache_file))
+        expect(FileUtils).to receive(:touch).with(cache_file)
+
+        task.invoke
+      end
+    end
+
+    context 'when command fails' do
+      let(:shellout_double) { gdk_shellout_double(success?: false) }
+
+      it 'runs mise trust but does not create cache file' do
+        expect_gdk_shellout_command("mise trust #{mise_config}")
+        expect(FileUtils).not_to receive(:mkdir_p)
+        expect(FileUtils).not_to receive(:touch)
 
         task.invoke
       end

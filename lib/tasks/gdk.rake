@@ -4,6 +4,7 @@ namespace :gdk do
   migrations = %w[
     migrate:update_telemetry_settings
     migrate:mise
+    migrate:mise_trust
   ]
 
   desc 'Run migration related to GDK setup'
@@ -43,6 +44,21 @@ namespace :gdk do
       else
         GDK::Output.info("No worries. We'll remind you again in 5 days.")
         GDK::ReminderHelper.update_reminder_timestamp!('mise_migration')
+      end
+    end
+
+    desc 'Trust the .mise.toml configuration'
+    task :mise_trust do
+      next unless GDK.config.mise.enabled
+
+      cache_file = File.join(GDK.config.gdk_root, '.cache', '.mise_trusted')
+      next if File.exist?(cache_file)
+
+      mise_config = File.join(GDK.config.gdk_root, '.mise.toml')
+      sh = GDK::Shellout.new("mise trust #{mise_config}").execute
+      if sh.success?
+        FileUtils.mkdir_p(File.dirname(cache_file))
+        FileUtils.touch(cache_file)
       end
     end
   end

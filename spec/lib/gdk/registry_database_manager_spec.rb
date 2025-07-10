@@ -68,6 +68,6 @@ RSpec.describe GDK::RegistryDatabaseManager do
 
   def expect_shellout_stream(command, output: '', success: true)
     double = gdk_shellout_double(stream: output, success?: success)
-    expect_gdk_shellout_command(command, chdir: gdk_root).and_return(double)
+    expect_gdk_shellout_command(command).and_return(double)
   end
 end

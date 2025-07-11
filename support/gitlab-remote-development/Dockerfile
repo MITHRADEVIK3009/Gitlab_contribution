@@ -18,6 +18,12 @@ ENV WORKSPACE_DIR_NAME ${HOME}/workspace
 ENV ASDF_DIR=$WORKSPACE_DIR_NAME/.asdf
 ENV ASDF_DATA_DIR=$WORKSPACE_DIR_NAME/.asdf
 
+# See https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2807
+ARG mise_http_timeout=60s
+ENV MISE_HTTP_TIMEOUT $mise_http_timeout
+ARG mise_fetch_remote_versions_timeout=60s
+ENV MISE_FETCH_REMOTE_VERSIONS_TIMEOUT $mise_fetch_remote_versions_timeout
+
 # See https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2611
 ENV VITE_RUBY_SKIP_PROXY=false
 

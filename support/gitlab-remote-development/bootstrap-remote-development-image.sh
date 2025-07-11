@@ -58,6 +58,10 @@ configure_rails() {
   gdk config set gitlab.rails.bootsnap false
   gdk config set gitlab.rails.port 443
   gdk config set gitlab.rails.https.enabled true
+  gdk config set webpack.enabled false
+  gdk config set vite.enabled true
+  gdk config set vite.hot_module_reloading false
+  gdk config set telemetry.environment remote-development
 }
 
 configure_go_projects() {
@@ -77,6 +81,7 @@ install_gdk() {
   rm -rf gitlab/ tmp/ || true
   git restore tmp
   sudo cp ./support/completions/gdk.bash "/etc/profile.d/90-gdk.sh"
+  gdk config set gitlab.rails.bootsnap true
   cd "${WORKSPACE_DIR_NAME}"
 
   # Set up a symlink in order to have our .tool-versions as defaults.

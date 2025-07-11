@@ -1,0 +1,169 @@
+#!/usr/bin/env bash
+
+set -eo pipefail
+
+[[ -z "$GL_WORKSPACE_DOMAIN_TEMPLATE" ]] && { echo "Nothing to do as we're not a GitLab Workspace."; exit 0; }
+
+GDK_ROOT_DIR="${GDK_ROOT_DIR:-/projects/gitlab-development-kit}"
+GDK_SETUP_FLAG_FILE="${GDK_ROOT_DIR}/.cache/.gdk_setup_complete"
+WORKSPACE_DIR_NAME="${WORKSPACE_DIR_NAME:-~/workspace}"
+GDK_PORT=$(env | grep SERVICE_PORT_GDK_ | awk -F= '{ print $2 }')
+GDK_URL=$(echo "${GL_WORKSPACE_DOMAIN_TEMPLATE}" | sed -r 's/\$\{PORT\}/'"${GDK_PORT}"'/')
+MY_IP=$(getent hosts "$(hostname)" | awk '{print $1}')
+TIMINGS=()
+
+check_inotify() {
+  INOTIFY_WATCHES=$(cat /proc/sys/fs/inotify/max_user_watches)
+  INOTIFY_WATCHES_THRESHOLD=524288
+  if [[ ${INOTIFY_WATCHES} -lt ${INOTIFY_WATCHES_THRESHOLD} ]]; then
+    echo "fs.inotify.max_user_watches is less than ${INOTIFY_WATCHES_THRESHOLD}. Please set this on your node."
+    echo "See https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/307 and"
+    echo "https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/doc/advanced.md#install-dependencies-for-other-linux-distributions"
+    echo "for details."
+
+    exit 1
+  fi
+}
+
+install_gems() {
+  echo "Installing Gems in ${GDK_ROOT_DIR}"
+  bundle install
+  pushd gitlab
+  echo "Installing Gems in ${GDK_ROOT_DIR}/gitlab"
+  bundle install
+  popd
+}
+
+measure_time() {
+  local start=$SECONDS
+  "$@"
+  local duration=$((SECONDS - start))
+  TIMINGS+=("$1: $duration seconds")
+}
+
+print_timings() {
+  DURATION=$SECONDS
+  echo "Total Duration: $((DURATION / 60)) minutes and $((DURATION % 60)) seconds."
+  echo "Execution times for each function:"
+  printf '%s\n' "${TIMINGS[@]}"
+}
+
+clone_gitlab() {
+  if [ -d "/projects/gitlab" ]; then
+    echo "Found existing gitlab at /projects/gitlab, creating symlink"
+    ln -sf /projects/gitlab gitlab
+    gdk config gitlab.auto_update false
+  else
+    echo "Cloning gitlab-org/gitlab"
+    make gitlab/.git
+  fi
+  cp "${WORKSPACE_DIR_NAME}/gitlab-development-kit/secrets.yml" gitlab/config
+}
+
+copy_items_from_bootstrap() {
+  interesting_items=(
+    "gdk.yml"
+    ".cache"
+    "clickhouse"
+    "consul"
+    "gdk-config.mk"
+    "gitaly"
+    ".gitlab-bundle"
+    ".gitlab-lefthook"
+    "gitlab-pages"
+    "gitlab-runner-config.toml"
+    "gitlab-shell"
+    ".gitlab-shell-bundle"
+    ".gitlab-translations"
+    ".gitlab-yarn"
+    "localhost.crt"
+    "localhost.key"
+    "log"
+    "pgbouncers"
+    "postgresql"
+    "Procfile"
+    "redis"
+    "registry"
+    "registry_host.crt"
+    "registry_host.key"
+    "repositories"
+    "services"
+    "sv"
+  )
+
+  for item in "${interesting_items[@]}"; do
+    echo "Moving bootstrapped GDK item: ${item}"
+    rm -rf "${GDK_ROOT_DIR:?}/${item}" || true
+    [ -e "${WORKSPACE_DIR_NAME}/gitlab-development-kit/${item}" ] && mv "${WORKSPACE_DIR_NAME}/gitlab-development-kit/${item}" .
+  done
+}
+
+reconfigure() {
+  gdk rake generate_config_files
+  gdk reconfigure
+}
+
+migrate_db(){
+    bundle exec rake gitlab-db-migrate
+    gdk stop
+}
+
+update_gdk() {
+  gdk update
+}
+
+restart_gdk() {
+  gdk stop
+  gdk start
+}
+
+configure_license(){
+  pushd gitlab
+  bundle exec rake "gitlab:license:load[verbose]" || true
+  popd
+}
+
+send_telemetry(){
+  echo $SECONDS > "${GDK_SETUP_FLAG_FILE}"
+  ./support/gitlab-remote-development/send_telemetry.rb
+}
+
+fix_mise_config(){
+    # This will be fixed in https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2803
+    eval "$(mise activate bash --shims)"
+    mise trust "${GDK_ROOT_DIR}"/mise.toml
+    mise use -g yq
+}
+
+configure_gdk_env() {
+  echo "$GDK_CONFIG" | yq eval '.' -P | yq eval-all '. as $item ireduce ({}; . * $item)' -i gdk.yml -
+  gdk config set gitlab.rails.hostname "${GDK_URL}"
+  gdk config set gitlab.rails.allowed_hosts "$(hostname)"
+  gdk config set listen_address "${MY_IP}"
+  [[ "$(git config user.email)" == *"gitlab.com" ]] && echo "y" | gdk telemetry
+}
+
+setup() {
+    measure_time check_inotify
+    measure_time clone_gitlab
+    measure_time copy_items_from_bootstrap
+    measure_time fix_mise_config
+    measure_time configure_gdk_env
+    measure_time install_gems
+    measure_time reconfigure
+    measure_time configure_license
+    measure_time migrate_db
+    measure_time update_gdk
+    measure_time restart_gdk
+    print_timings
+}
+
+if [[ ! -f "${GDK_SETUP_FLAG_FILE}" ]]; then
+  trap send_telemetry EXIT
+  setup
+else
+  echo "${GDK_SETUP_FLAG_FILE} exists, GDK has already been bootstrapped."
+  echo "Remove the ${GDK_SETUP_FLAG_FILE} to re-bootstrap."
+fi
+
+echo "You can access your GDK here: https://${GDK_URL}"

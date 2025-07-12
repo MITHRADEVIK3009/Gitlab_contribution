@@ -266,7 +266,8 @@ RSpec.describe Security::SecretDetection::UpdateTokenStatusService, feature_cate
               },
               {
                 factory: [:oauth_access_token],
-                identifier: 'gitlab_oauth_access_token'
+                identifier: 'gitlab_oauth_access_token',
+                model_token_method: 'plaintext_token'
               }
             ]
           end

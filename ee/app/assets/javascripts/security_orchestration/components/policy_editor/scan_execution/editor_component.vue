@@ -166,9 +166,18 @@ export default {
     },
   },
   data() {
-    const yamlEditorValue = this.existingPolicy
-      ? policyToYaml(this.existingPolicy, this.selectedPolicyType)
-      : getPolicyYaml({ isGroup: isGroup(this.namespaceType) });
+        let yamlEditorValue;
+    if (this.existingPolicy) {
+      try {
+        yamlEditorValue = policyToYaml(this.existingPolicy, this.selectedPolicyType);
+      } catch (error) {
+        yamlEditorValue = getPolicyYaml({ isGroup: isGroup(this.namespaceType) });
+        // eslint-disable-next-line no-console
+        console.error('Failed to convert existing policy to YAML:', error);
+      }
+    } else {
+      yamlEditorValue = getPolicyYaml({ isGroup: isGroup(this.namespaceType) });
+    }
 
     const yamlEditorValueWithVariables = addDefaultVariablesToManifest({
       manifest: yamlEditorValue,
@@ -363,7 +372,13 @@ export default {
       this.specificActionSectionError = '';
     },
     updateYamlEditorValue(policy) {
-      this.yamlEditorValue = policyToYaml(policy, this.selectedPolicyType);
+      try {
+        this.yamlEditorValue = policyToYaml(policy, this.selectedPolicyType);
+      } catch (error) {
+        this.yamlEditorValue = getPolicyYaml({ isGroup: isGroup(this.namespaceType) });
+        // eslint-disable-next-line no-console
+        console.error('Failed to update YAML editor value:', error);
+      }
     },
   },
 };

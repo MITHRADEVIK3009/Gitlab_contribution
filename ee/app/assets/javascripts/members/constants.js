@@ -42,7 +42,10 @@ export const FILTERED_SEARCH_USER_TYPE = {
   token: GlFilteredSearchToken,
   unique: true,
   operators: OPERATORS_IS,
-  options: [{ value: 'service_account', title: __('Service account') }],
+  options: [
+    { value: 'service_account', title: __('Service account') },
+    { value: 'human', title: __('Human') },
+  ],
   requiredPermissions: 'canManageMembers',
 };
 

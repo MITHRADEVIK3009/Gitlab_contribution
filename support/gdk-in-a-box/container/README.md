@@ -1,17 +1,20 @@
-# Containerized GDK-in-a-box
+---
+title: GDK in a box Container
+---
 
 For more information, check out this [guide to your first contribution with GDK-in-a-box](https://docs.gitlab.com/ee/development/contributing/first_contribution/configure-dev-env-gdk-in-a-box.html).
 
 ## Prerequisites
 
-- Docker
-  - Many ways exist to install Docker, including through [Homebrew](https://formulae.brew.sh/formula/docker) and
-  [Rancher](https://ranchermanager.docs.rancher.com/getting-started/installation-and-upgrade/installation-requirements/install-docker).
-  - Note: On Rancher, you may want to disable Kubernetes listed under "Preferences".
+- Docker-compatible container runtime
+  - Multiple options are available, including [Docker Desktop](https://www.docker.com/products/docker-desktop/), [Docker Engine](https://docs.docker.com/engine/install/), and [Rancher Desktop](https://docs.rancherdesktop.io/getting-started/installation).
+  - Docker Desktop can also be installed through package managers like [Homebrew](https://formulae.brew.sh/formula/docker).
+  - On Rancher Desktop, you may want to disable Kubernetes under "Preferences".
+  - Other container runtimes that support Docker-compatible commands should also work.
 
 ## Usage
 
-You do not need to clone GDK because the following command pulls the Docker image.
+You do not need to clone GDK because it is included inside the Docker image.
 
 To run this container, run the following on the command line:
 
@@ -29,7 +32,7 @@ docker run -d -h gdk.local --name gdk \
   registry.gitlab.com/gitlab-org/gitlab-development-kit/gitlab-gdk-in-a-box:latest
 ```
 
-## SSH Host Keys
+### SSH Host Keys (optional)
 
 You can add an optional volume for SSH host keys, which are generated on first run if they don't exist. (By default, if you don't use this volume, fresh SSH host keys are generated with each new container. In these cases, a mismatch occurs with `~/.ssh/known_hosts`)
 
@@ -56,6 +59,38 @@ After the container is up, you can treat this container as a regular "GDK-in-a-b
 ```shell
 ssh gdk.local
 ```
+
+## Troubleshooting
+
+### Host `gdk.local` not found
+
+Starting the container with `-h gdk.local` should resolve this issue.
+In some cases, however, you may need to add a hosts entry for `gdk.local`.
+
+Prerequisites:
+
+- You must have local administrator access.
+
+To add a hosts entry:
+
+- **On MacOS or Linux**, run this command:
+
+  ```shell
+  echo "127.0.0.1 gdk.local" | sudo tee -a /etc/hosts
+  ```
+
+- On **Windows**:
+
+  - You can add an entry from the command line:
+
+    1. Open Command Prompt or PowerShell as Administrator.
+    1. Run `echo 127.0.0.1 gdk.local >> C:\Windows\System32\drivers\etc\hosts`.
+
+  - You can also manually edit the hosts file:
+
+    1. Open `C:\Windows\System32\drivers\etc\hosts` in a text editor as Administrator.
+    1. Add the line `127.0.0.1 gdk.local`.
+    1. Save the file.
 
 ## Enabling debugging in VS Code
 

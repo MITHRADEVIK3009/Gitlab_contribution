@@ -1,18 +1,18 @@
 {
-	"version": "2.0.0",
-	"tasks": [
-		{
-			"label": "Bootstrap GDK",
-			"type": "shell",
-			"command": "support/gitlab-remote-development/setup_workspace.sh",
-			"presentation": {
-				"echo": true,
-				"reveal": "always"
-			},
-			"runOptions": {
-				"reevaluateOnRerun": true,
-				"runOn": "folderOpen"
-			}
-		}
-	]
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Send Telemetry for Workspace Setup",
+      "type": "shell",
+      "command": "support/gitlab-remote-development/send_telemetry.rb",
+      "presentation": {
+        "echo": true,
+        "reveal": "always"
+      },
+      "runOptions": {
+        "reevaluateOnRerun": true,
+        "runOn": "folderOpen"
+      }
+    }
+  ]
 }

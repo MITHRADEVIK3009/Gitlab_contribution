@@ -8,17 +8,40 @@ class SendTelemetry
   GDK_ROOT_DIR = ENV.fetch('GDK_ROOT_DIR', '/projects/gitlab-development-kit').freeze
   GDK_SETUP_FLAG_FILE = File.join(GDK_ROOT_DIR, '.cache', '.gdk_setup_complete').freeze
   GDK_TELEMETRY_FLAG_FILE = File.join(GDK_ROOT_DIR, '.cache', '.gdk_setup_telemetry_sent').freeze
+  SETUP_TIMEOUT_SECONDS = ENV.fetch('SETUP_TIMEOUT_SECONDS', 30 * 60).to_i.freeze
 
   def run
+    GDK::Output.error("Waited #{SETUP_TIMEOUT_SECONDS} seconds for setup to finish. Check the workspace logs for any errors.") unless wait_for_setup_flag_file(SETUP_TIMEOUT_SECONDS)
+
     success, duration = last_run_status
 
     return if telemetry_sent?
 
     send_telemetry(success, duration) if allow_sending_telemetry?
     FileUtils.touch(GDK_TELEMETRY_FLAG_FILE)
+
+    if success
+      GDK::Output.success("You can access your GDK here: https://#{url}")
+    else
+      GDK::Output.error('Workspace setup failed. Check the workspace logs for any errors.')
+    end
   end
 
   private
+
+  def wait_for_setup_flag_file(timeout_seconds)
+    start_time = Time.now
+    GDK::Output.info <<~TEXT
+    Waiting up to #{timeout_seconds} seconds for GDK setup to complete...
+    To follow the progress:
+      1. Open a new terminal
+      2. tail -f /projects/workspace-logs/poststart-stdout.log
+    TEXT
+
+    sleep 5 until File.exist?(GDK_SETUP_FLAG_FILE) || (Time.now - start_time) > timeout_seconds
+
+    File.exist?(GDK_SETUP_FLAG_FILE)
+  end
 
   def send_telemetry(success, duration)
     GDK::Telemetry.send_telemetry(success, 'setup-workspace', duration: duration)
@@ -42,6 +65,11 @@ class SendTelemetry
     return false unless File.exist?(GDK_TELEMETRY_FLAG_FILE)
 
     File.mtime(GDK_SETUP_FLAG_FILE) < File.mtime(GDK_TELEMETRY_FLAG_FILE)
+  end
+
+  def url
+    port = ENV.find { |key, _| key.include?('SERVICE_PORT_GDK') }&.last
+    ENV.fetch('GL_WORKSPACE_DOMAIN_TEMPLATE', '').gsub('${PORT}', port.to_s)
   end
 end
 

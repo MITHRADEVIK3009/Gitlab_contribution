@@ -22,10 +22,12 @@ RSpec.describe SendTelemetry do
   end
 
   describe '#run', :hide_output do
-    context 'when setup flag file does not exist' do
+    context 'when setup flag file does not exist after 15 minutes' do
       before do
         allow(File).to receive(:exist?).with(SendTelemetry::GDK_SETUP_FLAG_FILE).and_return(false)
         allow(File).to receive(:exist?).with(SendTelemetry::GDK_TELEMETRY_FLAG_FILE).and_return(false)
+        allow(send_telemetry).to receive(:wait_for_setup_flag_file).and_return(false)
+        allow(send_telemetry).to receive(:sleep)
       end
 
       it 'sends telemetry with failure status' do

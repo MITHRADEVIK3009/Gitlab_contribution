@@ -57,3 +57,11 @@ components:
       env:
         - name: DOCKER_TLS_CERTDIR
           value: ""
+commands:
+  - id: setup-workspace
+    exec:
+      component: gitlab-development-kit
+      commandLine: /projects/gitlab-development-kit/support/gitlab-remote-development/setup_workspace.sh
+events:
+  postStart:
+    - setup-workspace

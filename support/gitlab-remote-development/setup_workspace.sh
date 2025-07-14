@@ -4,9 +4,12 @@ set -eo pipefail
 
 [[ -z "$GL_WORKSPACE_DOMAIN_TEMPLATE" ]] && { echo "Nothing to do as we're not a GitLab Workspace."; exit 0; }
 
+eval "$(/home/gitlab-workspaces/.local/bin/mise activate bash --shims)" || { echo "mise activation failed."; exit 1; }
+
 GDK_ROOT_DIR="${GDK_ROOT_DIR:-/projects/gitlab-development-kit}"
 GDK_SETUP_FLAG_FILE="${GDK_ROOT_DIR}/.cache/.gdk_setup_complete"
 WORKSPACE_DIR_NAME="${WORKSPACE_DIR_NAME:-~/workspace}"
+BOOTSTRAPPED_GDK_DIR="${BOOTSTRAPPED_GDK_DIR:-${WORKSPACE_DIR_NAME}/gitlab-development-kit}"
 GDK_PORT=$(env | grep SERVICE_PORT_GDK_ | awk -F= '{ print $2 }')
 GDK_URL=$(echo "${GL_WORKSPACE_DOMAIN_TEMPLATE}" | sed -r 's/\$\{PORT\}/'"${GDK_PORT}"'/')
 MY_IP=$(getent hosts "$(hostname)" | awk '{print $1}')
@@ -50,14 +53,15 @@ print_timings() {
 
 clone_gitlab() {
   if [ -d "/projects/gitlab" ]; then
-    echo "Found existing gitlab at /projects/gitlab, creating symlink"
-    ln -sf /projects/gitlab gitlab
-    gdk config gitlab.auto_update false
+    echo "Found existing gitlab at /projects/gitlab, creating symlink."
+    ln -snf /projects/gitlab gitlab
+    gdk config set gitlab.auto_update false
+    gdk config set gitlab.default_branch "$(git -C /projects/gitlab rev-parse --abbrev-ref HEAD)"
   else
     echo "Cloning gitlab-org/gitlab"
     make gitlab/.git
   fi
-  cp "${WORKSPACE_DIR_NAME}/gitlab-development-kit/secrets.yml" gitlab/config
+  cp "${BOOTSTRAPPED_GDK_DIR}/secrets.yml" gitlab/config
 }
 
 copy_items_from_bootstrap() {
@@ -91,6 +95,11 @@ copy_items_from_bootstrap() {
     "sv"
   )
 
+  if [[ "${GDK_ROOT_DIR}" == "${BOOTSTRAPPED_GDK_DIR}" ]]; then
+    echo "Skipping moving bootstrapped GDK items to persistent storage."
+    return 0
+  fi
+
   for item in "${interesting_items[@]}"; do
     echo "Moving bootstrapped GDK item: ${item}"
     rm -rf "${GDK_ROOT_DIR:?}/${item}" || true
@@ -123,14 +132,8 @@ configure_license(){
   popd
 }
 
-send_telemetry(){
-  echo $SECONDS > "${GDK_SETUP_FLAG_FILE}"
-  ./support/gitlab-remote-development/send_telemetry.rb
-}
-
 fix_mise_config(){
     # This will be fixed in https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2803
-    eval "$(mise activate bash --shims)"
     mise trust "${GDK_ROOT_DIR}"/mise.toml
     mise use -g yq
 }
@@ -145,9 +148,9 @@ configure_gdk_env() {
 
 setup() {
     measure_time check_inotify
+    measure_time fix_mise_config
     measure_time clone_gitlab
     measure_time copy_items_from_bootstrap
-    measure_time fix_mise_config
     measure_time configure_gdk_env
     measure_time install_gems
     measure_time reconfigure
@@ -159,11 +162,8 @@ setup() {
 }
 
 if [[ ! -f "${GDK_SETUP_FLAG_FILE}" ]]; then
-  trap send_telemetry EXIT
+  trap 'mkdir -p "$(dirname "${GDK_SETUP_FLAG_FILE}")" && echo $SECONDS > "${GDK_SETUP_FLAG_FILE}"' EXIT
+  pushd "${GDK_ROOT_DIR}"
   setup
-else
-  echo "${GDK_SETUP_FLAG_FILE} exists, GDK has already been bootstrapped."
-  echo "Remove the ${GDK_SETUP_FLAG_FILE} to re-bootstrap."
+  popd
 fi
-
-echo "You can access your GDK here: https://${GDK_URL}"

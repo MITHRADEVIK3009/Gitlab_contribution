@@ -32,3 +32,11 @@ components:
           targetPort: 9000
         - name: router-9393
           targetPort: 9393
+commands:
+  - id: setup-workspace
+    exec:
+      component: gitlab-development-kit
+      commandLine: /projects/gitlab-development-kit/support/gitlab-remote-development/setup_workspace.sh
+events:
+  postStart:
+    - setup-workspace

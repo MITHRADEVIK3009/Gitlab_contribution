@@ -247,10 +247,13 @@ module API
               )
 
               temp_file = Tempfile.new('conan_empty_file')
-              temp_file.write("\n")
-              temp_file.rewind
-              params[:file] = UploadedFile.new(temp_file.path, filename: params[:file].original_filename)
-              temp_file.close
+              begin
+                temp_file.write("\n")
+                temp_file.rewind
+                params[:file] = UploadedFile.new(temp_file.path, filename: params[:file].original_filename)
+              ensure
+                temp_file.close
+              end
 
               Gitlab::AppLogger.info(
                 message: "Conan empty conaninfo.txt file workaround applied",

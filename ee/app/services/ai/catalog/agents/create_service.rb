@@ -4,7 +4,6 @@ module Ai
   module Catalog
     module Agents
       class CreateService < Ai::Catalog::BaseService
-        DEFAULT_VERSION = 'v1.0.0-draft'
         SCHEMA_VERSION = 1
 
         def execute

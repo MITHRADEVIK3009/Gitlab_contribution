@@ -41,7 +41,8 @@ RSpec.describe Ai::Catalog::Agents::CreateService, feature_category: :workflow_c
       expect(item).to have_attributes(
         name: params[:name],
         description: params[:description],
-        public: true
+        public: true,
+        item_type: Ai::Catalog::Item::AGENT_TYPE.to_s
       )
       expect(item.versions.first).to have_attributes(
         schema_version: 1,

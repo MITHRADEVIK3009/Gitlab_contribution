@@ -53,7 +53,7 @@ module GDK
     end
 
     def shellout(command)
-      sh = Shellout.new(command, chdir: gdk_root)
+      sh = Shellout.new(command)
       sh.stream
       sh.success?
     end

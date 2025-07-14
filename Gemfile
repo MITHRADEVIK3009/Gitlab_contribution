@@ -17,7 +17,7 @@ group :test do
   gem 'irb', '~> 1.15.1', require: false
   gem 'rspec', '~> 3.13.0', require: false
   gem 'rspec_junit_formatter', '~> 0.6.0', require: false
-  gem 'simplecov-cobertura', '~> 2.1.0', require: false
+  gem 'simplecov-cobertura', '~> 3.0.0', require: false
   gem 'webmock', '~> 3.25', require: false
 end
 

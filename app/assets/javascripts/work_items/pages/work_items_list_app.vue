@@ -55,7 +55,9 @@ import {
   RELATIVE_POSITION_ASC,
 } from '~/issues/list/constants';
 import searchLabelsQuery from '~/issues/list/queries/search_labels.query.graphql';
-import setSortPreferenceMutation from '~/issues/list/queries/set_sort_preference.mutation.graphql';
+import namespaceWorkItemTypesQuery from '~/work_items/graphql/namespace_work_item_types.query.graphql';
+import updateWorkItemPreference from '~/work_items/graphql/update_work_item_preference.query.graphql';
+import workItemUserPreference from '~/work_items/graphql/work_item_user_preference.query.graphql';
 import { fetchPolicies } from '~/lib/graphql';
 import { isPositiveInteger } from '~/lib/utils/number_utils';
 import { scrollUp } from '~/lib/utils/scroll_utils';
@@ -217,7 +219,6 @@ export default {
     'hasOkrsFeature',
     'hasQualityManagementFeature',
     'hasCustomFieldsFeature',
-    'initialSort',
     'isGroup',
     'isProject',
     'isSignedIn',
@@ -281,6 +282,7 @@ export default {
       showLocalBoard: false,
       namespaceId: null,
       displaySettings: {},
+      isSortKeyInitialized: false,
     };
   },
   apollo: {
@@ -378,6 +380,48 @@ export default {
       },
       error(error) {
         this.error = s__('WorkItem|An error occurred while getting work item counts.');
+        Sentry.captureException(error);
+      },
+    },
+    // eslint-disable-next-line @gitlab/vue-no-undef-apollo-properties
+    workItemTypes: {
+      query: namespaceWorkItemTypesQuery,
+      variables() {
+        return {
+          fullPath: this.rootPageFullPath,
+        };
+      },
+      update(data) {
+        return data?.workspace?.workItemTypes?.nodes;
+      },
+      error(error) {
+        Sentry.captureException(error);
+      },
+    },
+    // eslint-disable-next-line @gitlab/vue-no-undef-apollo-properties
+    workItemUserPreference: {
+      query: workItemUserPreference,
+      variables() {
+        return {
+          namespace: this.rootPageFullPath,
+          work_item_type: this.workItemTypeId,
+        };
+      },
+      skip() {
+        return !this.workItemTypes;
+      },
+      update(data) {
+        return data?.currentUser?.workItemPreferences?.sort;
+      },
+      result({ data }) {
+        const { sort } = data?.currentUser?.workItemPreferences ?? {};
+        this.sortKey = deriveSortKey({
+          sort: getParameterByName(PARAM_SORT) || sort,
+        });
+        this.isSortKeyInitialized = true;
+      },
+      error(error) {
+        this.isSortKeyInitialized = true;
         Sentry.captureException(error);
       },
     },
@@ -877,6 +921,10 @@ export default {
         text: s__('WorkItem|Import CSV'),
       };
     },
+    workItemTypeId() {
+      const workItemTypeName = this.workItemType || WORK_ITEM_TYPE_NAME_ISSUE;
+      return this.workItemTypes?.find((workItemType) => workItemType.name === workItemTypeName)?.id;
+    },
   },
   watch: {
     eeWorkItemUpdateCount() {
@@ -900,7 +948,7 @@ export default {
     },
   },
   created() {
-    this.updateData(this.initialSort);
+    this.updateData(getParameterByName(PARAM_SORT));
     this.addStateToken();
     this.autocompleteCache = new AutocompleteCache();
     window.addEventListener('popstate', this.checkDrawerParams);
@@ -1084,12 +1132,16 @@ export default {
     saveSortPreference(sortKey) {
       this.$apollo
         .mutate({
-          mutation: setSortPreferenceMutation,
-          variables: { input: { issuesSort: sortKey } },
+          mutation: updateWorkItemPreference,
+          variables: {
+            namespace: this.rootPageFullPath,
+            work_item_type: this.workItemTypeId,
+            sort: sortKey,
+          },
         })
         .then(({ data }) => {
-          if (data.userPreferencesUpdate.errors.length) {
-            throw new Error(data.userPreferencesUpdate.errors);
+          if (data.workItemUserPreferenceUpdate.errors.length) {
+            throw new Error(data.workItemUserPreferenceUpdate.errors);
           }
         })
         .catch((error) => {
@@ -1326,7 +1378,11 @@ export default {
 </script>
 
 <template>
-  <gl-loading-icon v-if="!isInitialLoadComplete && !error" class="gl-mt-5" size="lg" />
+  <gl-loading-icon
+    v-if="!isInitialLoadComplete || (!isSortKeyInitialized && !error)"
+    class="gl-mt-5"
+    size="lg"
+  />
 
   <div v-else-if="shouldShowList">
     <div v-if="showLocalBoard">

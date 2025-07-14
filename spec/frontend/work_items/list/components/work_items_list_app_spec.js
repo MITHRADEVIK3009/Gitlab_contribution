@@ -17,10 +17,6 @@ import createMockApollo from 'helpers/mock_apollo_helper';
 import { describeSkipVue3, SkipReason } from 'helpers/vue3_conditional';
 import waitForPromises from 'helpers/wait_for_promises';
 import { createAlert, VARIANT_INFO } from '~/alert';
-import {
-  setSortPreferenceMutationResponse,
-  setSortPreferenceMutationResponseWithErrors,
-} from 'jest/issues/list/mock_data';
 import setWindowLocation from 'helpers/set_window_location_helper';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import { STATUS_CLOSED, STATUS_OPEN } from '~/issues/constants';
@@ -31,8 +27,10 @@ import {
   RELATIVE_POSITION_ASC,
   RELATIVE_POSITION,
 } from '~/issues/list/constants';
-import setSortPreferenceMutation from '~/issues/list/queries/set_sort_preference.mutation.graphql';
 import getUserWorkItemsDisplaySettingsPreferences from '~/work_items/graphql/get_user_preferences.query.graphql';
+import namespaceWorkItemTypesQuery from '~/work_items/graphql/namespace_work_item_types.query.graphql';
+import updateWorkItemPreference from '~/work_items/graphql/update_work_item_preference.query.graphql';
+import workItemUserPreference from '~/work_items/graphql/work_item_user_preference.query.graphql';
 import { scrollUp } from '~/lib/utils/scroll_utils';
 import { getParameterByName, removeParams, updateHistory } from '~/lib/utils/url_utility';
 import { HTTP_STATUS_OK } from '~/lib/utils/http_status';
@@ -90,6 +88,10 @@ import {
   groupWorkItemStateCountsQueryResponse,
   combinedQueryResultExample,
   workItemsWithSubChildQueryResponse,
+  namespaceWorkItemTypesQueryResponse,
+  userPreferenceQueryResponse,
+  workItemUserPreferenceUpdateMutationResponse,
+  workItemUserPreferenceUpdateMutationResponseWithErrors,
 } from '../../mock_data';
 
 jest.mock('~/lib/utils/scroll_utils', () => ({ scrollUp: jest.fn() }));
@@ -122,12 +124,16 @@ describeSkipVue3(skipReason, () => {
   const defaultCountsQueryHandler = jest
     .fn()
     .mockResolvedValue(groupWorkItemStateCountsQueryResponse);
-  const mutationHandler = jest.fn().mockResolvedValue(setSortPreferenceMutationResponse);
+  const userPreferenceMutationHandler = jest
+    .fn()
+    .mockResolvedValue(workItemUserPreferenceUpdateMutationResponse);
   const mockPreferencesQueryHandler = jest.fn().mockResolvedValue({
     data: {
       currentUser: null,
     },
   });
+  const namespaceQueryHandler = jest.fn().mockResolvedValue(namespaceWorkItemTypesQueryResponse);
+  const userPreferenceQueryHanlder = jest.fn().mockResolvedValue(userPreferenceQueryResponse);
 
   const findIssuableList = () => wrapper.findComponent(IssuableList);
   const findIssueCardStatistics = () => wrapper.findComponent(IssueCardStatistics);
@@ -154,8 +160,8 @@ describeSkipVue3(skipReason, () => {
     queryHandler = defaultQueryHandler,
     slimQueryHandler = defaultSlimQueryHandler,
     countsQueryHandler = defaultCountsQueryHandler,
-    sortPreferenceMutationResponse = mutationHandler,
     mockPreferencesHandler = mockPreferencesQueryHandler,
+    userPreferenceMutationResponse = userPreferenceMutationHandler,
     workItemsToggleEnabled = true,
     workItemPlanningView = false,
     props = {},
@@ -178,8 +184,10 @@ describeSkipVue3(skipReason, () => {
         [getWorkItemsFullQuery, queryHandler],
         [getWorkItemsSlimQuery, slimQueryHandler],
         [getWorkItemStateCountsQuery, countsQueryHandler],
-        [setSortPreferenceMutation, sortPreferenceMutationResponse],
         [getUserWorkItemsDisplaySettingsPreferences, mockPreferencesHandler],
+        [namespaceWorkItemTypesQuery, namespaceQueryHandler],
+        [workItemUserPreference, userPreferenceQueryHanlder],
+        [updateWorkItemPreference, userPreferenceMutationResponse],
         ...additionalHandlers,
       ]),
       provide: {
@@ -1029,14 +1037,18 @@ describeSkipVue3(skipReason, () => {
 
           findIssuableList().vm.$emit('sort', UPDATED_DESC);
 
-          expect(mutationHandler).toHaveBeenCalledWith({ input: { issuesSort: UPDATED_DESC } });
+          expect(userPreferenceMutationHandler).toHaveBeenCalledWith({
+            sort: UPDATED_DESC,
+            namespace: 'full/path',
+            work_item_type: 'gid://gitlab/WorkItems::Type/1',
+          });
         });
 
         it('captures error when mutation response has errors', async () => {
           const mutationMock = jest
             .fn()
-            .mockResolvedValue(setSortPreferenceMutationResponseWithErrors);
-          mountComponent({ sortPreferenceMutationResponse: mutationMock });
+            .mockResolvedValue(workItemUserPreferenceUpdateMutationResponseWithErrors);
+          mountComponent({ userPreferenceMutationResponse: mutationMock });
           await waitForPromises();
 
           findIssuableList().vm.$emit('sort', UPDATED_DESC);
@@ -1053,7 +1065,7 @@ describeSkipVue3(skipReason, () => {
 
           findIssuableList().vm.$emit('sort', CREATED_DESC);
 
-          expect(mutationHandler).not.toHaveBeenCalled();
+          expect(userPreferenceMutationHandler).not.toHaveBeenCalled();
         });
       });
     });

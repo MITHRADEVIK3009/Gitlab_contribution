@@ -9272,3 +9272,53 @@ export const workItemsCsvExportFailureResponse = {
     },
   ],
 };
+
+export const userPreferenceQueryResponse = {
+  data: {
+    currentUser: {
+      workItemPreferences: {
+        sort: 'CREATED_DESC',
+        namespace: {
+          fullPath: 'group-a/project-a',
+          __typename: 'Namespace',
+        },
+        workItemType: {
+          name: 'Issue',
+          __typename: 'WorkItemType',
+        },
+        __typename: 'WorkItemTypesUserPreference',
+      },
+      __typename: 'CurrentUser',
+    },
+  },
+};
+
+export const workItemUserPreferenceUpdateMutationResponse = {
+  data: {
+    workItemUserPreferenceUpdate: {
+      errors: [],
+      userPreferences: {
+        namespace: {
+          path: 'group-b',
+          __typename: 'Namespace',
+        },
+        workItemType: {
+          name: 'Issue',
+          __typename: 'WorkItemType',
+        },
+        sort: 'HEALTH_STATUS_DESC',
+        __typename: 'WorkItemTypesUserPreference',
+      },
+      __typename: 'WorkItemUserPreferenceUpdatePayload',
+    },
+  },
+};
+
+export const workItemUserPreferenceUpdateMutationResponseWithErrors = {
+  data: {
+    workItemUserPreferenceUpdate: {
+      errors: ['oh no!'],
+      userPreferences: null,
+    },
+  },
+};

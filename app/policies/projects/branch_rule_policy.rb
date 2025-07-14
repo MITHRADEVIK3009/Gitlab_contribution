@@ -10,6 +10,7 @@ module Projects
     end
 
     rule { can?(:update_branch_rule) }.enable :update_squash_option
+    rule { can?(:update_branch_rule) }.enable :update_merge_method
   end
 end
 

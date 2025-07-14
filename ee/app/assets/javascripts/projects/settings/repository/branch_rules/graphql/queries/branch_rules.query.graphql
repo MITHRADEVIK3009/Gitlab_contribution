@@ -7,6 +7,9 @@ query getBranchRulesEE($projectPath: ID!) {
         id
         isDefault
         matchingBranchesCount
+        mergeMethod {
+          option
+        }
         branchProtection {
           allowForcePush
           codeOwnerApprovalRequired

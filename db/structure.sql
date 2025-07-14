@@ -22146,6 +22146,24 @@ CREATE SEQUENCE project_wiki_repositories_id_seq
 
 ALTER SEQUENCE project_wiki_repositories_id_seq OWNED BY project_wiki_repositories.id;
 
+CREATE TABLE projects_branch_rules_merge_methods (
+    id bigint NOT NULL,
+    protected_branch_id bigint NOT NULL,
+    project_id bigint NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
+    merge_method smallint DEFAULT 0 NOT NULL
+);
+
+CREATE SEQUENCE projects_branch_rules_merge_methods_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+ALTER SEQUENCE projects_branch_rules_merge_methods_id_seq OWNED BY projects_branch_rules_merge_methods.id;
+
 CREATE TABLE projects_branch_rules_merge_request_approval_settings (
     id bigint NOT NULL,
     created_at timestamp with time zone NOT NULL,
@@ -28468,6 +28486,8 @@ ALTER TABLE ONLY project_wiki_repositories ALTER COLUMN id SET DEFAULT nextval('
 
 ALTER TABLE ONLY projects ALTER COLUMN id SET DEFAULT nextval('projects_id_seq'::regclass);
 
+ALTER TABLE ONLY projects_branch_rules_merge_methods ALTER COLUMN id SET DEFAULT nextval('projects_branch_rules_merge_methods_id_seq'::regclass);
+
 ALTER TABLE ONLY projects_branch_rules_merge_request_approval_settings ALTER COLUMN id SET DEFAULT nextval('projects_branch_rules_merge_request_approval_settings_id_seq'::regclass);
 
 ALTER TABLE ONLY projects_branch_rules_squash_options ALTER COLUMN id SET DEFAULT nextval('projects_branch_rules_squash_options_id_seq'::regclass);
@@ -31435,6 +31455,9 @@ ALTER TABLE ONLY project_uploads
 
 ALTER TABLE ONLY project_wiki_repositories
     ADD CONSTRAINT project_wiki_repositories_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY projects_branch_rules_merge_methods
+    ADD CONSTRAINT projects_branch_rules_merge_methods_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY projects_branch_rules_merge_request_approval_settings
     ADD CONSTRAINT projects_branch_rules_merge_request_approval_settings_pkey PRIMARY KEY (id);
@@ -34904,6 +34927,8 @@ CREATE INDEX index_boards_on_milestone_id ON boards USING btree (milestone_id);
 
 CREATE INDEX index_boards_on_project_id ON boards USING btree (project_id);
 
+CREATE UNIQUE INDEX index_branch_rule_merge_methods_on_protected_branch_id ON projects_branch_rules_merge_methods USING btree (protected_branch_id);
+
 CREATE UNIQUE INDEX index_branch_rule_squash_options_on_protected_branch_id ON projects_branch_rules_squash_options USING btree (protected_branch_id);
 
 CREATE UNIQUE INDEX index_broadcast_dismissals_on_user_id_and_broadcast_message_id ON user_broadcast_message_dismissals USING btree (user_id, broadcast_message_id);
@@ -37399,6 +37424,8 @@ CREATE INDEX index_project_authorizations_for_migration_on_project_user ON proje
 CREATE UNIQUE INDEX index_project_authorizations_on_project_user_access_level ON project_authorizations USING btree (project_id, user_id, access_level);
 
 CREATE UNIQUE INDEX index_project_auto_devops_on_project_id ON project_auto_devops USING btree (project_id);
+
+CREATE INDEX index_project_branch_rule_merge_methods_on_project_id ON projects_branch_rules_merge_methods USING btree (project_id);
 
 CREATE INDEX index_project_branch_rule_squash_options_on_project_id ON projects_branch_rules_squash_options USING btree (project_id);
 
@@ -44320,6 +44347,9 @@ ALTER TABLE ONLY issue_tracker_data
 ALTER TABLE ONLY sbom_occurrences_vulnerabilities
     ADD CONSTRAINT fk_c677cb859e FOREIGN KEY (sbom_occurrence_id) REFERENCES sbom_occurrences(id) ON DELETE CASCADE;
 
+ALTER TABLE ONLY projects_branch_rules_merge_methods
+    ADD CONSTRAINT fk_c7164e0ddd FOREIGN KEY (protected_branch_id) REFERENCES protected_branches(id) ON DELETE CASCADE;
+
 ALTER TABLE ONLY issues
     ADD CONSTRAINT fk_c78fbacd64 FOREIGN KEY (namespace_id) REFERENCES namespaces(id) ON DELETE CASCADE;
 
@@ -44451,6 +44481,9 @@ ALTER TABLE ONLY operations_strategies_user_lists
 
 ALTER TABLE ONLY incident_management_timeline_events
     ADD CONSTRAINT fk_d606a2a890 FOREIGN KEY (promoted_from_note_id) REFERENCES notes(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY projects_branch_rules_merge_methods
+    ADD CONSTRAINT fk_d66658db83 FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY lists
     ADD CONSTRAINT fk_d6cf4279f7 FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;

@@ -109,6 +109,7 @@ tree:
     - protected_branches:
       - :merge_access_levels
       - :push_access_levels
+      - :merge_method
     - protected_tags:
       - :create_access_levels
     - :project_feature
@@ -774,6 +775,9 @@ included_attributes:
     - :b_mode
     - :new_path
     - :old_path
+  merge_method:
+    - :merge_method
+    - :project_id
 
 # Do not include the following attributes for the models specified.
 excluded_attributes:

@@ -74,7 +74,16 @@ module MergeRequests
     end
 
     def maybe_rebase!(commit_sha:, expected_old_oid:, squash_commit_sha: nil, **rest)
-      if target_project.ff_merge_must_be_possible?
+      merge_method_overwritten = ProtectedBranch.merge_method_defined?(target_project, target_ref)
+
+      ff_merge_must_be_possible =
+        if merge_method_overwritten
+          ProtectedBranch.ff_merge_must_be_possible?(target_project, target_ref)
+        else
+          target_project.ff_merge_must_be_possible?
+        end
+
+      if ff_merge_must_be_possible
         commit_sha = safe_gitaly_operation do
           repository.rebase_to_ref(
             current_user,
@@ -97,7 +106,16 @@ module MergeRequests
     end
 
     def maybe_merge!(commit_sha:, expected_old_oid:, **rest)
-      unless target_project.merge_requests_ff_only_enabled
+      merge_method_overwritten = ProtectedBranch.merge_method_defined?(target_project, target_ref)
+
+      ff_only_enabled =
+        if merge_method_overwritten
+          ProtectedBranch.ff_only_enabled?(target_project, target_ref)
+        else
+          target_project.merge_requests_ff_only_enabled
+        end
+
+      unless ff_only_enabled
         commit_sha = safe_gitaly_operation do
           repository.merge_to_ref(
             current_user,

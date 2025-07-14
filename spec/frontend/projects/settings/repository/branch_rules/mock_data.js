@@ -70,6 +70,7 @@ export const branchRulesMockResponse = {
             id: 'gid://gitlab/Projects/BranchRule/1',
             isDefault: true,
             matchingBranchesCount: 1,
+            mergeMethod: null,
             branchProtection: {
               allowForcePush: true,
               mergeAccessLevels: {
@@ -88,6 +89,7 @@ export const branchRulesMockResponse = {
             id: 'gid://gitlab/Projects/BranchRule/2',
             isDefault: false,
             matchingBranchesCount: 2,
+            mergeMethod: null,
             branchProtection: {
               allowForcePush: false,
               mergeAccessLevels: {
@@ -120,6 +122,7 @@ export const predefinedBranchRulesMockResponse = {
             id: 'gid://gitlab/Projects::AllBranchesRule/7',
             isDefault: false,
             matchingBranchesCount: 12,
+            mergeMethod: null,
             branchProtection: null,
             __typename: 'BranchRule',
           },
@@ -128,6 +131,7 @@ export const predefinedBranchRulesMockResponse = {
             id: 'gid://gitlab/Projects::AllBranchesRule/6',
             isDefault: false,
             matchingBranchesCount: 14,
+            mergeMethod: null,
             branchProtection: null,
             __typename: 'BranchRule',
           },
@@ -163,6 +167,7 @@ export const branchRulePropsMock = {
   name: 'branch-with-$speci@l-#-chars',
   isDefault: true,
   matchingBranchesCount: 1,
+  mergeMethod: null,
   branchProtection: {
     allowForcePush: true,
     codeOwnerApprovalRequired: false,
@@ -179,6 +184,7 @@ export const branchRuleWithoutDetailsPropsMock = {
   name: 'branch-1',
   isDefault: false,
   matchingBranchesCount: 1,
+  mergeMethod: null,
   branchProtection: null,
   approvalRulesTotal: 0,
   statusChecksTotal: 0,

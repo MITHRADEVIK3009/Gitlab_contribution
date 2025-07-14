@@ -1,0 +1,9 @@
+mutation updateBranchRuleMergeMethod($input: BranchRuleMergeMethodUpdateInput!) {
+  branchRuleMergeMethodUpdate(input: $input) {
+    errors
+    mergeMethod {
+      option
+      helpText
+    }
+  }
+}

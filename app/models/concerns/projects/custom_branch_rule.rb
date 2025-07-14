@@ -55,6 +55,10 @@ module Projects
       nil
     end
 
+    def merge_method
+      nil
+    end
+
     def created_at
       nil
     end

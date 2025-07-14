@@ -5,6 +5,7 @@ class ProjectSetting < ApplicationRecord
   include EachBatch
   include CascadingProjectSettingAttribute
   include Projects::SquashOption
+  include Projects::MergeMethod
   include Gitlab::EncryptedAttribute
   include AfterCommitQueue
   include SafelyChangeColumnDefault

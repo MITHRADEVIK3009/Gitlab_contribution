@@ -15,6 +15,10 @@ module Projects
     def squash_option
       project.project_setting
     end
+
+    def merge_method
+      nil
+    end
   end
 end
 Projects::AllBranchesRule.prepend_mod_with('Projects::AllBranchesRule')

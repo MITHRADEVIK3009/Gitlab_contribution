@@ -3499,6 +3499,33 @@ Input type: `BranchRuleExternalStatusCheckUpdateInput`
 | <a id="mutationbranchruleexternalstatuscheckupdateerrors"></a>`errors` | [`[String!]!`](#string) | Errors encountered during the mutation. |
 | <a id="mutationbranchruleexternalstatuscheckupdateexternalstatuscheck"></a>`externalStatusCheck` | [`ExternalStatusCheck`](#externalstatuscheck) | Updated external status check after mutation. |
 
+### `Mutation.branchRuleMergeMethodUpdate`
+
+Update a merge method for a branch rule.
+
+{{< details >}}
+**Introduced** in GitLab 18.1.
+**Status**: Experiment.
+{{< /details >}}
+
+Input type: `BranchRuleMergeMethodUpdateInput`
+
+#### Arguments
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| <a id="mutationbranchrulemergemethodupdatebranchruleid"></a>`branchRuleId` | [`ProjectsBranchRuleID!`](#projectsbranchruleid) | Global ID of the branch rule. |
+| <a id="mutationbranchrulemergemethodupdateclientmutationid"></a>`clientMutationId` | [`String`](#string) | A unique identifier for the client performing the mutation. |
+| <a id="mutationbranchrulemergemethodupdatemergemethod"></a>`mergeMethod` | [`MergeMethodSetting!`](#mergemethodsetting) | Merge method after mutation. |
+
+#### Fields
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| <a id="mutationbranchrulemergemethodupdateclientmutationid"></a>`clientMutationId` | [`String`](#string) | A unique identifier for the client performing the mutation. |
+| <a id="mutationbranchrulemergemethodupdateerrors"></a>`errors` | [`[String!]!`](#string) | Errors encountered during the mutation. |
+| <a id="mutationbranchrulemergemethodupdatemergemethod"></a>`mergeMethod` | [`MergeMethod`](#mergemethod) | Updated merge method after mutation. |
+
 ### `Mutation.branchRuleSquashOptionDelete`
 
 Delete a squash option for a branch rule.
@@ -23545,6 +23572,7 @@ Branch rules configured for a rule target.
 | <a id="branchruleisdefault"></a>`isDefault` | [`Boolean!`](#boolean) | Check if the branch rule protects the project's default branch. |
 | <a id="branchruleisprotected"></a>`isProtected` | [`Boolean!`](#boolean) | Check if the branch rule protects access for the branch. |
 | <a id="branchrulematchingbranchescount"></a>`matchingBranchesCount` | [`Int!`](#int) | Number of existing branches that match the branch rule. |
+| <a id="branchrulemergemethod"></a>`mergeMethod` {{< icon name="warning-solid" >}} | [`MergeMethod`](#mergemethod) | **Introduced** in GitLab 18.1. **Status**: Experiment. Merge method used in merge requests. |
 | <a id="branchrulename"></a>`name` | [`String!`](#string) | Name of the branch rule target. Includes wildcards. |
 | <a id="branchrulesquashoption"></a>`squashOption` {{< icon name="warning-solid" >}} | [`SquashOption`](#squashoption) | **Introduced** in GitLab 17.9. **Status**: Experiment. Default behavior for squashing in merge requests. |
 | <a id="branchruleupdatedat"></a>`updatedAt` | [`Time`](#time) | Timestamp of when the branch rule was last updated. |
@@ -32345,6 +32373,17 @@ Defines which user roles, users, or groups can merge into a protected branch.
 | <a id="mergeaccesslevelgroup"></a>`group` | [`AccessLevelGroup`](#accesslevelgroup) | Group associated with the access level. |
 | <a id="mergeaccessleveluser"></a>`user` | [`AccessLevelUser`](#accessleveluser) | User associated with the access level. |
 
+### `MergeMethod`
+
+Merge method overrides for a protected branch.
+
+#### Fields
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| <a id="mergemethodhelptext"></a>`helpText` | [`String!`](#string) | Help text for the merge method. |
+| <a id="mergemethodoption"></a>`option` | [`String!`](#string) | Human-readable description of the merge method. |
+
 ### `MergeRequest`
 
 #### Fields
@@ -32389,6 +32428,7 @@ Defines which user roles, users, or groups can merge into a protected branch.
 | <a id="mergerequestdivergedfromtargetbranch"></a>`divergedFromTargetBranch` | [`Boolean!`](#boolean) | Indicates if the source branch is behind the target branch. |
 | <a id="mergerequestdownvotes"></a>`downvotes` | [`Int!`](#int) | Number of downvotes for the merge request. |
 | <a id="mergerequestdraft"></a>`draft` | [`Boolean!`](#boolean) | Indicates if the merge request is a draft. |
+| <a id="mergerequestffonlyenabled"></a>`ffOnlyEnabled` | [`Boolean!`](#boolean) | Indicates if no merge commits should be created and the merge should instead be fast-forwarded, which means that merging is only allowed if the branch could be fast-forwarded. |
 | <a id="mergerequestforceremovesourcebranch"></a>`forceRemoveSourceBranch` | [`Boolean`](#boolean) | Indicates if the project settings will lead to source branch deletion after merge. |
 | <a id="mergerequesthasci"></a>`hasCi` | [`Boolean!`](#boolean) | Indicates if the merge request has CI. |
 | <a id="mergerequesthassecurityreports"></a>`hasSecurityReports` | [`Boolean!`](#boolean) | Indicates if the source branch has any security reports. |
@@ -46746,6 +46786,16 @@ Values for sorting members.
 | <a id="membersortcreated_desc"></a>`created_desc` {{< icon name="warning-solid" >}} | **Deprecated** in GitLab 13.5. This was renamed. Use: `CREATED_DESC`. |
 | <a id="membersortupdated_asc"></a>`updated_asc` {{< icon name="warning-solid" >}} | **Deprecated** in GitLab 13.5. This was renamed. Use: `UPDATED_ASC`. |
 | <a id="membersortupdated_desc"></a>`updated_desc` {{< icon name="warning-solid" >}} | **Deprecated** in GitLab 13.5. This was renamed. Use: `UPDATED_DESC`. |
+
+### `MergeMethodSetting`
+
+Options for available merge methods for merge requests.
+
+| Value | Description |
+| ----- | ----------- |
+| <a id="mergemethodsettingff"></a>`FF` | Fast-forward merge. |
+| <a id="mergemethodsettingmerge_commit"></a>`MERGE_COMMIT` | Merge commit. |
+| <a id="mergemethodsettingrebase_merge"></a>`REBASE_MERGE` | Merge commit with semi-linear history. |
 
 ### `MergeRequestNewState`
 

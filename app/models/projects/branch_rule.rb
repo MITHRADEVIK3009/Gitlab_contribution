@@ -36,6 +36,10 @@ module Projects
     def squash_option
       nil
     end
+
+    def merge_method
+      protected_branch.merge_method
+    end
   end
 end
 

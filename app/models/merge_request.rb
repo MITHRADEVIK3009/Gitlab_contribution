@@ -1522,8 +1522,16 @@ class MergeRequest < ApplicationRecord
     project.repository.ancestor?(target_branch_sha, diff_head_sha)
   end
 
+  def ff_only_enabled?
+    return project.merge_requests_ff_only_enabled? unless ProtectedBranch.protected?(target_project, target_branch)
+
+    ProtectedBranch.ff_only_enabled?(target_project, target_branch)
+  end
+
   def should_be_rebased?
-    project.ff_merge_must_be_possible? && !ff_merge_possible?
+    return project.ff_merge_must_be_possible? && !ff_merge_possible? unless ProtectedBranch.protected?(target_project, target_branch)
+
+    ProtectedBranch.ff_merge_must_be_possible?(target_project, target_branch) && !ff_merge_possible?
   end
 
   def can_cancel_auto_merge?(current_user)

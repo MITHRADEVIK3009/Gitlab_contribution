@@ -274,6 +274,12 @@ module Types
     field :timelogs, Types::TimelogType.connection_type, null: false,
       description: 'Timelogs on the merge request.'
 
+    field :ff_only_enabled, GraphQL::Types::Boolean,
+      null: false,
+      method: :ff_only_enabled?,
+      description: 'Indicates if no merge commits should be created and the merge should instead be ' \
+        'fast-forwarded, which means that merging is only allowed if the branch could be fast-forwarded.'
+
     field :award_emoji, Types::AwardEmojis::AwardEmojiType.connection_type,
       null: true,
       description: 'List of emoji reactions associated with the merge request.'

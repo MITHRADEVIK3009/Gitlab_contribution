@@ -11022,6 +11022,9 @@ msgstr ""
 msgid "BranchRules|Deploy keys"
 msgstr ""
 
+msgid "BranchRules|Determine what happens to the commit history when you merge a merge request. %{linkStart}How do they differ?%{linkEnd}"
+msgstr ""
+
 msgid "BranchRules|Developers and Maintainers"
 msgstr ""
 
@@ -11052,6 +11055,9 @@ msgstr ""
 msgid "BranchRules|Groups"
 msgstr ""
 
+msgid "BranchRules|Inherited from Project Settings until defined by user"
+msgstr ""
+
 msgid "BranchRules|Keep stable branches secure and force developers to use merge requests. %{linkStart}What are protected branches?%{linkEnd}"
 msgstr ""
 
@@ -11065,6 +11071,9 @@ msgid "BranchRules|Manage in protected branches"
 msgstr ""
 
 msgid "BranchRules|Manage in status checks"
+msgstr ""
+
+msgid "BranchRules|Merge method"
 msgstr ""
 
 msgid "BranchRules|Merge requests"
@@ -38971,6 +38980,9 @@ msgid "Merge immediately"
 msgstr ""
 
 msgid "Merge in progress"
+msgstr ""
+
+msgid "Merge method to use when merging into this branch"
 msgstr ""
 
 msgid "Merge now and don't restart train"

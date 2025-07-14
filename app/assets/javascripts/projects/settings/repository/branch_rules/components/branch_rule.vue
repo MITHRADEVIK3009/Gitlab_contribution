@@ -68,6 +68,11 @@ export default {
       required: false,
       default: false,
     },
+    mergeMethod: {
+      type: Object,
+      required: false,
+      default: () => {},
+    },
     branchProtection: {
       type: Object,
       required: false,
@@ -169,6 +174,9 @@ export default {
       }
       if (this.squashOption) {
         approvalDetails.push(this.squashSettingText);
+      }
+      if (this.mergeMethod) {
+        approvalDetails.push(this.mergeMethod.option);
       }
       return approvalDetails;
     },

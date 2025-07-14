@@ -14,6 +14,7 @@ import { InternalEvents } from '~/tracking';
 import { helpPagePath } from '~/helpers/help_page_helper';
 import branchRulesQuery from 'ee_else_ce/projects/settings/branch_rules/queries/branch_rules_details.query.graphql';
 import squashOptionQuery from '~/projects/settings/branch_rules/queries/squash_option.query.graphql';
+import mergeMethodQuery from '~/projects/settings/branch_rules/queries/merge_method.query.graphql';
 import { createAlert } from '~/alert';
 import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import PageHeading from '~/vue_shared/components/page_heading.vue';
@@ -32,10 +33,12 @@ import {
 } from 'ee_else_ce/projects/settings/branch_rules/tracking/constants';
 import deleteBranchRuleMutation from '../../mutations/branch_rule_delete.mutation.graphql';
 import editSquashOptionMutation from '../../mutations/edit_squash_option.mutation.graphql';
+import editMergeMethodMutation from '../../mutations/edit_merge_method.mutation.graphql';
 import BranchRuleModal from '../../../components/branch_rule_modal.vue';
 import Protection from './protection.vue';
 import AccessLevelsDrawer from './access_levels_drawer.vue';
 import SquashSettingsDrawer from './squash_settings_drawer.vue';
+import MergeMethodSettingsDrawer from './merge_method_settings_drawer.vue';
 import ProtectionToggle from './protection_toggle.vue';
 import {
   I18N,
@@ -49,6 +52,7 @@ const protectedBranchesHelpDocLink = helpPagePath('user/project/repository/branc
 const codeOwnersHelpDocLink = helpPagePath('user/project/codeowners/_index');
 const pushRulesHelpDocLink = helpPagePath('user/project/repository/push_rules');
 const squashSettingsHelpDocLink = helpPagePath('user/project/merge_requests/squash_and_merge');
+const mergeMethodSettingHelpDocLink = helpPagePath('user/project/merge_requests/methods/_index');
 
 export default {
   name: 'RuleView',
@@ -58,6 +62,7 @@ export default {
   codeOwnersHelpDocLink,
   pushRulesHelpDocLink,
   squashSettingsHelpDocLink,
+  mergeMethodSettingHelpDocLink,
   directives: {
     GlModal: GlModalDirective,
   },
@@ -73,6 +78,7 @@ export default {
     BranchRuleModal,
     AccessLevelsDrawer,
     SquashSettingsDrawer,
+    MergeMethodSettingsDrawer,
     PageHeading,
     CrudComponent,
     SettingsSection,
@@ -97,6 +103,7 @@ export default {
     },
     showStatusChecks: { default: false },
     showApprovers: { default: false },
+    showMergeStrategySetting: { default: false },
     showCodeOwners: { default: false },
     canAdminProtectedBranches: { default: false },
   },
@@ -147,6 +154,24 @@ export default {
         createAlert({ message: error });
       },
     },
+    mergeMethod: {
+      query: mergeMethodQuery,
+      variables() {
+        return {
+          projectPath: this.projectPath,
+        };
+      },
+      update({ project }) {
+        const mergeMethods = project?.branchRules?.nodes || [];
+        return mergeMethods.find((option) => option.name === this.branch)?.mergeMethod || {};
+      },
+      skip() {
+        return !this.showMergeStrategySetting;
+      },
+      error(error) {
+        createAlert({ message: error });
+      },
+    },
   },
   data() {
     return {
@@ -159,10 +184,12 @@ export default {
       isAllowedToMergeDrawerOpen: false,
       isAllowedToPushAndMergeDrawerOpen: false,
       isSquashSettingsDrawerOpen: false,
+      isMergeMethodSettingsDrawerOpen: false,
       isRuleUpdating: false,
       isAllowForcePushLoading: false,
       isCodeOwnersLoading: false,
       squashOption: {},
+      mergeMethod: {},
     };
   },
   computed: {
@@ -251,7 +278,7 @@ export default {
       return this.showStatusChecks && this.branch !== this.$options.i18n.allProtectedBranches;
     },
     showMergeRequestsSection() {
-      return this.showApprovers || this.showSquashSetting;
+      return this.showApprovers || this.showSquashSetting || this.showMergeStrategySetting;
     },
     showSquashSetting() {
       return !this.branch?.includes('*') && !this.isAllProtectedBranchesRule; // Squash settings are not available for wildcards or All protected branches
@@ -384,6 +411,29 @@ export default {
         .catch(() => createAlert({ message: this.$options.i18n.updateBranchRuleError }))
         .finally(() => {
           this.isSquashSettingsDrawerOpen = false;
+          this.isRuleUpdating = false;
+        });
+    },
+    onEditMergeMethodSettings(selectedMethod) {
+      this.isRuleUpdating = true;
+      const branchRuleId = this.branchRule.id;
+
+      this.$apollo
+        .mutate({
+          mutation: editMergeMethodMutation,
+          variables: { input: { branchRuleId, mergeMethod: selectedMethod } },
+        })
+        .then(({ data: { branchRuleMergeMethodUpdate } }) => {
+          if (branchRuleMergeMethodUpdate?.errors.length) {
+            createAlert({ message: this.$options.i18n.updateBranchRuleError });
+            return;
+          }
+
+          this.$apollo.queries.mergeMethod.refetch();
+        })
+        .catch(() => createAlert({ message: this.$options.i18n.updateBranchRuleError }))
+        .finally(() => {
+          this.isMergeMethodSettingsDrawerOpen = false;
           this.isRuleUpdating = false;
         });
     },
@@ -636,15 +686,51 @@ export default {
             </div>
           </template>
         </protection>
-      </settings-section>
 
-      <squash-settings-drawer
-        :is-open="isSquashSettingsDrawerOpen"
-        :is-loading="isRuleUpdating"
-        :selected-option="squashOption.option"
-        @submit="onEditSquashSettings"
-        @close="isSquashSettingsDrawerOpen = false"
-      />
+        <squash-settings-drawer
+          :is-open="isSquashSettingsDrawerOpen"
+          :is-loading="isRuleUpdating"
+          :selected-option="squashOption.option"
+          @submit="onEditSquashSettings"
+          @close="isSquashSettingsDrawerOpen = false"
+        />
+
+        <!-- Merge Strategy Setting-->
+        <protection
+          v-if="showMergeStrategySetting"
+          :header="$options.i18n.mergeMethodSettingHeader"
+          :empty-state-copy="$options.i18n.mergeMethodSettingEmptyState"
+          :is-edit-available="true"
+          :icon="null"
+          class="gl-mt-5"
+          data-testid="merge-strategy-setting-content"
+          @edit="isMergeMethodSettingsDrawerOpen = true"
+        >
+          <template #description>
+            <gl-sprintf :message="$options.i18n.mergeMethodSettingHelpText">
+              <template #link="{ content }">
+                <gl-link :href="$options.mergeMethodSettingHelpDocLink">
+                  {{ content }}
+                </gl-link>
+              </template>
+            </gl-sprintf>
+          </template>
+          <template v-if="mergeMethod && mergeMethod.option" #content>
+            <div>
+              <span>{{ mergeMethod.option }}</span>
+              <p class="gl-text-subtle">{{ mergeMethod.helpText }}</p>
+            </div>
+          </template>
+        </protection>
+
+        <merge-method-settings-drawer
+          :is-open="isMergeMethodSettingsDrawerOpen"
+          :is-loading="isRuleUpdating"
+          :selected-option="mergeMethod.option"
+          @submit="onEditMergeMethodSettings"
+          @close="isMergeMethodSettingsDrawerOpen = false"
+        />
+      </settings-section>
 
       <!-- Status checks -->
       <settings-section

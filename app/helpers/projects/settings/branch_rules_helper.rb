@@ -12,6 +12,7 @@ module Projects
             anchor: 'js-merge-request-approval-settings'),
           status_checks_path: project_settings_merge_requests_path(project, anchor: 'js-merge-request-settings'),
           branches_path: project_branches_path(project),
+          show_merge_strategy_setting: can?(current_user, :manage_merge_request_settings, project).to_s,
           show_status_checks: 'false',
           show_approvers: 'false',
           show_code_owners: 'false',

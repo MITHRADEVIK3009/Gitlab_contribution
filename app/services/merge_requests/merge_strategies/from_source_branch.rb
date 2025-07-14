@@ -58,7 +58,16 @@ module MergeRequests
 
           payload
         else
-          result = if project.merge_requests_ff_only_enabled
+          merge_method_overwritten = ProtectedBranch.merge_method_defined?(project, merge_request.target_branch)
+
+          ff_only_enabled =
+            if merge_method_overwritten
+              ProtectedBranch.ff_only_enabled?(project, merge_request.target_branch)
+            else
+              project.merge_requests_ff_only_enabled
+            end
+
+          result = if ff_only_enabled
                      fast_forward!(source_sha)
                    else
                      merge_commit!
@@ -78,7 +87,8 @@ module MergeRequests
       # and when ff merge must be possible
       def use_create_ref_service?
         Feature.enabled?(:rebase_on_merge_automatic, project) &&
-          project.ff_merge_must_be_possible? &&
+          (project.ff_merge_must_be_possible? || ProtectedBranch.ff_merge_must_be_possible?(project,
+            merge_request.target_branch_ref)) &&
           merge_request.should_be_rebased?
       end
       strong_memoize_attr :use_create_ref_service?

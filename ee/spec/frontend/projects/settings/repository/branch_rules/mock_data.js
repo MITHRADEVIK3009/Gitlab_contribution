@@ -37,6 +37,7 @@ export const branchRulesMockResponse = {
             id: 'gid://gitlab/Projects/BranchRule/1',
             isDefault: true,
             matchingBranchesCount: 1,
+            mergeMethod: null,
             branchProtection: {
               allowForcePush: true,
               codeOwnerApprovalRequired: true,
@@ -64,6 +65,7 @@ export const branchRulesMockResponse = {
             id: 'gid://gitlab/Projects/BranchRule/2',
             isDefault: false,
             matchingBranchesCount: 2,
+            mergeMethod: null,
             branchProtection: {
               allowForcePush: false,
               codeOwnerApprovalRequired: false,
@@ -105,6 +107,7 @@ export const predefinedBranchRulesMockResponse = {
             id: 'gid://gitlab/Projects::AllBranchesRule/7',
             isDefault: false,
             matchingBranchesCount: 12,
+            mergeMethod: null,
             branchProtection: null,
             externalStatusChecks: {
               nodes: [],
@@ -130,6 +133,7 @@ export const predefinedBranchRulesMockResponse = {
             id: 'gid://gitlab/Projects::AllBranchesRule/6',
             isDefault: false,
             matchingBranchesCount: 14,
+            mergeMethod: null,
             branchProtection: null,
             externalStatusChecks: {
               nodes: [],
@@ -182,6 +186,7 @@ export const branchRulePropsMock = {
   name: 'main',
   isDefault: true,
   matchingBranchesCount: 1,
+  mergeMethod: null,
   branchProtection: {
     allowForcePush: true,
     codeOwnerApprovalRequired: true,

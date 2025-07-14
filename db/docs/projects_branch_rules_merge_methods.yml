@@ -1,0 +1,13 @@
+---
+table_name: projects_branch_rules_merge_methods
+classes:
+- Projects::BranchRules::MergeMethod
+feature_categories:
+- source_code_management
+description: Contains merge method overrides for a protected branch
+introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/197518
+milestone: '18.1'
+gitlab_schema: gitlab_main_cell
+sharding_key:
+  project_id: projects
+table_size: small

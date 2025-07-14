@@ -6,6 +6,7 @@ fragment ReadyToMerge on Project {
   mergeRequestsFfOnlyEnabled
   mergeRequest(iid: $iid) {
     ...ReadyToMergeMergeRequest
+    ffOnlyEnabled
     squashReadOnly
   }
 }

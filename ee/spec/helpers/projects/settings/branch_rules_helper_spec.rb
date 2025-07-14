@@ -32,6 +32,7 @@ RSpec.describe Projects::Settings::BranchRulesHelper, feature_category: :source_
         show_approvers: 'true',
         show_code_owners: 'true',
         show_enterprise_access_levels: 'true',
+        show_merge_strategy_setting: 'false',
         allow_multi_rule: 'false',
         can_edit: 'false',
         project_id: project.id,

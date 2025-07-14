@@ -86,7 +86,7 @@ export default {
 
         this.state = {
           ...data.project.mergeRequest,
-          mergeRequestsFfOnlyEnabled: data.project.mergeRequestsFfOnlyEnabled,
+          mergeRequestsFfOnlyEnabled: data.project.mergeRequest.ffOnlyEnabled,
           onlyAllowMergeIfPipelineSucceeds: data.project.onlyAllowMergeIfPipelineSucceeds,
           mergeTrainsCount: data.project?.mergeTrains?.nodes[0]?.cars?.count,
         };

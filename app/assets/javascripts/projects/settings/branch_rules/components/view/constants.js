@@ -33,6 +33,13 @@ export const I18N = {
   statusChecksHeader: s__('BranchRules|Status checks'),
   allowedToPushHeader: s__('BranchRules|Allowed to push and merge'),
   allowedToMergeHeader: s__('BranchRules|Allowed to merge'),
+  mergeMethodSettingHeader: s__('BranchRules|Merge method'),
+  mergeMethodSettingHelpText: s__(
+    'BranchRules|Determine what happens to the commit history when you merge a merge request. %{linkStart}How do they differ?%{linkEnd}',
+  ),
+  mergeMethodSettingEmptyState: s__(
+    'BranchRules|Inherited from Project Settings until defined by user',
+  ),
   squashSettingHeader: s__('BranchRules|Squash commits when merging'),
   squashSettingHelpText: s__(
     'BranchRules|Set the default behavior of this option in merge requests. Changes to this are also applied to existing merge requests. %{linkStart}What is squashing?%{linkEnd}',
@@ -113,3 +120,7 @@ export const SQUASH_SETTING_DO_NOT_ALLOW = 'NEVER';
 export const SQUASH_SETTING_ALLOW = 'ALLOWED';
 export const SQUASH_SETTING_ENCOURAGE = 'ENCOURAGED';
 export const SQUASH_SETTING_REQUIRE = 'ALWAYS';
+
+export const MERGE_METHOD_MERGE_COMMIT = 'MERGE_COMMIT';
+export const MERGE_METHOD_REBASE_MERGE = 'REBASE_MERGE';
+export const MERGE_METHOD_FF = 'FF';

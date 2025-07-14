@@ -22,6 +22,7 @@ module EE
             show_approvers: show_approvers.to_s,
             show_code_owners: show_code_owners.to_s,
             show_enterprise_access_levels: show_enterprise_access_levels.to_s,
+            show_merge_strategy_setting: can?(current_user, :manage_merge_request_settings, project).to_s,
             project_id: project.id,
             rules_path: expose_path(api_v4_projects_approval_rules_path(id: project.id)),
             can_edit: can?(current_user, :modify_approvers_rules, project).to_s,

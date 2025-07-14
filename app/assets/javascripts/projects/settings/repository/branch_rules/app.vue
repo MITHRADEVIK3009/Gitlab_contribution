@@ -191,6 +191,7 @@ export default {
           :key="`${rule.name}-${index}`"
           :name="rule.name"
           :is-default="rule.isDefault"
+          :merge-method="rule.mergeMethod"
           :branch-protection="rule.branchProtection"
           :status-checks-total="
             rule.externalStatusChecks ? rule.externalStatusChecks.nodes.length : 0

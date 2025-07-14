@@ -51,6 +51,13 @@ module Types
         null: true,
         description: 'Default behavior for squashing in merge requests. ',
         experiment: { milestone: '17.9' }
+
+      field :merge_method,
+        type: ::Types::Projects::BranchRules::MergeMethodType,
+        null: true,
+        description: 'Merge method used in merge requests.',
+        experiment: { milestone: '18.1' }
+
       field :updated_at,
         Types::TimeType,
         null: true,
@@ -58,6 +65,10 @@ module Types
 
       def squash_option
         branch_rule.squash_option
+      end
+
+      def merge_method
+        branch_rule.merge_method
       end
     end
   end

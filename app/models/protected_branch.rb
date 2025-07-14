@@ -20,6 +20,9 @@ class ProtectedBranch < ApplicationRecord
   scope :for_group, ->(group) { where(group: group) }
   scope :preload_access_levels, -> { preload(:push_access_levels, :merge_access_levels) }
 
+  has_one :merge_method, class_name: 'Projects::BranchRules::MergeMethod', inverse_of: :protected_branch
+  accepts_nested_attributes_for :merge_method, allow_destroy: true, update_only: true
+
   protected_ref_access_levels :merge, :push
 
   def self.get_ids_by_name(name)
@@ -54,6 +57,41 @@ class ProtectedBranch < ApplicationRecord
 
   def self.allow_force_push?(project, ref_name)
     project.all_protected_branches.allowing_force_push.matching(ref_name).any?
+  end
+
+  def self.merge_method_defined?(project, ref_name)
+    branches = ProtectedBranch
+      .where(project: project)
+      .includes(:merge_method)
+      .matching(ref_name)
+
+    branches.any? do |protected_branch|
+      protected_branch.merge_method.present?
+    end
+  end
+
+  def self.ff_merge_must_be_possible?(project, ref_name)
+    branches = ProtectedBranch
+      .where(project: project)
+      .includes(:merge_method)
+      .matching(ref_name)
+
+    branches.any? do |protected_branch|
+      method = protected_branch.merge_method
+      method&.fast_forward? || method&.rebase_merge?
+    end
+  end
+
+  def self.ff_only_enabled?(project, ref_name)
+    branches = ProtectedBranch
+      .where(project: project)
+      .includes(:merge_method)
+      .matching(ref_name)
+
+    branches.any? do |protected_branch|
+      method = protected_branch.merge_method
+      method&.fast_forward?
+    end
   end
 
   def self.any_protected?(project, ref_names)

@@ -25,6 +25,9 @@ module EE
 
       accepts_nested_attributes_for :squash_option, allow_destroy: true, update_only: true
 
+      has_one :merge_method, class_name: 'Projects::BranchRules::MergeMethod', inverse_of: :protected_branch
+      accepts_nested_attributes_for :merge_method, allow_destroy: true, update_only: true
+
       validate :exact_match_for_squash_option, if: :name_changed?
     end
 

@@ -226,52 +226,96 @@ module API
           def upload_package_file(file_type)
             authorize_upload!(project)
 
-            # conan CLI uses X-Checksum-Deploy header with empty data to check if file already exists, we do not support this feature
-            # See conan source code: https://github.com/conan-io/conan/blob/048565de10232675955056fd41c9f3c4e5305eba/conan/internal/rest/file_uploader.py#L38
-            if headers['X-Checksum-Deploy'] == 'true'
-              return not_found!('Non checksum storage')
-            end
+            return handle_checksum_deploy_request if checksum_deploy_request?
 
-            bad_request!('File is too large') if project.actual_limits.exceeded?(:conan_max_file_size, params['file.size'].to_i)
+            validate_file_size!
 
             current_package = find_or_create_package
 
-            # S3 cannot handle zero-byte conaninfo.txt files, so we add a newline to ensure the file can be uploaded
-            # This prevents Conan from treating the package as corrupted when downloading
-            if params[:file].empty_size? && params[:file].original_filename == 'conaninfo.txt'
-              Gitlab::AppLogger.info(
-                message: "Conan empty conaninfo.txt file detected, adding newline for S3 compatibility",
-                file_name: params[:file].original_filename,
-                project_id: project.id,
-                original_size: params[:file].size
-              )
-
-              temp_file = Tempfile.new('conan_empty_file')
-              begin
-                temp_file.write("\n")
-                temp_file.rewind
-                params[:file] = UploadedFile.new(temp_file.path, filename: params[:file].original_filename)
-              ensure
-                temp_file.close
-              end
-
-              Gitlab::AppLogger.info(
-                message: "Conan empty conaninfo.txt file workaround applied",
-                file_name: params[:file].original_filename,
-                new_size: params[:file].size
-              )
-            end
+            handle_empty_conaninfo_file if empty_conaninfo_file?
 
             track_push_package_event unless params[:file].empty_size?
 
+            process_package_file_upload(file_type, current_package)
+          rescue ObjectStorage::RemoteStoreError => e
+            handle_remote_store_error(e)
+          end
+
+
+          def checksum_deploy_request?
+            headers['X-Checksum-Deploy'] == 'true'
+          end
+
+
+          def handle_checksum_deploy_request
+            # conan CLI uses X-Checksum-Deploy header with empty data to check if file already exists, we do not support this feature
+            # See conan source code: https://github.com/conan-io/conan/blob/048565de10232675955056fd41c9f3c4e5305eba/conan/internal/rest/file_uploader.py#L38
+            not_found!('Non checksum storage')
+          end
+
+
+          def validate_file_size!
+            bad_request!('File is too large') if project.actual_limits.exceeded?(:conan_max_file_size, params['file.size'].to_i)
+          end
+
+
+          def empty_conaninfo_file?
+            params[:file].empty_size? && params[:file].original_filename == 'conaninfo.txt'
+          end
+
+
+          def handle_empty_conaninfo_file
+            # S3 cannot handle zero-byte conaninfo.txt files, so we add a newline to ensure the file can be uploaded
+            # This prevents Conan from treating the package as corrupted when downloading
+            log_empty_conaninfo_detection
+
+            temp_file = create_temp_file_with_newline
+            params[:file] = UploadedFile.new(temp_file.path, filename: params[:file].original_filename)
+            temp_file.close
+
+            log_empty_conaninfo_workaround_applied
+          end
+
+
+          def log_empty_conaninfo_detection
+            Gitlab::AppLogger.info(
+              message: "Conan empty conaninfo.txt file detected, adding newline for S3 compatibility",
+              file_name: params[:file].original_filename,
+              project_id: project.id,
+              original_size: params[:file].size
+            )
+          end
+
+
+          def create_temp_file_with_newline
+            temp_file = Tempfile.new('conan_empty_file')
+            temp_file.write("\n")
+            temp_file.rewind
+            temp_file
+          end
+
+
+          def log_empty_conaninfo_workaround_applied
+            Gitlab::AppLogger.info(
+              message: "Conan empty conaninfo.txt file workaround applied",
+              file_name: params[:file].original_filename,
+              new_size: params[:file].size
+            )
+          end
+
+
+          def process_package_file_upload(file_type, current_package)
             service_response = create_package_file_with_type(file_type, current_package)
             return unless service_response
 
             bad_request!(service_response.message) if service_response.error?
 
             service_response[:package_file]
-          rescue ObjectStorage::RemoteStoreError => e
-            Gitlab::ErrorTracking.track_exception(e, file_name: params[:file_name], project_id: project.id)
+          end
+
+
+          def handle_remote_store_error(error)
+            Gitlab::ErrorTracking.track_exception(error, file_name: params[:file_name], project_id: project.id)
 
             forbidden!
           end

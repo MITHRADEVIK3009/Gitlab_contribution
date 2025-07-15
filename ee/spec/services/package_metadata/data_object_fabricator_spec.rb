@@ -95,6 +95,7 @@ RSpec.describe PackageMetadata::DataObjectFabricator, feature_category: :softwar
                        "with an attacker-specified credentials ID.",
           cvss_v2: "AV:N/AC:L/Au:S/C:P/I:N/A:N",
           cvss_v3: "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:L/I:N/A:N",
+          cvss_v4: "CVSS:4.0/AV:L/AC:L/AT:P/PR:L/UI:N/VC:H/VI:N/VA:N/SC:H/SI:N/SA:N",
           published_date: "2019-10-16",
           urls: ["https://nvd.nist.gov/vuln/detail/CVE-2019-10445",
             "https://jenkins.io/security/advisory/2019-10-16/#SECURITY-1607"])])

@@ -16,6 +16,7 @@ module PackageMetadata
 
     attribute :cvss_v2, Gitlab::Database::Type::CvssVector.new
     attribute :cvss_v3, Gitlab::Database::Type::CvssVector.new
+    attribute :cvss_v4, Gitlab::Database::Type::CvssVector.new
 
     validates :advisory_xid, presence: true, length: { maximum: 36 }
     validates :source_xid, presence: true
@@ -24,6 +25,7 @@ module PackageMetadata
     validates :description, length: { maximum: 8192 }
     validates :cvss_v2, 'vulnerabilities/cvss_vector': { allowed_versions: [2] }, if: -> { cvss_v2.present? }
     validates :cvss_v3, 'vulnerabilities/cvss_vector': { allowed_versions: [3.0, 3.1] }, if: -> { cvss_v3.present? }
+    validates :cvss_v4, 'vulnerabilities/cvss_vector': { allowed_versions: [4.0] }, if: -> { cvss_v4.present? }
     validates :identifiers, json_schema: { filename: 'pm_advisory_identifiers' }
     validates :urls, length: { minimum: 0, maximum: 20 }
     validates_each :urls do |record, _, urls|

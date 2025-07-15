@@ -64,6 +64,7 @@ module PackageMetadata
               description: data_object.description,
               cvss_v2: data_object.cvss_v2,
               cvss_v3: data_object.cvss_v3,
+              cvss_v4: data_object.cvss_v4,
               identifiers: data_object.identifiers,
               urls: data_object.urls,
               cve: data_object.cve,

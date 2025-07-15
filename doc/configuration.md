@@ -88,6 +88,7 @@ Here are a few settings worth mentioning:
 
 | Setting                          | Default               | Description                                                                                |
 |--------------------------------- |-----------------------|--------------------------------------------------------------------------------------------|
+| `env`                            | `{"RAILS_ENV"=>"development", "CUSTOMER_PORTAL_URL"=>"https://customers.staging.gitlab.com", "GITLAB_LICENSE_MODE"=>"test"}`                  | Define global environment variables populated in services. |
 | `listen_address`                 | `127.0.0.1`           | Select the IP for GDK to listen on. Note, this is occasionally used as a hostname/URL (when running feature specs for example), so using 0.0.0.0 can be problematic. |
 | `port`                           | `3000`                | Select the port to run GDK on, useful when running multiple GDKs in parallel.              |
 | `port_offset`                    | `0`                   | Base value added to all GDK port numbers. Enables running multiple GDK instances simultaneously without port conflicts. |
@@ -679,15 +680,35 @@ See [Type hinting aliases](https://docs.gitlab.com/ee/development/fe_guide/type_
 
 ## Environment variables
 
-Temporary environment variables last only for the duration of your current shell and GDK session.
-This is useful for testing or short-term changes:
+Due to how `runit` manages processes, environment variables must be configured
+through GDK's configuration system.
 
-1. Export environment variables in your shell:
+### Setting environment variables
 
-   ```shell
-   export <VARIABLE_NAME_1>=<VALUES_1>; export <VARIABLE_NAME_2>=<VALUES_2>; ...
-   ```
+All environment variables must be set in `gdk.yml`:
 
-1. Run `gdk restart`.
+```yaml
+env:
+  VARIABLE_NAME_1: "value1"
+  VARIABLE_NAME_2: "value2"
+```
 
-For environment variables to persist across sessions, you can use [`env.runit`](contributing/runit.md#using-environment-variables).
+After updating `gdk.yml`, apply the changes:
+
+```shell
+gdk restart
+```
+
+Note: You can optionally run `gdk reconfigure` before restarting if you want to
+regenerate configuration files, but it's not required for environment variable
+changes.
+
+### Important notes
+
+- **Temporary environment variables are not supported**. Using `export` in
+your shell will not affect GDK services due to `runit` process isolation.
+- The `env.runit` file is deprecated (see [issue #2133](https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2133)).
+- All environment variables must be configured in `gdk.yml`.
+- Always run `gdk restart` after changing environment variables.
+- Environment variables are visible to all child processes. Store credentials
+  in separate files or dedicated settings in `gdk.yml` instead.

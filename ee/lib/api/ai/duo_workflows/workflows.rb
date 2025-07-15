@@ -57,7 +57,8 @@ module API
               workflow_oauth_token: oauth_token.plaintext_token,
               workflow_service_token: duo_workflow_token[:token],
               use_service_account: params[:use_service_account],
-              source_branch: params[:source_branch]
+              source_branch: params[:source_branch],
+              workflow_metadata: Gitlab::DuoWorkflow::Client.metadata(current_user).to_json
             }
           end
 
@@ -181,11 +182,7 @@ module API
                     executor_binary_urls: Gitlab::DuoWorkflow::Executor.executor_binary_urls,
                     version: Gitlab::DuoWorkflow::Executor.version
                   },
-                  workflow_metadata: {
-                    extended_logging: Feature.enabled?(:duo_workflow_extended_logging, current_user),
-                    is_team_member:
-                      ::Gitlab::Tracking::StandardContext.new.gitlab_team_member?(current_user&.id)
-                  }
+                  workflow_metadata: Gitlab::DuoWorkflow::Client.metadata(current_user)
                 }
 
                 present access, with: Grape::Presenters::Presenter

@@ -2397,7 +2397,7 @@ msgstr ""
 msgid "AICatalog|Briefly describe what this agent is designed to do and its key capabilities."
 msgstr ""
 
-msgid "AICatalog|Build AI workflows and agents to automate repetitive tasks and processes."
+msgid "AICatalog|Build AI agents and flows to automate repetitive tasks and processes."
 msgstr ""
 
 msgid "AICatalog|Choose a memorable name for your AI agent."
@@ -2442,6 +2442,12 @@ msgstr ""
 msgid "AICatalog|Please consider my background in... When explaining concepts, use... My preferred format for responses is... Always include..."
 msgstr ""
 
+msgid "AICatalog|Project ID"
+msgstr ""
+
+msgid "AICatalog|Project ID is required."
+msgstr ""
+
 msgid "AICatalog|Provide default instructions or context that will be included with every user interaction."
 msgstr ""
 
@@ -2457,10 +2463,16 @@ msgstr ""
 msgid "AICatalog|Save changes"
 msgstr ""
 
+msgid "AICatalog|Select a project for your AI agent to be associated with."
+msgstr ""
+
 msgid "AICatalog|System Prompt"
 msgstr ""
 
 msgid "AICatalog|System Prompt is required."
+msgstr ""
+
+msgid "AICatalog|The agent could not be added. Please try again."
 msgstr ""
 
 msgid "AICatalog|This agent specializes in... It can help you with... Best suited for..."
@@ -20316,7 +20328,13 @@ msgstr ""
 msgid "DastProfiles|A selector describing the element clicked on to submit the login form for a single-page login form, or the password form for a multi-page login form."
 msgstr ""
 
+msgid "DastProfiles|A selector describing the element that is clicked on to submit the OTP form when it is separate from the username."
+msgstr ""
+
 msgid "DastProfiles|A selector describing the element that is clicked on to submit the username form of a multi-page login process."
+msgstr ""
+
+msgid "DastProfiles|A selector describing the element used to enter the one-time password on the login form."
 msgstr ""
 
 msgid "DastProfiles|A selector describing the element used to enter the password on the login form."
@@ -20640,6 +20658,15 @@ msgstr ""
 msgid "DastProfiles|Number of workers that passive scan in parallel. Defaults to the number of available CPUs."
 msgstr ""
 
+msgid "DastProfiles|OTP field"
+msgstr ""
+
+msgid "DastProfiles|OTP secret key"
+msgstr ""
+
+msgid "DastProfiles|OTP submit field"
+msgstr ""
+
 msgid "DastProfiles|PKCS12 certificate"
 msgstr ""
 
@@ -20830,6 +20857,9 @@ msgid "DastProfiles|Target paths file"
 msgstr ""
 
 msgid "DastProfiles|Target timeout"
+msgstr ""
+
+msgid "DastProfiles|The Base32 encoded secret key to use when generating a one-time password to authenticate to the website."
 msgstr ""
 
 msgid "DastProfiles|The PKCS12 certificate used for sites that require Mutual TLS. Must be encoded as base64 text."
@@ -27883,6 +27913,9 @@ msgstr ""
 msgid "Generate API key at %{site}"
 msgstr ""
 
+msgid "Generate MR with Duo"
+msgstr ""
+
 msgid "Generate a default set of labels"
 msgstr ""
 
@@ -27890,6 +27923,9 @@ msgid "Generate commit message"
 msgstr ""
 
 msgid "Generate group access tokens scoped to this group for your applications that need access to the GitLab API."
+msgstr ""
+
+msgid "Generate merge request with Duo"
 msgstr ""
 
 msgid "Generate new export"
@@ -43746,9 +43782,6 @@ msgstr ""
 msgid "Organization|Choose organization visibility level."
 msgstr ""
 
-msgid "Organization|Choose what organization you want to see by default."
-msgstr ""
-
 msgid "Organization|Copy organization ID"
 msgstr ""
 
@@ -43762,9 +43795,6 @@ msgid "Organization|Current organization"
 msgstr ""
 
 msgid "Organization|Get started with organizations"
-msgstr ""
-
-msgid "Organization|Home organization"
 msgstr ""
 
 msgid "Organization|If you proceed with this change you will lose your owner permissions for this organization, including access to this page."
@@ -53241,6 +53271,9 @@ msgstr ""
 msgid "Runners|Configuration"
 msgstr ""
 
+msgid "Runners|Container"
+msgstr ""
+
 msgid "Runners|Containers"
 msgstr ""
 
@@ -53655,6 +53688,9 @@ msgid "Runners|Online"
 msgstr ""
 
 msgid "Runners|Only administrators can view this."
+msgstr ""
+
+msgid "Runners|Operating System"
 msgstr ""
 
 msgid "Runners|Operating systems"
@@ -54160,6 +54196,9 @@ msgstr ""
 msgid "Runners|View installation instructions"
 msgstr ""
 
+msgid "Runners|View instructions in %{helpLink}."
+msgstr ""
+
 msgid "Runners|View metrics"
 msgstr ""
 
@@ -54209,6 +54248,9 @@ msgid "Runners|Zone is required."
 msgstr ""
 
 msgid "Runners|Zone must have the right format."
+msgstr ""
+
+msgid "Runners|documentation"
 msgstr ""
 
 msgid "Runner|1 day selected"
@@ -56235,6 +56277,9 @@ msgstr ""
 msgid "SecurityLabels|Security labels"
 msgstr ""
 
+msgid "SecurityLabels|Security labels help classify and organize your projects. Labels are managed at the group level. You can add or remove labels to this project as needed."
+msgstr ""
+
 msgid "SecurityLabels|Selection type"
 msgstr ""
 
@@ -58203,6 +58248,9 @@ msgid "SecurityReports|Unable to add %{invalidProjectsMessage}: %{errorMessage}"
 msgstr ""
 
 msgid "SecurityReports|Undo dismiss"
+msgstr ""
+
+msgid "SecurityReports|Vulnerabilities over time"
 msgstr ""
 
 msgid "SecurityReports|Vulnerability Resolution available"
@@ -70203,6 +70251,9 @@ msgstr ""
 msgid "Weight - %{maxIssueWeight}"
 msgstr ""
 
+msgid "Welcome %{name},"
+msgstr ""
+
 msgid "Welcome back! Your account had been deactivated due to inactivity but is now reactivated."
 msgstr ""
 
@@ -71213,6 +71264,9 @@ msgstr ""
 msgid "WorkItem|Light blue"
 msgstr ""
 
+msgid "WorkItem|Limited access"
+msgstr ""
+
 msgid "WorkItem|Link items together to show that they're related or that one is blocking others."
 msgstr ""
 
@@ -71355,6 +71409,9 @@ msgid "WorkItem|On track"
 msgstr ""
 
 msgid "WorkItem|One or more items cannot be shown. If you're using SAML authentication, this could mean your session has expired."
+msgstr ""
+
+msgid "WorkItem|Only %{namespaceType} members can add metadata."
 msgstr ""
 
 msgid "WorkItem|Only 10 items can be added at a time."
@@ -74663,9 +74720,6 @@ msgid "is not linked to a SAML account or has an inactive SCIM identity. For inf
 msgstr ""
 
 msgid "is not one of"
-msgstr ""
-
-msgid "is not part of the given organization"
 msgstr ""
 
 msgid "is not valid."

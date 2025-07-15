@@ -13,12 +13,11 @@ import groupVulnerabilityHistoryQuery from 'ee/security_dashboard/graphql/querie
 import instanceVulnerabilityGradesQuery from 'ee/security_dashboard/graphql/queries/instance_vulnerability_grades.query.graphql';
 import instanceVulnerabilityHistoryQuery from 'ee/security_dashboard/graphql/queries/instance_vulnerability_history.query.graphql';
 import SecurityDashboard from './components/shared/security_dashboard.vue';
-import SecurityDashboardNew from './components/shared/security_dashboard_new.vue';
 import ProjectSecurityCharts from './components/project/project_security_dashboard.vue';
 import UnavailableState from './components/shared/empty_states/unavailable_state.vue';
 import apolloProvider from './graphql/provider';
 
-export default (el, dashboardType) => {
+export default async (el, dashboardType) => {
   if (!el) {
     return null;
   }
@@ -67,7 +66,10 @@ export default (el, dashboardType) => {
     if (!hasProjects) {
       component = ReportNotConfiguredGroup;
     } else if (isGroupSecurityDashboardNewEnabled) {
-      component = SecurityDashboardNew;
+      const { default: GroupSecurityDashboardNew } = await import(
+        './components/shared/group_security_dashboard_new.vue'
+      );
+      component = GroupSecurityDashboardNew;
     } else {
       component = SecurityDashboard;
     }
@@ -84,7 +86,19 @@ export default (el, dashboardType) => {
       gradesQuery: instanceVulnerabilityGradesQuery,
     };
   } else if (dashboardType === DASHBOARD_TYPE_PROJECT) {
-    component = hasVulnerabilities ? ProjectSecurityCharts : ReportNotConfiguredProject;
+    const isProjectSecurityDashboardNewEnabled = gon.features.projectSecurityDashboardNew;
+
+    if (!hasVulnerabilities) {
+      component = ReportNotConfiguredProject;
+    } else if (isProjectSecurityDashboardNewEnabled) {
+      const { default: ProjectSecurityDashboardNew } = await import(
+        './components/shared/project_security_dashboard_new.vue'
+      );
+
+      component = ProjectSecurityDashboardNew;
+    } else {
+      component = ProjectSecurityCharts;
+    }
     props = {
       projectFullPath,
       shouldShowPromoBanner: !hideThirdPartyOffers,

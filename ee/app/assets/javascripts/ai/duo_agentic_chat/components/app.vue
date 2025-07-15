@@ -50,6 +50,11 @@ export default {
       required: false,
       default: null,
     },
+    metadata: {
+      type: String,
+      required: false,
+      default: null,
+    },
   },
   apollo: {
     contextPresets: {
@@ -167,10 +172,12 @@ export default {
       }
     },
 
-    cleanupState() {
+    cleanupState(resetWorkflowId = true) {
       this.setLoading(false);
       this.cleanupSocket();
-      this.workflowId = null;
+      if (resetWorkflowId) {
+        this.workflowId = null;
+      }
       this.workflowStatus = null;
       this.pendingToolCall = null;
     },
@@ -204,7 +211,7 @@ export default {
       this.cleanupState();
     },
     onChatCancel() {
-      this.cleanupState();
+      this.cleanupState(false);
     },
     startWorkflow(goal, approval = {}, additionalContext) {
       this.cleanupSocket();
@@ -214,6 +221,7 @@ export default {
           workflowID: this.workflowId,
           clientVersion: DUO_WORKFLOW_CLIENT_VERSION,
           workflowDefinition: DUO_WORKFLOW_CHAT_DEFINITION,
+          workflowMetadata: this.metadata,
           goal,
           approval,
         },

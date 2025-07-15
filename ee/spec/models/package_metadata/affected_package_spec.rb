@@ -48,6 +48,7 @@ RSpec.describe PackageMetadata::AffectedPackage, type: :model, feature_category:
             [:description, 'A description with `markdown`'],
             [:cvss_v2, 'AV:N/AC:M/Au:N/C:N/I:P/A:P'],
             [:cvss_v3, 'CVSS:3.1/AV:N/AC:H/PR:L/UI:N/S:C/C:N/I:L/A:L'],
+            [:cvss_v4, 'CVSS:4.0/AV:L/AC:L/AT:P/PR:L/UI:N/VC:H/VI:N/VA:N/SC:H/SI:N/SA:N'],
             [:identifiers, [{ type: 'foo', name: 'bar', value: 'baz' }]],
             [:urls, ["https://nvd.nist.gov/vuln/detail/CVE-2019-3888",
               "https://bugzilla.redhat.com/show_bug.cgi?id=CVE-2019-3888"]]

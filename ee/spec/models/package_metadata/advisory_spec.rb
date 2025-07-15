@@ -10,14 +10,17 @@ RSpec.describe PackageMetadata::Advisory, type: :model, feature_category: :softw
   describe 'validations' do
     it_behaves_like 'model with cvss v2 vector validation', :cvss_v2
     it_behaves_like 'model with cvss v3 vector validation', :cvss_v3
+    it_behaves_like 'model with cvss v4 vector validation', :cvss_v4
 
     it { is_expected.to validate_presence_of(:advisory_xid) }
     it { is_expected.to validate_presence_of(:source_xid) }
     it { is_expected.to validate_presence_of(:published_date) }
     it { is_expected.to allow_value(nil).for(:cvss_v2) }
     it { is_expected.to allow_value(nil).for(:cvss_v3) }
+    it { is_expected.to allow_value(nil).for(:cvss_v4) }
     it { is_expected.not_to allow_value('').for(:cvss_v2) }
     it { is_expected.not_to allow_value('').for(:cvss_v3) }
+    it { is_expected.not_to allow_value('').for(:cvss_v4) }
 
     describe 'length validation' do
       where(:attribute, :value, :is_valid) do

@@ -84,7 +84,8 @@ RSpec.describe Mutations::Ai::Catalog::Agent::Create, feature_category: :workflo
     expect(item).to have_attributes(
       name: params[:name],
       description: params[:description],
-      public: true
+      public: true,
+      item_type: Ai::Catalog::Item::AGENT_TYPE.to_s
     )
     expect(item.versions.first).to have_attributes(
       schema_version: 1,

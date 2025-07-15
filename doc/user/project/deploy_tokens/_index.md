@@ -102,45 +102,27 @@ name and token of the group deploy token.
 When `gitlab-deploy-token` is defined in a group, the `CI_DEPLOY_USER` and `CI_DEPLOY_PASSWORD`
 CI/CD variables are available only to immediate child projects of the group.
 
-## Deploy Token expiration
+## Deploy token expiration
 
 {{< history >}}
 
-- Deploy token expiry email notifications introduced in GitLab 18.3 [with a flag](../../../administration/feature_flags/_index.md) named `deploy_token_expiring_notifications`. Disabled by default.
+- Email notifications for deploy token expiration [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/512197) in GitLab 18.3 [with a flag](../../../administration/feature_flags/_index.md) named `deploy_token_expiring_notifications`. Disabled by default.
 
 {{< /history >}}
 
 {{< alert type="flag" >}}
 
-The availability of deploy token expiry email notifications is controlled by a feature flag.
+The availability of this feature is controlled by a feature flag.
 For more information, see the history.
 
 {{< /alert >}}
 
-Deploy tokens expire on the date you define, at midnight, 00:00 AM UTC. A token with the expiration date of 2024-01-01 expires at 00:00:00 UTC on 2024-01-01.
+Deploy tokens expire on the date you define at 00:00 AM UTC.
 
-- GitLab runs a check at 1:00 AM UTC every day to identify deploy tokens that expire in the next 60 days. The owners and maintainers of these project deploy tokens are [notified by email](#deploy-token-expiry-emails).
+GitLab checks every day at 01:00 AM UTC for deploy tokens that are about to expire.
+Project owners and maintainers are notified by email 60, 30, and 7 days before these tokens expire.
 
-### Deploy token expiry emails
-
-{{< history >}}
-
-- 60,30,7 day expiry notifications [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/512197) in GitLab 18.3 [with a flag](../../../administration/feature_flags/_index.md) named `deploy_token_expiring_notifications`. Disabled by default.
-
-{{< /history >}}
-
-GitLab runs a check every day at 1:00 AM UTC to identify deploy tokens that are expiring in the near future. The project owners and maintainers of these tokens are notified by email when these tokens expire in a certain number of days:
-
-In GitLab 18.3 and later, project owners and maintainers of deploy tokens are notified by email when deploy tokens expire in:
-
-- 60 days
-- 30 days  
-- 7 days
-
-The notification system ensures that:
-
-- Only active (non-revoked) deploy tokens are considered for notifications.
-- Notifications are sent only once per interval (60, 30, and 7 days).
+These email notifications are sent only once per interval for active (non-revoked) deploy tokens.
 
 ### GitLab deploy token security
 

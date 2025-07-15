@@ -4,7 +4,7 @@
 # for more information on how to write migrations for GitLab.
 
 class AddCargoMaxFileSizeToPlanLimit < Gitlab::Database::Migration[2.3]
-  milestone '18.1'
+  milestone '18.2'
   disable_ddl_transaction!
 
   def up

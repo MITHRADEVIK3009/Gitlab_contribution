@@ -5,8 +5,8 @@ classes:
 feature_categories:
 - package_registry
 description: Cargo package metadata
-introduced_by_url: TODO
-milestone: '18.0'
+introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/197846
+milestone: '18.2'
 gitlab_schema: gitlab_main_cell
 sharding_key:
   project_id: projects

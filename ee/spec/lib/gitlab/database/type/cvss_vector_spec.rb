@@ -31,15 +31,15 @@ RSpec.describe Gitlab::Database::Type::CvssVector, feature_category: :vulnerabil
     using RSpec::Parameterized::TableSyntax
 
     where(:input, :expected) do
-      'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:N'                | true
-      'CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:N/SC:N/SI:N/SA:N' | true
-      CvssSuite.new('CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:N') | true
+      'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:N'                                   | true
+      'CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:N/SC:N/SI:N/SA:N'                | true
+      CvssSuite.new('CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:N')                    | true
       CvssSuite.new('CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:N/SC:N/SI:N/SA:N') | true
-      nil                                                           | true
-      1                                                             | false
-      true                                                          | false
-      'foo'                                                         | false
-      'CVSS:3.1/AV:INVALID/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:N'          | false
+      nil                                                                              | true
+      1                                                                                | false
+      true                                                                             | false
+      'foo'                                                                            | false
+      'CVSS:3.1/AV:INVALID/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:N'                             | false
     end
 
     with_them do

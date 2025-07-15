@@ -37,7 +37,7 @@ module PackageMetadata
     private_class_method :extract_cve
 
     attr_accessor :advisory_xid, :source_xid, :published_date, :title, :description, :cvss_v2, :cvss_v3, :cvss_v4,
-      :urls,  :identifiers, :affected_packages, :cve
+      :urls, :identifiers, :affected_packages, :cve
 
     # rubocop:disable Metrics/ParameterLists
     def initialize(

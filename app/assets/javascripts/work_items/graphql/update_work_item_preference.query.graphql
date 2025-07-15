@@ -9,9 +9,11 @@ mutation updateWorkItemPreference(
     errors
     userPreferences {
       namespace {
+        id
         path
       }
       workItemType {
+        id
         name
       }
       sort

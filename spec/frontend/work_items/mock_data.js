@@ -9276,13 +9276,16 @@ export const workItemsCsvExportFailureResponse = {
 export const userPreferenceQueryResponse = {
   data: {
     currentUser: {
+      id: 'gid://gitlab/User/1',
       workItemPreferences: {
         sort: 'CREATED_DESC',
         namespace: {
           fullPath: 'group-a/project-a',
+          id: 'gid://gitlab/Group/95',
           __typename: 'Namespace',
         },
         workItemType: {
+          id: 'gid://gitlab/WorkItems::Type/1',
           name: 'Issue',
           __typename: 'WorkItemType',
         },
@@ -9299,10 +9302,12 @@ export const workItemUserPreferenceUpdateMutationResponse = {
       errors: [],
       userPreferences: {
         namespace: {
+          id: 'gid://gitlab/Group/95',
           path: 'group-b',
           __typename: 'Namespace',
         },
         workItemType: {
+          id: 'gid://gitlab/WorkItems::Type/1',
           name: 'Issue',
           __typename: 'WorkItemType',
         },

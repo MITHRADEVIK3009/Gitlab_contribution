@@ -42,6 +42,19 @@ module Utils
     !!find_executable(name)
   end
 
+  # Prefix +cmd+ with tool version manager specific execute command.
+  #
+  # @param [Array<String>] command strings
+  def self.prefix_command(*cmd)
+    if GDK::Dependencies.mise_available?
+      cmd = %w[mise exec --] + cmd
+    elsif GDK::Dependencies.asdf_available?
+      cmd = %w[asdf exec] + cmd
+    end
+
+    cmd
+  end
+
   def self.format_duration(seconds)
     return "#{(seconds * 1000).floor}ms" if seconds < 1
     return "#{seconds.round}s" if seconds < 60

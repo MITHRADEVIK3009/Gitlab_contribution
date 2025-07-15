@@ -53,7 +53,7 @@ RSpec.describe Utils do
               opt_out: #{tooling_manager == 'mise'}
           YAML
 
-          allow(Utils).to receive(:executable_exist?).with(tooling_manager).and_return(true)
+          allow(described_class).to receive(:executable_exist?).with(tooling_manager).and_return(true)
         end
 
         it 'returns the tooling manager path to the executable' do
@@ -80,6 +80,49 @@ RSpec.describe Utils do
         expect(described_class.executable_exist_via_tooling_manager?(binary_name)).to eq(
           described_class.executable_exist?(binary_name)
         )
+      end
+    end
+  end
+
+  describe '.prefix_command' do
+    let(:command) { %w[command arg1 arg2] }
+    let(:mise_enabled) { tooling_manager == 'mise' }
+    let(:asdf_opt_out) { tooling_manager == 'mise' }
+
+    before do
+      stub_gdk_yaml <<~YAML
+          mise:
+            enabled: #{mise_enabled}
+          asdf:
+            opt_out: #{asdf_opt_out}
+      YAML
+
+      allow(described_class).to receive(:executable_exist?).with(tooling_manager).and_return(true)
+    end
+
+    context 'when mise is used' do
+      let(:tooling_manager) { 'mise' }
+
+      it 'returns the command with mise prefix' do
+        expect(described_class.prefix_command(*command)).to eq(%w[mise exec --] + command)
+      end
+    end
+
+    context 'when asdf is used' do
+      let(:tooling_manager) { 'asdf' }
+
+      it 'returns the command with asdf prefix' do
+        expect(described_class.prefix_command(*command)).to eq(%w[asdf exec] + command)
+      end
+    end
+
+    context 'when neither mise nor asdf is used' do
+      let(:tooling_manager) { nil }
+      let(:mise_enabled) { false }
+      let(:asdf_opt_out) { true }
+
+      it 'returns the command without any prefix' do
+        expect(described_class.prefix_command(*command)).to eq(command)
       end
     end
   end

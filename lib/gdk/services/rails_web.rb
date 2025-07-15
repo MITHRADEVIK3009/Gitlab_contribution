@@ -36,10 +36,22 @@ module GDK
         debug_info = GDK::Command::DebugInfo.new
 
         <<~MESSAGE
-          GitLab available at #{config.__uri}.
+          GitLab available at #{uri}.
             - Ruby: #{debug_info.ruby_version}.
             - Node.js: #{debug_info.node_version}.
         MESSAGE
+      end
+
+      private
+
+      def uri
+        klass = config.gitlab.rails.https? ? URI::HTTPS : URI::HTTP
+
+        klass.build(
+          host: config.gitlab.rails.hostname,
+          port: config.gitlab.rails.port,
+          path: config.relative_url_root.gsub(%r{/+$}, '')
+        )
       end
     end
   end

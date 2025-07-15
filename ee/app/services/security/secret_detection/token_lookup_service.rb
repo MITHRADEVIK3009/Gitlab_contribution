@@ -78,7 +78,7 @@ module Security
         'gitlab_feed_token_v2' => FEED_TOKEN_CONFIG,
         'gitlab_pipeline_trigger_token' => PIPELINE_TRIGGER_CONFIG,
         'gitlab_oauth_access_token' => {
-          model: Security::SecretDetection::AccessToken,
+          model: OauthAccessToken,
           lookup_method: :with_token_digests,
           token_method: :token
         }

@@ -25,6 +25,16 @@ class OauthAccessToken < Doorkeeper::AccessToken
     end
   end
 
+  scope :with_token_digests, ->(hashed_tokens) do
+    return none if hashed_tokens.blank?
+
+    where(token: hashed_tokens)
+  end
+
+  def self.encode(raw_token_value)
+    ::Gitlab::DoorkeeperSecretStoring::Token::Pbkdf2Sha512.transform_secret(raw_token_value)
+  end
+
   # this method overrides a shortcoming upstream, more context:
   # https://gitlab.com/gitlab-org/gitlab/-/issues/367888
   def self.find_by_fallback_token(attr, plain_secret)

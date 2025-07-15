@@ -15,22 +15,23 @@ module Packages
     DETAILED_INFO_STATUSES = [:default, :deprecated].freeze
     STATUS_MESSAGE_MAX_LENGTH = 255
 
-    enum :package_type, {
-      maven: 1,
-      npm: 2,
-      conan: 3,
-      nuget: 4,
-      pypi: 5,
-      composer: 6,
-      generic: 7,
-      golang: 8,
-      debian: 9,
-      rubygems: 10,
-      helm: 11,
-      terraform_module: 12,
-      rpm: 13,
-      ml_model: 14
-    }
+  enum :package_type, {
+    maven: 1,
+    npm: 2,
+    conan: 3,
+    nuget: 4,
+    pypi: 5,
+    composer: 6,
+    generic: 7,
+    golang: 8,
+    debian: 9,
+    rubygems: 10,
+    helm: 11,
+    terraform_module: 12,
+    rpm: 13,
+    ml_model: 14,
+    cargo: 15
+  }
 
     enum :status, { default: 0, hidden: 1, processing: 2, error: 3, pending_destruction: 4, deprecated: 5 }
 
@@ -122,24 +123,25 @@ module Packages
 
     def self.inheritance_column = 'package_type'
 
-    def self.inheritance_column_to_class_map
-      {
-        ml_model: 'Packages::MlModel::Package',
-        golang: 'Packages::Go::Package',
-        rubygems: 'Packages::Rubygems::Package',
-        conan: 'Packages::Conan::Package',
-        rpm: 'Packages::Rpm::Package',
-        debian: 'Packages::Debian::Package',
-        composer: 'Packages::Composer::Package',
-        helm: 'Packages::Helm::Package',
-        generic: 'Packages::Generic::Package',
-        pypi: 'Packages::Pypi::Package',
-        terraform_module: 'Packages::TerraformModule::Package',
-        nuget: 'Packages::Nuget::Package',
-        npm: 'Packages::Npm::Package',
-        maven: 'Packages::Maven::Package'
-      }.freeze
-    end
+  def self.inheritance_column_to_class_map
+    {
+      ml_model: 'Packages::MlModel::Package',
+      golang: 'Packages::Go::Package',
+      rubygems: 'Packages::Rubygems::Package',
+      conan: 'Packages::Conan::Package',
+      rpm: 'Packages::Rpm::Package',
+      debian: 'Packages::Debian::Package',
+      composer: 'Packages::Composer::Package',
+      helm: 'Packages::Helm::Package',
+      generic: 'Packages::Generic::Package',
+      pypi: 'Packages::Pypi::Package',
+      terraform_module: 'Packages::TerraformModule::Package',
+      nuget: 'Packages::Nuget::Package',
+      npm: 'Packages::Npm::Package',
+      maven: 'Packages::Maven::Package',
+      cargo: 'Packages::Cargo::Package'
+    }.freeze
+  end
 
     def self.by_name_and_file_name(name, file_name)
       with_name(name)

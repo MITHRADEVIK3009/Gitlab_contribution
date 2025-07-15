@@ -1,6 +1,6 @@
 ---
 name: deploy_token_expiring_notifications
-description:
+description: Enable email notifications for deploy tokens that are about to expire.
 feature_issue_url: https://gitlab.com/gitlab-org/gitlab/-/issues/512197
 introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/195254
 rollout_issue_url: https://gitlab.com/gitlab-org/gitlab/-/issues/555470

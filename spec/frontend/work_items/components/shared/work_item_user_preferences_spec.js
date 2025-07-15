@@ -257,6 +257,7 @@ describe('WorkItemUserPreferences', () => {
 
         await waitForPromises();
 
+        // Verify only one API call was made
         expect(namespacePreferencesHandler).toHaveBeenCalledTimes(1);
 
         // Verify cache was updated correctly (only once)

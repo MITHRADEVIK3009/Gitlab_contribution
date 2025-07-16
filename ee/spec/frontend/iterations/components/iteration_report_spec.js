@@ -15,6 +15,8 @@ import IterationTitle from 'ee/iterations/components/iteration_title.vue';
 import { getIterationPeriod } from 'ee/iterations/utils';
 import { formatDate } from '~/lib/utils/datetime_utility';
 import { extendedWrapper } from 'helpers/vue_test_utils_helper';
+import { renderGFM } from '~/behaviors/markdown/render_gfm';
+
 import {
   mockIterationNode,
   mockManualIterationNode,
@@ -341,6 +343,31 @@ describe('Iterations report', () => {
           });
         },
       );
+    });
+
+    describe('mermaid rendering', () => {
+      beforeEach(() => {
+        mountComponent({
+          mockQueryResponse: createMockGroupIterations(mockIterationNode),
+        });
+      });
+
+      it('calls renderGFM on mount to enable mermaid diagrams', async () => {
+        await waitForPromises();
+
+        expect(renderGFM).toHaveBeenCalledWith(wrapper.vm.$refs.description);
+      });
+
+      it('calls renderGFM on update to enable mermaid diagrams', async () => {
+        await waitForPromises();
+        jest.clearAllMocks();
+
+        // Trigger the updated lifecycle hook
+        await wrapper.vm.$forceUpdate();
+        await wrapper.vm.$nextTick();
+
+        expect(renderGFM).toHaveBeenCalledWith(wrapper.vm.$refs.description);
+      });
     });
   });
 });

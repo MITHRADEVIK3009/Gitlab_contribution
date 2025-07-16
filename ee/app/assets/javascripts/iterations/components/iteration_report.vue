@@ -9,6 +9,7 @@ import { s__, __ } from '~/locale';
 import deleteIteration from '../queries/destroy_iteration.mutation.graphql';
 import query from '../queries/iteration.query.graphql';
 import { getIterationPeriod } from '../utils';
+import { renderGFM } from '~/behaviors/markdown/render_gfm';
 import IterationReportTabs from './iteration_report_tabs.vue';
 import TimeboxStatusBadge from './timebox_status_badge.vue';
 import IterationTitle from './iteration_title.vue';
@@ -151,8 +152,23 @@ export default {
     updateTotal(value) {
       this.total = value;
     },
+    async renderGFM() {
+      await this.$nextTick();
+      if (this.$refs.description) {
+        renderGFM(this.$refs.description);
+      }
+    },
   },
-  safeHtmlConfig: { ADD_TAGS: ['gl-emoji'] },
+  mounted() {
+    this.renderGFM();
+  },
+  updated() {
+    this.renderGFM();
+  },
+  safeHtmlConfig: {
+    ADD_TAGS: ['gl-emoji'],
+    ADD_ATTR: ['data-mermaid-style', 'data-canonical-lang'],
+  },
 };
 </script>
 

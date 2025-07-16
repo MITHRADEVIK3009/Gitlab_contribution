@@ -9,6 +9,8 @@ module Packages
       belongs_to :project
 
       validates :package, presence: true
+      validates :index_content,
+        json_schema: { filename: 'cargo_package_index_content', detail_errors: true, size_limit: 64.kilobytes }
     end
   end
 end

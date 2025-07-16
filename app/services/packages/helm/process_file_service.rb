@@ -43,7 +43,6 @@ module Packages
           ::Packages::Protection::CheckRuleExistenceService.for_push(
             project: @package_file.project,
             current_user: @package_file.package.creator,
-            params: { package_name: chart_name, package_type: :helm }
           ).execute
 
         raise ArgumentError, service_response.message if service_response.error?

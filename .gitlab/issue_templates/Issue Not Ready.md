@@ -1,0 +1,4 @@
+<!-- Use this template when a community contributor requests to work on an issue that is no groomed/defined -->
+
+Thank you for your interest, <!--USERNAME--> 👋!
+This issue is is not yet ready to work on. To find another issue, I recommend you go through the contributor onboarding process. Please log into [contributors.gitlab.com](contributors.gitlab.com) with your GitLab username and click the "Start Onboarding" button. A personalized onboarding issue will be generated within a minute or so. Once your onboarding issue is approved, you will have access to our community forks. To get set up and find your first issue, check the details in the body of your onboarding issue. 

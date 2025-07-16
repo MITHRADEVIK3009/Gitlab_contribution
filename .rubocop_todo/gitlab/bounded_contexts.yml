@@ -721,6 +721,7 @@ Gitlab/BoundedContexts:
     - 'app/models/blob_viewer/text_stl.rb'
     - 'app/models/blob_viewer/video.rb'
     - 'app/models/blob_viewer/yarn_lock.rb'
+    - 'app/models/blob_viewer/terraform.rb'
     - 'app/models/blobs/notebook.rb'
     - 'app/models/board.rb'
     - 'app/models/board_group_recent_visit.rb'

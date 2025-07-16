@@ -112,9 +112,7 @@ module EE
         saml_provider.enabled? && saml_provider.enforced_sso?
       end
 
-      # NOTE: This condition does not use :subject scope because it needs to be evaluated for each request,
-      # as the request IP can change
-      condition(:ip_enforcement_prevents_access) do
+      condition(:ip_enforcement_prevents_access, scope: :subject) do
         !::Gitlab::IpRestriction::Enforcer.new(subject).allows_current_ip?
       end
 
@@ -824,8 +822,8 @@ module EE
       end
 
       rule { custom_role_enables_admin_runners }.policy do
-        enable :admin_runner
-        enable :create_runner
+        enable :admin_runners
+        enable :create_runners
         enable :read_group_all_available_runners
         enable :read_group_runners
       end
@@ -930,7 +928,7 @@ module EE
         prevent :update_epic
         prevent :admin_pipeline
         prevent :register_group_runners
-        prevent :create_runner
+        prevent :create_runners
         prevent :update_runner
         prevent :add_cluster
         prevent :create_cluster

@@ -42,10 +42,6 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       %i[push_code_to_protected_branches]
     end
 
-    let(:additional_owner_permissions) do
-      %i[create_container_registry_protection_immutable_tag_rule]
-    end
-
     let(:auditor_permissions) do
       %i[
         download_code download_wiki_code read_project read_project_metadata read_issue_board read_issue_board_list
@@ -757,9 +753,9 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
       where(permission: %i[
         read_vulnerability_feedback
-              create_vulnerability_feedback
-              update_vulnerability_feedback
-              destroy_vulnerability_feedback
+        create_vulnerability_feedback
+        update_vulnerability_feedback
+        destroy_vulnerability_feedback
       ])
 
       with_them do
@@ -2223,13 +2219,13 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
         # real abilities.
         let(:abilities_not_currently_enabled) do
           %i[create_merge_request create_issue_board_list create_issue_board update_issue_board
-             update_issue_board_list create_label update_label create_milestone
-             update_milestone update_wiki update_design admin_design update_note
-             update_pipeline_schedule admin_pipeline_schedule create_trigger update_trigger
-             admin_trigger create_pages admin_release request_access create_board update_board
-             create_issue_link update_issue_link create_approvers admin_approvers
-             admin_vulnerability_feedback create_feature_flags_client
-             update_feature_flags_client update_iteration update_vulnerability create_vulnerability]
+            update_issue_board_list create_label update_label create_milestone
+            update_milestone update_wiki update_design admin_design update_note
+            update_pipeline_schedule admin_pipeline_schedule create_trigger update_trigger
+            admin_trigger create_pages admin_release request_access create_board update_board
+            create_issue_link update_issue_link create_approvers admin_approvers
+            admin_vulnerability_feedback create_feature_flags_client
+            update_feature_flags_client update_iteration update_vulnerability create_vulnerability]
         end
 
         it { is_expected.to(be_allowed(*(abilities - abilities_not_currently_enabled))) }
@@ -2389,9 +2385,9 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
         let(:all_read_analytics_permissions) do
           %i[
             read_project_merge_request_analytics
-          read_code_review_analytics
-          read_cycle_analytics
-          read_issue_analytics
+            read_code_review_analytics
+            read_cycle_analytics
+            read_issue_analytics
           ]
         end
 
@@ -2987,9 +2983,9 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
         let(:member_role_abilities) { { admin_runners: true } }
         let(:allowed_abilities) do
           [
-            :admin_runner,
-            :create_runner,
-            :read_runner
+            :admin_runners,
+            :create_runners,
+            :read_runners
           ]
         end
 
@@ -3100,7 +3096,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
         let(:licensed_features) { { security_orchestration_policies: true } }
         let(:allowed_abilities) do
           [:read_security_orchestration_policies, :update_security_orchestration_policy_project,
-           :access_security_and_compliance]
+            :access_security_and_compliance]
         end
 
         let(:disallowed_abilities) do
@@ -3268,7 +3264,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
       context 'for a custom role with the `read_runners` ability' do
         let(:member_role_abilities) { { read_runners: true } }
-        let(:allowed_abilities) { [:read_project_runners, :read_runner] }
+        let(:allowed_abilities) { [:read_project_runners, :read_runners] }
 
         it_behaves_like 'custom roles abilities'
       end
@@ -3277,7 +3273,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
         let(:member_role_abilities) { { admin_protected_branch: true } }
         let(:allowed_abilities) do
           [:admin_protected_branch, :read_protected_branch, :create_protected_branch,
-           :update_protected_branch, :destroy_protected_branch]
+            :update_protected_branch, :destroy_protected_branch]
         end
 
         it_behaves_like 'custom roles abilities'
@@ -5489,28 +5485,33 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
   end
 
   describe 'creating container registry protection immutable tag rules' do
-    using RSpec::Parameterized::TableSyntax
+    let(:current_user) { public_send(user_role) }
 
-    where(:user_role, :expected_result) do
-      :admin      | :be_allowed
-      :owner      | :be_allowed
-      :maintainer | :be_disallowed
-      :developer  | :be_disallowed
-      :reporter   | :be_disallowed
-      :planner    | :be_disallowed
-      :guest      | :be_disallowed
-      :anonymous  | :be_disallowed
+    before do
+      stub_licensed_features(container_registry_immutable_tag_rules: feature_available)
+      enable_admin_mode!(current_user) if user_role == :admin
+    end
+
+    where(:feature_available, :user_role, :expected_result) do
+      true  | :admin      | :be_allowed
+      true  | :owner      | :be_allowed
+      true  | :maintainer | :be_disallowed
+      true  | :developer  | :be_disallowed
+      true  | :reporter   | :be_disallowed
+      true  | :planner    | :be_disallowed
+      true  | :guest      | :be_disallowed
+      true  | :anonymous  | :be_disallowed
+      false | :admin      | :be_disallowed
+      false | :owner      | :be_disallowed
+      false | :maintainer | :be_disallowed
+      false | :developer  | :be_disallowed
+      false | :reporter   | :be_disallowed
+      false | :planner    | :be_disallowed
+      false | :guest      | :be_disallowed
+      false | :anonymous  | :be_disallowed
     end
 
     with_them do
-      let(:current_user) do
-        public_send(user_role)
-      end
-
-      before do
-        enable_admin_mode!(current_user) if user_role == :admin
-      end
-
       it { is_expected.to send(expected_result, :create_container_registry_protection_immutable_tag_rule) }
     end
   end

@@ -362,15 +362,15 @@ module EE
       end
 
       rule { custom_role_enables_admin_runners }.policy do
-        enable :admin_runner
-        enable :create_runner
+        enable :admin_runners
+        enable :create_runners
       end
 
-      rule { can?(:admin_runner) }.enable :read_runner
+      rule { can?(:admin_runners) }.enable :read_runners
 
       rule { custom_role_enables_read_runners }.policy do
         enable :read_project_runners
-        enable :read_runner
+        enable :read_runners
       end
 
       rule { admin_custom_role_enables_read_admin_cicd }.policy do
@@ -825,9 +825,7 @@ module EE
         @user.duo_code_review_bot?
       end
 
-      # NOTE: This condition does not use :subject scope because it needs to be evaluated for each request,
-      # as the request IP can change
-      condition(:ip_enforcement_prevents_access) do
+      condition(:ip_enforcement_prevents_access, scope: :subject) do
         !::Gitlab::IpRestriction::Enforcer.new(subject.group).allows_current_ip? if subject.group
       end
 
@@ -1245,6 +1243,13 @@ module EE
 
       rule { can?(:owner_access) }.policy do
         enable :admin_project_secrets_manager
+      end
+
+      condition(:container_registry_immutable_tag_rules_available, scope: :subject) do
+        @subject.feature_available?(:container_registry_immutable_tag_rules)
+      end
+
+      rule { can?(:owner_access) & container_registry_immutable_tag_rules_available }.policy do
         enable :create_container_registry_protection_immutable_tag_rule
       end
 

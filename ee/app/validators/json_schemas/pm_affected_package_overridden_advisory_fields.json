@@ -119,7 +119,7 @@
       "examples": [
         "CVSS:4.0/AV:L/AC:L/AT:P/PR:L/UI:N/VC:H/VI:N/VA:N/SC:H/SI:N/SA:N"
       ],
-      "pattern": "^CVSS:4\\.0\\/AV:[NALP]\\/AC:[LH]\\/AT:[NP]\\/PR:[NLH]\\/UI:[NPA]\\/VC:[HLN]\\/VI:[HLN]\\/VA:[HLN]\\/SC:[HLN]\\/SI:[HLN]\\/SA:HLN?(\\/CR:[XHML])?(\\/IR:[XHML])?(\\/AR:[XHML])?(\\/MAV:[XNALP])?(\\/MAC:[XLH])?(\\/MAT:[XNP])?(\\/MPR:[XNLH])?(\\/MUI:[XNPA])?(\\/MVC:[XNLH])?(\\/MVI:[XNLH])?(\\/MVA:[XNLH])?(\\/MSC:[XNLH])?(\\/MSI:[XNLHS])?(\\/MSA:[XNLHS])?(\\/S:[XNP])?(\\/AU:[XNY])?(\\/R:[XAUI])?(\\/V:[XDC])?(\\/RE:[XLMH])?(\\/U:(X|Clear|Green|Amber|Red))?$"
+      "pattern": "^CVSS:4\\.0\\/AV:[NALP]\\/AC:[LH]\\/AT:[NP]\\/PR:[NLH]\\/UI:[NPA]\\/VC:[HLN]\\/VI:[HLN]\\/VA:[HLN]\\/SC:[HLN]\\/SI:[HLN]\\/SA:[HLN](\\/CR:[XHML])?(\\/IR:[XHML])?(\\/AR:[XHML])?(\\/MAV:[XNALP])?(\\/MAC:[XLH])?(\\/MAT:[XNP])?(\\/MPR:[XNLH])?(\\/MUI:[XNPA])?(\\/MVC:[XNLH])?(\\/MVI:[XNLH])?(\\/MVA:[XNLH])?(\\/MSC:[XNLH])?(\\/MSI:[XNLHS])?(\\/MSA:[XNLHS])?(\\/S:[XNP])?(\\/AU:[XNY])?(\\/R:[XAUI])?(\\/V:[XDC])?(\\/RE:[XLMH])?(\\/U:(X|Clear|Green|Amber|Red))?$"
     },
     "urls": {
       "$id": "#/properties/urls",

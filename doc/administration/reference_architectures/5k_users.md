@@ -41,6 +41,7 @@ specifically the [Before you start](_index.md#before-you-start) and [Deciding wh
 | Praefect<sup>6</sup>                      | 3     | 2 vCPU, 1.8 GB memory   | `n1-highcpu-2`  | `c5.large`   | `F2s v2` |
 | Praefect PostgreSQL<sup>2</sup>           | 1+    | 2 vCPU, 1.8 GB memory   | `n1-highcpu-2`  | `c5.large`   | `F2s v2` |
 | Sidekiq<sup>8</sup>                       | 2     | 4 vCPU, 15 GB memory    | `n1-standard-4` | `m5.xlarge`  | `D2s v3` |
+| OpenSearch<sup>9</sup>                    | 3     | 8 vCPU, 30 GB memory    | `n1-standard-8` | `m5.2xlarge` | `D8s v3` |
 | GitLab Rails<sup>8</sup>                  | 3     | 16 vCPU, 14.4 GB memory | `n1-highcpu-16` | `c5.4xlarge` | `F16s v2`|
 | Monitoring node                           | 1     | 2 vCPU, 1.8 GB memory   | `n1-highcpu-2`  | `c5.large`   | `F2s v2` |
 | Object storage<sup>5</sup>                | -     | -                       | -               | -            | -        |
@@ -62,6 +63,7 @@ specifically the [Before you start](_index.md#before-you-start) and [Deciding wh
 8. Can be placed in Auto Scaling Groups (ASGs) as the component doesn't store any [stateful data](_index.md#autoscaling-of-stateful-nodes).
    However, [Cloud Native Hybrid setups](#cloud-native-hybrid-reference-architecture-with-helm-charts-alternative) are generally preferred as certain components
    such as like [migrations](#gitlab-rails-post-configuration) and [Mailroom](../incoming_email.md) can only be run on one node, which is handled better in Kubernetes.
+9. Only for Premium and Ultimate tiers and if you enable [advanced search](../../integration/advanced_search/elasticsearch.md).
 <!-- markdownlint-enable MD029 -->
 
 {{< alert type="note" >}}
@@ -109,6 +111,10 @@ card "Redis" as redis {
   collections "**Redis** x3" as redis_nodes #FF6347
 }
 
+card "OpenSearch" as opensearch {
+  collections "**OpenSearch*** x3" as opensearch_nodes #57DCDE
+}
+
 cloud "**Object Storage**" as object_storage #white
 
 elb -[#6a9be7]-> gitlab
@@ -118,6 +124,7 @@ gitlab -[#32CD32,norank]--> ilb
 gitlab -[#32CD32]r-> object_storage
 gitlab -[#32CD32]----> redis
 gitlab .[#32CD32]----> database
+gitlab -[#32CD32]----> opensearch
 gitlab -[hidden]-> monitor
 gitlab -[hidden]-> consul
 
@@ -125,6 +132,7 @@ sidekiq -[#ff8dd1,norank]--> ilb
 sidekiq -[#ff8dd1]r-> object_storage
 sidekiq -[#ff8dd1]----> redis
 sidekiq .[#ff8dd1]----> database
+sidekiq -[#ff8dd1]----> opensearch
 sidekiq -[hidden]-> monitor
 sidekiq -[hidden]-> consul
 
@@ -149,6 +157,10 @@ monitor .[#7FFFD4]-> gitaly_cluster
 monitor .[#7FFFD4,norank]--> redis
 monitor .[#7FFFD4]> ilb
 monitor .[#7FFFD4,norank]u--> elb
+
+legend left
+   |= * |= Premium and Ultimate only when the advanced search function is activated|
+endlegend
 
 @enduml
 ```
@@ -2227,6 +2239,7 @@ services where applicable):
 | Gitaly<sup>6</sup><sup>7</sup>            | 3     | 8 vCPU, 30 GB memory  | `n1-standard-8` | `m5.2xlarge` |
 | Praefect<sup>6</sup>                      | 3     | 2 vCPU, 1.8 GB memory | `n1-highcpu-2`  | `c5.large`   |
 | Praefect PostgreSQL<sup>2</sup>           | 1+    | 2 vCPU, 1.8 GB memory | `n1-highcpu-2`  | `c5.large`   |
+| OpenSearch<sup>8</sup>                    | 3     | 8 vCPU, 30 GB memory  | `n1-standard-8` | `m5.2xlarge` |
 | Object storage<sup>5</sup>                | -     | -                     | -               | -            |
 
 **Footnotes**:
@@ -2243,6 +2256,7 @@ services where applicable):
    Review the existing [technical limitations and considerations before deploying Gitaly Cluster](../gitaly/praefect/_index.md#before-deploying-gitaly-cluster-praefect). If you want sharded Gitaly, use the same specs listed in the previous table for `Gitaly`.
 7. Gitaly specifications are based on high percentiles of both usage patterns and repository sizes in good health.
    However, if you have [large monorepos](_index.md#large-monorepos) (larger than several gigabytes) or [additional workloads](_index.md#additional-workloads) these can significantly impact Git and Gitaly performance and further adjustments will likely be required.
+8. Only for Premium and Ultimate tiers and if you enable [advanced search](../../integration/advanced_search/elasticsearch.md).
 <!-- markdownlint-enable MD029 -->
 
 {{< alert type="note" >}}
@@ -2291,6 +2305,10 @@ card "redis" as redis {
   collections "**Redis** x3" as redis_nodes #FF6347
 }
 
+card "OpenSearch" as opensearch {
+  collections "**OpenSearch*** x3" as opensearch_nodes #57DCDE
+}
+
 cloud "**Object Storage**" as object_storage #white
 
 elb -[#6a9be7]-> gitlab
@@ -2301,11 +2319,13 @@ gitlab -[#32CD32]--> ilb
 gitlab -[#32CD32]r--> object_storage
 gitlab -[#32CD32,norank]----> redis
 gitlab -[#32CD32]----> database
+gitlab -[#32CD32]----> opensearch
 
 sidekiq -[#ff8dd1]--> ilb
 sidekiq -[#ff8dd1]r--> object_storage
 sidekiq -[#ff8dd1,norank]----> redis
 sidekiq .[#ff8dd1]----> database
+sidekiq -[#ff8dd1]----> opensearch
 
 ilb -[#9370DB]--> gitaly_cluster
 ilb -[#9370DB]--> database
@@ -2314,6 +2334,10 @@ ilb -[hidden,norank]--> redis
 consul .[#e76a9b]--> database
 consul .[#e76a9b,norank]--> gitaly_cluster
 consul .[#e76a9b]--> redis
+
+legend left
+   |= * |= Premium and Ultimate only when the advanced search function is activated|
+endlegend
 
 @enduml
 ```

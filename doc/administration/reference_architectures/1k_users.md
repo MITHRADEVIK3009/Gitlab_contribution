@@ -24,9 +24,10 @@ For a full list of reference architectures, see
 >   can follow a [modified hybrid reference architecture](#cloud-native-hybrid-reference-architecture-with-helm-charts).
 > - **Unsure which Reference Architecture to use?** For more information, see [deciding which architecture to start with](_index.md#deciding-which-architecture-to-start-with).
 
-| Users        | Configuration        | GCP example<sup>1</sup> | AWS example<sup>1</sup> | Azure example<sup>1</sup> |
-|--------------|----------------------|----------------|--------------|----------|
-| Up to 1,000 or 20 RPS | 8 vCPU, 16 GB memory | `n1-standard-8`<sup>2</sup> | `c5.2xlarge` | `F8s v2` |
+| Service                         | Nodes | Configuration        | GCP example<sup>1</sup>     | AWS example<sup>1</sup> | Azure example<sup>1</sup> |
+|---------------------------------|-------|----------------------|-----------------------------|-------------------------|---------------------------|
+| Up to 1,000 or 20 RPS           | 1     | 8 vCPU, 16 GB memory | `n1-standard-8`<sup>2</sup> | `c5.2xlarge`            | `F8s v2`                  |
+| OpenSearch<sup>3</sup>          | 1     | 4 vCPU, 8 GB memory  | `n1-standard-4`<sup>2</sup> | `m5.xlarge`             | `D4s v3`                  |
 
 **Footnotes**:
 
@@ -34,6 +35,7 @@ For a full list of reference architectures, see
 <!-- markdownlint-disable MD029 -->
 1. Machine type examples are given for illustration purposes. These types are used in [validation and testing](_index.md#validation-and-test-results) but are not intended as prescriptive defaults. Switching to other machine types that meet the requirements as listed is supported, including ARM variants if available. See [Supported machine types](_index.md#supported-machine-types) for more information.
 2. For GCP, the closest and equivalent standard machine type has been selected that matches the recommended requirement of 8 vCPU and 16 GB of RAM. A [custom machine type](https://cloud.google.com/compute/docs/instances/creating-instance-with-custom-machine-type) can also be used if desired.
+3. Only for Premium and Ultimate tiers and if you enable [advanced search](../../integration/advanced_search/elasticsearch.md).
 <!-- markdownlint-enable MD029 -->
 
 The following diagram shows that while GitLab can be installed on a single server, it is internally composed of multiple services. When an instance scales, these services are separated and independently scaled according to their specific demands.
@@ -55,14 +57,17 @@ together {
 }
 card "Local Storage" as local_storage #white
 }
+card "**OpenSearch** *" as opensearch #57DCDE
 
 gitlab -[#32CD32]--> gitaly
 gitlab -[#32CD32]--> postgres
 gitlab -[#32CD32]--> redis
+gitlab -[#32CD32]----> opensearch
 gitlab -[#32CD32]--> sidekiq
 gitaly -[#32CD32]--> local_storage
 postgres -[#32CD32]--> local_storage
 sidekiq -[#32CD32]--> local_storage
+sidekiq -[#ff8dd1]----> opensearch
 gitlab -[#32CD32]--> local_storage
 
 monitor .[#7FFFD4]u-> gitlab
@@ -71,6 +76,9 @@ monitor .[#7FFFD4]-> postgres
 monitor .[#7FFFD4]-> gitaly
 monitor .[#7FFFD4,norank]--> redis
 
+legend left
+   |= * |= Premium and Ultimate only when the advanced search function is activated|
+endlegend
 @enduml
 ```
 

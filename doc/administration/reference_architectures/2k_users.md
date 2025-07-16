@@ -30,6 +30,7 @@ For a full list of reference architectures, see
 | Redis<sup>3</sup>                  | 1     | 1 vCPU, 3.75 GB memory | `n1-standard-1` | `m5.large`   | `D2s v3` |
 | Gitaly<sup>6</sup>                 | 1     | 4 vCPU, 15 GB memory   | `n1-standard-4` | `m5.xlarge` | `D4s v3` |
 | Sidekiq<sup>7</sup>                | 1     | 4 vCPU, 15 GB memory   | `n1-standard-4` | `m5.xlarge`  | `D4s v3` |
+| OpenSearch<sup>8</sup>             | 2     | 4 vCPU, 15 GB memory   | `n1-standard-4` | `m5.xlarge`  | `D4s v3` |
 | GitLab Rails<sup>7</sup>           | 2     | 8 vCPU, 7.2 GB memory  | `n1-highcpu-8`  | `c5.2xlarge` | `F8s v2` |
 | Monitoring node                    | 1     | 2 vCPU, 1.8 GB memory  | `n1-highcpu-2`  | `c5.large`   | `F2s v2` |
 | Object storage<sup>5</sup>         | -     | -                      | -               | -            | -        |
@@ -50,6 +51,7 @@ For a full list of reference architectures, see
 7. Can be placed in Auto Scaling Groups (ASGs) as the component doesn't store any [stateful data](_index.md#autoscaling-of-stateful-nodes).
    However, [Cloud Native Hybrid setups](#cloud-native-hybrid-reference-architecture-with-helm-charts-alternative) are generally preferred as certain components
    such as like [migrations](#gitlab-rails-post-configuration) and [Mailroom](../incoming_email.md) can only be run on one node, which is handled better in Kubernetes.
+8. Only for Premium and Ultimate tiers and if you enable [advanced search](../../integration/advanced_search/elasticsearch.md).
 <!-- markdownlint-enable MD029 -->
 
 {{< alert type="note" >}}
@@ -73,6 +75,9 @@ card "**Prometheus**" as monitor #7FFFD4
 card "**Gitaly**" as gitaly #FF8C00
 card "**PostgreSQL**" as postgres #4EA7FF
 card "**Redis**" as redis #FF6347
+card "OpenSearch" as opensearch {
+  collections "**OpenSearch*** x2" as opensearch_nodes #57DCDE
+}
 cloud "**Object Storage**" as object_storage #white
 
 elb -[#6a9be7]-> gitlab
@@ -82,9 +87,11 @@ gitlab -[#32CD32]--> gitaly
 gitlab -[#32CD32]--> postgres
 gitlab -[#32CD32]> object_storage
 gitlab -[#32CD32]--> redis
+gitlab -[#32CD32]----> opensearch
 
 sidekiq -[#ff8dd1]> object_storage
 sidekiq -[#ff8dd1]--> redis
+sidekiq -[#ff8dd1]----> opensearch
 sidekiq .[#ff8dd1]--> postgres
 sidekiq -[hidden]-> monitor
 
@@ -95,6 +102,9 @@ monitor .[#7FFFD4,norank]--> redis
 monitor .[#7FFFD4,norank]u--> elb
 monitor .[#7FFFD4]u-> sidekiq
 
+legend left
+   |= * |= Premium and Ultimate only|
+endlegend
 @enduml
 ```
 
@@ -1186,12 +1196,13 @@ the overall makeup as desired as long as the minimum CPU and Memory requirements
 Next are the backend components that run on static compute VMs using the Linux package (or External PaaS
 services where applicable):
 
-| Service                     | Nodes | Configuration          | GCP example<sup>1</sup> | AWS example<sup>1</sup> |
-|-----------------------------|-------|------------------------|-----------------|-------------|
-| PostgreSQL<sup>2</sup>      | 1     | 2 vCPU, 7.5 GB memory  | `n1-standard-2` | `m5.large`  |
-| Redis<sup>3</sup>           | 1     | 1 vCPU, 3.75 GB memory | `n1-standard-1` | `m5.large`  |
-| Gitaly<sup>5</sup>          | 1     | 4 vCPU, 15 GB memory   | `n1-standard-4` | `m5.xlarge` |
-| Object storage<sup>4</sup>  | -     | -                      | -               | -           |
+| Service                    | Nodes | Configuration          | GCP example<sup>1</sup> | AWS example<sup>1</sup> |
+|----------------------------|-------|------------------------|-------------------------|-------------------------|
+| PostgreSQL<sup>2</sup>     | 1     | 2 vCPU, 7.5 GB memory  | `n1-standard-2`         | `m5.large`              |
+| Redis<sup>3</sup>          | 1     | 1 vCPU, 3.75 GB memory | `n1-standard-1`         | `m5.large`              |
+| Gitaly<sup>5</sup>         | 1     | 4 vCPU, 15 GB memory   | `n1-standard-4`         | `m5.xlarge`             |
+| OpenSearch<sup>6</sup>     | 2     | 4 vCPU, 15 GB memory   | `n1-standard-4`         | `m5.xlarge`             |
+| Object storage<sup>4</sup> | -     | -                      | -                       | -                       |
 
 **Footnotes**:
 
@@ -1204,6 +1215,7 @@ services where applicable):
 5. Gitaly specifications are based on the use of normal-sized repositories in good health.
    However, if you have large monorepos (larger than several gigabytes) this can **significantly** impact Git and Gitaly performance and an increase of specifications will likely be required.
    Refer to [large monorepos](_index.md#large-monorepos) for more information.
+6. Only for Premium and Ultimate tiers and if you enable [advanced search](../../integration/advanced_search/elasticsearch.md).
 <!-- markdownlint-enable MD029 -->
 
 {{< alert type="note" >}}
@@ -1230,6 +1242,9 @@ card "Kubernetes via Helm Charts" as kubernetes {
 card "**Gitaly**" as gitaly #FF8C00
 card "**PostgreSQL**" as postgres #4EA7FF
 card "**Redis**" as redis #FF6347
+card "OpenSearch" as opensearch {
+  collections "**OpenSearch*** x2" as opensearch_nodes #57DCDE
+}
 cloud "**Object Storage**" as object_storage #white
 
 elb -[#6a9be7]-> gitlab
@@ -1238,12 +1253,17 @@ gitlab -[#32CD32]--> gitaly
 gitlab -[#32CD32]--> postgres
 gitlab -[#32CD32]-> object_storage
 gitlab -[#32CD32]--> redis
+gitlab -[#32CD32]----> opensearch
 
 sidekiq -[#ff8dd1]--> gitaly
 sidekiq -[#ff8dd1]-> object_storage
 sidekiq -[#ff8dd1]--> postgres
 sidekiq -[#ff8dd1]--> redis
+sidekiq -[#ff8dd1]----> opensearch
 
+legend left
+   |= * |= Premium and Ultimate only|
+endlegend
 @enduml
 ```
 

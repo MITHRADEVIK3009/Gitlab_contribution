@@ -57,7 +57,7 @@ RSpec.describe Gitlab::Database::Type::CvssVector, feature_category: :vulnerabil
     it 'casts strings to CvssSuite::Cvss' do
       expect(type.cast('CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:N')).to be_a(::CvssSuite::Cvss31)
       expect(type.cast('CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:N')).to be_a(::CvssSuite::Cvss3)
-      expect(type.cast('CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:N/SC:N/SI:N/SA:N')).to be_a(::CvssSuite::Cvss4)
+      expect(type.cast('CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:N/SC:N/SI:N/SA:N')).to be_a(::CvssSuite::Cvss40)
       expect(type.cast('AV:L/AC:H/Au:M/C:N/I:N/A:N')).to be_a(::CvssSuite::Cvss2)
     end
   end

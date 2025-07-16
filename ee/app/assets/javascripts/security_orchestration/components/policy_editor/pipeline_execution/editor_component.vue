@@ -83,18 +83,25 @@ export default {
     let yamlEditorValue;
     let type;
 
-    if (this.existingPolicy) {
-      type = this.existingPolicy.type;
-      yamlEditorValue = policyToYaml(this.existingPolicy, type);
-    } else {
-      const hasVariablesControl = this.glFeatures.securityPoliciesOptionalVariablesControl;
-      const manifest = hasVariablesControl
-        ? DEFAULT_PIPELINE_EXECUTION_POLICY_WITH_VARIABLES
-        : DEFAULT_PIPELINE_EXECUTION_POLICY;
+    try {
+  if (this.existingPolicy) {
+    type = this.existingPolicy.type;
+    yamlEditorValue = policyToYaml(this.existingPolicy, type);
+  } else {
+    const hasVariablesControl = this.glFeatures.securityPoliciesOptionalVariablesControl;
+    const manifest = hasVariablesControl
+      ? DEFAULT_PIPELINE_EXECUTION_POLICY_WITH_VARIABLES
+      : DEFAULT_PIPELINE_EXECUTION_POLICY;
 
-      type = this.selectedPolicyType;
-      yamlEditorValue = getInitialPolicy(manifest, queryToObject(window.location.search));
-    }
+    type = this.selectedPolicyType;
+    yamlEditorValue = getInitialPolicy(manifest, queryToObject(window.location.search));
+  }
+} catch (error) {
+  console.error('Failed to convert policy to YAML:', error);
+  type = this.selectedPolicyType;
+  yamlEditorValue =
+    'type: scan_execution_policy\nname: fallback-policy\nrules: []\nactions: []\n';
+}
 
     const { policy, parsingError } = createPolicyObject(yamlEditorValue, type);
 

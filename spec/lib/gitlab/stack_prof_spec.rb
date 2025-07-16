@@ -46,14 +46,33 @@ RSpec.describe Gitlab::StackProf, feature_category: :shared do
       allow(Thread).to receive(:new).and_return(thread)
 
       expect(thread).to receive(:abort_on_exception=).with(true)
+      on_worker_start
+    end
+
+    it 'logs the exception' do
+      read = instance_double(IO, "read_pipe")
+      write = instance_double(IO, "write_pipe")
+
+      allow(Signal).to receive(:trap).with("SIGUSR2")
+      allow(IO).to receive(:pipe).and_return([read, write])
+      allow(read).to receive(:getbyte).and_raise(StandardError)
+      allow(read).to receive(:wait_readable).and_return(true)
+      allow(write).to receive(:write).with(".")
+
+      expect(described_class).to receive(:log_event).with(/stackprof failed:/)
 
       on_worker_start
     end
 
     it 'creates a Thread to start StackProf profile when StackProf is not running' do
-      handler = nil
       # Isolate IO write to a Proc
-      allow(Signal).to receive(:trap).with("SIGUSR2") { |&block| handler = block }
+      read = instance_double(IO, "read_pipe")
+      write = instance_double(IO, "write_pipe")
+      allow(Signal).to receive(:trap).with("SIGUSR2")
+      allow(IO).to receive(:pipe).and_return([read, write])
+      allow(read).to receive(:getbyte)
+      allow(read).to receive(:wait_readable).and_return(true)
+      allow(write).to receive(:write).with(".")
 
       expect(described_class).to receive(:log_event).with('starting profile',
         { profile_interval: described_class::DEFAULT_INTERVAL_US,
@@ -64,14 +83,18 @@ RSpec.describe Gitlab::StackProf, feature_category: :shared do
         interval: described_class::DEFAULT_INTERVAL_US)
 
       on_worker_start
-      handler.call
     end
 
     it 'creates a Thread to stop StackProf profile when StackProf is already running.' do
-      handler = nil
-      # Isolate IO write to a Proc
-      allow(Signal).to receive(:trap).with("SIGUSR2") { |&block| handler = block }
+      read = instance_double(IO, "read_pipe")
+      write = instance_double(IO, "write_pipe")
 
+      allow(Signal).to receive(:trap).with("SIGUSR2")
+      allow(IO).to receive(:pipe).and_return([read, write])
+      allow(read).to receive(:getbyte)
+      allow(read).to receive(:wait_readable).and_return(true)
+      allow(write).to receive(:write).with(".")
+      allow(Signal).to receive(:trap).with("SIGUSR2")
       allow(::StackProf).to receive(:running?).and_return(true)
 
       expect(described_class).to receive(:log_event).with('stopping profile',
@@ -80,7 +103,6 @@ RSpec.describe Gitlab::StackProf, feature_category: :shared do
       expect(::StackProf).to receive(:results)
 
       on_worker_start
-      handler.call
     end
   end
 

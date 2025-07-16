@@ -49,60 +49,50 @@ RSpec.describe Gitlab::StackProf, feature_category: :shared do
       on_worker_start
     end
 
-    it 'logs the exception' do
-      read = instance_double(IO, "read_pipe")
-      write = instance_double(IO, "write_pipe")
+    context "when the IO receives a single byte" do
+      let(:read_double) { instance_double(IO) }
+      let(:write_double) { instance_double(IO) }
 
-      allow(Signal).to receive(:trap).with("SIGUSR2")
-      allow(IO).to receive(:pipe).and_return([read, write])
-      allow(read).to receive(:getbyte).and_raise(StandardError)
-      allow(read).to receive(:wait_readable).and_return(true)
-      allow(write).to receive(:write).with(".")
+      before do
+        allow(Signal).to receive(:trap).with("SIGUSR2")
+        allow(IO).to receive(:pipe).and_return([read_double, write_double])
+        allow(read_double).to receive(:wait_readable).and_return(true)
+        allow(write_double).to receive(:write).with(".")
+      end
 
-      expect(described_class).to receive(:log_event).with(/stackprof failed:/)
+      it 'logs the exception' do
+        allow(read_double).to receive(:getbyte).and_raise(StandardError)
 
-      on_worker_start
-    end
+        expect(described_class).to receive(:log_event).with(/stackprof failed:/)
 
-    it 'creates a Thread to start StackProf profile when StackProf is not running' do
-      # Isolate IO write to a Proc
-      read = instance_double(IO, "read_pipe")
-      write = instance_double(IO, "write_pipe")
-      allow(Signal).to receive(:trap).with("SIGUSR2")
-      allow(IO).to receive(:pipe).and_return([read, write])
-      allow(read).to receive(:getbyte)
-      allow(read).to receive(:wait_readable).and_return(true)
-      allow(write).to receive(:write).with(".")
+        on_worker_start
+      end
 
-      expect(described_class).to receive(:log_event).with('starting profile',
-        { profile_interval: described_class::DEFAULT_INTERVAL_US,
-          profile_mode: described_class::DEFAULT_MODE,
-          profile_timeout: described_class::DEFAULT_TIMEOUT_SEC })
+      it 'creates a Thread to start StackProf profile when StackProf is not running' do
+        allow(read_double).to receive(:getbyte)
 
-      expect(::StackProf).to receive(:start).with(mode: described_class::DEFAULT_MODE, raw: true,
-        interval: described_class::DEFAULT_INTERVAL_US)
+        expect(described_class).to receive(:log_event).with('starting profile',
+          { profile_interval: described_class::DEFAULT_INTERVAL_US,
+            profile_mode: described_class::DEFAULT_MODE,
+            profile_timeout: described_class::DEFAULT_TIMEOUT_SEC })
 
-      on_worker_start
-    end
+        expect(::StackProf).to receive(:start).with(mode: described_class::DEFAULT_MODE, raw: true,
+          interval: described_class::DEFAULT_INTERVAL_US)
 
-    it 'creates a Thread to stop StackProf profile when StackProf is already running.' do
-      read = instance_double(IO, "read_pipe")
-      write = instance_double(IO, "write_pipe")
+        on_worker_start
+      end
 
-      allow(Signal).to receive(:trap).with("SIGUSR2")
-      allow(IO).to receive(:pipe).and_return([read, write])
-      allow(read).to receive(:getbyte)
-      allow(read).to receive(:wait_readable).and_return(true)
-      allow(write).to receive(:write).with(".")
-      allow(Signal).to receive(:trap).with("SIGUSR2")
-      allow(::StackProf).to receive(:running?).and_return(true)
+      it 'creates a Thread to stop StackProf profile when StackProf is already running.' do
+        allow(read_double).to receive(:getbyte)
+        allow(::StackProf).to receive(:running?).and_return(true)
 
-      expect(described_class).to receive(:log_event).with('stopping profile',
-        hash_including(profile_timeout_s: described_class::DEFAULT_TIMEOUT_SEC))
-      expect(::StackProf).to receive(:stop)
-      expect(::StackProf).to receive(:results)
+        expect(described_class).to receive(:log_event).with('stopping profile',
+          hash_including(profile_timeout_s: described_class::DEFAULT_TIMEOUT_SEC))
+        expect(::StackProf).to receive(:stop)
+        expect(::StackProf).to receive(:results)
 
-      on_worker_start
+        on_worker_start
+      end
     end
   end
 

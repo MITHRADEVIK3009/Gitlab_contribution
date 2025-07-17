@@ -10,7 +10,7 @@ module DeployTokens
 
     include CronjobQueue
 
-    feature_category :system_access
+    feature_category :continuous_delivery
 
     MAX_TOKENS = 100
     MAX_RUNTIME = 3.minutes
@@ -23,8 +23,6 @@ module DeployTokens
     end
 
     def perform(*args)
-      return unless Feature.enabled?(:deploy_token_expiring_notifications, Feature.current_request)
-
       @runtime_limiter = Gitlab::Metrics::RuntimeLimiter.new(MAX_RUNTIME)
 
       notification_intervals.each do |interval|
@@ -74,6 +72,8 @@ module DeployTokens
 
     def notify_users_of_deploy_token(deploy_token, interval)
       deploy_token.projects.each do |project|
+        next unless Feature.enabled?(:deploy_token_expiring_notifications, project)
+
         users = project.owners_and_maintainers
         next if users.empty?
 

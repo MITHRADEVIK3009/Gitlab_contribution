@@ -88,8 +88,6 @@ class DeployToken < ApplicationRecord
       AND expires_at BETWEEN ? AND ?
     SQL
 
-    # this scope must use a string condition rather than activerecord syntax,
-    # otherwise Postgres will not use the correct indices
     where(sql_string, min_expiry_date, max_expiry_date)
   end
 

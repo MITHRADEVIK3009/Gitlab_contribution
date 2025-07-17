@@ -37,6 +37,7 @@ import MetricTableCell from 'ee/analytics/dashboards/components/metric_table_cel
 import TrendIndicator from 'ee/analytics/dashboards/components/trend_indicator.vue';
 import { setLanguage } from 'jest/__helpers__/locale_helper';
 import { AI_IMPACT_TABLE_TRACKING_PROPERTY } from 'ee/analytics/analytics_dashboards/constants';
+import { useFakeDate } from 'helpers/fake_date';
 import {
   mockGraphqlMergeRequestsResponse,
   mockGraphqlContributorCountResponse,
@@ -227,10 +228,10 @@ describe('Metric table', () => {
     ${VULNERABILITY_METRICS.CRITICAL}              | ${'Critical vulnerabilities over time'} | ${vulnerabilityCriticalTestId}
     ${MERGE_REQUEST_METRICS.THROUGHPUT}            | ${'Merge request throughput'}           | ${mergeRequestThroughputTestId}
     ${CONTRIBUTOR_METRICS.COUNT}                   | ${'Contributor count'}                  | ${contributorCountTestId}
-    ${AI_METRICS.CODE_SUGGESTIONS_USAGE_RATE}      | ${'Code Suggestions usage'}             | ${codeSuggestionsUsageRateTestId}
-    ${AI_METRICS.CODE_SUGGESTIONS_ACCEPTANCE_RATE} | ${'Code Suggestions acceptance rate'}   | ${codeSuggestionsAcceptanceRateTestId}
-    ${AI_METRICS.DUO_CHAT_USAGE_RATE}              | ${'Duo Chat: Unique users'}             | ${duoChatUsageRateTestId}
-    ${AI_METRICS.DUO_RCA_USAGE_RATE}               | ${'Duo RCA: Unique users'}              | ${duoRcaUsageRateTestId}
+    ${AI_METRICS.CODE_SUGGESTIONS_USAGE_RATE}      | ${'Code Suggestions: Usage'}            | ${codeSuggestionsUsageRateTestId}
+    ${AI_METRICS.CODE_SUGGESTIONS_ACCEPTANCE_RATE} | ${'Code Suggestions: Acceptance rate'}  | ${codeSuggestionsAcceptanceRateTestId}
+    ${AI_METRICS.DUO_CHAT_USAGE_RATE}              | ${'Duo Chat: Usage'}                    | ${duoChatUsageRateTestId}
+    ${AI_METRICS.DUO_RCA_USAGE_RATE}               | ${'Duo RCA: Usage'}                     | ${duoRcaUsageRateTestId}
   `('for the $identifier table row', ({ name, testId }) => {
     describe('when loading data', () => {
       beforeEach(() => {
@@ -240,7 +241,7 @@ describe('Metric table', () => {
       it('renders a skeleton loader in each cell', () => {
         // Metric count + 1 for the trend indicator
         const loadingCellCount = Object.keys(mockTableValues).length + 1;
-        expect(findSkeletonLoaders(testId).length).toBe(loadingCellCount);
+        expect(findSkeletonLoaders(testId)).toHaveLength(loadingCellCount);
       });
 
       it('renders a skeleton loader for the sparkline chart', () => {
@@ -281,26 +282,44 @@ describe('Metric table', () => {
     });
 
     describe('when the data is loaded', () => {
+      useFakeDate('2024-01-01');
+
       beforeEach(() => {
         return createWrapper();
       });
 
-      it('does not render the loading skeleton', () => {
-        expect(findSkeletonLoaders(testId).length).toBe(0);
+      it('does not render loading skeletons', () => {
+        expect(findSkeletonLoaders(testId)).toHaveLength(0);
+
+        expect(findChartSkeletonLoader(testId).exists()).toBe(false);
       });
 
       it('renders the metric values', () => {
-        expect(findTableRow(testId).text()).toMatchSnapshot();
-      });
-
-      it('does not render the chart skeleton loader', () => {
-        expect(findChartSkeletonLoader(testId).exists()).toBe(false);
+        const metricCells = findValueTableCells(testId).wrappers;
+        expect(metricCells.map((w) => w.text().replace(/\s+/g, ' '))).toMatchSnapshot();
       });
 
       it('renders the sparkline chart with expected props', () => {
         expect(findSparklineChart(testId).exists()).toBe(true);
         expect(findSparklineChart(testId).props()).toMatchSnapshot();
       });
+    });
+  });
+
+  describe.each`
+    identifier                                | testId                            | startDate
+    ${AI_METRICS.CODE_SUGGESTIONS_USAGE_RATE} | ${codeSuggestionsUsageRateTestId} | ${'2024-07-15'}
+    ${AI_METRICS.DUO_RCA_USAGE_RATE}          | ${duoRcaUsageRateTestId}          | ${'2025-07-15'}
+  `('for the $identifier table row', ({ startDate, testId }) => {
+    useFakeDate(startDate);
+
+    beforeEach(() => {
+      return createWrapper();
+    });
+
+    it('renders the correct metric values and tooltips pre- and post-release', () => {
+      const metricCells = findValueTableCells(testId).wrappers;
+      expect(metricCells.map((w) => w.text().replace(/\s+/g, ' '))).toMatchSnapshot();
     });
   });
 
@@ -399,7 +418,7 @@ describe('Metric table', () => {
     );
 
     it('emits `set-alerts` warning with the restricted metrics', () => {
-      expect(wrapper.emitted('set-alerts').length).toBe(1);
+      expect(wrapper.emitted('set-alerts')).toHaveLength(1);
       expect(wrapper.emitted('set-alerts')[0][0]).toEqual({
         canRetry: false,
         warnings: [],

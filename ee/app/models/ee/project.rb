@@ -51,6 +51,7 @@ module EE
       include ProductAnalyticsHelpers
       include ::Geo::ReplicableModel
       include ::Geo::VerifiableModel
+      include ::Security::OrganizationPolicySetting
 
       before_update :update_legacy_open_source_license_available, if: -> { visibility_level_changed? }
 
@@ -228,6 +229,12 @@ module EE
       has_many :member_approvals, through: :members_and_requesters, class_name: '::GitlabSubscriptions::MemberManagement::MemberApproval'
 
       has_many :analyzer_statuses, class_name: 'Security::AnalyzerProjectStatus'
+
+      has_many :configured_ai_catalog_items, class_name: '::Ai::Catalog::ItemConsumer', inverse_of: :project
+
+      has_one :ready_active_context_code_repository,
+        -> { ready_with_active_connection },
+        class_name: 'Ai::ActiveContext::Code::Repository'
 
       elastic_index_dependant_association :issues, on_change: :visibility_level
       elastic_index_dependant_association :issues, on_change: :archived
@@ -442,6 +449,18 @@ module EE
           "AND zoekt_repositories.zoekt_index_id = ?)", index_id)
       }
 
+      # can't filter with id on projects because project_id is used as partitioning key
+      # on p_ai_active_context_code_repositories, query by project_id enables partition pruning
+      scope :with_ready_active_context_code_repository_project_ids, ->(project_ids) {
+        unless project_ids.present?
+          raise ArgumentError, "project_ids must be a non-empty array to enable " \
+            "partition scan on active_context_code_repository"
+        end
+
+        joins(:ready_active_context_code_repository)
+          .where(p_ai_active_context_code_repositories: { project_id: project_ids })
+      }
+
       delegate :shared_runners_seconds, to: :statistics, allow_nil: true
 
       delegate :ci_minutes_usage, to: :shared_runners_limit_namespace
@@ -472,6 +491,10 @@ module EE
         :product_analytics_instrumentation_key,
         :auto_duo_code_review_enabled,
         :auto_duo_code_review_enabled=,
+        :duo_context_exclusion_settings,
+        :duo_context_exclusion_settings=,
+        :spp_repository_pipeline_access,
+        :spp_repository_pipeline_access=,
         to: :project_setting
       with_options prefix: :delegated, to: :project_setting do
         delegate :require_reauthentication_to_approve=
@@ -1132,11 +1155,6 @@ module EE
       namespace.elastic_namespace_ancestry + "p#{id}-"
     end
 
-    override :import?
-    def import?
-      super || gitlab_custom_project_template_import?
-    end
-
     def notify_project_import_complete?
       return false if gitlab_custom_project_template_import?
 
@@ -1432,6 +1450,7 @@ module EE
       !!require_reauthentication_to_approve
     end
 
+    override :licensed_ai_features_available?
     def licensed_ai_features_available?
       licensed_feature_available?(:ai_features) || licensed_feature_available?(:ai_chat)
     end
@@ -1509,8 +1528,6 @@ module EE
 
     private
 
-    delegate :csp_enabled?, to: ::Security::PolicySetting
-
     def path_locks_changed_epoch_cache_key
       "project:#{id}:path_locks_changed_epoch"
     end
@@ -1538,7 +1555,7 @@ module EE
 
     def security_orchestration_policy_configuration_parent_group_ids
       # Even if project has no group, the CSP group should be returned if enabled
-      return [::Security::PolicySetting.instance.csp_namespace_id] if !group && csp_enabled?(group)
+      return [organization_policy_setting.csp_namespace_id] if !group && csp_enabled?(group)
 
       group&.self_and_ancestor_ids_with_csp
     end

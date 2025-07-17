@@ -98,8 +98,8 @@ module Mutations
 
         update_option_by_request_headers(method, options)
 
-        thread = find_thread(options.delete(:thread_id)) || create_thread(options.delete(:conversation_type))
-        options[:thread] = thread if thread
+        handle_chat_arguments(options) if method == :chat
+
         options[:started_at] = started_at
 
         response = Llm::ExecuteMethodService.new(current_user, resource, method, options).execute
@@ -133,20 +133,16 @@ module Mutations
         resource_id.then { |id| authorized_find!(id: id) }
       end
 
-      def find_thread(thread_id)
-        return unless thread_id
-
-        current_user.ai_conversation_threads.find(thread_id.model_id)
-      rescue ActiveRecord::RecordNotFound
-        raise Gitlab::Graphql::Errors::ArgumentError, "Thread not found. It may have expired."
-      end
-
-      def create_thread(conversation_type)
-        return unless conversation_type
-
-        current_user.ai_conversation_threads.create!(conversation_type: conversation_type)
-      rescue ActiveRecord::RecordNotSaved, ArgumentError
-        raise Gitlab::Graphql::Errors::ArgumentError, "Failed to create a thread for #{conversation_type}."
+      def handle_chat_arguments(options)
+        thread_id = options.delete(:thread_id)&.model_id
+        thread = Gitlab::Llm::ThreadEnsurer.new(current_user, Current.organization).execute(
+          thread_id: thread_id,
+          conversation_type: options.delete(:conversation_type),
+          write_mode: true
+        )
+        options[:thread] = thread if thread
+      rescue RuntimeError => e
+        raise Gitlab::Graphql::Errors::ArgumentError, e.message
       end
 
       def check_feature_flag_enabled!(method)

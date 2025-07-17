@@ -40,13 +40,13 @@ RSpec.describe 'EE-specific admin routing' do
     end
   end
 
-  describe Admin::Ai::DuoSelfHostedController, 'routing' do
-    it 'routes /duo_self_hosted to #index' do
-      expect(get('/admin/ai/duo_self_hosted/')).to route_to('admin/ai/duo_self_hosted#index')
+  describe Admin::GitlabDuo::SelfHostedController, 'routing' do
+    it 'routes / to #index' do
+      expect(get('/admin/gitlab_duo/self_hosted')).to route_to('admin/gitlab_duo/self_hosted#index')
     end
 
-    it 'routes /duo_self_hosted with vue route params to #index' do
-      expect(get('/admin/ai/duo_self_hosted/features')).to route_to('admin/ai/duo_self_hosted#index',
+    it 'routes / with vue route params to #index' do
+      expect(get('/admin/gitlab_duo/self_hosted/features')).to route_to('admin/gitlab_duo/self_hosted#index',
         vueroute: 'features')
     end
 
@@ -138,6 +138,25 @@ RSpec.describe 'EE-specific admin routing' do
     it 'routes patch /:id to #update' do
       expect(patch("/admin/targeted_messages/#{targeted_message.id}")).to route_to('admin/targeted_messages#update',
         id: targeted_message.to_param)
+    end
+  end
+
+  describe Admin::DataManagementController, 'routing' do
+    where(model_classes: Gitlab::Geo::ModelMapper.available_models)
+
+    with_them do
+      let(:model_name) { Gitlab::Geo::ModelMapper.convert_to_name(model_classes) }
+
+      it 'routes to #show' do
+        expect(get("/admin/data_management/#{model_name}/1")).to route_to('admin/data_management#show',
+          model_name: model_name,
+          id: '1')
+      end
+
+      it 'routes to #index' do
+        expect(get('/admin/data_management')).to route_to('admin/data_management#index')
+        expect(get("/admin/data_management/#{model_name}")).to route_to('admin/data_management#index', model_name:)
+      end
     end
   end
 end

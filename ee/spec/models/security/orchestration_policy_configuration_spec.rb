@@ -3,6 +3,8 @@
 require 'spec_helper'
 
 RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :security_policy_management do
+  using RSpec::Parameterized::TableSyntax
+
   let_it_be(:security_policy_management_project) { create(:project, :repository) }
 
   let(:security_orchestration_policy_configuration) do
@@ -122,6 +124,13 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
         end
       end
     end
+  end
+
+  describe 'delegations' do
+    it { is_expected.to delegate_method(:designated_as_csp?).to(:source) }
+    it { is_expected.to delegate_method(:actual_limits).to(:source) }
+    it { is_expected.to delegate_method(:actual_plan_name).to(:source) }
+    it { is_expected.to delegate_method(:actual_plan).to(:source) }
   end
 
   describe '.for_project' do
@@ -1736,32 +1745,6 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
             expect(errors).to contain_exactly(
               "property '/approval_policy/0/rules/0' is missing required keys: branch_type",
               "property '/approval_policy/0/rules/0' is missing required keys: branches")
-          end
-        end
-
-        context "with branch_exceptions" do
-          before do
-            rule[:branch_exceptions] = [
-              { 'source' => { 'pattern' => 'feat*' }, 'target' => { 'pattern' => 'ma*' } }
-            ]
-          end
-
-          specify { expect(errors).to be_empty }
-
-          context "with invalid branch_exceptions" do
-            before do
-              rule[:branch_exceptions] = [
-                { 'source' => 'feature', 'target' => 'main' }
-              ]
-            end
-
-            specify do
-              expect(errors).to contain_exactly(
-                "property '/approval_policy/0/rules/0/branch_exceptions/0' is not of type: string",
-                "property '/approval_policy/0/rules/0/branch_exceptions/0/source' is not of type: object",
-                "property '/approval_policy/0/rules/0/branch_exceptions/0/target' is not of type: object"
-              )
-            end
           end
         end
       end
@@ -3450,7 +3433,7 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
         end
       end
 
-      context 'with scan policies targetting specific pipeline source' do
+      context 'with scan policies targeting specific pipeline source' do
         let(:container_scanning_policy) do
           build(
             :scan_execution_policy,
@@ -3475,6 +3458,17 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
           end
         end
       end
+    end
+  end
+
+  describe '#active_scan_execution_policy_names' do
+    include_context 'for policies with pipeline and scheduled rules'
+
+    subject(:active_scan_execution_policy_names) { security_orchestration_policy_configuration.active_scan_execution_policy_names('refs/heads/master', project) }
+
+    it 'includes pipeline and scheduled policy names' do
+      expect(active_scan_execution_policy_names).to contain_exactly(dast_policy[:name], sast_policy_with_schedule[:name],
+        container_scanning_policy[:name])
     end
   end
 
@@ -3714,6 +3708,43 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
             expect(active_pipeline_execution_policies.count).to be(1)
           end
         end
+      end
+    end
+  end
+
+  describe '#active_pipeline_execution_policy_names' do
+    include_context 'for policies with pipeline and scheduled rules'
+
+    let(:policy_yaml) { fixture_file('security_orchestration.yml', dir: 'ee') }
+
+    subject(:active_pipeline_execution_policy_names) { security_orchestration_policy_configuration.active_pipeline_execution_policy_names(project) }
+
+    before do
+      allow(security_policy_management_project).to receive(:repository).and_return(repository)
+      allow(repository).to receive(:blob_data_at).with(default_branch, Security::OrchestrationPolicyConfiguration::POLICY_PATH).and_return(policy_yaml)
+    end
+
+    context 'when policies are applicable to the project' do
+      it 'returns active pipeline execution policy names' do
+        expect(active_pipeline_execution_policy_names).to contain_exactly('Run custom pipeline configuration',
+          'Second pipeline execution policy',
+          'Third pipeline execution policy',
+          'Fourth pipeline execution policy',
+          'Fifth pipeline execution policy')
+      end
+    end
+
+    context 'when policies are not applicable to the project' do
+      let(:policy_scope_checker) { instance_double(Security::SecurityOrchestrationPolicies::PolicyScopeChecker) }
+
+      before do
+        allow(Security::SecurityOrchestrationPolicies::PolicyScopeChecker).to receive(:new)
+          .with(project: project).and_return(policy_scope_checker)
+        allow(policy_scope_checker).to receive(:policy_applicable?).and_return(false)
+      end
+
+      it 'returns active pipeline execution policy names' do
+        expect(active_pipeline_execution_policy_names).to be_empty
       end
     end
   end
@@ -4025,17 +4056,21 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
       let_it_be(:project2) { create(:project, namespace: namespace) }
       let_it_be(:project3) { create(:project, namespace: namespace) }
 
-      it 'returns all project IDs under the namespace' do
-        expect(configuration.all_project_ids).to match_array([project1.id, project2.id, project3.id])
-      end
-
-      it 'uses batch processing' do
+      it 'returns all project IDs under the namespace using batch processing' do
         expect(Gitlab::Database::NamespaceEachBatch)
           .to receive(:new)
-          .with(namespace_class: Namespace, cursor: { current_id: namespace.id, depth: [namespace.id] })
-          .and_call_original
+                .with(namespace_class: Namespace, cursor: { current_id: namespace.id, depth: [namespace.id] })
+                .and_call_original
 
-        configuration.all_project_ids
+        expect { |block| configuration.all_project_ids(&block) }
+          .to yield_successive_args([project1.id, project2.id, project3.id])
+      end
+
+      it 'yields in batches of size ALL_PROJECT_IDS_BATCH_SIZE' do
+        stub_const("#{described_class}::ALL_PROJECT_IDS_BATCH_SIZE", 1)
+
+        expect { |block| configuration.all_project_ids(&block) }
+          .to yield_successive_args([project1.id], [project2.id], [project3.id])
       end
 
       context 'when group is a CSP' do
@@ -4048,7 +4083,14 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
         end
 
         it 'returns all project IDs in the instance' do
-          expect(configuration.all_project_ids).to match_array(Project.pluck_primary_key)
+          expect { |block| configuration.all_project_ids(&block) }.to yield_successive_args(Project.pluck_primary_key)
+        end
+
+        it 'yields in batches of size ALL_PROJECT_IDS_BATCH_SIZE' do
+          stub_const("#{described_class}::ALL_PROJECT_IDS_BATCH_SIZE", 1)
+
+          expect { |block| configuration.all_project_ids(&block) }
+            .to yield_successive_args(*Project.pluck_primary_key.map { |id| Array.wrap(id) })
         end
 
         context 'when feature flag "security_policies_csp" is disabled' do
@@ -4057,7 +4099,8 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
           end
 
           it 'returns all project IDs under the namespace' do
-            expect(configuration.all_project_ids).to match_array([project1.id, project2.id, project3.id])
+            expect { |block| configuration.all_project_ids(&block) }
+              .to yield_successive_args([project1.id, project2.id, project3.id])
           end
         end
       end
@@ -4069,7 +4112,7 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
       end
 
       it 'returns single project id' do
-        expect(configuration.all_project_ids).to contain_exactly(project.id)
+        expect { |block| configuration.all_project_ids(&block) }.to yield_successive_args([project.id])
       end
     end
   end
@@ -4373,6 +4416,87 @@ RSpec.describe Security::OrchestrationPolicyConfiguration, feature_category: :se
       it_behaves_like 'schema integrity test',
         'vulnerability_management_policy_rule_content.json',
         %w[properties vulnerability_management_policy items properties rules items]
+    end
+  end
+
+  describe '#policy_limit_by_type' do
+    subject { security_orchestration_policy_configuration.policy_limit_by_type(policy_type) }
+
+    context 'with a valid policy type' do
+      context 'for :approval_policy' do
+        let(:policy_type) { :approval_policy }
+
+        it 'returns the limit from settings' do
+          stub_application_setting(security_approval_policies_limit: 15)
+
+          expect(subject).to eq(15)
+        end
+      end
+
+      context 'for :pipeline_execution_policy' do
+        let(:policy_type) { :pipeline_execution_policy }
+        let(:limit_service) { instance_double(Security::SecurityOrchestrationPolicies::LimitService) }
+
+        before do
+          allow(Security::SecurityOrchestrationPolicies::LimitService)
+            .to receive(:new)
+            .with(container: security_orchestration_policy_configuration.source)
+            .and_return(limit_service)
+          allow(limit_service).to receive(:pipeline_execution_policies_per_configuration_limit).and_return(10)
+        end
+
+        it 'returns the policy limit from LimitService' do
+          expect(subject).to eq(10)
+        end
+      end
+
+      where(:policy_type, :expected_policy_limit) do
+        :scan_execution_policy                | lazy { Security::ScanExecutionPolicy::POLICY_LIMIT }
+        :pipeline_execution_schedule_policy   | lazy { Security::PipelineExecutionSchedulePolicy::POLICY_LIMIT }
+        :vulnerability_management_policy      | lazy { Security::VulnerabilityManagementPolicy::POLICY_LIMIT }
+        :ci_component_publishing_policy       | lazy { Security::CiComponentPublishingPolicy::POLICY_LIMIT }
+      end
+
+      with_them do
+        it 'returns the policy limit' do
+          expect(subject).to eq(expected_policy_limit)
+        end
+      end
+    end
+
+    context 'with an invalid policy type' do
+      let(:policy_type) { :invalid_policy }
+
+      it 'raises an ArgumentError' do
+        expect { subject }.to raise_error(ArgumentError, 'Invalid policy type: invalid_policy')
+      end
+    end
+  end
+
+  describe '#policy_type_name_by_type' do
+    subject { security_orchestration_policy_configuration.policy_type_name_by_type(policy_type) }
+
+    where(:policy_type, :expected_policy_type_name) do
+      :approval_policy                      | 'Merge request approval policy'
+      :scan_execution_policy                | 'Scan execution policy'
+      :pipeline_execution_policy            | 'Pipeline execution policy'
+      :pipeline_execution_schedule_policy   | 'Pipeline execution schedule policy'
+      :vulnerability_management_policy      | 'Vulnerability management policy'
+      :ci_component_publishing_policy       | 'CI component publishing policy'
+    end
+
+    with_them do
+      it 'returns the policy type name' do
+        expect(subject).to eq(expected_policy_type_name)
+      end
+    end
+
+    context 'with an invalid policy type' do
+      let(:policy_type) { :invalid_policy }
+
+      it 'raises an ArgumentError' do
+        expect { subject }.to raise_error(ArgumentError, 'Invalid policy type: invalid_policy')
+      end
     end
   end
 end

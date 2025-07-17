@@ -105,6 +105,7 @@ class ApprovalMergeRequestRule < ApplicationRecord
   def project
     merge_request.target_project
   end
+  alias_method :rule_project, :project
 
   def approval_project_rule_id=(approval_project_rule_id)
     self.approval_merge_request_rule_source ||= build_approval_merge_request_rule_source
@@ -137,6 +138,11 @@ class ApprovalMergeRequestRule < ApplicationRecord
     return true if self.modified_from_project_rule
 
     self.approval_project_rule.applies_to_branch?(branch)
+  end
+
+  def branches_exempted_by_policy?
+    approval_policy_rule.present? &&
+      approval_policy_rule.branches_exempted_by_policy?(merge_request.source_branch, merge_request.target_branch)
   end
 
   def sync_approved_approvers
@@ -236,10 +242,5 @@ class ApprovalMergeRequestRule < ApplicationRecord
     return true unless approval_policy_rule
 
     approval_policy_rule.policy_applies_to_target_branch?(branch, project.default_branch)
-  end
-
-  def branches_exempted_by_policy?
-    approval_policy_rule.present? &&
-      approval_policy_rule.branches_exempted_by_policy?(merge_request.source_branch, merge_request.target_branch)
   end
 end

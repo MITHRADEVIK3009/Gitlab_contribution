@@ -3,20 +3,23 @@
 require 'spec_helper'
 
 RSpec.describe ::Ai::DuoWorkflows::StartWorkflowService, feature_category: :duo_workflow do
-  let_it_be(:project) { create(:project, :repository) }
+  let_it_be(:group) { create(:group) }
+  let_it_be(:project) { create(:project, :repository, group: group) }
   let_it_be(:developer) { create(:user, developer_of: project) }
   let_it_be(:maintainer) { create(:user, maintainer_of: project) }
   let_it_be(:reporter) { create(:user, reporter_of: project) }
 
   let(:image) { 'example.com/example-image:latest' }
-  let(:workflow) { create(:duo_workflows_workflow, project: project, user: maintainer, image: image) }
+  let(:workflow) { create(:duo_workflows_workflow, user: maintainer, image: image, **container_params) }
+  let(:container_params) { { project: project } }
 
   let(:params) do
     {
       goal: 'test-goal',
       workflow: workflow,
       workflow_oauth_token: 'test-oauth-token',
-      workflow_service_token: 'test-service-token'
+      workflow_service_token: 'test-service-token',
+      workflow_metadata: { key: 'val' }.to_json
     }
   end
 
@@ -32,6 +35,7 @@ RSpec.describe ::Ai::DuoWorkflows::StartWorkflowService, feature_category: :duo_
 
       workload_id = execute.payload[:workload_id]
       expect(workload_id).not_to be_nil
+      expect(workflow.workflows_workloads.first).to have_attributes(project_id: project.id, workload_id: workload_id)
 
       workload = Ci::Workloads::Workload.find_by_id([workload_id])
       expect(workload.branch_name).to start_with('workloads/')
@@ -76,11 +80,22 @@ RSpec.describe ::Ai::DuoWorkflows::StartWorkflowService, feature_category: :duo_
       before do
         stub_feature_flags(duo_workflow: duo_workflow_ff, duo_workflow_in_ci: duo_workflow_in_ci_ff)
         allow(::Gitlab::Llm::StageCheck).to receive(:available?).with(project, :duo_workflow).and_return(true)
+        allow(current_user).to receive(:allowed_to_use?).and_return(true)
         project.project_setting.update!(duo_features_enabled: duo_features_enabled)
         workflow.update!(user: current_user)
       end
 
       include_examples params[:shared_examples]
+    end
+  end
+
+  context 'when workflow is not project-level' do
+    let(:container_params) { { namespace: group } }
+
+    it 'returns an error' do
+      expect(execute).to be_error
+      expect(execute.reason).to eq(:unprocessable_entity)
+      expect(execute.message).to eq('Only project-level workflow is supported')
     end
   end
 
@@ -93,6 +108,9 @@ RSpec.describe ::Ai::DuoWorkflows::StartWorkflowService, feature_category: :duo_
 
     before do
       allow(::Gitlab::Llm::StageCheck).to receive(:available?).with(project, :duo_workflow).and_return(true)
+      # rubocop:disable RSpec/AnyInstanceOf -- not the next instance
+      allow_any_instance_of(User).to receive(:allowed_to_use?).and_return(true)
+      # rubocop:enable RSpec/AnyInstanceOf
       allow_next_instance_of(Ci::CreatePipelineService) do |instance|
         allow(instance).to receive(:execute).and_return(service_response)
       end
@@ -114,6 +132,9 @@ RSpec.describe ::Ai::DuoWorkflows::StartWorkflowService, feature_category: :duo_
       settings_double = instance_double(::Ai::Setting, duo_workflow_service_account_user: service_account)
       allow(::Ai::Setting).to receive(:instance).and_return(settings_double)
       allow(::Gitlab::Llm::StageCheck).to receive(:available?).with(project, :duo_workflow).and_return(true)
+      # rubocop:disable RSpec/AnyInstanceOf -- not the next instance
+      allow_any_instance_of(User).to receive(:allowed_to_use?).and_return(true)
+      # rubocop:enable RSpec/AnyInstanceOf
       project.project_setting.update!(duo_features_enabled: true)
 
       mock_workload = instance_double(Ci::Workloads::Workload, id: 123)
@@ -135,6 +156,35 @@ RSpec.describe ::Ai::DuoWorkflows::StartWorkflowService, feature_category: :duo_
     end
 
     it 'calls workload service with the service account' do
+      expect(execute).to be_success
+    end
+  end
+
+  context 'with source_branch parameter' do
+    before do
+      allow(::Gitlab::Llm::StageCheck).to receive(:available?).with(project, :duo_workflow).and_return(true)
+      # rubocop:disable RSpec/AnyInstanceOf -- not the next instance
+      allow_any_instance_of(User).to receive(:allowed_to_use?).and_return(true)
+      # rubocop:enable RSpec/AnyInstanceOf
+      project.project_setting.update!(duo_features_enabled: true)
+    end
+
+    it 'passes source_branch to RunWorkloadService when provided' do
+      local_params = params.merge(source_branch: 'feature-branch')
+      service = described_class.new(workflow: workflow, params: local_params)
+
+      expect(::Ci::Workloads::RunWorkloadService).to receive(:new).with(
+        hash_including(source_branch: 'feature-branch')
+      ).and_call_original
+
+      expect(service.execute).to be_success
+    end
+
+    it 'passes nil when source_branch not provided' do
+      expect(::Ci::Workloads::RunWorkloadService).to receive(:new).with(
+        hash_including(source_branch: nil)
+      ).and_call_original
+
       expect(execute).to be_success
     end
   end

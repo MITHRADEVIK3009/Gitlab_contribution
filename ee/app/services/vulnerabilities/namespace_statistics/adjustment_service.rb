@@ -27,7 +27,7 @@ module Vulnerabilities
       SQL
 
       STATS_SQL = <<~SQL
-        WITH namespace_data (namespace_id, traversal_ids) AS (
+        WITH namespace_data (namespace_id, traversal_ids, next_traversal_id) AS (
             %{with_values}
         )
         SELECT
@@ -46,7 +46,7 @@ module Vulnerabilities
         LEFT JOIN vulnerability_statistics
           ON vulnerability_statistics.archived = FALSE
           AND vulnerability_statistics.traversal_ids >= namespace_data.traversal_ids
-          AND vulnerability_statistics.traversal_ids < next_traversal_ids_sibling (namespace_data.traversal_ids)
+          AND vulnerability_statistics.traversal_ids < namespace_data.next_traversal_id
         GROUP BY namespace_data.traversal_ids, namespace_id
       SQL
 

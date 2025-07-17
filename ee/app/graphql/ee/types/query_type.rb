@@ -11,6 +11,15 @@ module EE
           description: 'Retrieve all active add-on purchases. ' \
                        'This query can be used in GitLab.com and self-managed environments.',
           resolver: ::Resolvers::GitlabSubscriptions::AddOnPurchasesResolver
+        field :ai_catalog_item,
+          resolver: ::Resolvers::Ai::Catalog::ItemResolver,
+          null: true,
+          experiment: { milestone: '18.2' }
+        field :ai_catalog_items,
+          resolver: ::Resolvers::Ai::Catalog::ItemsResolver,
+          null: false,
+          experiment: { milestone: '18.2' },
+          description: 'List of AI Catalog items.'
         field :blob_search, ::Types::Search::Blob::BlobSearchType,
           null: true,
           resolver: ::Resolvers::Search::Blob::BlobSearchResolver,
@@ -50,6 +59,11 @@ module EE
             required: false,
             description: 'Runner ID to retrieve data for.'
         end
+        field :configured_ai_catalog_items,
+          resolver: ::Resolvers::Ai::Catalog::ConfiguredItemsResolver,
+          null: false,
+          description: 'AI Catalog items configured for use.',
+          experiment: { milestone: '18.2' }
         field :current_license, ::Types::Admin::CloudLicenses::CurrentLicenseType,
           null: true,
           resolver: ::Resolvers::Admin::CloudLicenses::CurrentLicenseResolver,
@@ -101,6 +115,7 @@ module EE
         field :vulnerability,
           ::Types::VulnerabilityType,
           null: true,
+          scopes: [:api, :read_api, :ai_workflows],
           description: "Find a vulnerability." do
           argument :id, ::Types::GlobalIDType[::Vulnerability],
             required: true,
@@ -150,6 +165,7 @@ module EE
 
         field :duo_workflow_workflows, ::Types::Ai::DuoWorkflows::WorkflowType.connection_type,
           resolver: ::Resolvers::Ai::DuoWorkflows::WorkflowsResolver,
+          scopes: [:api, :read_api, :ai_features, :ai_workflows],
           experiment: { milestone: '17.2' },
           description: 'List the workflows owned by the current user.'
 
@@ -333,6 +349,15 @@ module EE
           description: 'List of configurable AI features for namespace Model Selection.',
           resolver: ::Resolvers::Ai::ModelSelection::Namespaces::FeatureSettingsResolver,
           experiment: { milestone: '18.1' }
+
+        field :project_compliance_violation,
+          ::Types::ComplianceManagement::Projects::ComplianceViolationType,
+          null: true,
+          description: "Find a project compliance violation." do
+          argument :id, ::Types::GlobalIDType[::ComplianceManagement::Projects::ComplianceViolation],
+            required: true,
+            description: 'Global ID of the project compliance violation.'
+        end
       end
 
       def vulnerability(id:)
@@ -376,6 +401,10 @@ module EE
 
       def admin_member_role_permissions
         get_enabled_permissions(MemberRole.all_customizable_admin_permission_keys)
+      end
+
+      def project_compliance_violation(id:)
+        ::GitlabSchema.find_by_gid(id)
       end
 
       private

@@ -13,7 +13,7 @@ module EE
 
       scope :searchable, -> { where(system: false).includes(:noteable) }
       scope :by_humans, -> { user.joins(:author).merge(::User.human) }
-      scope :note_starting_with, ->(prefix) { where('note LIKE ?', "#{prefix}%") }
+      scope :note_starting_with, ->(prefix) { where('note LIKE ?', "#{sanitize_sql_like(prefix)}%") }
       scope :count_for_vulnerability_id, ->(vulnerability_id) do
         where(noteable_type: ::Vulnerability.name, noteable_id: vulnerability_id)
           .group(:noteable_id)
@@ -163,6 +163,13 @@ module EE
       return false if authored_by_duo_bot?
 
       mentioned_users.include?(duo_code_review_bot)
+    end
+
+    override :human_max_access
+    def human_max_access
+      return super unless project.blank? && for_group_wiki?
+
+      ::Gitlab::Access.human_access(namespace.max_member_access_for_user(author))
     end
 
     private

@@ -266,7 +266,7 @@ describe('Api', () => {
         comment,
       });
 
-      expect(mock.history.post.length).toBe(1);
+      expect(mock.history.post).toHaveLength(1);
       expect(mock.history.post[0].data).toBe(
         JSON.stringify({ status: 'approved', represented_as: representedAs, comment }),
       );
@@ -285,7 +285,7 @@ describe('Api', () => {
         comment,
       });
 
-      expect(mock.history.post.length).toBe(1);
+      expect(mock.history.post).toHaveLength(1);
       expect(mock.history.post[0].data).toBe(
         JSON.stringify({ status: 'rejected', represented_as: representedAs, comment }),
       );
@@ -302,6 +302,62 @@ describe('Api', () => {
         expect(res.data).toEqual(response);
         expect(res.config.url).toEqual(expectedUrl);
       });
+    });
+  });
+
+  describe('updateCompliancePolicySettings', () => {
+    it('updates compliance and policy settings', async () => {
+      const settings = { csp_namespace_id: 123 };
+      const expectedUrl = `${dummyUrlRoot}/api/${dummyApiVersion}/admin/security/compliance_policy_settings`;
+      const expectedResponse = { success: true };
+
+      mock.onPut(expectedUrl).reply(HTTP_STATUS_OK, expectedResponse);
+
+      const { data } = await Api.updateCompliancePolicySettings(settings);
+
+      expect(data).toEqual(expectedResponse);
+      expect(mock.history.put).toContainEqual(
+        expect.objectContaining({
+          url: expectedUrl,
+          data: JSON.stringify(settings),
+        }),
+      );
+    });
+
+    it('handles null csp_namespace_id', async () => {
+      const settings = { csp_namespace_id: null };
+      const expectedUrl = `${dummyUrlRoot}/api/${dummyApiVersion}/admin/security/compliance_policy_settings`;
+      const expectedResponse = { success: true };
+
+      mock.onPut(expectedUrl).reply(HTTP_STATUS_OK, expectedResponse);
+
+      const { data } = await Api.updateCompliancePolicySettings(settings);
+
+      expect(data).toEqual(expectedResponse);
+      expect(mock.history.put).toContainEqual(
+        expect.objectContaining({
+          url: expectedUrl,
+          data: JSON.stringify(settings),
+        }),
+      );
+    });
+
+    it('handles empty settings object', async () => {
+      const settings = {};
+      const expectedUrl = `${dummyUrlRoot}/api/${dummyApiVersion}/admin/security/compliance_policy_settings`;
+      const expectedResponse = { success: true };
+
+      mock.onPut(expectedUrl).reply(HTTP_STATUS_OK, expectedResponse);
+
+      const { data } = await Api.updateCompliancePolicySettings(settings);
+
+      expect(data).toEqual(expectedResponse);
+      expect(mock.history.put).toContainEqual(
+        expect.objectContaining({
+          url: expectedUrl,
+          data: JSON.stringify(settings),
+        }),
+      );
     });
   });
 

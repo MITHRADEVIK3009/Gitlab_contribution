@@ -5,6 +5,10 @@ module WorkItems
     class UpdateService
       include ErrorMapping
 
+      def self.constructor_container_arg(value)
+        { group: value }
+      end
+
       def initialize(group:, perform_spam_check: true, current_user: nil, params: {})
         @group = group
         @current_user = current_user
@@ -18,26 +22,18 @@ module WorkItems
 
         return epic unless can_perform_update?(epic)
 
-        if Feature.enabled?(:epic_update_via_work_item, group)
-          transformed_params, widget_params =
-            ::Gitlab::WorkItems::LegacyEpics::WidgetParamsExtractor.new(params).extract
+        transformed_params, widget_params =
+          ::Gitlab::WorkItems::LegacyEpics::WidgetParamsExtractor.new(params).extract
 
-          service = ::WorkItems::UpdateService.new(
-            container: group,
-            perform_spam_check: perform_spam_check,
-            current_user: current_user,
-            params: transformed_params,
-            widget_params: widget_params
-          )
+        service = ::WorkItems::UpdateService.new(
+          container: group,
+          perform_spam_check: perform_spam_check,
+          current_user: current_user,
+          params: transformed_params,
+          widget_params: widget_params
+        )
 
-          transform_result(service.execute(epic.issue))
-        else
-          ::Epics::UpdateService.new(
-            group: group,
-            current_user: current_user,
-            params: params
-          ).execute(epic)
-        end
+        transform_result(service.execute(epic.issue))
       end
 
       private

@@ -5,11 +5,18 @@ module Security
     class SettingsBasedUpdateService
       include ::Security::AnalyzersStatus::AggregatedTypesHandler
 
+      TooManyProjectIdsError = Class.new(StandardError)
+      MAX_PROJECT_IDS = Security::AnalyzersStatus::ScheduleSettingChangedUpdateWorker::BATCH_SIZE
+
       def self.execute(project_ids, analyzer_type)
         new(project_ids, analyzer_type).execute
       end
 
       def initialize(project_ids, analyzer_type)
+        if project_ids && project_ids.size > MAX_PROJECT_IDS
+          raise TooManyProjectIdsError, "Cannot update analyzer statuses of more than #{MAX_PROJECT_IDS} projects"
+        end
+
         @project_ids = project_ids
         @analyzer_type = analyzer_type.to_sym
       end
@@ -43,7 +50,8 @@ module Security
           setting_type = TYPE_MAPPINGS[@analyzer_type][:setting_type]
 
           aggregated_status =
-            build_aggregated_type_status(project, TYPE_MAPPINGS[@analyzer_type][:setting_type], setting_status)
+            build_aggregated_type_status(project, TYPE_MAPPINGS[@analyzer_type][:setting_type],
+              { status: setting_status })
 
           memo[project] = {
             setting_type => build_analyzer_status_hash(project, setting_type, setting_status)
@@ -76,7 +84,7 @@ module Security
         # Validate the feature flag once per root ancestor
         projects
           .group_by(&:root_ancestor)
-          .select { |root_ancestor, _| Feature.enabled?(:post_pipeline_analyzer_status_updates, root_ancestor) }
+          .select { |root_ancestor, _| Feature.enabled?(:group_settings_based_update_worker, root_ancestor) }
           .values.flatten
       end
     end

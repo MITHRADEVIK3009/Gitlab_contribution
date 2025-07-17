@@ -9,14 +9,6 @@ module EE
     include ::Gitlab::Utils::StrongMemoize
     include FromUnion
 
-    USES_MERGE_BASE_PIPELINE_FOR_COMPARISON = {
-      ::Ci::CompareMetricsReportsService => ->(_project) { true },
-      ::Ci::CompareCodequalityReportsService => ->(_project) { true },
-      ::Ci::CompareSecurityReportsService => ->(_project) { true },
-      ::Ci::CompareLicenseScanningReportsCollapsedService => ->(_project) { true },
-      ::Ci::CompareLicenseScanningReportsService => ->(_project) { true }
-    }.freeze
-
     MAX_CHECKED_PIPELINES_FOR_SECURITY_REPORT_COMPARISON = 10
 
     prepended do
@@ -223,10 +215,25 @@ module EE
         super.preload(
           :blocking_merge_requests, :scan_result_policy_reads_through_violations,
           :scan_result_policy_reads_through_approval_rules,
-          :approval_rules, :running_scan_result_policy_violations, :requested_changes,
+          :running_scan_result_policy_violations, :requested_changes,
+          :approvals, :approved_by_users, :scan_result_policy_violations,
+          applicable_post_merge_approval_rules: [
+            :approved_approvers, :group_users, :users, :approval_policy_rule,
+            { approval_project_rule: [:protected_branches, :group_users, :users] }
+          ],
+          approval_rules: [
+            :group_users, :users,
+            { approval_project_rule: [:group_users, :users] }
+          ],
           target_project: [
             :regular_or_any_approver_approval_rules,
+            {
+              regular_or_any_approver_approval_rules: [
+                :group_users, :users
+              ]
+            },
             :protected_branches,
+            { protected_branches: [:squash_option] },
             { group: :saml_provider }
           ]
         )
@@ -439,16 +446,6 @@ module EE
       compare_reports(::Ci::CompareSecurityReportsService, current_user, 'api_fuzzing')
     end
 
-    override :use_merge_base_pipeline_for_comparison?
-    def use_merge_base_pipeline_for_comparison?(service_class)
-      proc = USES_MERGE_BASE_PIPELINE_FOR_COMPARISON[service_class]
-      if proc
-        proc.call(project)
-      else
-        super
-      end
-    end
-
     def synchronize_approval_rules_from_target_project
       return if merged?
 
@@ -484,6 +481,16 @@ module EE
         ::Security::UnenforceablePolicyRulesNotificationWorker.perform_async(id)
       end
     end
+
+    def security_policies_with_branch_exceptions
+      approval_rules
+        .includes(approval_policy_rule: :security_policy)
+        .select(&:branches_exempted_by_policy?)
+        .map(&:approval_policy_rule)
+        .map(&:security_policy)
+        .uniq
+    end
+    strong_memoize_attr :security_policies_with_branch_exceptions
 
     # TODO: Will be removed with https://gitlab.com/gitlab-org/gitlab/-/issues/504296
     def sync_project_approval_rules_for_policy_configuration(configuration_id)

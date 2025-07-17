@@ -221,6 +221,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
         require_admin_approval_after_user_signup: true,
         require_admin_two_factor_authentication: false,
         require_email_verification_on_account_locked: false,
+        delay_user_account_self_deletion: false,
         require_personal_access_token_expiry: true,
         require_two_factor_authentication: false,
         resource_access_token_notify_inherited: false,
@@ -925,9 +926,11 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
     end
 
     describe 'import_sources' do
-      let(:valid_import_sources) { Gitlab::ImportSources.values }
+      let(:invalid_import_sources) { ['gitlab_built_in_project_template'] }
+      let(:valid_import_sources) { Gitlab::ImportSources.values - invalid_import_sources }
 
       it { is_expected.to allow_value(valid_import_sources).for(:import_sources) }
+      it { is_expected.not_to allow_value(invalid_import_sources).for(:import_sources) }
     end
 
     describe 'default_artifacts_expire_in' do

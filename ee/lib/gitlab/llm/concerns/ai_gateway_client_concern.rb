@@ -23,19 +23,29 @@ module Gitlab
         private
 
         def perform_ai_gateway_request!(user:, tracking_context: {})
-          ::Gitlab::Llm::AiGateway::Client.new(user, service_name: service_name, tracking_context: tracking_context)
-            .complete_prompt(
-              base_url: base_url_from_feature_setting,
-              prompt_name: prompt_name,
-              inputs: inputs,
-              prompt_version: prompt_version_or_default,
-              model_metadata: model_metadata
-            )
+          client = ::Gitlab::Llm::AiGateway::Client.new(
+            user,
+            service_name: service_name,
+            tracking_context: tracking_context
+          )
+
+          response = client.complete_prompt(
+            base_url: base_url_from_feature_setting,
+            prompt_name: prompt_name,
+            inputs: inputs,
+            prompt_version: prompt_version_or_default,
+            model_metadata: model_metadata
+          )
+
+          return unless response && response.body.present? && response.success?
+
+          body = Gitlab::Json.parse(response.body)
+
+          body.is_a?(String) ? body : body["content"]
         end
 
         def prompt_version_or_default
-          feature_setting = selected_feature_setting
-          is_self_hosted = feature_setting.is_a?(::Ai::FeatureSetting) && feature_setting.self_hosted?
+          is_self_hosted = feature_setting&.self_hosted? || false
 
           return prompt_version if prompt_version && (!is_self_hosted && !::Ai::AmazonQ.connected?)
 
@@ -47,11 +57,7 @@ module Gitlab
         end
 
         def base_url_from_feature_setting
-          if selected_feature_setting.is_a?(::Ai::FeatureSetting)
-            selected_feature_setting.base_url || ::Gitlab::AiGateway.url
-          else
-            ::Gitlab::AiGateway.url
-          end
+          selected_feature_setting&.base_url || ::Gitlab::AiGateway.url
         end
 
         def selected_feature_setting

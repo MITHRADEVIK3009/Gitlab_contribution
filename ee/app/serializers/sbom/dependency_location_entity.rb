@@ -6,14 +6,16 @@ module Sbom
 
     class LocationEntity < Grape::Entity
       expose :blob_path, :path, :top_level
-      expose :dependency_paths, using: Sbom::DependencyPathEntity
+      expose :has_dependency_paths
     end
 
     class ProjectEntity < Grape::Entity
       expose :name
+      expose :full_path
     end
 
     expose :location, using: LocationEntity
     expose :project, using: ProjectEntity
+    expose :id, as: :occurrence_id
   end
 end

@@ -3,7 +3,6 @@ import Vue, { nextTick } from 'vue';
 import { createTestingPinia } from '@pinia/testing';
 import { PiniaVuePlugin } from 'pinia';
 import NoteForm from '~/notes/components/note_form.vue';
-import createStore from '~/notes/stores';
 import MarkdownField from '~/vue_shared/components/markdown/field.vue';
 import CommentFieldLayout from '~/notes/components/comment_field_layout.vue';
 import { AT_WHO_ACTIVE_CLASS } from '~/gfm_auto_complete';
@@ -15,14 +14,13 @@ import { globalAccessorPlugin } from '~/pinia/plugins';
 import { useLegacyDiffs } from '~/diffs/stores/legacy_diffs';
 import { useNotes } from '~/notes/store/legacy_notes';
 import { useBatchComments } from '~/batch_comments/store';
-import { noteableDataMock, notesDataMock, discussionMock, note } from '../mock_data';
+import { noteableDataMock, notesDataMock, discussionMock } from '../mock_data';
 
 jest.mock('~/lib/utils/autosave');
 
 Vue.use(PiniaVuePlugin);
 
 describe('issue_note_form component', () => {
-  let store;
   let pinia;
   let wrapper;
   let textarea;
@@ -31,7 +29,6 @@ describe('issue_note_form component', () => {
 
   const createComponentWrapper = (propsData = {}, provide = {}, stubs = {}) => {
     wrapper = mountExtended(NoteForm, {
-      store,
       pinia,
       propsData: {
         ...props,
@@ -63,12 +60,9 @@ describe('issue_note_form component', () => {
   beforeEach(() => {
     pinia = createTestingPinia({ plugins: [globalAccessorPlugin] });
     useLegacyDiffs();
-    useNotes();
+    useNotes().noteableData = noteableDataMock;
+    useNotes().notesData = notesDataMock;
     useBatchComments().$patch({ isMergeRequest: true });
-
-    store = createStore();
-    store.dispatch('setNoteableData', noteableDataMock);
-    store.dispatch('setNotesData', notesDataMock);
 
     props = {
       isEditing: false,
@@ -144,15 +138,15 @@ describe('issue_note_form component', () => {
     });
 
     it.each`
-      internal | placeholder
-      ${false} | ${'Write a comment or drag your files here…'}
-      ${true}  | ${'Write an internal note or drag your files here…'}
+      confidential | placeholder
+      ${false}     | ${'Write a comment or drag your files here…'}
+      ${true}      | ${'Write an internal note or drag your files here…'}
     `(
       'should set correct textarea placeholder text when discussion confidentiality is $internal',
-      async ({ internal, placeholder }) => {
-        props.note = {
-          ...note,
-          internal,
+      async ({ confidential, placeholder }) => {
+        props.discussion = {
+          ...discussionMock,
+          confidential,
         };
         createComponentWrapper();
 
@@ -250,9 +244,9 @@ describe('issue_note_form component', () => {
         });
       });
 
-      describe('when discussion is internal', () => {
+      describe('when discussion is confidential', () => {
         beforeEach(() => {
-          createComponentWrapper({ note: { internal: true } });
+          createComponentWrapper({ discussion: { confidential: true } });
         });
 
         it('passes correct internal note information to CommentFieldLayout', () => {

@@ -893,6 +893,16 @@
   :idempotent: true
   :tags: []
   :queue_namespace: :cronjob
+- :name: cronjob:users_security_policy_bot_cleanup_cron
+  :worker_name: Users::SecurityPolicyBotCleanupCronWorker
+  :feature_category: :security_policy_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace: :cronjob
 - :name: cronjob:users_unconfirmed_users_deletion_cron
   :worker_name: Users::UnconfirmedUsersDeletionCronWorker
   :feature_category: :user_management
@@ -963,6 +973,16 @@
   :idempotent: false
   :tags: []
   :queue_namespace: :cronjob
+- :name: dependency_proxy_blob:virtual_registries_packages_cache_mark_entries_for_destruction
+  :worker_name: VirtualRegistries::Packages::Cache::MarkEntriesForDestructionWorker
+  :feature_category: :virtual_registry
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace: :dependency_proxy_blob
 - :name: deployment:deployments_approval
   :worker_name: Deployments::ApprovalWorker
   :feature_category: :continuous_delivery
@@ -1263,6 +1283,16 @@
   :idempotent: true
   :tags: []
   :queue_namespace: :sbom_graphs
+- :name: sbom_graphs:sbom_remove_old_dependency_graphs
+  :worker_name: Sbom::RemoveOldDependencyGraphsWorker
+  :feature_category: :dependency_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :cpu
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace: :sbom_graphs
 - :name: sbom_reports:sbom_ingest_reports
   :worker_name: Sbom::IngestReportsWorker
   :feature_category: :dependency_management
@@ -1363,6 +1393,46 @@
   :idempotent: false
   :tags: []
   :queue_namespace:
+- :name: ai_active_context_code_mark_repository_as_ready_event
+  :worker_name: Ai::ActiveContext::Code::MarkRepositoryAsReadyEventWorker
+  :feature_category: :global_search
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
+- :name: ai_active_context_code_process_pending_enabled_namespace_event
+  :worker_name: Ai::ActiveContext::Code::ProcessPendingEnabledNamespaceEventWorker
+  :feature_category: :global_search
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
+- :name: ai_active_context_code_repository_index
+  :worker_name: Ai::ActiveContext::Code::RepositoryIndexWorker
+  :feature_category: :global_search
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
+- :name: ai_active_context_code_saas_initial_indexing_event
+  :worker_name: Ai::ActiveContext::Code::SaasInitialIndexingEventWorker
+  :feature_category: :global_search
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
 - :name: ai_knowledge_graph_indexing_task
   :worker_name: Ai::KnowledgeGraph::IndexingTaskWorker
   :feature_category: :knowledge_graph
@@ -1376,6 +1446,16 @@
 - :name: ai_repository_xray_scan_dependencies
   :worker_name: Ai::RepositoryXray::ScanDependenciesWorker
   :feature_category: :code_suggestions
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
+- :name: analytics_ai_usage_events_backfill
+  :worker_name: Analytics::AiUsageEventsBackfillWorker
+  :feature_category: :value_stream_management
   :has_external_dependencies: false
   :urgency: :low
   :resource_boundary: :unknown
@@ -1583,6 +1663,36 @@
   :idempotent: true
   :tags: []
   :queue_namespace:
+- :name: authz_user_group_member_roles_destroy_for_group
+  :worker_name: Authz::UserGroupMemberRoles::DestroyForGroupWorker
+  :feature_category: :permissions
+  :has_external_dependencies: false
+  :urgency: :high
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
+- :name: authz_user_group_member_roles_destroy_for_shared_group
+  :worker_name: Authz::UserGroupMemberRoles::DestroyForSharedGroupWorker
+  :feature_category: :permissions
+  :has_external_dependencies: false
+  :urgency: :high
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
+- :name: authz_user_group_member_roles_update_for_group
+  :worker_name: Authz::UserGroupMemberRoles::UpdateForGroupWorker
+  :feature_category: :permissions
+  :has_external_dependencies: false
+  :urgency: :high
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
 - :name: ci_runners_export_usage_csv
   :worker_name: Ci::Runners::ExportUsageCsvWorker
   :feature_category: :fleet_visibility
@@ -1745,6 +1855,16 @@
   :queue_namespace:
 - :name: compliance_management_compliance_framework_projects_compliance_enqueue
   :worker_name: ComplianceManagement::ComplianceFramework::ProjectsComplianceEnqueueWorker
+  :feature_category: :compliance_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
+- :name: compliance_management_compliance_violation_detection
+  :worker_name: ComplianceManagement::ComplianceViolationDetectionWorker
   :feature_category: :compliance_management
   :has_external_dependencies: false
   :urgency: :low
@@ -2608,7 +2728,7 @@
   :feature_category: :code_review_workflow
   :has_external_dependencies: false
   :urgency: :low
-  :resource_boundary: :unknown
+  :resource_boundary: :cpu
   :weight: 1
   :idempotent: true
   :tags: []
@@ -2731,16 +2851,6 @@
   :resource_boundary: :unknown
   :weight: 1
   :idempotent: true
-  :tags: []
-  :queue_namespace:
-- :name: new_epic
-  :worker_name: NewEpicWorker
-  :feature_category: :portfolio_management
-  :has_external_dependencies: false
-  :urgency: :low
-  :resource_boundary: :cpu
-  :weight: 2
-  :idempotent: false
   :tags: []
   :queue_namespace:
 - :name: onboarding_add_on_seat_assignment_iterable_trigger
@@ -3264,6 +3374,16 @@
   :idempotent: true
   :tags: []
   :queue_namespace:
+- :name: security_analyzer_namespace_statuses_process_group_deleted_events
+  :worker_name: Security::AnalyzerNamespaceStatuses::ProcessGroupDeletedEventsWorker
+  :feature_category: :security_asset_inventories
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
 - :name: security_analyzers_status_process_archived_events
   :worker_name: Security::AnalyzersStatus::ProcessArchivedEventsWorker
   :feature_category: :security_asset_inventories
@@ -3298,6 +3418,36 @@
   :worker_name: Security::AnalyzersStatus::ProcessProjectTransferEventsWorker
   :feature_category: :security_asset_inventories
   :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
+- :name: security_analyzers_status_schedule_setting_changed_update
+  :worker_name: Security::AnalyzersStatus::ScheduleSettingChangedUpdateWorker
+  :feature_category: :security_asset_inventories
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
+- :name: security_analyzers_status_setting_changed_update
+  :worker_name: Security::AnalyzersStatus::SettingChangedUpdateWorker
+  :feature_category: :security_asset_inventories
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
+- :name: security_collect_policies_limit_audit_events
+  :worker_name: Security::CollectPoliciesLimitAuditEventsWorker
+  :feature_category: :security_policy_management
+  :has_external_dependencies: true
   :urgency: :low
   :resource_boundary: :unknown
   :weight: 1
@@ -3444,6 +3594,16 @@
   :idempotent: true
   :tags: []
   :queue_namespace:
+- :name: security_policies_failed_pipelines_audit
+  :worker_name: Security::Policies::FailedPipelinesAuditWorker
+  :feature_category: :security_policy_management
+  :has_external_dependencies: true
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
 - :name: security_policies_project_transfer
   :worker_name: Security::Policies::ProjectTransferWorker
   :feature_category: :security_policy_management
@@ -3454,8 +3614,28 @@
   :idempotent: true
   :tags: []
   :queue_namespace:
+- :name: security_policies_skip_pipelines_audit
+  :worker_name: Security::Policies::SkipPipelinesAuditWorker
+  :feature_category: :security_policy_management
+  :has_external_dependencies: true
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
 - :name: security_process_scan_result_policy
   :worker_name: Security::ProcessScanResultPolicyWorker
+  :feature_category: :security_policy_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
+- :name: security_recreate_orchestration_configuration
+  :worker_name: Security::RecreateOrchestrationConfigurationWorker
   :feature_category: :security_policy_management
   :has_external_dependencies: false
   :urgency: :low
@@ -4069,16 +4249,6 @@
   :feature_category: :team_planning
   :has_external_dependencies: false
   :urgency: :high
-  :resource_boundary: :unknown
-  :weight: 1
-  :idempotent: true
-  :tags: []
-  :queue_namespace:
-- :name: work_items_validate_epic_work_item_sync
-  :worker_name: WorkItems::ValidateEpicWorkItemSyncWorker
-  :feature_category: :team_planning
-  :has_external_dependencies: false
-  :urgency: :low
   :resource_boundary: :unknown
   :weight: 1
   :idempotent: true

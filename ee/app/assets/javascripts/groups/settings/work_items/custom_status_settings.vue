@@ -2,11 +2,13 @@
 import { GlAlert, GlButton, GlIcon } from '@gitlab/ui';
 import { s__ } from '~/locale';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
+import HelpPageLink from '~/vue_shared/components/help_page_link/help_page_link.vue';
 import WorkItemStatusBadge from 'ee/work_items/components/shared/work_item_status_badge.vue';
+import StatusModal from './status_modal.vue';
 import namespaceStatusesQuery from './namespace_lifecycles.query.graphql';
 
 export default {
-  components: { GlAlert, GlButton, GlIcon, WorkItemStatusBadge },
+  components: { GlAlert, GlButton, GlIcon, StatusModal, WorkItemStatusBadge, HelpPageLink },
   props: {
     fullPath: {
       type: String,
@@ -18,6 +20,7 @@ export default {
       lifecycles: [],
       errorText: '',
       errorDetail: '',
+      selectedLifecycleId: null,
     };
   },
   apollo: {
@@ -38,10 +41,24 @@ export default {
       },
     },
   },
+  computed: {
+    selectedLifecycle() {
+      return this.lifecycles.find((lifecycle) => lifecycle.id === this.selectedLifecycleId);
+    },
+  },
   methods: {
     dismissAlert() {
       this.errorText = '';
       this.errorDetail = '';
+    },
+    openStatusModal(lifecycleId) {
+      this.selectedLifecycleId = lifecycleId;
+    },
+    closeModal() {
+      this.selectedLifecycleId = null;
+    },
+    handleLifecycleUpdate() {
+      this.$apollo.queries.lifecycles.refetch();
     },
   },
 };
@@ -49,13 +66,20 @@ export default {
 
 <template>
   <div>
-    <h2 class="settings-title gl-heading-3 gl-mb-1 gl-mt-6">{{ s__('WorkItem|Statuses') }}</h2>
+    <h2 class="settings-title gl-heading-3 gl-mb-1 gl-mt-5">{{ s__('WorkItem|Statuses') }}</h2>
     <p class="gl-mb-3 gl-text-subtle">
       {{
         s__(
           'WorkItem|Statuses are used to manage workflow of planning items, helping you and your team understand how far an item has progressed.',
         )
       }}
+      <help-page-link
+        data-testid="settings-help-page-link"
+        href="user/work_items/status"
+        target="_blank"
+      >
+        {{ s__('WorkItems|How do I use statuses?') }}
+      </help-page-link>
     </p>
 
     <gl-alert
@@ -91,15 +115,22 @@ export default {
 
       <div class="gl-mx-auto gl-my-3 gl-flex gl-flex-wrap gl-gap-3">
         <div v-for="status in lifecycle.statuses" :key="status.id" class="gl-max-w-20">
-          <work-item-status-badge
-            :name="status.name"
-            :icon-name="status.iconName"
-            :color="status.color"
-          />
+          <work-item-status-badge :key="status.id" :item="status" />
         </div>
       </div>
 
-      <gl-button size="small">{{ s__('WorkItem|Edit statuses') }}</gl-button>
+      <gl-button size="small" @click="openStatusModal(lifecycle.id)">{{
+        s__('WorkItem|Edit statuses')
+      }}</gl-button>
     </div>
+
+    <status-modal
+      v-if="selectedLifecycle"
+      :visible="Boolean(selectedLifecycleId)"
+      :lifecycle="selectedLifecycle"
+      :full-path="fullPath"
+      @close="closeModal"
+      @lifecycle-updated="handleLifecycleUpdate"
+    />
   </div>
 </template>

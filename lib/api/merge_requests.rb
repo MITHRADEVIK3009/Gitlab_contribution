@@ -89,10 +89,13 @@ module API
         args[:not][:milestone_title] = args[:not]&.delete(:milestone)
         args[:label_name] = args.delete(:labels)
         args[:not][:label_name] = args[:not]&.delete(:labels)
+        args[:sort] = "#{args[:order_by]}_#{args[:sort]}"
         args[:scope] = args[:scope].underscore if args[:scope]
 
+        parent_type = args[:project_id] ? :project : :group
+        args[:"attempt_#{parent_type}_search_optimizations"] = true
+
         merge_requests = MergeRequestsFinder.new(current_user, args).execute
-        merge_requests = order_merge_requests(merge_requests)
         merge_requests = paginate(merge_requests)
                            .preload(:source_project, :target_project)
 
@@ -128,12 +131,18 @@ module API
       end
 
       def automatically_mergeable?(auto_merge, merge_request)
-        return unless auto_merge
-
         available_strategies = AutoMergeService.new(merge_request.project,
           current_user).available_strategies(merge_request)
 
-        available_strategies.include?(merge_request.default_auto_merge_strategy)
+        auto_merge && available_strategies.include?(merge_request.default_auto_merge_strategy)
+      end
+
+      def immediately_mergeable?(auto_merge, merge_request)
+        if auto_merge
+          merge_request.diff_head_pipeline_success?
+        else
+          merge_request.mergeable_state?
+        end
       end
 
       def serializer_options_for(merge_requests)
@@ -165,21 +174,6 @@ module API
       def batch_process_mergeability_checks(merge_requests)
         ::MergeRequests::MergeabilityCheckBatchService.new(merge_requests, current_user).execute
       end
-
-      # rubocop: disable CodeReuse/ActiveRecord
-      def order_merge_requests(merge_requests)
-        if params[:order_by] == 'merged_at'
-          case params[:sort]
-          when 'desc'
-            return merge_requests.reorder_by_metric('merged_at', 'DESC')
-          else
-            return merge_requests.reorder_by_metric('merged_at', 'ASC')
-          end
-        end
-
-        merge_requests.reorder(order_options_with_tie_breaker(override_created_at: false))
-      end
-      # rubocop: enable CodeReuse/ActiveRecord
 
       params :merge_requests_params do
         use :merge_requests_base_params
@@ -482,7 +476,7 @@ module API
         ]
         tags %w[merge_requests]
       end
-      get ':id/merge_requests/:merge_request_iid/context_commits', feature_category: :code_review_workflow, urgency: :high do
+      get ':id/merge_requests/:merge_request_iid/context_commits', feature_category: :code_review_workflow, urgency: :low do
         merge_request = find_merge_request_with_access(params[:merge_request_iid])
         context_commits =
           paginate(merge_request.merge_request_context_commits).map(&:to_commit)
@@ -506,7 +500,7 @@ module API
         ]
         tags %w[merge_requests]
       end
-      post ':id/merge_requests/:merge_request_iid/context_commits', feature_category: :code_review_workflow do
+      post ':id/merge_requests/:merge_request_iid/context_commits', feature_category: :code_review_workflow, urgency: :low do
         commit_ids = params[:commits]
 
         if commit_ids.size > CONTEXT_COMMITS_POST_LIMIT
@@ -543,7 +537,7 @@ module API
         ]
         tags %w[merge_requests]
       end
-      delete ':id/merge_requests/:merge_request_iid/context_commits', feature_category: :code_review_workflow do
+      delete ':id/merge_requests/:merge_request_iid/context_commits', feature_category: :code_review_workflow, urgency: :low do
         commit_ids = params[:commits]
         merge_request = find_merge_request_with_access(params[:merge_request_iid])
 
@@ -751,7 +745,7 @@ module API
 
         auto_merge = to_boolean(params[:merge_when_pipeline_succeeds]) || to_boolean(params[:auto_merge])
         automatically_mergeable = automatically_mergeable?(auto_merge, merge_request)
-        immediately_mergeable = merge_request.mergeable?
+        immediately_mergeable = immediately_mergeable?(auto_merge, merge_request)
 
         not_allowed! if !immediately_mergeable && !automatically_mergeable
 

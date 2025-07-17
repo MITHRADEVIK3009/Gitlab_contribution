@@ -6,7 +6,7 @@ class GroupChildEntity < Grape::Entity
   include MarkupHelper
   include Namespaces::DeletableHelper
 
-  expose :id, :name, :description, :visibility, :full_name,
+  expose :id, :name, :description, :visibility, :full_name, :full_path,
     :created_at, :updated_at, :avatar_url
 
   expose :type do |instance|
@@ -97,6 +97,9 @@ class GroupChildEntity < Grape::Entity
 
   # For both group and project
   expose :self_deletion_in_progress?, as: :is_self_deletion_in_progress
+
+  # For both group and project
+  expose :self_deletion_scheduled?, as: :is_self_deletion_scheduled
 
   private
 

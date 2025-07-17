@@ -1,6 +1,7 @@
 <script>
 import { GlLoadingIcon, GlButton } from '@gitlab/ui';
 import { uniqueId } from 'lodash';
+import { computed } from 'vue';
 import { logError } from '~/lib/logger';
 import { captureException } from '~/sentry/sentry_browser_wrapper';
 import BlobContent from '~/blob/components/blob_content.vue';
@@ -98,7 +99,7 @@ export default {
         if (this.isTooLarge) {
           this.trackEvent(EVENT_FILE_SIZE_LIMIT_EXCEEDED, {
             label: this.blobInfo.language,
-            property: this.blobInfo.size,
+            property: String(this.blobInfo.size),
           });
         }
 
@@ -118,7 +119,7 @@ export default {
     },
   },
   provide() {
-    return { blobHash: uniqueId(), currentRef: this.currentRef };
+    return { blobHash: uniqueId(), currentRef: computed(() => this.currentRef) };
   },
   props: {
     path: {
@@ -313,7 +314,9 @@ export default {
 
           await this.$nextTick();
           handleLocationHash(); // Ensures that we scroll to the hash when async content is loaded
-          eventHub.$emit('showBlobInteractionZones', this.blobInfo.path);
+          if (type === SIMPLE_BLOB_VIEWER) {
+            eventHub.$emit('showBlobInteractionZones', this.blobInfo.path);
+          }
         })
         .catch(() => this.displayError())
         .finally(() => {

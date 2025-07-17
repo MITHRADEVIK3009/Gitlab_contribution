@@ -1687,60 +1687,6 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
     end
   end
 
-  describe '#use_merge_base_pipeline_for_comparison?' do
-    let(:merge_request) { create(:merge_request, :with_codequality_reports, source_project: project) }
-
-    subject { merge_request.use_merge_base_pipeline_for_comparison?(service_class) }
-
-    context 'when service class is Ci::CompareMetricsReportsService' do
-      let(:service_class) { ::Ci::CompareMetricsReportsService }
-
-      it { is_expected.to eq(true) }
-    end
-
-    context 'when service class is Ci::CompareCodequalityReportsService' do
-      let(:service_class) { ::Ci::CompareCodequalityReportsService }
-
-      it { is_expected.to eq(true) }
-    end
-
-    context 'when service class is Ci::CompareSecurityReportsService' do
-      let(:service_class) { ::Ci::CompareSecurityReportsService }
-
-      it { is_expected.to eq(true) }
-    end
-
-    context 'when service class is Ci::CompareLicenseScanningReportsCollapsedService' do
-      let(:service_class) { ::Ci::CompareLicenseScanningReportsCollapsedService }
-
-      it { is_expected.to eq(true) }
-    end
-
-    context 'when service class is Ci::CompareLicenseScanningReportsService' do
-      let(:service_class) { ::Ci::CompareLicenseScanningReportsService }
-
-      it { is_expected.to eq(true) }
-    end
-
-    context 'when service class is different' do
-      let(:service_class) { ::Ci::GenerateCoverageReportsService }
-
-      it { is_expected.to eq(true) }
-    end
-
-    context 'when feature flag is disabled' do
-      before do
-        stub_feature_flags(use_merge_base_for_all_report_comparisons: false)
-      end
-
-      context 'when service class is different' do
-        let(:service_class) { ::Ci::GenerateCoverageReportsService }
-
-        it { is_expected.to eq(false) }
-      end
-    end
-  end
-
   describe '#approver_group_ids=' do
     it 'create approver_groups' do
       group = create :group
@@ -3467,5 +3413,44 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
     subject(:execute) { merge_request.schedule_policy_synchronization }
 
     it_behaves_like 'synchronizes policies for a merge request'
+  end
+
+  describe '#security_policies_with_branch_exceptions' do
+    let_it_be(:security_policy) do
+      create(:security_policy, content: {
+        bypass_settings: {
+          branches: [
+            { source: { name: 'feature' }, target: { name: 'main' } }
+          ]
+        }
+      })
+    end
+
+    let_it_be(:approval_policy_rule) do
+      create(:approval_policy_rule, security_policy: security_policy)
+    end
+
+    let_it_be_with_refind(:merge_request) { create(:merge_request, source_branch: 'feature', target_branch: 'main') }
+
+    context 'when merge_request has approval rule with security policy' do
+      let_it_be(:approval_rule) do
+        create(:approval_merge_request_rule, merge_request: merge_request, approval_policy_rule: approval_policy_rule)
+      end
+
+      it 'returns the security policy that exempts the branch' do
+        expect(merge_request.security_policies_with_branch_exceptions).to contain_exactly(security_policy)
+      end
+
+      it 'returns empty if no rules exempt the branch' do
+        merge_request.update!(source_branch: 'other', target_branch: 'main')
+        expect(merge_request.security_policies_with_branch_exceptions).to be_empty
+      end
+    end
+
+    context 'when merge_request does not have approval rule with security policy' do
+      it 'returns empty' do
+        expect(merge_request.security_policies_with_branch_exceptions).to be_empty
+      end
+    end
   end
 end

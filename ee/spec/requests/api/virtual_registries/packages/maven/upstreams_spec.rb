@@ -6,6 +6,75 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Upstreams, :aggregate_fa
   using RSpec::Parameterized::TableSyntax
   include_context 'for maven virtual registry api setup'
 
+  describe 'GET /api/v4/groups/:id/-/virtual_registries/packages/maven/upstreams' do
+    let(:group_id) { group.id }
+    let(:url) { "/groups/#{group_id}/-/virtual_registries/packages/maven/upstreams" }
+
+    subject(:api_request) { get api(url), headers: headers }
+
+    shared_examples 'successful response' do
+      it 'returns a successful response' do
+        api_request
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(Gitlab::Json.parse(response.body)).to contain_exactly(upstream.as_json)
+      end
+    end
+
+    it { is_expected.to have_request_urgency(:low) }
+
+    it_behaves_like 'disabled maven_virtual_registry feature flag'
+    it_behaves_like 'maven virtual registry disabled dependency proxy'
+    it_behaves_like 'maven virtual registry not authenticated user'
+    it_behaves_like 'maven virtual registry feature not licensed'
+
+    context 'with valid group_id' do
+      it_behaves_like 'successful response'
+    end
+
+    context 'with invalid group_id' do
+      where(:group_id, :status) do
+        non_existing_record_id | :not_found
+        'foo'                  | :not_found
+        ''                     | :not_found
+      end
+
+      with_them do
+        it_behaves_like 'returning response status', params[:status]
+      end
+    end
+
+    context 'with a non top level group' do
+      let(:group) { create(:group, :nested) }
+
+      before do
+        group.parent.add_maintainer(user)
+      end
+
+      it_behaves_like 'returning response status', :bad_request
+    end
+
+    context 'with a non member user' do
+      let_it_be(:user) { create(:user) }
+
+      where(:group_access_level, :status) do
+        'PUBLIC'   | :forbidden
+        'INTERNAL' | :forbidden
+        'PRIVATE'  | :not_found
+      end
+
+      with_them do
+        before do
+          group.update!(visibility_level: Gitlab::VisibilityLevel.const_get(group_access_level, false))
+        end
+
+        it_behaves_like 'returning response status', params[:status]
+      end
+    end
+
+    it_behaves_like 'an authenticated virtual registry REST API'
+  end
+
   describe 'GET /api/v4/virtual_registries/packages/maven/registries/:id/upstreams' do
     let(:registry_id) { registry.id }
     let(:url) { "/virtual_registries/packages/maven/registries/#{registry_id}/upstreams" }
@@ -373,6 +442,63 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Upstreams, :aggregate_fa
 
       it 'syncs the position' do
         expect { api_request }.to change { upstream_2.registry_upstreams.take.position }.by(-1)
+      end
+    end
+  end
+
+  describe 'DELETE /api/v4/virtual_registries/packages/maven/upstreams/:id/cache', :sidekiq_inline do
+    let(:url) { "/virtual_registries/packages/maven/upstreams/#{upstream.id}/cache" }
+
+    subject(:api_request) { delete api(url), headers: headers }
+
+    before_all do
+      create_list(:virtual_registries_packages_maven_cache_entry, 2, upstream:) # 2 default
+      create(:virtual_registries_packages_maven_cache_entry, :pending_destruction, upstream:) # 1 pending destruction
+      create(:virtual_registries_packages_maven_cache_entry) # 1 default in another upstream
+    end
+
+    shared_examples 'successful response' do
+      it 'returns a successful response' do
+        expect { api_request }.to change {
+          ::VirtualRegistries::Packages::Maven::Cache::Entry.pending_destruction.count
+        }.by(3) # 2 created in before_all + 1 from 'for maven virtual registry api setup' shared context
+
+        expect(response).to have_gitlab_http_status(:no_content)
+      end
+    end
+
+    it { is_expected.to have_request_urgency(:low) }
+
+    it_behaves_like 'disabled maven_virtual_registry feature flag'
+    it_behaves_like 'maven virtual registry disabled dependency proxy'
+    it_behaves_like 'maven virtual registry not authenticated user'
+    it_behaves_like 'maven virtual registry feature not licensed'
+
+    context 'for different user roles' do
+      where(:user_role, :status) do
+        :owner      | :no_content
+        :maintainer | :no_content
+        :developer  | :forbidden
+        :reporter   | :forbidden
+        :guest      | :forbidden
+      end
+
+      with_them do
+        before do
+          group.send(:"add_#{user_role}", user)
+        end
+
+        if params[:status] == :no_content
+          it_behaves_like 'successful response'
+        else
+          it_behaves_like 'returning response status', params[:status]
+        end
+      end
+    end
+
+    it_behaves_like 'an authenticated virtual registry REST API', with_successful_status: :no_content do
+      before_all do
+        group.add_maintainer(user)
       end
     end
   end

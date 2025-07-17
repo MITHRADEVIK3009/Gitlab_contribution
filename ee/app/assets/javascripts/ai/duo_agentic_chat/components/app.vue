@@ -1,29 +1,38 @@
 <script>
 // eslint-disable-next-line no-restricted-imports
 import { mapActions, mapState } from 'vuex';
-import { AgenticDuoChat } from '@gitlab/duo-ui';
+import { AgenticDuoChat, AgenticToolApprovalFlow } from '@gitlab/duo-ui';
+import { GlToggle } from '@gitlab/ui';
 import { renderGFM } from '~/behaviors/markdown/render_gfm';
+import { getCookie } from '~/lib/utils/common_utils';
 import { duoChatGlobalState } from '~/super_sidebar/constants';
-import { clearDuoChatCommands } from 'ee/ai/utils';
+import { clearDuoChatCommands, setAgenticMode } from 'ee/ai/utils';
 import duoWorkflowMutation from 'ee/ai/graphql/duo_workflow.mutation.graphql';
 import { parseGid } from '~/graphql_shared/utils';
 import {
   GENIE_CHAT_RESET_MESSAGE,
-  GENIE_CHAT_MODEL_ROLES,
   GENIE_CHAT_CLEAR_MESSAGE,
   GENIE_CHAT_NEW_MESSAGE,
   DUO_WORKFLOW_CHAT_DEFINITION,
   DUO_WORKFLOW_CLIENT_VERSION,
   DUO_WORKFLOW_AGENT_PRIVILEGES,
   DUO_WORKFLOW_PRE_APPROVED_AGENT_PRIVILEGES,
+  DUO_WORKFLOW_STATUS_TOOL_CALL_APPROVAL_REQUIRED,
+  DUO_WORKFLOW_STATUS_INPUT_REQUIRED,
+  DUO_WORKFLOW_ADDITIONAL_CONTEXT_REPOSITORY,
+  CHAT_MESSAGE_TYPES,
+  GENIE_CHAT_MODEL_ROLES,
 } from 'ee/ai/constants';
 import getAiChatContextPresets from 'ee/ai/graphql/get_ai_chat_context_presets.query.graphql';
-import { WIDTH_OFFSET } from '../../tanuki_bot/constants';
+import { createWebSocket, parseMessage, closeSocket } from '~/lib/utils/websocket_utils';
+import { WIDTH_OFFSET, DUO_AGENTIC_MODE_COOKIE } from '../../tanuki_bot/constants';
 
 export default {
   name: 'DuoAgenticChatApp',
   components: {
     AgenticDuoChat,
+    AgenticToolApprovalFlow,
+    GlToggle,
   },
   provide() {
     return {
@@ -32,6 +41,16 @@ export default {
   },
   props: {
     projectId: {
+      type: String,
+      required: false,
+      default: null,
+    },
+    resourceId: {
+      type: String,
+      required: false,
+      default: null,
+    },
+    metadata: {
       type: String,
       required: false,
       default: null,
@@ -45,13 +64,14 @@ export default {
       },
       variables() {
         return {
+          resourceId: this.resourceId,
           projectId: this.projectId,
           url: typeof window !== 'undefined' && window.location ? window.location.href : '',
           questionCount: 4,
         };
       },
       update(data) {
-        return data?.aiChatContextPresets?.questions || [];
+        return data?.aiChatContextPresets || {};
       },
       error(err) {
         this.onError(err);
@@ -71,8 +91,10 @@ export default {
       maxHeight: null,
       maxWidth: null,
       contextPresets: [],
-      socket: null,
+      socketManager: null,
       workflowId: null,
+      workflowStatus: null,
+      pendingToolCall: null,
     };
   },
   computed: {
@@ -90,7 +112,34 @@ export default {
       };
     },
     predefinedPrompts() {
-      return this.contextPresets;
+      return this.contextPresets.questions || [];
+    },
+    additionalContext() {
+      if (!this.contextPresets.aiResourceData) {
+        return null;
+      }
+
+      return [
+        {
+          content: this.contextPresets.aiResourceData,
+          // This field depends on INCLUDE_{CATEGORY}_CONTEXT unit primitive:
+          // https://gitlab.com/gitlab-org/cloud-connector/gitlab-cloud-connector/-/blob/main/src/python/gitlab_cloud_connector/data_model/gitlab_unit_primitives.py?ref_type=heads#L37-47
+          // Since there is no unit primitives for all resource types and there is no a general one, let's use the one for repository
+          category: DUO_WORKFLOW_ADDITIONAL_CONTEXT_REPOSITORY,
+          metadata: JSON.stringify({}), // This field is expected to be non-null json object
+        },
+      ];
+    },
+    showToolApprovalModal() {
+      return this.workflowStatus === DUO_WORKFLOW_STATUS_TOOL_CALL_APPROVAL_REQUIRED;
+    },
+    duoAgenticModePreference: {
+      get() {
+        return getCookie(DUO_AGENTIC_MODE_COOKIE) === 'true';
+      },
+      set(value) {
+        setAgenticMode(value, true);
+      },
     },
   },
   watch: {
@@ -111,9 +160,28 @@ export default {
   beforeDestroy() {
     // Remove the event listener when the component is destroyed
     window.removeEventListener('resize', this.onWindowResize);
+    this.cleanupSocket();
   },
   methods: {
     ...mapActions(['addDuoChatMessage', 'setMessages', 'setLoading']),
+
+    cleanupSocket() {
+      if (this.socketManager) {
+        closeSocket(this.socketManager);
+        this.socketManager = null;
+      }
+    },
+
+    cleanupState(resetWorkflowId = true) {
+      this.setLoading(false);
+      this.cleanupSocket();
+      if (resetWorkflowId) {
+        this.workflowId = null;
+      }
+      this.workflowStatus = null;
+      this.pendingToolCall = null;
+    },
+
     setDimensions() {
       this.updateDimensions();
     },
@@ -140,70 +208,98 @@ export default {
     onNewChat() {
       clearDuoChatCommands();
       this.setMessages([]);
-      this.setLoading(false);
-      this.workflowId = null;
+      this.cleanupState();
     },
     onChatCancel() {
-      // pushing last requestId of messages to canceled Request Id's
-      this.setLoading(false);
-      this.socket?.close();
-      this.workflowId = null;
+      this.cleanupState(false);
     },
-    startWorkflow(goal) {
-      if (this.socket) {
-        this.socket.close();
-      }
+    startWorkflow(goal, approval = {}, additionalContext) {
+      this.cleanupSocket();
 
-      this.socket = new WebSocket(`/api/v4/ai/duo_workflows/ws`);
-      this.socket.onopen = () => {
-        const startRequest = {
-          startRequest: {
-            workflowID: this.workflowId,
-            clientVersion: DUO_WORKFLOW_CLIENT_VERSION,
-            workflowDefinition: DUO_WORKFLOW_CHAT_DEFINITION,
-            goal,
-          },
-        };
-
-        this.socket.send(JSON.stringify(startRequest));
+      const startRequest = {
+        startRequest: {
+          workflowID: this.workflowId,
+          clientVersion: DUO_WORKFLOW_CLIENT_VERSION,
+          workflowDefinition: DUO_WORKFLOW_CHAT_DEFINITION,
+          workflowMetadata: this.metadata,
+          goal,
+          approval,
+        },
       };
 
-      this.socket.onclose = this.onSocketClose;
-      this.socket.onerror = this.onError;
-      this.socket.onmessage = this.onMessageReceived;
-    },
-    onSocketClose() {
-      this.socket = null;
-      this.setLoading(false);
-    },
-    onMessageReceived(event) {
-      event.data
-        .text()
-        .then((data) => {
-          const action = JSON.parse(data);
+      if (additionalContext) {
+        startRequest.startRequest.additionalContext = additionalContext;
+      }
 
-          if (action.newCheckpoint) {
-            const messages = JSON.parse(
-              action.newCheckpoint.checkpoint,
-            ).channel_values.ui_chat_log.map((msg, i) => {
-              const requestId = `${this.workflowId}-${i}`;
-
-              return {
-                content: msg.content,
-                requestId,
-                role: GENIE_CHAT_MODEL_ROLES.assistant,
-              };
-            });
-
-            this.setMessages(messages);
-
-            this.socket.send(JSON.stringify({ actionResponse: { requestID: action.requestID } }));
+      this.socketManager = createWebSocket('/api/v4/ai/duo_workflows/ws', {
+        onMessage: this.onMessageReceived,
+        onError: () => {
+          // eslint-disable-next-line @gitlab/require-i18n-strings
+          this.onError(new Error('Unable to connect to workflow service. Please try again.'));
+        },
+        onClose: () => {
+          // Only set loading to false if we're not waiting for tool approval
+          // and we don't have a pending workflow that will create a new connection
+          if (this.workflowStatus !== DUO_WORKFLOW_STATUS_TOOL_CALL_APPROVAL_REQUIRED) {
+            this.setLoading(false);
           }
-        })
-        .catch((err) => {
-          this.onError(err);
-        });
+        },
+      });
+
+      this.socketManager.connect(startRequest);
     },
+
+    async onMessageReceived(event) {
+      try {
+        const action = await parseMessage(event);
+
+        if (!action || !action.newCheckpoint) {
+          return; // No checkpoint to process
+        }
+
+        const checkpoint = JSON.parse(action.newCheckpoint.checkpoint);
+        const messages = checkpoint.channel_values.ui_chat_log.map((msg, i) => {
+          const requestId = `${this.workflowId}-${i}`;
+          const role = [CHAT_MESSAGE_TYPES.agent, CHAT_MESSAGE_TYPES.request].includes(
+            msg.message_type,
+          )
+            ? GENIE_CHAT_MODEL_ROLES.assistant
+            : msg.message_type;
+
+          return {
+            ...msg,
+            requestId,
+            role,
+            message_type: role,
+          };
+        });
+
+        this.setMessages(messages);
+
+        // Update workflow status and pending tool call
+        this.workflowStatus = action.newCheckpoint.status;
+
+        // Check if we need to show tool approval modal
+        if (this.workflowStatus === DUO_WORKFLOW_STATUS_TOOL_CALL_APPROVAL_REQUIRED) {
+          const lastMessage = messages[messages.length - 1];
+          if (lastMessage && lastMessage.tool_info) {
+            this.pendingToolCall = {
+              name: lastMessage.tool_info.name,
+              parameters: lastMessage.tool_info.args || {},
+            };
+          }
+        } else {
+          this.pendingToolCall = null;
+        }
+
+        if (this.workflowStatus === DUO_WORKFLOW_STATUS_INPUT_REQUIRED) {
+          this.setLoading(false);
+        }
+      } catch (err) {
+        this.onError(err);
+      }
+    },
+
     async onSendChatPrompt(question) {
       if (this.shouldStartNewChat(question)) {
         this.onNewChat();
@@ -236,14 +332,14 @@ export default {
           this.workflowId = parseGid(workflow.id).id;
         } catch (err) {
           this.onError(err);
+          return;
         }
       }
 
-      const requestId = this.messages?.length || 0;
+      const requestId = `${this.workflowId}-${this.messages?.length || 0}`;
       const userMessage = { content: question, role: 'user', requestId };
 
-      this.startWorkflow(question);
-
+      this.startWorkflow(question, {}, this.additionalContext);
       this.addDuoChatMessage(userMessage);
     },
     onChatClose() {
@@ -251,6 +347,19 @@ export default {
     },
     onError(err) {
       this.addDuoChatMessage({ errors: [err.toString()] });
+    },
+    handleApproveToolCall() {
+      this.startWorkflow('', { approval: {} }, this.additionalContext);
+    },
+    handleDenyToolCall(message) {
+      this.startWorkflow(
+        '',
+        {
+          approval: undefined,
+          rejection: { message },
+        },
+        this.additionalContext,
+      );
     },
   },
 };
@@ -269,12 +378,29 @@ export default {
         :should-render-resizable="true"
         :with-feedback="false"
         :show-header="true"
+        badge-type="beta"
         :dimensions="dimensions"
         @new-chat="onNewChat"
         @send-chat-prompt="onSendChatPrompt"
         @chat-cancel="onChatCancel"
         @chat-hidden="onChatClose"
         @chat-resize="onChatResize"
+        ><template #footer-controls>
+          <div class="gl-flex gl-px-4 gl-pb-2 gl-pt-5">
+            <gl-toggle
+              v-model="duoAgenticModePreference"
+              :label="s__('DuoChat|Agentic mode (Beta)')"
+              label-position="left"
+            />
+          </div>
+        </template>
+      </agentic-duo-chat>
+
+      <agentic-tool-approval-flow
+        :visible="showToolApprovalModal"
+        :tool-details="pendingToolCall"
+        @approve="handleApproveToolCall"
+        @deny="handleDenyToolCall"
       />
     </div>
   </div>

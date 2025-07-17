@@ -1,6 +1,6 @@
 ---
 stage: Fulfillment
-group: Provision
+group: Seat Management
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 description: Seat assignment, GitLab Duo subscription add-on.
 title: GitLab Duo add-ons
@@ -37,7 +37,7 @@ GitLab Duo Core is included automatically if you have:
 
 If you are a new customer in GitLab 18.0 or later, IDE features are automatically turned on and no further action is needed.
 
-If you are a pre-existing customer from GitLab 17.11 or earlier, you must [turn on IDE features](../user/gitlab_duo/turn_on_off.md#change-gitlab-duo-core-availability) to start using GitLab Duo in your IDEs. No further action is needed.
+If you are a pre-existing customer from GitLab 17.11 or earlier, you must [turn on IDE features](../user/gitlab_duo/turn_on_off.md#turn-gitlab-duo-core-on-or-off) to start using GitLab Duo in your IDEs. No further action is needed.
 
 Users assigned the following roles have access to GitLab Duo Core:
 
@@ -169,7 +169,7 @@ Prerequisites:
 The user is sent a confirmation email.
 
 After you assign seats,
-[ensure GitLab Duo is set up for your GitLab Self-Managed instance](../user/gitlab_duo/setup.md). 
+[ensure GitLab Duo is set up for your GitLab Self-Managed instance](../user/gitlab_duo/setup.md).
 
 ## Assign and remove GitLab Duo seats in bulk
 

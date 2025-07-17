@@ -6951,14 +6951,6 @@ export const errorTrackingQueryResponseWithStackTrace = getErrorTrackingQueryRes
 
 export const mockRolledUpHealthStatus = [];
 
-export const workItemParentQueryResponse = {
-  data: {
-    namespace: {
-      id: 'gid://gitlab/Group/1',
-    },
-  },
-};
-
 export const mockCreateWorkItemDraftData = {
   workspace: {
     __typename: 'Namespace',
@@ -7248,88 +7240,6 @@ export const mockNewWorkItemCache = {
   workItemTypeIconName: 'issue-type-epic',
 };
 
-export const mockNewWorkItemIssueCache = {
-  fullPath: 'gitlab-org',
-  widgetDefinitions: [
-    {
-      __typename: 'WorkItemWidgetDefinitionGeneric',
-      type: 'AWARD_EMOJI',
-    },
-    {
-      __typename: 'WorkItemWidgetDefinitionGeneric',
-      type: 'CURRENT_USER_TODOS',
-    },
-    {
-      __typename: 'WorkItemWidgetDefinitionGeneric',
-      type: 'DESCRIPTION',
-    },
-    {
-      __typename: 'WorkItemWidgetDefinitionGeneric',
-      type: 'HEALTH_STATUS',
-    },
-    {
-      __typename: 'WorkItemWidgetDefinitionHierarchy',
-      type: 'HIERARCHY',
-      allowedChildTypes: {
-        __typename: 'WorkItemTypeConnection',
-        nodes: [
-          {
-            __typename: 'WorkItemType',
-            id: 'gid://gitlab/WorkItems::Type/5',
-            name: 'Task',
-          },
-        ],
-      },
-    },
-    {
-      __typename: 'WorkItemWidgetDefinitionLabels',
-      type: 'LABELS',
-      allowsScopedLabels: true,
-    },
-    {
-      __typename: 'WorkItemWidgetDefinitionGeneric',
-      type: 'LINKED_ITEMS',
-    },
-    {
-      __typename: 'WorkItemWidgetDefinitionGeneric',
-      type: 'NOTES',
-    },
-    {
-      __typename: 'WorkItemWidgetDefinitionGeneric',
-      type: 'NOTIFICATIONS',
-    },
-    {
-      __typename: 'WorkItemWidgetDefinitionGeneric',
-      type: 'PARTICIPANTS',
-    },
-    {
-      __typename: 'WorkItemWidgetDefinitionGeneric',
-      type: 'START_AND_DUE_DATE',
-    },
-    {
-      __typename: 'WorkItemWidgetDefinitionGeneric',
-      type: 'STATUS',
-    },
-    {
-      __typename: 'WorkItemWidgetDefinitionGeneric',
-      type: 'TIME_TRACKING',
-    },
-    {
-      __typename: 'WorkItemWidgetDefinitionWeight',
-      type: 'WEIGHT',
-      editable: false,
-      rollUp: true,
-    },
-    {
-      __typename: 'WorkItemWidgetDefinitionCustomFields',
-      type: WIDGET_TYPE_CUSTOM_FIELDS,
-    },
-  ],
-  workItemType: 'Issue',
-  workItemTypeId: 'gid://gitlab/WorkItems::Type/2',
-  workItemTypeIconName: 'issue-type-issue',
-};
-
 export const restoredDraftDataWidgets = [
   {
     type: 'DESCRIPTION',
@@ -7340,10 +7250,7 @@ export const restoredDraftDataWidgets = [
     taskCompletionStatus: null,
     __typename: 'WorkItemWidgetDescription',
   },
-  {
-    type: 'STATUS',
-    __typename: 'WorkItemWidgetStatus',
-  },
+  { type: 'STATUS', __typename: 'WorkItemWidgetStatus' },
   {
     type: 'LABELS',
     allowsScopedLabels: true,
@@ -7367,10 +7274,7 @@ export const restoredDraftDataWidgets = [
     weight: 5,
     rolledUpWeight: 0,
     rolledUpCompletedWeight: 0,
-    widgetDefinition: {
-      editable: false,
-      rollUp: true,
-    },
+    widgetDefinition: { editable: false, rollUp: true },
     __typename: 'WorkItemWidgetWeight',
   },
   {
@@ -7391,22 +7295,11 @@ export const restoredDraftDataWidgets = [
     type: 'LINKED_ITEMS',
     blockingCount: 0,
     blockedByCount: 0,
-    linkedItems: {
-      nodes: [],
-    },
+    linkedItems: { nodes: [] },
     __typename: 'WorkItemWidgetLinkedItems',
   },
-  {
-    type: 'COLOR',
-    color: '#1068bf',
-    textColor: '#FFFFFF',
-    __typename: 'WorkItemWidgetColor',
-  },
-  {
-    type: 'CUSTOM_FIELDS',
-    customFieldValues: [],
-    __typename: 'WorkItemWidgetCustomFields',
-  },
+  { type: 'COLOR', color: '#1068bf', textColor: '#FFFFFF', __typename: 'WorkItemWidgetColor' },
+  { type: 'CUSTOM_FIELDS', customFieldValues: [], __typename: 'WorkItemWidgetCustomFields' },
   {
     type: 'HIERARCHY',
     hasChildren: false,
@@ -7432,46 +7325,17 @@ export const restoredDraftDataWidgets = [
     },
     depthLimitReachedByType: [],
     rolledUpCountsByType: [],
-    children: {
-      nodes: [],
-      __typename: 'WorkItemConnection',
-    },
+    children: { nodes: [], __typename: 'WorkItemConnection' },
     __typename: 'WorkItemWidgetHierarchy',
   },
   {
     type: 'TIME_TRACKING',
     timeEstimate: 0,
-    timelogs: {
-      nodes: [],
-      __typename: 'WorkItemTimelogConnection',
-    },
+    timelogs: { nodes: [], __typename: 'WorkItemTimelogConnection' },
     totalTimeSpent: 0,
     __typename: 'WorkItemWidgetTimeTracking',
   },
 ];
-
-export const restoredDraftDataWidgetsForIssue = restoredDraftDataWidgets
-  // Drop any unsupported widget for Issue type
-  .filter((widget) => !['COLOR'].includes(widget.type))
-  // Override specific widgets for Issue type
-  .map((widget) => {
-    if (widget.type === 'HIERARCHY') {
-      return {
-        type: 'HIERARCHY',
-        hasChildren: false,
-        hasParent: false,
-        parent: null,
-        depthLimitReachedByType: [],
-        rolledUpCountsByType: [],
-        children: {
-          nodes: [],
-          __typename: 'WorkItemConnection',
-        },
-        __typename: 'WorkItemWidgetHierarchy',
-      };
-    }
-    return { ...widget };
-  });
 
 export const restoredDraftDataWidgetsEmpty = [
   {
@@ -7571,6 +7435,9 @@ export const namespaceWorkItemTypesQueryResponse = {
     workspace: {
       id: 'gid://gitlab/Project/8',
       webUrl: 'web/url',
+      userPermissions: {
+        setNewWorkItemMetadata: true,
+      },
       workItemTypes: {
         nodes: [
           {
@@ -7947,6 +7814,7 @@ export const namespaceWorkItemTypesQueryResponse = {
                   {
                     id: 'gid://gitlab/WorkItems::Statuses::SystemDefined::Status/1',
                     name: 'To do',
+                    description: null,
                     iconName: 'status-waiting',
                     color: '#737278',
                     position: 0,
@@ -7955,6 +7823,7 @@ export const namespaceWorkItemTypesQueryResponse = {
                   {
                     id: 'gid://gitlab/WorkItems::Statuses::SystemDefined::Status/2',
                     name: 'In progress',
+                    description: null,
                     iconName: 'status-running',
                     color: '#1f75cb',
                     position: 0,
@@ -7963,6 +7832,7 @@ export const namespaceWorkItemTypesQueryResponse = {
                   {
                     id: 'gid://gitlab/WorkItems::Statuses::SystemDefined::Status/3',
                     name: 'Done',
+                    description: null,
                     iconName: 'status-success',
                     color: '#108548',
                     position: 0,
@@ -7971,6 +7841,7 @@ export const namespaceWorkItemTypesQueryResponse = {
                   {
                     id: 'gid://gitlab/WorkItems::Statuses::SystemDefined::Status/4',
                     name: "Won't do",
+                    description: null,
                     iconName: 'status-cancelled',
                     color: '#DD2B0E',
                     position: 0,
@@ -7979,6 +7850,7 @@ export const namespaceWorkItemTypesQueryResponse = {
                   {
                     id: 'gid://gitlab/WorkItems::Statuses::SystemDefined::Status/5',
                     name: 'Duplicate',
+                    description: null,
                     iconName: 'status-cancelled',
                     color: '#DD2B0E',
                     position: 10,
@@ -7988,6 +7860,7 @@ export const namespaceWorkItemTypesQueryResponse = {
                 defaultOpenStatus: {
                   id: 'gid://gitlab/WorkItems::Statuses::SystemDefined::Status/1',
                   name: 'To do',
+                  description: null,
                   iconName: 'status-waiting',
                   color: '#737278',
                   position: 0,
@@ -8411,6 +8284,7 @@ export const namespaceWorkItemTypesQueryResponse = {
                   {
                     id: 'gid://gitlab/WorkItems::Statuses::SystemDefined::Status/1',
                     name: 'To do',
+                    description: null,
                     iconName: 'status-waiting',
                     color: '#737278',
                     position: 0,
@@ -8419,6 +8293,7 @@ export const namespaceWorkItemTypesQueryResponse = {
                   {
                     id: 'gid://gitlab/WorkItems::Statuses::SystemDefined::Status/2',
                     name: 'In progress',
+                    description: null,
                     iconName: 'status-running',
                     color: '#1f75cb',
                     position: 0,
@@ -8427,6 +8302,7 @@ export const namespaceWorkItemTypesQueryResponse = {
                   {
                     id: 'gid://gitlab/WorkItems::Statuses::SystemDefined::Status/3',
                     name: 'Done',
+                    description: null,
                     iconName: 'status-success',
                     color: '#108548',
                     position: 0,
@@ -8435,6 +8311,7 @@ export const namespaceWorkItemTypesQueryResponse = {
                   {
                     id: 'gid://gitlab/WorkItems::Statuses::SystemDefined::Status/4',
                     name: "Won't do",
+                    description: null,
                     iconName: 'status-cancelled',
                     color: '#DD2B0E',
                     position: 0,
@@ -8443,6 +8320,7 @@ export const namespaceWorkItemTypesQueryResponse = {
                   {
                     id: 'gid://gitlab/WorkItems::Statuses::SystemDefined::Status/5',
                     name: 'Duplicate',
+                    description: null,
                     iconName: 'status-cancelled',
                     color: '#DD2B0E',
                     position: 10,
@@ -8452,6 +8330,7 @@ export const namespaceWorkItemTypesQueryResponse = {
                 defaultOpenStatus: {
                   id: 'gid://gitlab/WorkItems::Statuses::SystemDefined::Status/1',
                   name: 'To do',
+                  description: null,
                   iconName: 'status-waiting',
                   color: '#737278',
                   position: 0,
@@ -8666,6 +8545,9 @@ export const namespaceWorkItemTypesWithOKRsQueryResponse = {
     workspace: {
       id: 'gid://gitlab/Namespaces::ProjectNamespace/9',
       webUrl: 'http://localhost/group2/project-4',
+      userPermissions: {
+        setNewWorkItemMetadata: true,
+      },
       workItemTypes: {
         nodes: [
           {
@@ -8982,6 +8864,42 @@ export const namespaceWorkItemTypesWithOKRsQueryResponse = {
         __typename: 'WorkItemTypeConnection',
       },
       __typename: 'Namespace',
+    },
+  },
+};
+
+export const availableBulkEditWidgetsQueryResponse = {
+  data: {
+    namespace: {
+      __typename: 'Namespace',
+      id: 'gid://gitlab/Namespaces::ProjectNamespace/34',
+      workItemsWidgets: [
+        'ASSIGNEES',
+        'AWARD_EMOJI',
+        'CRM_CONTACTS',
+        'CURRENT_USER_TODOS',
+        'CUSTOM_FIELDS',
+        'DESCRIPTION',
+        'DESIGNS',
+        'DEVELOPMENT',
+        'EMAIL_PARTICIPANTS',
+        'ERROR_TRACKING',
+        'HEALTH_STATUS',
+        'HIERARCHY',
+        'ITERATION',
+        'LABELS',
+        'LINKED_ITEMS',
+        'LINKED_RESOURCES',
+        'MILESTONE',
+        'NOTES',
+        'NOTIFICATIONS',
+        'PARTICIPANTS',
+        'START_AND_DUE_DATE',
+        'STATUS',
+        'TIME_TRACKING',
+        'VULNERABILITIES',
+        'WEIGHT',
+      ],
     },
   },
 };

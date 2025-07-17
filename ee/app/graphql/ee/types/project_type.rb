@@ -44,8 +44,7 @@ module EE
           null: true,
           description: 'Counts for each vulnerability severity in the project.',
           authorize: :read_vulnerability_statistics,
-          skip_type_authorization: :read_vulnerability_statistics,
-          experiment: { milestone: '18.0' }
+          skip_type_authorization: :read_vulnerability_statistics
 
         field :vulnerability_severities_count, ::Types::VulnerabilitySeveritiesCountType,
           null: true,
@@ -359,10 +358,15 @@ module EE
           experiment: { milestone: '16.9' },
           description: 'Indicates whether GitLab Duo features are enabled for the project.'
 
+        field :duo_context_exclusion_settings, ::Types::Projects::DuoContextExclusionSettingsType,
+          null: true,
+          description: 'Settings for excluding files from Duo context.',
+          experiment: { milestone: '18.2' }
+
         field :duo_workflow_status_check, ::Types::Ai::DuoWorkflows::EnablementType,
           null: true,
           experiment: { milestone: '17.7' },
-          description: 'Indicates whether GitLab Duo Workflow is enabled for the project.'
+          description: 'Indicates whether Duo Agent Platform is enabled for the project.'
 
         field :gitlab_subscriptions_preview_billable_user_change,
           ::Types::GitlabSubscriptions::PreviewBillableUserChangeType,
@@ -417,7 +421,7 @@ module EE
           resolver: ::Resolvers::Sbom::DependenciesResolver
 
         field :dependency_paths,
-          [::Types::Sbom::DependencyPathType],
+          ::Types::Sbom::DependencyPathPage,
           null: true,
           authorize: :read_dependency,
           description: 'Ancestor dependency paths for a dependency used by the project. \
@@ -636,8 +640,7 @@ module EE
 
         field :analyzer_statuses, [::Types::Security::AnalyzerProjectStatusType],
           null: true,
-          description: 'Status for all analyzers in the project.',
-          experiment: { milestone: '18.0' }
+          description: 'Status for all analyzers in the project.'
 
         field :duo_agentic_chat_available, ::GraphQL::Types::Boolean,
           null: true,
@@ -737,7 +740,6 @@ module EE
 
       override :container_protection_tag_rules
       def container_protection_tag_rules
-        return super if ::Feature.disabled?(:container_registry_immutable_tags, object)
         return super unless object.licensed_feature_available?(:container_registry_immutable_tag_rules)
 
         # mutable tag rules come first before immutable

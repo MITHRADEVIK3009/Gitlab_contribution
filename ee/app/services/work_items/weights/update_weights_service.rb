@@ -8,9 +8,9 @@ module WorkItems
       end
 
       def execute
-        ::ApplicationRecord.transaction do
-          process_work_items_with_ancestors
-        end
+        return unless Feature.enabled?(:update_rolled_up_weights, :instance)
+
+        process_work_items_with_ancestors
       end
 
       private

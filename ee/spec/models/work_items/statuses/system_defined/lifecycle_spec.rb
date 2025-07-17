@@ -95,6 +95,16 @@ RSpec.describe WorkItems::Statuses::SystemDefined::Lifecycle, feature_category: 
     end
   end
 
+  describe '#default_statuses' do
+    it 'returns an array of default statuses' do
+      expect(lifecycle.default_statuses).to contain_exactly(
+        lifecycle.default_open_status,
+        lifecycle.default_closed_status,
+        lifecycle.default_duplicate_status
+      )
+    end
+  end
+
   it 'has the correct attributes' do
     is_expected.to have_attributes(
       id: 1,
@@ -111,5 +121,33 @@ RSpec.describe WorkItems::Statuses::SystemDefined::Lifecycle, feature_category: 
     # AR like methods are tested in this module
     it { is_expected.to include(ActiveRecord::FixedItemsModel::Model) }
     it { is_expected.to include(GlobalID::Identification) }
+  end
+
+  describe '#default_status_for_work_item' do
+    subject(:default_status) { lifecycle.default_status_for_work_item(work_item) }
+
+    context 'for open work item' do
+      let(:work_item) { build(:work_item, :opened) }
+
+      it 'returns correct status' do
+        is_expected.to eq(lifecycle.default_open_status)
+      end
+    end
+
+    context 'for duplicated work item' do
+      let(:work_item) { build(:work_item, :closed, duplicated_to_id: 1) }
+
+      it 'returns correct status' do
+        is_expected.to eq(lifecycle.default_duplicate_status)
+      end
+    end
+
+    context 'for closed work item' do
+      let(:work_item) { build(:work_item, :closed) }
+
+      it 'returns correct status' do
+        is_expected.to eq(lifecycle.default_closed_status)
+      end
+    end
   end
 end

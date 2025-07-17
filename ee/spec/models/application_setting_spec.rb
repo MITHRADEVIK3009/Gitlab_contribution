@@ -29,6 +29,22 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       it { expect(setting.elasticsearch_url).to eq([URI.parse(elastic_url)]) }
     end
 
+    describe 'elasticsearch jsonb_accessor fields with defaults' do
+      it 'ensures all elasticsearch fields with defaults are included in .defaults', :aggregate_failures do
+        # Get elasticsearch jsonb_accessor fields
+        elasticsearch_fields_with_defaults = described_class.jsonb_defaults_mapping_for_elasticsearch
+
+        defaults = described_class.defaults
+
+        # Check that each elasticsearch field with a default is included in ApplicationSetting.defaults
+        elasticsearch_fields_with_defaults.each do |field, expected_default|
+          field_symbol = field.to_sym
+          expect(defaults[field_symbol]).to eq(expected_default),
+            "Expected '#{field}' default to be #{expected_default} but got #{defaults[field_symbol].inspect}"
+        end
+      end
+    end
+
     it 'has correct default values' do
       is_expected.to have_attributes(
         allow_all_integrations: true,
@@ -73,6 +89,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
         elasticsearch_max_code_indexing_concurrency: 30,
         elasticsearch_password: nil,
         elasticsearch_pause_indexing: false,
+        elasticsearch_prefix: 'gitlab',
         elasticsearch_requeue_workers: false,
         elasticsearch_retry_on_failure: 0,
         elasticsearch_search: false,
@@ -236,6 +253,53 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       it { is_expected.to allow_value('').for(:elasticsearch_username) }
       it { is_expected.to allow_value('a' * 255).for(:elasticsearch_username) }
       it { is_expected.not_to allow_value('a' * 256).for(:elasticsearch_username) }
+
+      describe 'elasticsearch_prefix validation' do
+        it { is_expected.to allow_value('gitlab').for(:elasticsearch_prefix) }
+        it { is_expected.to allow_value('custom-prefix').for(:elasticsearch_prefix) }
+        it { is_expected.to allow_value('my_prefix').for(:elasticsearch_prefix) }
+        it { is_expected.to allow_value('prefix123').for(:elasticsearch_prefix) }
+        it { is_expected.to allow_value('a').for(:elasticsearch_prefix) }
+        it { is_expected.to allow_value('1').for(:elasticsearch_prefix) }
+        it { is_expected.to allow_value('a1b2c3').for(:elasticsearch_prefix) }
+
+        it { is_expected.not_to allow_value('').for(:elasticsearch_prefix) }
+        it { is_expected.not_to allow_value(nil).for(:elasticsearch_prefix) }
+        it { is_expected.not_to allow_value('Prefix').for(:elasticsearch_prefix) }
+        it { is_expected.not_to allow_value('-prefix').for(:elasticsearch_prefix) }
+        it { is_expected.not_to allow_value('prefix-').for(:elasticsearch_prefix) }
+        it { is_expected.not_to allow_value('_prefix').for(:elasticsearch_prefix) }
+        it { is_expected.not_to allow_value('prefix_').for(:elasticsearch_prefix) }
+        it { is_expected.not_to allow_value('prefix with spaces').for(:elasticsearch_prefix) }
+        it { is_expected.not_to allow_value(' prefix').for(:elasticsearch_prefix) }
+        it { is_expected.not_to allow_value('prefix ').for(:elasticsearch_prefix) }
+        it { is_expected.not_to allow_value('prefix@special').for(:elasticsearch_prefix) }
+        it { is_expected.not_to allow_value('prefix.dot').for(:elasticsearch_prefix) }
+        it { is_expected.not_to allow_value('a' * 101).for(:elasticsearch_prefix) }
+      end
+    end
+
+    describe '#sdrs_jwt_signing_key' do
+      let(:rsa_key) { OpenSSL::PKey::RSA.generate(2048) }
+      let(:setting) { build(:application_setting) }
+
+      it { is_expected.to allow_value(nil).for(:sdrs_jwt_signing_key) }
+      it { is_expected.to allow_value(rsa_key.to_pem).for(:sdrs_jwt_signing_key) }
+
+      it 'encrypts and decrypts the value' do
+        setting.sdrs_jwt_signing_key = rsa_key.to_pem
+        setting.save!
+
+        # Verify encryption
+        encrypted_value = described_class.connection.select_value(
+          "SELECT sdrs_jwt_signing_key FROM application_settings WHERE id = #{setting.id}"
+        )
+        expect(encrypted_value).not_to include(rsa_key.to_pem)
+
+        # Verify decryption
+        setting.reload
+        expect(setting.sdrs_jwt_signing_key).to eq(rsa_key.to_pem)
+      end
     end
 
     describe 'security policy settings' do
@@ -646,6 +710,42 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
           setting.elasticsearch_url = elasticsearch_url
 
           expect(setting.valid?).to eq(is_valid)
+        end
+      end
+
+      context 'when outbound requests are blocked except for allowlist' do
+        let(:blocked_domain_url) { 'http://blocked-domain.com' }
+        let(:allowed_domain_url) { 'http://allowed-domain.com' }
+        let(:allow_list) { ['allowed-domain.com'] }
+
+        before do
+          stub_application_setting(outbound_local_requests_whitelist: allow_list)
+          stub_application_setting(diagramsnet_enabled: false)
+          stub_application_setting(update_runner_versions_enabled: false)
+          stub_application_setting(help_page_documentation_base_url: '')
+          stub_application_setting(deny_all_requests_except_allowed: true)
+        end
+
+        it 'fails validation when elasticsearch_url is not in the outbound local requests allowlist' do
+          setting.elasticsearch_url = blocked_domain_url
+
+          expect(setting).not_to be_valid
+          expect(setting.errors[:elasticsearch_url]).to include('only supports valid HTTP(S) URLs.')
+        end
+
+        it 'passes validation when elasticsearch_url is in the outbound local requests allowlist' do
+          setting.elasticsearch_url = allowed_domain_url
+
+          expect(setting).to be_valid
+        end
+
+        it 'verifies that UrlBlocker.validate! is called with the correct allowlist parameter' do
+          setting.elasticsearch_url = allowed_domain_url
+          expect(Gitlab::HTTP_V2::UrlBlocker)
+            .to receive(:validate!)
+            .with(URI.parse(allowed_domain_url), anything)
+
+          setting.validate
         end
       end
     end

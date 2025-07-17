@@ -34,16 +34,32 @@ export const topLevelPath = {
   path: 'package.json',
 };
 
-export const dependencyPaths = {
-  dependencyPaths: [
+export const defaultDependencyPaths = {
+  nodes: [
     {
-      path: [
-        { name: 'eslint', version: '9.17.0' },
-        { name: 'optionator', version: '0.9.3' },
-        { name: '@aashutoshrathi/word-wrap', version: '1.2.6' },
-      ],
+      id: 1,
       isCyclic: false,
-      maxDepthReached: false,
+      path: [
+        { name: 'eslint', version: '9.17.0', __typename: 'DependencyPathPartial' },
+        { name: 'optionator', version: '0.9.3', __typename: 'DependencyPathPartial' },
+      ],
+      __typename: 'DependencyPath',
     },
   ],
+  pageInfo: {
+    hasNextPage: false,
+    hasPreviousPage: false,
+    startCursor: null,
+    endCursor: null,
+  },
 };
+
+export const getDependencyPathsResponse = (dependencyPaths = defaultDependencyPaths) => ({
+  data: {
+    project: {
+      id: 'gid://gitlab/Project/1',
+      dependencyPaths,
+      __typename: 'Project',
+    },
+  },
+});

@@ -10,6 +10,7 @@ export default (el, namespaceType) => {
   const {
     accessTokens,
     assignedPolicyProject,
+    designatedAsCsp,
     disableScanPolicyUpdate,
     createAgentHelpPath,
     enabledExperiments,
@@ -77,8 +78,9 @@ export default (el, namespaceType) => {
     el,
     apolloProvider,
     provide: {
-      accessTokens: parsedAccessTokens,
+      availableAccessTokens: parsedAccessTokens,
       createAgentHelpPath,
+      designatedAsCsp: parseBoolean(designatedAsCsp),
       disableScanPolicyUpdate: parseBoolean(disableScanPolicyUpdate),
       enabledExperiments,
       globalGroupApproversEnabled: parseBoolean(globalGroupApproversEnabled),

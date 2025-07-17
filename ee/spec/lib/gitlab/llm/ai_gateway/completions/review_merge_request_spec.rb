@@ -274,7 +274,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
       let(:combined_review_response) do
         <<~RESPONSE
           <review>
-          <comment file="UPDATED.md" priority="3" old_line="" new_line="2">
+          <comment file="UPDATED.md" old_line="" new_line="2">
           First comment with suggestions
           With additional line
           <from>
@@ -287,9 +287,9 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
           </to>
           Some more comments
           </comment>
-          <comment file="NEW.md" priority="3" old_line="" new_line="1">Second comment</comment>
-          <comment file="NEW.md" priority="3" old_line="" new_line="2">Third comment</comment>
-          <comment file="NEW.md" priority="2" old_line="" new_line="2">Fourth comment</comment>
+          <comment file="NEW.md" old_line="" new_line="1">Second comment</comment>
+          <comment file="NEW.md" old_line="" new_line="2">Third comment</comment>
+          <comment file="NEW.md" old_line="" new_line="2">Fourth comment</comment>
           </review>
         RESPONSE
       end
@@ -510,11 +510,10 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
         let(:combined_review_response) do
           <<~RESPONSE
             <review>
-            <comment file="UPDATED.md">First comment with no line numbers or priority</comment>
-            <comment file="UPDATED.md" priority="3" old_line="" new_line="2">Second comment</comment>
-            <comment file="NEW.md" priority="" old_line="" new_line="1">Third comment with no priority</comment>
-            <comment file="NEW.md" priority="3" old_line="" new_line="">Fourth comment with missing lines</comment>
-            <comment file="NEW.md" priority="3" old_line="" new_line="10">Fifth comment with invalid line</comment>
+            <comment file="UPDATED.md">First comment with no line numbers</comment>
+            <comment file="UPDATED.md" old_line="" new_line="2">Second comment</comment>
+            <comment file="NEW.md" old_line="" new_line="">Fourth comment with missing lines</comment>
+            <comment file="NEW.md" old_line="" new_line="10">Fifth comment with invalid line</comment>
             </review>
           RESPONSE
         end
@@ -532,7 +531,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
           let(:combined_review_response) do
             <<~RESPONSE
             <review>
-            <comment file="UPDATED.md" priority="3" old_line="2" new_line="2">Second comment</comment>
+            <comment file="UPDATED.md" old_line="2" new_line="2">Second comment</comment>
             </review>
             RESPONSE
           end
@@ -552,7 +551,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
             let(:combined_review_response) do
               <<~RESPONSE
                 <review>
-                <comment file="UPDATED.md" priority="3" old_line="" new_line="10">A comment with a suggestion
+                <comment file="UPDATED.md" old_line="" new_line="10">A comment with a suggestion
                 <from>
                 existing line 1
                 new line 1
@@ -603,7 +602,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
               let(:combined_review_response) do
                 <<~RESPONSE
                   <review>
-                  <comment file="UPDATED.md" priority="3" old_line="" new_line="10">A comment with a suggestion
+                  <comment file="UPDATED.md" old_line="" new_line="10">A comment with a suggestion
                   <from>
                   existing line 1
                   new line 1
@@ -634,7 +633,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
               let(:combined_review_response) do
                 <<~RESPONSE
                   <review>
-                  <comment file="UPDATED.md" priority="3" old_line="" new_line="2">A comment with a suggestion
+                  <comment file="UPDATED.md" old_line="" new_line="2">A comment with a suggestion
                   <from>
                   existing line 1
                   new line 1
@@ -685,7 +684,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
                 let(:combined_review_response) do
                   <<~RESPONSE
                     <review>
-                    <comment file="UPDATED.md" priority="3" old_line="" new_line="2">A comment with a suggestion
+                    <comment file="UPDATED.md" old_line="" new_line="2">A comment with a suggestion
                     <from>
                     existing line 1
                     new line 1
@@ -722,7 +721,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
                 let(:combined_review_response) do
                   <<~RESPONSE
                     <review>
-                    <comment file="UPDATED.md" priority="3" old_line="" new_line="2">A comment with a suggestion
+                    <comment file="UPDATED.md" old_line="" new_line="2">A comment with a suggestion
                     <from>
                     some random content
                     that do not match
@@ -765,8 +764,8 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
           <<~RESPONSE
             Let me explain how awesome this review is.
             <review>
-            <comment file="UPDATED.md" priority="3" old_line="" new_line="2">First comment</comment>
-            <comment file="NEW.md" priority="3" old_line="" new_line="1">Second comment</comment>
+            <comment file="UPDATED.md" old_line="" new_line="2">First comment</comment>
+            <comment file="NEW.md" old_line="" new_line="1">Second comment</comment>
             </review>
           RESPONSE
         end
@@ -801,11 +800,11 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
       context 'when there were no comments' do
         let(:combined_review_response) { {} }
 
-        it 'creates a note with a success message' do
+        it 'creates a note with an error message' do
           completion.execute
 
           expect(merge_request.notes.count).to eq 1
-          expect(merge_request.notes.last.note).to eq(described_class.no_comment_msg)
+          expect(merge_request.notes.last.note).to eq(described_class.error_msg)
         end
 
         it 'creates a new todo' do
@@ -820,11 +819,11 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
       context 'when review response is blank' do
         let(:combined_review_response) { '' }
 
-        it 'creates a note with a success message' do
+        it 'creates a note with an error message' do
           completion.execute
 
           expect(merge_request.notes.count).to eq 1
-          expect(merge_request.notes.last.note).to eq(described_class.no_comment_msg)
+          expect(merge_request.notes.last.note).to eq(described_class.error_msg)
         end
 
         it 'creates a new todo' do
@@ -1013,6 +1012,48 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
       end
     end
 
+    context 'when AI Gateway returns an error' do
+      before do
+        allow_next_instance_of(described_class) do |instance|
+          allow(instance).to receive(:request!).and_return({ 'detail' => 'Connection timeout' })
+        end
+      end
+
+      it 'creates a note with error message' do
+        completion.execute
+
+        expect(merge_request.notes.count).to eq 1
+        expect(merge_request.notes.last.note).to eq(described_class.error_msg)
+      end
+
+      it 'creates a new todo' do
+        expect_any_instance_of(TodoService) do |service|
+          expect(service).to receive(:new_review).with(merge_request, duo_code_review_bot)
+        end
+
+        completion.execute
+      end
+
+      it 'logs error details when logging is enabled' do
+        expect(Gitlab::AppLogger).to receive(:info).with(
+          hash_including(
+            message: "Review request failed with files content, retrying without file content",
+            event: "review_merge_request_retry_without_content"
+          )
+        )
+
+        expect(Gitlab::AppLogger).to receive(:info).with(
+          message: "Review merge request encountered an invalid response",
+          event: "review_merge_request_invalid_response",
+          unit_primitive: 'review_merge_request',
+          merge_request_id: merge_request.id,
+          errors: ['Connection timeout']
+        )
+
+        completion.execute
+      end
+    end
+
     context 'when logging LLM response comments metrics' do
       let(:expected_hash) do
         {
@@ -1021,11 +1062,10 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
           unit_primitive: 'review_merge_request',
           merge_request_id: merge_request.id,
           total_comments: 0,
-          p1_comments: 0,
-          p2_comments: 0,
-          p3_comments: 0,
           comments_with_valid_path: 0,
           comments_with_valid_line: 0,
+          comments_with_custom_instructions: 0,
+          comments_line_matched_by_content: 0,
           created_draft_notes: 0
         }
       end
@@ -1039,12 +1079,11 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
         let(:combined_review_response) do
           <<~RESPONSE
             <review>
-            <comment file="UPDATED.md" priority="3" old_line="1" new_line="1">first comment</comment>
-            <comment file="UPDATED.md" priority="2" old_line="" new_line="2">second comment</comment>
-            <comment file="NEW.md" priority="1" old_line="" new_line="1">third comment</comment>
-            <comment file="NEW.md" priority="4" old_line="" new_line="2">comment with unknown priority</comment>
-            <comment file="NEW.md" priority="2" old_line="" new_line="3">comment with unknown line</comment>
-            <comment file="SOMETHINGRANDOM" priority="3" old_line="" new_line="3">comment with unknown filename</comment>
+            <comment file="UPDATED.md" old_line="1" new_line="1">first comment</comment>
+            <comment file="UPDATED.md" old_line="" new_line="2">second comment</comment>
+            <comment file="NEW.md" old_line="" new_line="1">third comment</comment>
+            <comment file="NEW.md" old_line="" new_line="3">comment with unknown line</comment>
+            <comment file="SOMETHINGRANDOM" old_line="" new_line="3">comment with unknown filename</comment>
             </review>
           RESPONSE
         end
@@ -1053,18 +1092,47 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
           expect(Gitlab::AppLogger).to receive(:info).with(
             hash_including(
               expected_hash.merge(
-                total_comments: 6,
-                p1_comments: 1,
-                p2_comments: 2,
-                p3_comments: 2,
-                comments_with_valid_path: 5,
-                comments_with_valid_line: 4,
-                created_draft_notes: 4
+                total_comments: 5,
+                comments_with_valid_path: 4,
+                comments_with_valid_line: 3,
+                comments_with_custom_instructions: 0,
+                comments_line_matched_by_content: 0,
+                created_draft_notes: 3
               )
             )
           )
 
           completion.execute
+        end
+
+        context 'when response contains comments from custom instructions' do
+          let(:combined_review_response) do
+            <<~RESPONSE
+          <review>
+          <comment file="UPDATED.md" old_line="1" new_line="1">According to custom instructions in Ruby Style Guide: first comment</comment>
+          <comment file="UPDATED.md" old_line="" new_line="2">second comment</comment>
+          <comment file="NEW.md" old_line="" new_line="1">According to custom instructions in Markdown Standards: third comment</comment>
+          <comment file="NEW.md" old_line="" new_line="3">regular comment</comment>
+          </review>
+            RESPONSE
+          end
+
+          it 'logs expected comment metrics with custom instructions count' do
+            expect(Gitlab::AppLogger).to receive(:info).with(
+              hash_including(
+                expected_hash.merge(
+                  total_comments: 4,
+                  comments_with_valid_path: 4,
+                  comments_with_valid_line: 3,
+                  comments_with_custom_instructions: 2,
+                  comments_line_matched_by_content: 0,
+                  created_draft_notes: 3
+                )
+              )
+            )
+
+            completion.execute
+          end
         end
 
         context 'when duo_code_review_response_logging feature flag is disabled' do
@@ -1086,11 +1154,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
       end
 
       context 'with a successful response containing no comments' do
-        let(:combined_review_answer) do
-          <<~RESPONSE
-            <review></review>
-          RESPONSE
-        end
+        let(:combined_review_response) { '<review></review>' }
 
         it 'log comment metrics' do
           expect(Gitlab::AppLogger).to receive(:info).with(hash_including(expected_hash))
@@ -1142,7 +1206,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
       let(:combined_review_response) do
         <<~RESPONSE
           <review>
-          <comment file="UPDATED.md" priority="3" old_line="" new_line="2">First comment</comment>
+          <comment file="UPDATED.md" old_line="" new_line="2">First comment</comment>
           </review>
         RESPONSE
       end

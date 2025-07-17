@@ -36,6 +36,7 @@ export const BRANCH_FILTER_OPTIONS = {
   allProtectedBranches: __('All protected branches'),
 };
 
+export const ROUTE_DASHBOARD = 'dashboard';
 export const ROUTE_STANDARDS_ADHERENCE = 'standards_adherence';
 export const ROUTE_VIOLATIONS = 'violations';
 export const ROUTE_PROJECTS = 'projects';
@@ -73,10 +74,11 @@ export const i18n = {
   subheading: s__(
     'Compliance Center|Report and manage compliance status, violations, and compliance frameworks for the group. %{linkStart}Learn more%{linkEnd}.',
   ),
+  overviewTab: s__('Compliance Center|Overview'),
   frameworksTab: s__('Compliance Center|Frameworks'),
   projectsTab: __('Projects'),
   projectTab: __('Project'),
-  standardsAdherenceTab: s__('Compliance Center|Compliance status'),
+  standardsAdherenceTab: s__('Compliance Center|Status'),
   violationsTab: s__('Compliance Center|Violations'),
 };
 

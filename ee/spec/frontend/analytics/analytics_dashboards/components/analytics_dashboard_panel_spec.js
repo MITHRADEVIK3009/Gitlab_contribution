@@ -1,4 +1,4 @@
-import { GlButton, GlLink, GlSprintf } from '@gitlab/ui';
+import { GlButton, GlLink, GlSprintf, GlDashboardPanel } from '@gitlab/ui';
 import { nextTick } from 'vue';
 import { VARIANT_DANGER, VARIANT_WARNING, VARIANT_INFO } from '~/alert';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
@@ -9,8 +9,8 @@ import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 
 import waitForPromises from 'helpers/wait_for_promises';
 import AnalyticsDashboardPanel from 'ee/analytics/analytics_dashboards/components/analytics_dashboard_panel.vue';
-import PanelsBase from '~/vue_shared/components/customizable_dashboard/panels_base.vue';
-import { mockPanel, invalidVisualization } from '../mock_data';
+import ExtendedDashboardPanel from '~/vue_shared/components/customizable_dashboard/extended_dashboard_panel.vue';
+import { mockPanel, invalidVisualization, licensedVisualization } from '../mock_data';
 
 const mockFetch = jest.fn().mockResolvedValue([]);
 jest.mock('ee/analytics/analytics_dashboards/data_sources', () => ({
@@ -21,11 +21,14 @@ describe('AnalyticsDashboardPanel', () => {
   /** @type {import('helpers/vue_test_utils_helper').ExtendedWrapper} */
   let wrapper;
 
-  const findPanelsBase = () => wrapper.findComponent(PanelsBase);
+  const findExtendedDashboardPanel = () => wrapper.findComponent(ExtendedDashboardPanel);
   const findPanelRetryButton = () => wrapper.findComponent(GlButton);
   const findAlertMessages = () => wrapper.findByTestId('alert-messages').findAll('li');
   const findAlertDescriptionLink = () => wrapper.findComponent(GlLink);
   const findAlertBody = () => wrapper.findByTestId('alert-body');
+  const findDashboardPanel = () => wrapper.findComponent(GlDashboardPanel);
+  const findDashboardPanelLicenseWarning = () =>
+    wrapper.findByTestId('dashboard-panel-license-warning');
   const findVisualization = () => wrapper.findComponent(LineChart);
 
   const createWrapper = ({ props = {}, provide = {} } = {}) => {
@@ -39,6 +42,9 @@ describe('AnalyticsDashboardPanel', () => {
         isProject: true,
         dataSourceClickhouse: true,
         overviewCountsAggregationEnabled: true,
+        glAbilities: {
+          readDora4Analytics: true,
+        },
         ...provide,
       },
       propsData: {
@@ -48,7 +54,7 @@ describe('AnalyticsDashboardPanel', () => {
         ...props,
       },
       stubs: {
-        PanelsBase,
+        ExtendedDashboardPanel,
         GlSprintf,
         LineChart,
       },
@@ -58,14 +64,14 @@ describe('AnalyticsDashboardPanel', () => {
   afterEach(() => mockFetch.mockReset());
 
   const expectPanelLoaded = () => {
-    expect(findPanelsBase().props()).toMatchObject({
+    expect(findExtendedDashboardPanel().props()).toMatchObject({
       loading: false,
       showAlertState: false,
     });
   };
 
   const expectPanelErrored = () => {
-    expect(findPanelsBase().props()).toMatchObject({
+    expect(findExtendedDashboardPanel().props()).toMatchObject({
       loading: false,
       showAlertState: true,
       alertPopoverTitle: 'Failed to fetch data',
@@ -78,7 +84,7 @@ describe('AnalyticsDashboardPanel', () => {
     });
 
     it('renders the panel base component', () => {
-      expect(findPanelsBase().props()).toMatchObject({
+      expect(findExtendedDashboardPanel().props()).toMatchObject({
         title: mockPanel.title,
         tooltip: null,
         loading: true,
@@ -125,8 +131,45 @@ describe('AnalyticsDashboardPanel', () => {
     });
 
     it('sets editing to true on the panels base', () => {
-      expect(findPanelsBase().props()).toMatchObject({
+      expect(findExtendedDashboardPanel().props()).toMatchObject({
         editing: true,
+      });
+    });
+  });
+
+  describe('when the visualization is licensed invalid', () => {
+    describe('with the correct license', () => {
+      it('renders the visualization', () => {
+        createWrapper({
+          props: { visualization: licensedVisualization },
+        });
+
+        expect(findDashboardPanelLicenseWarning().exists()).toBe(false);
+      });
+    });
+
+    describe('without the correct license', () => {
+      beforeEach(() => {
+        createWrapper({
+          props: { visualization: licensedVisualization },
+          provide: {
+            glAbilities: {
+              readDora4Analytics: false,
+            },
+          },
+        });
+      });
+
+      it('renders the panel permissions state', () => {
+        expect(findDashboardPanel().props('titleIconClass')).toBe('gl-text-danger');
+        expect(findDashboardPanel().props('borderColorClass')).toBe('gl-border-t-red-500');
+        expect(findDashboardPanel().props('bodyContentClass')).toBe('gl-content-center');
+      });
+
+      it('renders the missing license message', () => {
+        expect(findDashboardPanelLicenseWarning().text()).toBe(
+          'This feature requires an Ultimate plan Learn more.',
+        );
       });
     });
   });
@@ -139,7 +182,7 @@ describe('AnalyticsDashboardPanel', () => {
     });
 
     it('sets the error state on the panels base component', () => {
-      expect(findPanelsBase().props()).toMatchObject({
+      expect(findExtendedDashboardPanel().props()).toMatchObject({
         loading: false,
         showAlertState: true,
         alertPopoverTitle: 'Invalid visualization configuration',
@@ -179,7 +222,7 @@ describe('AnalyticsDashboardPanel', () => {
       createWrapper();
       await waitForPromises();
 
-      expect(findPanelsBase().props()).toMatchObject({
+      expect(findExtendedDashboardPanel().props()).toMatchObject({
         loading: true,
         loadingDelayed: false,
         showAlertState: false,
@@ -193,7 +236,7 @@ describe('AnalyticsDashboardPanel', () => {
       await nextTick();
       await nextTick();
 
-      expect(findPanelsBase().props()).toMatchObject({
+      expect(findExtendedDashboardPanel().props()).toMatchObject({
         loading: true,
         loadingDelayed: true,
         showAlertState: false,
@@ -230,7 +273,7 @@ describe('AnalyticsDashboardPanel', () => {
         });
 
         it('sets the tooltip on the panels base component', () => {
-          expect(findPanelsBase().props('tooltip')).toBe(tooltip);
+          expect(findExtendedDashboardPanel().props('tooltip')).toBe(tooltip);
         });
 
         describe('and the visualization emits an error', () => {
@@ -256,7 +299,7 @@ describe('AnalyticsDashboardPanel', () => {
             });
 
             it('sets the error state on the panels base component', () => {
-              expect(findPanelsBase().props()).toMatchObject({
+              expect(findExtendedDashboardPanel().props()).toMatchObject({
                 loading: false,
                 showAlertState: true,
                 alertVariant: VARIANT_DANGER,
@@ -286,7 +329,7 @@ describe('AnalyticsDashboardPanel', () => {
             });
 
             it('sets the error state on the panels base component', () => {
-              expect(findPanelsBase().props()).toMatchObject({
+              expect(findExtendedDashboardPanel().props()).toMatchObject({
                 loading: false,
                 showAlertState: true,
                 alertVariant: VARIANT_WARNING,
@@ -315,7 +358,7 @@ describe('AnalyticsDashboardPanel', () => {
             });
 
             it('sets the alert state on the panels base component', () => {
-              expect(findPanelsBase().props()).toMatchObject({
+              expect(findExtendedDashboardPanel().props()).toMatchObject({
                 loading: false,
                 showAlertState: true,
                 alertVariant: VARIANT_INFO,
@@ -343,7 +386,7 @@ describe('AnalyticsDashboardPanel', () => {
             });
 
             it('sets the alert state on the panels base component', () => {
-              expect(findPanelsBase().props()).toMatchObject({
+              expect(findExtendedDashboardPanel().props()).toMatchObject({
                 loading: false,
                 showAlertState: true,
                 alertVariant: VARIANT_INFO,
@@ -611,7 +654,7 @@ describe('AnalyticsDashboardPanel', () => {
       ${'title for %{rootNamespaceFullPath}'} | ${'title for namespace'}
     `('renders $renderedTitle for $inputTitle', ({ inputTitle, renderedTitle }) => {
       createWrapper({ props: { title: inputTitle } });
-      expect(findPanelsBase().props('title')).toBe(renderedTitle);
+      expect(findExtendedDashboardPanel().props('title')).toBe(renderedTitle);
     });
 
     it.each`
@@ -622,7 +665,7 @@ describe('AnalyticsDashboardPanel', () => {
       'renders $renderedTitle for namespaceType when isProject is $isProject',
       ({ isProject, renderedTitle }) => {
         createWrapper({ props: { title: 'title for %{namespaceType}' }, provide: { isProject } });
-        expect(findPanelsBase().props('title')).toBe(renderedTitle);
+        expect(findExtendedDashboardPanel().props('title')).toBe(renderedTitle);
       },
     );
   });

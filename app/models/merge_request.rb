@@ -414,8 +414,8 @@ class MergeRequest < ApplicationRecord
     preload_routables.preload(
       :assignees, :author, :unresolved_notes, :labels, :milestone,
       :timelogs, :latest_merge_request_diff, :reviewers,
-      :merge_schedule,
-      target_project: [:project_feature, :project_setting],
+      :merge_schedule, :merge_user,
+      target_project: [:project_feature, :project_setting, { project_namespace: :namespace_settings_with_ancestors_inherited_settings }],
       metrics: [:latest_closed_by, :merged_by]
     )
   }
@@ -594,7 +594,13 @@ class MergeRequest < ApplicationRecord
   end
 
   scope :without_hidden, -> {
-    where_not_exists(Users::BannedUser.where('merge_requests.author_id = banned_users.user_id'))
+    if Feature.enabled?(:optimize_merge_requests_banned_users_query, :instance)
+      # We add `+ 0` to the author_id to make the query planner use a nested loop and prevent
+      # loading of all banned user IDs for certain queries
+      where_not_exists(Users::BannedUser.where('banned_users.user_id = (merge_requests.author_id + 0)'))
+    else
+      where_not_exists(Users::BannedUser.where('merge_requests.author_id = banned_users.user_id'))
+    end
   }
 
   scope :merged_without_state_event_source, -> {
@@ -1415,7 +1421,7 @@ class MergeRequest < ApplicationRecord
     merge_when_checks_pass_strat = options[:auto_merge_strategy] == ::AutoMergeService::STRATEGY_MERGE_WHEN_CHECKS_PASS || options[:auto_merge_strategy] == ::AutoMergeService::STRATEGY_ADD_TO_MERGE_TRAIN_WHEN_CHECKS_PASS
 
     {
-      skip_ci_check: options.fetch(:auto_merge_requested, false),
+      skip_ci_check: merge_when_checks_pass_strat,
       skip_approved_check: merge_when_checks_pass_strat,
       skip_draft_check: merge_when_checks_pass_strat,
       skip_blocked_check: merge_when_checks_pass_strat,
@@ -1790,6 +1796,14 @@ class MergeRequest < ApplicationRecord
     end
   end
 
+  # Returns the description (without the first line/title) of the first multiline commit
+  def first_multiline_commit_description
+    strong_memoize(:first_multiline_commit_description) do
+      commit = first_multiline_commit
+      commit&.description
+    end
+  end
+
   def squash_on_merge?
     return true if squash_always?
     return false if squash_never?
@@ -2121,7 +2135,12 @@ class MergeRequest < ApplicationRecord
   end
 
   def has_sast_reports?
-    !!diff_head_pipeline&.complete_or_manual_and_has_reports?(::Ci::JobArtifact.of_report_type(:sast))
+    if Feature.enabled?(:show_child_reports_in_mr_page, project)
+      !!diff_head_pipeline&.complete_or_manual? &&
+        !!diff_head_pipeline&.latest_report_builds_in_self_and_project_descendants(Ci::JobArtifact.of_report_type(:sast))&.exists?
+    else
+      !!diff_head_pipeline&.complete_or_manual_and_has_reports?(::Ci::JobArtifact.of_report_type(:sast))
+    end
   end
 
   def has_secret_detection_reports?
@@ -2169,12 +2188,11 @@ class MergeRequest < ApplicationRecord
   # Note that this could also return SHA from now dangling commits
   #
   def all_commit_shas
-    @all_commit_shas ||= begin
-      return commit_shas unless persisted?
+    return commit_shas unless persisted?
 
-      all_commits.pluck(:sha).uniq
-    end
+    all_commits.pluck(:sha).uniq
   end
+  strong_memoize_attr :all_commit_shas
 
   def merge_commit
     @merge_commit ||= project.commit(merge_commit_sha) if merge_commit_sha
@@ -2316,16 +2334,9 @@ class MergeRequest < ApplicationRecord
     end
   end
 
-  # Overridden in EE
-  def use_merge_base_pipeline_for_comparison?(_)
-    return true if Feature.enabled?(:use_merge_base_for_all_report_comparisons, project)
-
-    false
-  end
-
   def comparison_base_pipeline(service_class)
     target_shas = [
-      (diff_head_pipeline&.target_sha if use_merge_base_pipeline_for_comparison?(service_class)),
+      diff_head_pipeline&.target_sha,
       diff_base_sha,
       diff_start_sha
     ]
@@ -2665,6 +2676,8 @@ class MergeRequest < ApplicationRecord
   def report_type_enabled?(report_type)
     if report_type == :license_scanning
       ::Gitlab::LicenseScanning.scanner_for_pipeline(project, diff_head_pipeline).has_data?
+    elsif report_type == :sast && Feature.enabled?(:show_child_reports_in_mr_page, project)
+      !!diff_head_pipeline&.latest_report_builds_in_self_and_project_descendants(::Ci::JobArtifact.of_report_type(report_type))&.exists?
     else
       !!diff_head_pipeline&.batch_lookup_report_artifact_for_file_type(report_type)
     end

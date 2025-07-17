@@ -6,7 +6,7 @@ module Vulnerabilities
       include Security::NamespaceTraversalSqlBuilder
 
       NAMESPACES_WITH_VULNERABILITIES_SQL = <<~SQL
-        WITH namespace_data (id, traversal_ids) AS (
+        WITH namespace_data (id, traversal_ids, next_traversal_ids) AS (
           %{with_values}
         )
         SELECT
@@ -21,7 +21,7 @@ module Vulnerabilities
             WHERE
               vulnerability_statistics.archived = false
               AND vulnerability_statistics.traversal_ids >= namespace_data.traversal_ids
-              AND vulnerability_statistics.traversal_ids < next_traversal_ids_sibling (namespace_data.traversal_ids)
+              AND vulnerability_statistics.traversal_ids < namespace_data.next_traversal_ids
             LIMIT 1
           ) does_exist
       SQL

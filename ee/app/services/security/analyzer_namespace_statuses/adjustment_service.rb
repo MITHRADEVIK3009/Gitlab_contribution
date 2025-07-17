@@ -3,7 +3,6 @@
 module Security
   module AnalyzerNamespaceStatuses
     class AdjustmentService
-      include Gitlab::InternalEventsTracking
       include Security::NamespaceTraversalSqlBuilder
 
       TooManyNamespacesError = Class.new(StandardError)
@@ -22,7 +21,7 @@ module Security
       SQL
 
       STATS_SQL = <<~SQL
-        WITH namespace_data (namespace_id, traversal_ids) AS (
+        WITH namespace_data (namespace_id, traversal_ids, next_traversal_id) AS (
             %{with_values}
         )
         SELECT
@@ -37,7 +36,7 @@ module Security
         LEFT JOIN analyzer_project_statuses
           ON analyzer_project_statuses.archived = FALSE
           AND analyzer_project_statuses.traversal_ids >= namespace_data.traversal_ids
-          AND analyzer_project_statuses.traversal_ids < next_traversal_ids_sibling (namespace_data.traversal_ids)
+          AND analyzer_project_statuses.traversal_ids < namespace_data.next_traversal_id
         GROUP BY namespace_data.traversal_ids, namespace_id, analyzer_project_statuses.analyzer_type
         HAVING count(analyzer_project_statuses.analyzer_type) > 0
       SQL

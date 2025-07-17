@@ -136,6 +136,12 @@ export default {
     };
   },
   computed: {
+    controlsCollapseClass() {
+      const breakpoint = this.glFeatures.repositoryFileTreeBrowser
+        ? 'md:gl-inline-flex'
+        : 'sm:gl-inline-flex';
+      return `gl-hidden ${breakpoint}`;
+    },
     isLoadingRepositoryBlob() {
       return this.$apollo.queries.project.loading;
     },
@@ -267,17 +273,13 @@ export default {
     class="gl-flex gl-flex-wrap gl-items-center gl-gap-3 gl-self-end"
     data-testid="blob-controls"
   >
-    <open-mr-badge
-      v-if="glFeatures.filterBlobPath"
-      :project-path="projectPath"
-      :blob-path="filePath"
-    />
+    <open-mr-badge :project-path="projectPath" :blob-path="filePath" />
     <gl-button
       v-gl-tooltip.html="findFileTooltip"
       :title="findFileTooltip"
       :aria-keyshortcuts="shortcuts.findFile"
       data-testid="find"
-      :class="[$options.buttonClassList, 'gl-hidden sm:gl-inline-flex']"
+      :class="[$options.buttonClassList, controlsCollapseClass]"
       @click="handleFindFile"
     >
       {{ $options.i18n.findFile }}
@@ -286,7 +288,7 @@ export default {
       v-if="showBlameButton"
       data-testid="blame"
       :href="blobInfo.blamePath"
-      :class="[$options.buttonClassList, 'gl-hidden sm:gl-inline-flex']"
+      :class="[$options.buttonClassList, controlsCollapseClass]"
       class="js-blob-blame-link"
       @click="handleBlameClick"
     >

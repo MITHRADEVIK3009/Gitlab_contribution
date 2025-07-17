@@ -39,9 +39,13 @@ module Ai
       return ::Ai::CodeSuggestionEvent.none unless Ability.allowed?(current_user, :read_enterprise_ai_analytics,
         resource)
 
-      # rubocop: disable CodeReuse/ActiveRecord -- will be replaced after namespace_path is populated at ai_code_suggestion_events
-      ::Ai::CodeSuggestionEvent.where(user_id: contributors_ids)
-      # rubocop: enable CodeReuse/ActiveRecord
+      if Feature.enabled?(:use_ai_events_namespace_path_filter, resource)
+        ::Ai::CodeSuggestionEvent.for(resource)
+      else
+        # rubocop: disable CodeReuse/ActiveRecord -- will be replaced after namespace_path is populated at ai_code_suggestion_events
+        ::Ai::CodeSuggestionEvent.where(user_id: contributors_ids)
+        # rubocop: enable CodeReuse/ActiveRecord
+      end
     end
 
     private
@@ -67,6 +71,7 @@ module Ai
       Event.pushed_action
         .where('created_at >= ?', 1.week.ago.beginning_of_day)
         .where(project_id: Project.for_group_and_its_subgroups(resource))
+        .where(target_type: nil) # Filter for pushed events without targets to optimize index usage
         .select('DISTINCT author_id')
     end
 

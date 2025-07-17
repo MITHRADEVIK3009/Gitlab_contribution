@@ -8,9 +8,10 @@ module EE
       prepended do
         mount ::EE::API::GroupBoards
 
+        mount ::API::AdminMemberRoles
         mount ::API::Admin::Search::Zoekt
         mount ::API::Admin::Search::Migrations
-        mount ::API::Admin::Security::PolicySettings
+        mount ::API::Admin::Security::CompliancePolicySettings
         mount ::API::AuditEvents
         mount ::API::Clusters::AgentUrlConfigurations
         mount ::API::ProjectApprovalRules

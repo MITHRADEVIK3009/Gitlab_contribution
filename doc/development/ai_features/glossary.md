@@ -177,17 +177,17 @@ A **goal-oriented, structured graph** that orchestrates agents and tools to deli
 - **Structure** – Explicit phases: planning → execution → completion  
 - **Nodes** – Each node is an *Agent* (decision-maker) or *Deterministic step*: CRUD, Boolean decision
 - **Trigger & Terminator** – Every flow has one or many defined start trigger(s) and a defined end state  
-- **Input** - Each Flow must have an input. Inputs set the context for the Flow run and will differentiate different flows in outcomes. Inputs can be: Free text, Entities (GitLab or from 3rd party)
-- **Run** – One execution of an flow; runs carry user-specific goals and data  
+- **Input** - Each Flow must have an input. Inputs set the context for the Flow session and will differentiate different flows in outcomes. Inputs can be: Free text, Entities (GitLab or from 3rd party)
+- **Session** – One execution of an flow; sessions carry user-specific goals and data
 
-> **Analogy:** *competency / job description* – the “what & when” of getting work done.
+> **Analogy:** *competency / job description* – the "what & when" of getting work done.
 
 ### Agent
 
 A **specialized, LLM-powered decision-maker** that owns a single node inside an flow. Can be defined independently and reused across multiple flows as a reusable component.
 
-- **Prompt (Goal)** – Receives the run-specific objective from the flow
 - **Prompt (System)** - Sets the overall behavior, guardrails and persona for the agents    
+- **Prompt (Goal)** – Receives the session-specific objective from the flow
 - **Tools** – May call only the tools granted by the flow node definition and the user/company definition of available tools
 - **Agents / Flows** - Agents can invoke other agents or Flows to achieve their goal if these were made available 
 - **Reasoning** – Uses an LLM to decompose its goal into dynamic subtasks  
@@ -222,7 +222,7 @@ Tools expose data or side-effects; they themselves perform **no reasoning**.
 | **Task** | A formal object representing a unit of work inside a run. At present only the *Executor* agent persists tasks, but the concept is extensible. |
 | **Trigger** | An event that starts an flow run (e.g., slash command, schedule, issue label). |
 | **Agent Handover** | Node type that packages context from one agent and passes it to another. |
-| **Supervisor Agent** | An agent node that monitors other agents’ progress and enforces run-level constraints (timeout, max tokens, etc.). |
+| **Supervisor Agent** | An agent node that monitors other agents' progress and enforces run-level constraints (timeout, max tokens, etc.). |
 | **Subagent** | Shorthand for an agent that operates under a Supervisor within the same run. |
 | **Autonomous Agent** | Historical term for an agent that can loop without human approval. In GitLab, autonomy level is governed by flow design, not by a separate agent type. |
 | **Framework** | A platform for building multi-agent systems. GitLab Duo Agent Platform uses **LangGraph**, an extension to LangChain that natively models agent graphs. |
@@ -238,9 +238,9 @@ Flows are executed in the following ways:
 
 | Layer | Human Analogy | Key Question Answered |
 | ----- | ------------- | --------------------- |
-| **Tool** | Capability | “What concrete action can I perform?” |
-| **Agent** | Skill / Specialist | “How do I use my tools to reach my goal?” |
-| **Flow** | Competency / Job | “When and in what order should skills be applied to deliver value?” |
+| **Tool** | Capability | "What concrete action can I perform?" |
+| **Agent** | Skill / Specialist | "How do I use my tools to reach my goal?" |
+| **Flow** | Competency / Job | "When and in what order should skills be applied to deliver value?" |
 
 ## AI Context Terminology
 

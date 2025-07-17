@@ -19,8 +19,8 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
 
   let(:epic_rules) do
     %i[read_epic create_epic admin_epic destroy_epic read_confidential_epic
-       read_epic_board read_epic_board_list admin_epic_board
-       admin_epic_board_list]
+      read_epic_board read_epic_board_list admin_epic_board
+      admin_epic_board_list]
   end
 
   let(:auditor_permissions) do
@@ -28,7 +28,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       read_group
       read_group_security_dashboard
       read_cluster
-      read_group_runners
+      read_runners
       read_billing
       read_container_image
       read_confidential_issues
@@ -227,20 +227,20 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
     context 'when user is a guest' do
       let(:current_user) { guest }
 
-      it { is_expected.to be_allowed(:read_lifecycle, :read_work_item_status) }
+      it { is_expected.to be_allowed(:read_work_item_lifecycle, :read_work_item_status) }
       it { is_expected.to be_disallowed(:admin_work_item_lifecycle) }
     end
 
     context 'when user is a maintainer' do
       let(:current_user) { maintainer }
 
-      it { is_expected.to be_allowed(:read_lifecycle, :read_work_item_status, :admin_work_item_lifecycle) }
+      it { is_expected.to be_allowed(:read_work_item_lifecycle, :read_work_item_status, :admin_work_item_lifecycle) }
     end
 
     context 'when user is logged out' do
       let(:current_user) { nil }
 
-      it { is_expected.to be_disallowed(:read_lifecycle, :read_work_item_status, :admin_work_item_lifecycle) }
+      it { is_expected.to be_disallowed(:read_work_item_lifecycle, :read_work_item_status, :admin_work_item_lifecycle) }
     end
   end
 
@@ -251,7 +251,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       stub_licensed_features(work_item_status: false)
     end
 
-    it { is_expected.to be_disallowed(:read_lifecycle, :read_work_item_status, :admin_work_item_lifecycle) }
+    it { is_expected.to be_disallowed(:read_work_item_lifecycle, :read_work_item_status, :admin_work_item_lifecycle) }
   end
 
   context 'when cluster deployments is available' do
@@ -574,6 +574,28 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
 
       it_behaves_like 'ai permission to', :read_enterprise_ai_analytics
     end
+
+    context 'when Amazon Q is enabled' do
+      using RSpec::Parameterized::TableSyntax
+
+      where(:role, :amazon_q_enabled, :allow_policy) do
+        :guest    | true  | be_disallowed(:read_enterprise_ai_analytics)
+        :reporter | true  | be_allowed(:read_enterprise_ai_analytics)
+        :reporter | false | be_disallowed(:read_enterprise_ai_analytics)
+        :reporter | true  | be_allowed(:read_pro_ai_analytics)
+        :reporter | false | be_disallowed(:read_pro_ai_analytics)
+      end
+
+      with_them do
+        let(:current_user) { public_send(role) }
+
+        before do
+          allow(::Ai::AmazonQ).to receive(:enabled?).and_return(amazon_q_enabled)
+        end
+
+        it { is_expected.to allow_policy }
+      end
+    end
   end
 
   describe ':read_pro_ai_analytics' do
@@ -602,6 +624,66 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_enterprise, :self_managed) }
 
         it_behaves_like 'ai permission to', :read_pro_ai_analytics
+      end
+    end
+  end
+
+  describe ':read_duo_usage_analytics' do
+    context 'when on SAAS', :saas do
+      context 'with core subscription' do
+        let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_core, namespace: group) }
+
+        it_behaves_like 'read_duo_usage_analytics permissions'
+      end
+
+      context 'with pro subscription' do
+        let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_pro, namespace: group) }
+
+        it_behaves_like 'read_duo_usage_analytics permissions'
+      end
+
+      context 'with enterprise subscription' do
+        let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_enterprise, namespace: group) }
+
+        it_behaves_like 'read_duo_usage_analytics permissions'
+      end
+
+      context 'with amazon q subscription' do
+        let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_amazon_q, namespace: group) }
+
+        it_behaves_like 'read_duo_usage_analytics permissions'
+      end
+    end
+
+    context 'when on self-managed' do
+      context 'with self-hosted subscription' do
+        let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_self_hosted, :self_managed) }
+
+        it_behaves_like 'read_duo_usage_analytics permissions'
+      end
+
+      context 'with core subscription' do
+        let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_core, :self_managed) }
+
+        it_behaves_like 'read_duo_usage_analytics permissions'
+      end
+
+      context 'with pro subscription' do
+        let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_pro, :self_managed) }
+
+        it_behaves_like 'read_duo_usage_analytics permissions'
+      end
+
+      context 'with enterprise subscription' do
+        let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_enterprise, :self_managed) }
+
+        it_behaves_like 'read_duo_usage_analytics permissions'
+      end
+
+      context 'with amazon q subscription' do
+        let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_amazon_q, :self_managed) }
+
+        it_behaves_like 'read_duo_usage_analytics permissions'
       end
     end
   end
@@ -3535,10 +3617,10 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
     context 'auditor' do
       let(:current_user) { auditor }
 
-      it { is_expected.to be_allowed(:read_group_runners) }
+      it { is_expected.to be_allowed(:read_runners) }
       it { is_expected.to be_allowed(:read_group_all_available_runners) }
       it { is_expected.to be_disallowed(:register_group_runners) }
-      it { is_expected.to be_disallowed(:create_runner) }
+      it { is_expected.to be_disallowed(:create_runners) }
     end
   end
 
@@ -3775,6 +3857,77 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
             stub_ee_application_setting(duo_features_enabled: duo_features_enabled, lock_duo_features_enabled: true)
             allow(Ability).to receive(:allowed?).and_call_original
             allow(Ability).to receive(:allowed?).with(current_user, :access_duo_chat).and_return(enabled_for_user)
+          end
+
+          it { is_expected.to cs_matcher }
+        end
+      end
+    end
+  end
+
+  describe 'access_duo_agentic_chat' do
+    let_it_be(:current_user) { create(:user) }
+
+    subject { described_class.new(current_user, group) }
+
+    context 'when on SaaS instance', :saas do
+      let_it_be_with_reload(:group) { create(:group_with_plan, plan: :premium_plan) }
+
+      context 'when container is a group with AI enabled' do
+        include_context 'with duo features enabled and agentic chat available for group on SaaS'
+
+        context 'when user is a member of the group' do
+          before do
+            group.add_guest(current_user)
+          end
+
+          it { is_expected.to be_allowed(:access_duo_agentic_chat) }
+
+          context 'when the group does not have an Premium SaaS license' do
+            let_it_be(:group) { create(:group) }
+
+            it { is_expected.to be_disallowed(:access_duo_agentic_chat) }
+          end
+        end
+
+        context 'when the user is not a member but has AI enabled via another group' do
+          context 'user can view group' do
+            it 'is allowed' do
+              is_expected.to be_allowed(:access_duo_agentic_chat)
+            end
+          end
+
+          context 'user cannot view group' do
+            before do
+              group.update!(visibility_level: Gitlab::VisibilityLevel::PRIVATE)
+            end
+
+            it 'is not allowed' do
+              is_expected.to be_disallowed(:access_duo_agentic_chat)
+            end
+          end
+        end
+      end
+    end
+
+    context 'for self-managed', :with_cloud_connector do
+      let_it_be_with_reload(:group) { create(:group) }
+      let(:policy) { :access_duo_agentic_chat }
+
+      context 'when not on .org or .com' do
+        where(:enabled_for_user, :duo_features_enabled, :cs_matcher) do
+          true  | false | be_disallowed(policy)
+          true  | true  | be_allowed(policy)
+          false | false | be_disallowed(policy)
+          false | true  | be_disallowed(policy)
+        end
+
+        with_them do
+          before do
+            allow(::Gitlab).to receive(:org_or_com?).and_return(false)
+            stub_ee_application_setting(duo_features_enabled: duo_features_enabled, lock_duo_features_enabled: true)
+            allow(Ability).to receive(:allowed?).and_call_original
+            allow(Ability).to receive(:allowed?).with(current_user, :access_duo_agentic_chat).and_return(enabled_for_user)
           end
 
           it { is_expected.to cs_matcher }
@@ -4056,7 +4209,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       let(:member_role_abilities) { { manage_group_access_tokens: true } }
       let(:allowed_abilities) do
         [:read_resource_access_tokens, :destroy_resource_access_tokens,
-         :create_resource_access_tokens, :manage_resource_access_tokens]
+          :create_resource_access_tokens, :manage_resource_access_tokens]
       end
 
       it_behaves_like 'custom roles abilities'
@@ -4259,7 +4412,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
 
       let(:allowed_abilities) do
         [:read_security_orchestration_policies, :read_security_orchestration_policy_project,
-         :update_security_orchestration_policy_project]
+          :update_security_orchestration_policy_project]
       end
 
       let(:disallowed_abilities) do
@@ -4308,10 +4461,10 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       let(:member_role_abilities) { { admin_runners: true } }
       let(:allowed_abilities) do
         [
-          :admin_runner,
-          :create_runner,
+          :admin_runners,
+          :create_runners,
           :read_group_all_available_runners,
-          :read_group_runners
+          :read_runners
         ]
       end
 
@@ -4337,7 +4490,14 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
 
     context 'for a member role with read_runners true' do
       let(:member_role_abilities) { { read_runners: true } }
-      let(:allowed_abilities) { [:read_group_runners] }
+      let(:allowed_abilities) { [:read_runners] }
+
+      it_behaves_like 'custom roles abilities'
+    end
+
+    context 'for a member role with admin_security_labels true' do
+      let(:member_role_abilities) { { admin_security_labels: true } }
+      let(:allowed_abilities) { [:admin_security_labels] }
 
       it_behaves_like 'custom roles abilities'
     end
@@ -4829,9 +4989,9 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
   describe 'admin_duo_workflow' do
     let(:policy) { :admin_duo_workflow }
 
-    context 'when the feature flag is disabled' do
+    context 'when duo_features is not enabled for the group' do
       before do
-        stub_feature_flags(duo_workflow: false)
+        group.namespace_settings.update!(duo_features_enabled: false)
       end
 
       where(:role) do
@@ -4845,10 +5005,16 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       end
     end
 
-    context 'when the feature flag is enabled' do
-      context 'when duo_features is not enabled for the group' do
+    context 'when duo_features is enabled for the group' do
+      before do
+        group.namespace_settings.update!(duo_features_enabled: true)
+
+        allow(::Gitlab::Llm::StageCheck).to receive(:available?).with(group, :duo_workflow).and_return(true)
+      end
+
+      context 'when stage check says workflow is not available' do
         before do
-          group.namespace_settings.update!(duo_features_enabled: false)
+          allow(::Gitlab::Llm::StageCheck).to receive(:available?).with(group, :duo_workflow).and_return(false)
         end
 
         where(:role) do
@@ -4862,14 +5028,33 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         end
       end
 
-      context 'when duo_features is enabled for the group' do
+      context 'when stage check says workflow is available' do
         before do
-          group.namespace_settings.update!(duo_features_enabled: true)
-
           allow(::Gitlab::Llm::StageCheck).to receive(:available?).with(group, :duo_workflow).and_return(true)
         end
 
-        context 'when stage check says workflow is available' do
+        context 'when user cannot use duo_agent_platform' do
+          where(:role, :allowed) do
+            :guest      | false
+            :planner    | false
+            :reporter   | false
+            :developer  | false
+            :maintainer | false
+            :owner      | true
+          end
+
+          with_them do
+            let(:current_user) { public_send(role) }
+
+            it { is_expected.to(be_disallowed(policy)) }
+          end
+        end
+
+        context 'when user can use duo_agent_platform' do
+          before do
+            allow(current_user).to receive(:allowed_to_use?).and_return(true)
+          end
+
           where(:role, :allowed) do
             :guest      | false
             :planner    | false
@@ -4883,22 +5068,6 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
             let(:current_user) { public_send(role) }
 
             it { is_expected.to(allowed ? be_allowed(policy) : be_disallowed(policy)) }
-          end
-        end
-
-        context 'when stage check says workflow is not available' do
-          before do
-            allow(::Gitlab::Llm::StageCheck).to receive(:available?).with(group, :duo_workflow).and_return(false)
-          end
-
-          where(:role) do
-            %i[guest planner reporter developer maintainer owner]
-          end
-
-          with_them do
-            let(:current_user) { public_send(role) }
-
-            it { is_expected.to be_disallowed(policy) }
           end
         end
       end
@@ -4941,6 +5110,26 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         let(:current_user) { developer }
 
         it { is_expected.to be_disallowed(:read_security_inventory) }
+      end
+    end
+  end
+
+  describe 'security labels' do
+    context 'when security labels are available' do
+      before do
+        stub_licensed_features(security_labels: true)
+      end
+
+      context 'when user is maintainer' do
+        let(:current_user) { maintainer }
+
+        it { is_expected.to be_allowed(:admin_security_labels) }
+      end
+
+      context 'when user is developer' do
+        let(:current_user) { developer }
+
+        it { is_expected.to be_disallowed(:admin_security_labels) }
       end
     end
   end

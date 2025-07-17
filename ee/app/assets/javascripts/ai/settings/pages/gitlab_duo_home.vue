@@ -26,12 +26,11 @@ export default {
     isSaaS: {},
     modelSwitchingEnabled: { default: false },
     modelSwitchingPath: { default: '' },
-    showDuoWorkflowSettings: { default: false },
   },
   i18n: {
     gitlabDuoHomeTitle: __('GitLab Duo'),
     gitlabDuoHomeSubtitle: s__(
-      'AiPowered|Monitor, manage, and customize AI features to ensure efficient utilization and alignment.',
+      'AiPowered|Monitor, manage, and customize AI-powered features to ensure efficient utilization and alignment.',
     ),
   },
   computed: {
@@ -76,13 +75,7 @@ export default {
 
 <template>
   <div>
-    <duo-workflow-settings
-      v-if="showDuoWorkflowSettings"
-      :title="$options.i18n.gitlabDuoHomeTitle"
-      :subtitle="$options.i18n.gitlabDuoHomeSubtitle"
-    />
     <code-suggestions-usage
-      v-else
       :title="$options.i18n.gitlabDuoHomeTitle"
       :subtitle="$options.i18n.gitlabDuoHomeSubtitle"
       :force-hide-title="false"
@@ -109,5 +102,6 @@ export default {
         />
       </template>
     </code-suggestions-usage>
+    <duo-workflow-settings />
   </div>
 </template>

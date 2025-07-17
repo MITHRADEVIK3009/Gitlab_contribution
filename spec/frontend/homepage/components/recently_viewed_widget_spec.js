@@ -8,6 +8,7 @@ import RecentlyViewedWidget from '~/homepage/components/recently_viewed_widget.v
 import TooltipOnTruncate from '~/vue_shared/components/tooltip_on_truncate/tooltip_on_truncate.vue';
 import RecentlyViewedItemsQuery from '~/homepage/graphql/queries/recently_viewed_items.query.graphql';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
+import VisibilityChangeDetector from '~/homepage/components/visibility_change_detector.vue';
 
 Vue.use(VueApollo);
 
@@ -74,6 +75,7 @@ describe('RecentlyViewedWidget', () => {
   const findItemLinks = () => wrapper.findAll('a[href^="/"]');
   const findItemIcons = () => wrapper.findAllComponents(GlIcon);
   const findTooltipComponents = () => wrapper.findAllComponents(TooltipOnTruncate);
+  const findDetector = () => wrapper.findComponent(VisibilityChangeDetector);
 
   describe('loading state', () => {
     it('shows skeleton loaders while fetching data', () => {
@@ -195,6 +197,22 @@ describe('RecentlyViewedWidget', () => {
     });
   });
 
+  describe('refresh functionality', () => {
+    beforeEach(async () => {
+      createComponent();
+      await waitForPromises();
+    });
+
+    it('refreshes on becoming visible again', async () => {
+      const refetchSpy = jest.spyOn(wrapper.vm.$apollo.queries.items, 'refetch');
+      findDetector().vm.$emit('visible');
+      await waitForPromises();
+
+      expect(refetchSpy).toHaveBeenCalled();
+      refetchSpy.mockRestore();
+    });
+  });
+
   describe('items rendering', () => {
     beforeEach(async () => {
       createComponent();
@@ -245,7 +263,7 @@ describe('RecentlyViewedWidget', () => {
     });
 
     it('adds correct icon to issues', () => {
-      const issueItems = wrapper.vm.items.filter((item) => item.icon === 'work-item-issue');
+      const issueItems = wrapper.vm.items.filter((item) => item.icon === 'issues');
 
       expect(issueItems).toHaveLength(2);
       expect(issueItems[0].id).toBe('issue-1');
@@ -269,7 +287,7 @@ describe('RecentlyViewedWidget', () => {
       const icons = findItemIcons();
 
       expect(icons.at(0).props('name')).toBe('merge-request'); // First item is MR
-      expect(icons.at(1).props('name')).toBe('work-item-issue'); // Second item is issue
+      expect(icons.at(1).props('name')).toBe('issues'); // Second item is issue
     });
 
     it('renders tooltip components for each item', () => {

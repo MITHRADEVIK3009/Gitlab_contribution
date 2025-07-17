@@ -10,6 +10,43 @@ RSpec.describe User, feature_category: :user_profile do
   include ExclusiveLeaseHelpers
   include LdapHelpers
 
+  shared_examples 'checks for groups with project creation permission' do
+    let_it_be(:user) { create(:user) }
+
+    context 'when user does not belong in a group' do
+      it { is_expected.to be(false) }
+    end
+
+    context 'when user belongs in group allowing project creation' do
+      let_it_be(:group) do
+        create(:group, developers: [user], project_creation_level: Gitlab::Access::DEVELOPER_PROJECT_ACCESS)
+      end
+
+      it { is_expected.to be(true) }
+    end
+
+    context 'when user belongs in group not allowing project creation' do
+      let_it_be(:group) do
+        create(:group, developers: [user], project_creation_level: Gitlab::Access::NO_ONE_PROJECT_ACCESS)
+      end
+
+      it { is_expected.to be(false) }
+
+      context 'when group is shared with another group allowing project creation' do
+        let_it_be(:shared_group_link) do
+          create(
+            :group_group_link,
+            :developer,
+            shared_with_group: group,
+            shared_group: create(:group, project_creation_level: Gitlab::Access::DEVELOPER_PROJECT_ACCESS)
+          )
+        end
+
+        it { is_expected.to be(true) }
+      end
+    end
+  end
+
   it_behaves_like 'having unique enum values'
 
   describe 'modules' do
@@ -80,6 +117,9 @@ RSpec.describe User, feature_category: :user_profile do
     it { is_expected.to delegate_method(:markdown_automatic_lists).to(:user_preference) }
     it { is_expected.to delegate_method(:markdown_automatic_lists=).to(:user_preference).with_arguments(:args) }
 
+    it { is_expected.to delegate_method(:markdown_maintain_indentation).to(:user_preference) }
+    it { is_expected.to delegate_method(:markdown_maintain_indentation=).to(:user_preference).with_arguments(:args) }
+
     it { is_expected.to delegate_method(:diffs_deletion_color).to(:user_preference) }
     it { is_expected.to delegate_method(:diffs_deletion_color=).to(:user_preference).with_arguments(:args) }
 
@@ -106,10 +146,6 @@ RSpec.describe User, feature_category: :user_profile do
 
     it { is_expected.to delegate_method(:organization_groups_projects_display).to(:user_preference) }
     it { is_expected.to delegate_method(:organization_groups_projects_display=).to(:user_preference).with_arguments(:args) }
-
-    it { is_expected.to delegate_method(:home_organization).to(:user_preference) }
-    it { is_expected.to delegate_method(:home_organization_id).to(:user_preference) }
-    it { is_expected.to delegate_method(:home_organization_id=).to(:user_preference).with_arguments(:args) }
 
     it { is_expected.to delegate_method(:dpop_enabled).to(:user_preference) }
     it { is_expected.to delegate_method(:dpop_enabled=).to(:user_preference).with_arguments(:args) }
@@ -159,8 +195,8 @@ RSpec.describe User, feature_category: :user_profile do
     it { is_expected.to delegate_method(:location).to(:user_detail).allow_nil }
     it { is_expected.to delegate_method(:location=).to(:user_detail).with_arguments(:args).allow_nil }
 
-    it { is_expected.to delegate_method(:organization).to(:user_detail).allow_nil }
-    it { is_expected.to delegate_method(:organization=).to(:user_detail).with_arguments(:args).allow_nil }
+    it { is_expected.to delegate_method(:organization).to(:user_detail).with_prefix.allow_nil }
+    it { is_expected.to delegate_method(:organization=).to(:user_detail).with_arguments(:args).with_prefix.allow_nil }
 
     it { is_expected.to delegate_method(:email_reset_offered_at).to(:user_detail).allow_nil }
     it { is_expected.to delegate_method(:email_reset_offered_at=).to(:user_detail).with_arguments(:args).allow_nil }
@@ -317,26 +353,27 @@ RSpec.describe User, feature_category: :user_profile do
         expect(create(:user).user_detail).to be_persisted
       end
 
-      shared_examples 'delegated field' do |field|
+      shared_examples 'delegated field' do |field, prefix: nil|
+        field_name = prefix ? :"#{prefix}_#{field}" : field
         it 'correctly stores the `user_detail` attribute when the field is given on user creation' do
-          user = create(:user, field => 'my field')
+          user = create(:user, field_name => 'my field')
 
           expect(user.user_detail).to be_persisted
           expect(user.user_detail[field]).to eq('my field')
         end
 
         it 'delegates to `user_detail`' do
-          user = create(:user, field => 'my field')
+          user = create(:user, field_name => 'my field')
 
-          expect(user.public_send(field)).to eq(user.user_detail[field])
+          expect(user.public_send(field_name)).to eq(user.user_detail[field])
         end
       end
 
+      it_behaves_like 'delegated field', :organization, prefix: 'user_detail'
       it_behaves_like 'delegated field', :bio
       it_behaves_like 'delegated field', :linkedin
       it_behaves_like 'delegated field', :twitter
       it_behaves_like 'delegated field', :location
-      it_behaves_like 'delegated field', :organization
 
       it 'creates `user_detail` when `website_url` is given' do
         user = create(:user, website_url: 'https://example.com')
@@ -1662,6 +1699,38 @@ RSpec.describe User, feature_category: :user_profile do
           .to contain_exactly(user_with_group, user_with_project)
       end
     end
+
+    describe '.with_incoming_email_token' do
+      let_it_be(:user) { create(:user, incoming_email_token: 'test_token') }
+
+      it 'returns user with matching single token' do
+        expect(described_class.with_incoming_email_token('test_token')).to contain_exactly(user)
+      end
+
+      it 'returns user with matching token in array' do
+        expect(described_class.with_incoming_email_token(%w[test_token other_token])).to contain_exactly(user)
+      end
+
+      it 'returns empty relation when no match found' do
+        expect(described_class.with_incoming_email_token('nonexistent')).to be_empty
+      end
+    end
+
+    describe '.with_feed_token' do
+      let_it_be(:user) { create(:user, feed_token: 'test_feed_token') }
+
+      it 'returns user with matching single token' do
+        expect(described_class.with_feed_token('test_feed_token')).to contain_exactly(user)
+      end
+
+      it 'returns user with matching token in array' do
+        expect(described_class.with_feed_token(%w[test_feed_token other_token])).to contain_exactly(user)
+      end
+
+      it 'returns empty relation when no match found' do
+        expect(described_class.with_feed_token('nonexistent')).to be_empty
+      end
+    end
   end
 
   context 'strip attributes' do
@@ -2921,7 +2990,6 @@ RSpec.describe User, feature_category: :user_profile do
     let_it_be_with_refind(:user) { create(:user) }
     let_it_be_with_refind(:group) { create(:group, owners: user) }
 
-    it { expect(user.several_namespaces?).to be_truthy }
     it { expect(user.authorized_groups).to contain_exactly(group) }
     it { expect(user.owned_groups).to contain_exactly(group) }
     it { expect(user.namespaces).to contain_exactly(user.namespace, group) }
@@ -2990,19 +3058,10 @@ RSpec.describe User, feature_category: :user_profile do
     end
   end
 
-  describe 'group multiple owners' do
-    let_it_be(:user) { create :user }
-    let_it_be(:user2) { create :user }
-    let_it_be(:group) { create :group, owners: [user, user2] }
-
-    it { expect(user2.several_namespaces?).to be_truthy }
-  end
-
   describe 'namespaced' do
     let_it_be(:user) { create :user }
     let_it_be(:project) { create(:project, namespace: user.namespace) }
 
-    it { expect(user.several_namespaces?).to be_falsey }
     it { expect(user.namespaces).to contain_exactly(user.namespace) }
   end
 
@@ -4126,6 +4185,24 @@ RSpec.describe User, feature_category: :user_profile do
     it 'finds the invite' do
       expect(user.pending_invitations).to contain_exactly(invited_member)
     end
+  end
+
+  describe '#has_groups_allowing_project_creation?' do
+    subject { user.has_groups_allowing_project_creation? }
+
+    it_behaves_like 'checks for groups with project creation permission'
+  end
+
+  describe '#can_select_namespace?' do
+    subject { user.can_select_namespace? }
+
+    context 'when user is admin' do
+      let_it_be(:user) { create(:user, :admin) }
+
+      it { is_expected.to be(true) }
+    end
+
+    it_behaves_like 'checks for groups with project creation permission'
   end
 
   describe '#can_create_project?' do
@@ -5576,76 +5653,55 @@ RSpec.describe User, feature_category: :user_profile do
     end
   end
 
-  describe '#ci_owned_runners', feature_category: :runner do
+  describe '#ci_available_runners', feature_category: :runner do
     let_it_be_with_refind(:user) { create(:user) }
+
+    subject(:ci_available_runners) { user.ci_available_runners }
 
     shared_examples 'nested groups owner' do
       context 'when the user is the owner of a multi-level group' do
         it 'loads all the runners in the tree of groups' do
-          expect(user.ci_owned_runners).to contain_exactly(runner, group_runner)
-        end
-
-        it 'returns true for owns_runner?' do
-          expect(user.owns_runner?(runner)).to eq(true)
-          expect(user.owns_runner?(group_runner)).to eq(true)
+          is_expected.to contain_exactly(runner, group_runner)
         end
       end
     end
 
     shared_examples 'project member' do
+      let_it_be(:another_project_runner) { create(:ci_runner, :project, projects: [another_project, project]) }
+
+      before do
+        add_user # this method has to be defined in the caller block
+      end
+
       context 'when the user is a maintainer' do
-        before do
-          project.add_maintainer(user)
-        end
+        let(:access) { :maintainer }
 
         it 'loads the runners of the project' do
-          expect(user.ci_owned_runners).to contain_exactly(project_runner)
-        end
-
-        it 'returns true for owns_runner?' do
-          expect(user.owns_runner?(project_runner)).to eq(true)
+          is_expected.to contain_exactly(project_runner, another_project_runner)
         end
       end
 
       context 'when the user is a developer' do
-        before do
-          project.add_developer(user)
-        end
+        let(:access) { :developer }
 
         it 'does not load any runner' do
-          expect(user.ci_owned_runners).to be_empty
-        end
-
-        it 'returns false for owns_runner?' do
-          expect(user.owns_runner?(project_runner)).to eq(false)
+          is_expected.to be_empty
         end
       end
 
       context 'when the user is a reporter' do
-        before do
-          project.add_reporter(user)
-        end
+        let(:access) { :reporter }
 
         it 'does not load any runner' do
-          expect(user.ci_owned_runners).to be_empty
-        end
-
-        it 'returns false for owns_runner?' do
-          expect(user.owns_runner?(project_runner)).to eq(false)
+          is_expected.to be_empty
         end
       end
 
       context 'when the user is a guest' do
-        before do
-          project.add_guest(user)
-        end
+        let(:access) { :guest }
 
         it 'does not load any runner' do
-          expect(user.ci_owned_runners).to be_empty
-        end
-
-        it 'returns false for owns_runner?' do
-          expect(user.owns_runner?(project_runner)).to eq(false)
+          is_expected.to be_empty
         end
       end
     end
@@ -5657,11 +5713,7 @@ RSpec.describe User, feature_category: :user_profile do
         end
 
         it 'does not load the runners of the group' do
-          expect(user.ci_owned_runners).to be_empty
-        end
-
-        it 'returns false for owns_runner?' do
-          expect(user.owns_runner?(runner)).to eq(false)
+          is_expected.to be_empty
         end
       end
 
@@ -5671,11 +5723,7 @@ RSpec.describe User, feature_category: :user_profile do
         end
 
         it 'does not load any runner' do
-          expect(user.ci_owned_runners).to be_empty
-        end
-
-        it 'returns false for owns_runner?' do
-          expect(user.owns_runner?(runner)).to eq(false)
+          is_expected.to be_empty
         end
       end
 
@@ -5685,11 +5733,7 @@ RSpec.describe User, feature_category: :user_profile do
         end
 
         it 'does not load any runner' do
-          expect(user.ci_owned_runners).to be_empty
-        end
-
-        it 'returns false for owns_runner?' do
-          expect(user.owns_runner?(runner)).to eq(false)
+          expect(user.ci_available_runners).to be_empty
         end
       end
 
@@ -5699,22 +5743,14 @@ RSpec.describe User, feature_category: :user_profile do
         end
 
         it 'does not load any runner' do
-          expect(user.ci_owned_runners).to be_empty
-        end
-
-        it 'returns false for owns_runner?' do
-          expect(user.owns_runner?(runner)).to eq(false)
+          expect(user.ci_available_runners).to be_empty
         end
       end
     end
 
     context 'without any projects nor groups' do
       it 'does not load any runner' do
-        expect(user.ci_owned_runners).to be_empty
-      end
-
-      it 'returns false for owns_runner?' do
-        expect(user.owns_runner?(create(:ci_runner))).to eq(false)
+        expect(user.ci_available_runners).to be_empty
       end
     end
 
@@ -5725,11 +5761,7 @@ RSpec.describe User, feature_category: :user_profile do
 
       context 'when the user is the owner of a project' do
         it 'loads the runner belonging to the project' do
-          expect(user.ci_owned_runners).to contain_exactly(runner)
-        end
-
-        it 'returns true for owns_runner?' do
-          expect(user.owns_runner?(runner)).to eq(true)
+          expect(user.ci_available_runners).to contain_exactly(runner)
         end
       end
     end
@@ -5749,11 +5781,7 @@ RSpec.describe User, feature_category: :user_profile do
 
         context 'and the user is the owner of a one level group' do
           it 'loads the runners in the group' do
-            expect(user.ci_owned_runners).to contain_exactly(runner)
-          end
-
-          it 'returns true for owns_runner?' do
-            expect(user.owns_runner?(runner)).to eq(true)
+            expect(user.ci_available_runners).to contain_exactly(runner)
           end
         end
 
@@ -5787,10 +5815,11 @@ RSpec.describe User, feature_category: :user_profile do
     context 'with project runner' do
       let_it_be(:group) { create(:group) }
       let_it_be(:project) { create(:project, group: group) }
-      let_it_be(:runner) { create(:ci_runner, :project, projects: [project]) }
+      let_it_be(:another_project) { create(:project, group: group) }
+      let_it_be(:runner) { create(:ci_runner, :project, projects: [project, another_project]) }
 
       it 'does not load any runner' do
-        expect(user.ci_owned_runners).to be_empty
+        expect(user.ci_available_runners).to be_empty
       end
 
       context 'when project belongs to an owned group' do
@@ -5810,12 +5839,178 @@ RSpec.describe User, feature_category: :user_profile do
 
           it_behaves_like 'nested groups owner'
         end
+
+        context 'with a project runner owned by inaccessible project' do
+          let_it_be(:another_project_runner) { create(:ci_runner, :project, projects: [another_project, project]) }
+
+          it 'returns runner shared from inaccessible project' do
+            is_expected.to contain_exactly(runner, another_project_runner)
+          end
+        end
       end
 
       context 'when user is member of project' do
         let(:project_runner) { runner }
 
+        def add_user
+          project.add_member(user, access)
+        end
+
         it_behaves_like 'project member'
+
+        context 'when optimize_ci_owned_project_runners_query feature flag is disabled' do
+          before do
+            stub_feature_flags(optimize_ci_owned_project_runners_query: false)
+          end
+
+          it_behaves_like 'project member'
+        end
+      end
+
+      context 'when user is member of non-owner project' do
+        let(:project_runner) { runner }
+
+        def add_user
+          another_project.add_member(user, access)
+        end
+
+        it_behaves_like 'project member'
+
+        context 'when optimize_ci_owned_project_runners_query feature flag is disabled' do
+          before do
+            stub_feature_flags(optimize_ci_owned_project_runners_query: false)
+          end
+
+          it_behaves_like 'project member'
+        end
+      end
+
+      context 'when group member accesses project runner' do
+        let_it_be(:group) { create(:group) }
+
+        it_behaves_like 'group member'
+
+        context "when user's group is invited to project" do
+          let(:project_runner) { runner }
+
+          def add_user
+            group.add_member(user, access)
+            create(:project_group_link, access, group: group, project: project)
+          end
+
+          it_behaves_like 'project member'
+        end
+      end
+    end
+
+    context 'when optimize_ci_owned_project_runners_query feature flag is disabled' do
+      before do
+        stub_feature_flags(optimize_ci_owned_project_runners_query: false)
+      end
+
+      it 'returns results from project_members, group_members and group_runners methods' do
+        expect(user).to receive_messages(
+          ci_available_project_runners_from_project_members: [],
+          ci_available_project_runners_from_group_members: [],
+          ci_available_group_runners: []
+        )
+        expect(user).not_to receive(:ci_available_project_runners)
+
+        ci_available_runners
+      end
+
+      context 'with a project runner owned by inaccessible project' do
+        let_it_be(:project) { create(:project, owners: user) }
+        let_it_be(:runner) { create(:ci_runner, :project, projects: [project]) }
+        let_it_be(:another_project) { create(:project) }
+        let_it_be(:another_project_runner) { create(:ci_runner, :project, projects: [another_project, project]) }
+
+        it 'returns runner shared from inaccessible project' do
+          is_expected.to contain_exactly(runner, another_project_runner)
+        end
+      end
+    end
+
+    context 'feature flag behavior' do
+      let(:ff_user) { user }
+
+      before do
+        stub_feature_flags(optimize_ci_owned_project_runners_query: ff_user)
+      end
+
+      it 'respects feature flag scoped to user' do
+        expect(user).to receive(:ci_available_project_runners).and_return([])
+        expect(user).to receive(:ci_available_group_runners).and_return([])
+        expect(user).not_to receive(:ci_available_project_runners_from_project_members)
+        expect(user).not_to receive(:ci_available_project_runners_from_group_members)
+
+        ci_available_runners
+      end
+
+      context 'when feature flag is only enabled for other user' do
+        let(:ff_user) { build(:user, id: 1) }
+
+        it 'uses old behavior' do
+          expect(user).to receive(:ci_available_project_runners_from_project_members).and_return([])
+          expect(user).to receive(:ci_available_project_runners_from_group_members).and_return([])
+          expect(user).to receive(:ci_available_group_runners).and_return([])
+
+          ci_available_runners
+        end
+      end
+    end
+  end
+
+  describe '#ci_available_project_runners', feature_category: :runner do
+    let_it_be_with_refind(:user) { create(:user) }
+
+    let_it_be(:project1) { create(:project) }
+    let_it_be(:project2) { create(:project) }
+    let_it_be(:project3) { create(:project) } # no access to project 3
+
+    let_it_be(:runner1) { create(:ci_runner, :project, projects: [project1]) }
+    let_it_be(:runner2) { create(:ci_runner, :project, projects: [project2]) }
+    let_it_be(:runner3) { create(:ci_runner, :project, projects: [project3]) }
+
+    subject(:ci_available_project_runners) { user.send :ci_available_project_runners }
+
+    context 'when the user has maintainer access' do
+      before_all do
+        project1.add_maintainer(user)
+        project2.add_maintainer(user)
+      end
+
+      it { is_expected.to include(runner1, runner2) }
+      it { is_expected.not_to include(runner3) }
+    end
+
+    context 'when the user has developer level access in the project' do
+      before_all do
+        project3.add_developer(user)
+      end
+
+      it { is_expected.not_to include(runner3) }
+    end
+
+    context 'with no project authorizations' do
+      it { is_expected.to be_empty }
+    end
+
+    context 'it tracks an internal event' do
+      let!(:project_size) { 100 }
+
+      before do
+        allow(user.project_authorizations).to receive_message_chain(:where, :pluck)
+          .and_return(Array.new(project_size) { |i| i + 1 })
+      end
+
+      it 'with size of project_ids' do
+        expect { ci_available_project_runners }.to trigger_internal_events('query_ci_available_project_runners_with_project_ids').with(
+          user: user,
+          additional_properties: {
+            value: project_size
+          }
+        )
       end
     end
   end
@@ -6786,6 +6981,11 @@ RSpec.describe User, feature_category: :user_profile do
   describe '#delete_async' do
     let(:user) { create(:user, note: "existing note") }
     let(:deleted_by) { create(:user) }
+    let(:delay_user_account_self_deletion_enabled) { true }
+
+    before do
+      stub_application_setting(delay_user_account_self_deletion: delay_user_account_self_deletion_enabled)
+    end
 
     shared_examples 'schedules user for deletion without delay' do
       it 'schedules user for deletion without delay' do
@@ -6987,10 +7187,8 @@ RSpec.describe User, feature_category: :user_profile do
         end
       end
 
-      context 'when delay_delete_own_user feature flag is disabled' do
-        before do
-          stub_feature_flags(delay_delete_own_user: false)
-        end
+      context 'when delay_user_account_self_deletion application setting is disabled' do
+        let(:delay_user_account_self_deletion_enabled) { false }
 
         it_behaves_like 'schedules user for deletion without delay'
 
@@ -9005,18 +9203,19 @@ RSpec.describe User, feature_category: :user_profile do
     end
 
     context 'when existing account is pending deletion' do
+      let(:delay_user_account_self_deletion_enabled) { true }
+
       before do
         UserCustomAttribute.set_deleted_own_account_at(existing_user)
+        stub_application_setting(delay_user_account_self_deletion: delay_user_account_self_deletion_enabled)
       end
 
       it 'adds expected error messages' do
         expect(new_user.errors.full_messages).to include('Email has already been taken', 'Email is linked to an account pending deletion.')
       end
 
-      context 'when delay_delete_own_user feature flag is disabled' do
-        before do
-          stub_feature_flags(delay_delete_own_user: false)
-        end
+      context 'when delay_user_account_self_deletion application setting is disabled' do
+        let(:delay_user_account_self_deletion_enabled) { false }
 
         it_behaves_like 'it does not add account pending deletion error message'
       end

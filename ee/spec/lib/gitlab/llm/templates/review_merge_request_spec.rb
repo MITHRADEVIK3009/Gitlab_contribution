@@ -33,94 +33,6 @@ RSpec.describe Gitlab::Llm::Templates::ReviewMergeRequest, feature_category: :co
     }
   end
 
-  describe '#to_prompt' do
-    let(:prompt) do
-      described_class.new(
-        mr_title: mr_title,
-        mr_description: mr_description,
-        diffs_and_paths: diffs_and_paths,
-        files_content: files_content,
-        user: user
-      ).to_prompt
-    end
-
-    let(:diffs_and_paths) do
-      {
-        'UPDATED.md' =>
-        "@@ -1,4 +1,4 @@\n # UPDATED\n-Welcome\n-This is an updated file\n+Welcome!\n+This is an updated file.",
-        'OTHER.md' => "@@ -5,3 +5,3 @@\n # CONTENT\n-This is old content\n+This is updated content"
-      }
-    end
-
-    let(:files_content) do
-      {
-        'UPDATED.md' => "# UPDATED\nWelcome!\nThis is an updated file.\n\n...",
-        'OTHER.md' => "Some header\n\n...\n\n# CONTENT\n\nThis is updated content"
-      }
-    end
-
-    subject(:user_prompt) { prompt&.dig(:messages, 0, :content) }
-
-    it 'includes merge request title' do
-      expect(user_prompt).to include('Fix typos in welcome message')
-    end
-
-    it 'includes merge request description' do
-      expect(user_prompt).to include('Improving readability by fixing typos and adding proper punctuation.')
-    end
-
-    it 'uses Claude 3.7 Sonnet' do
-      expect(prompt[:model]).to eq(::Gitlab::Llm::Anthropic::Client::CLAUDE_3_7_SONNET)
-    end
-
-    it 'specifies the system prompt' do
-      expect(prompt[:system]).to eq(described_class::SYSTEM_MESSAGE[1])
-    end
-
-    it 'specifies max_tokens' do
-      expect(prompt[:max_tokens]).to eq(described_class::OUTPUT_MAX_TOKENS)
-    end
-
-    it 'specifies timeout' do
-      expect(prompt[:timeout]).to eq(described_class::TIMEOUT)
-    end
-
-    it 'includes both file diffs' do
-      expect(user_prompt).to include('<file_diff filename="UPDATED.md">')
-      expect(user_prompt).to include('<file_diff filename="OTHER.md">')
-    end
-
-    it 'includes content from both files' do
-      # First file content
-      expect(user_prompt).to include('Welcome')
-      expect(user_prompt).to include('This is an updated file')
-      expect(user_prompt).to include('This is an updated file.')
-
-      # Second file content
-      expect(user_prompt).to include('This is old content')
-      expect(user_prompt).to include('This is updated content')
-    end
-
-    it 'includes the original file content introduction text' do
-      expect(user_prompt).to include("You will also be provided with the original content of modified files " \
-        "(before changes). Newly added files are not included as their full content is already in the diffs.")
-    end
-
-    it 'includes content for modified files' do
-      expect(user_prompt).to include('<full_file filename="UPDATED.md">')
-      expect(user_prompt).to include('<full_file filename="OTHER.md">')
-      expect(user_prompt).to include(files_content['UPDATED.md'])
-      expect(user_prompt).to include(files_content['OTHER.md'])
-    end
-
-    it 'formats file contents correctly' do
-      expected_format = files_content.map do |path, content|
-        %(<full_file filename="#{path}">\n#{content}\n</full_file>)
-      end.join("\n\n")
-      expect(user_prompt).to include(expected_format)
-    end
-  end
-
   describe '#to_prompt_inputs' do
     let(:expected_diff_lines) do
       <<~DIFF.chomp
@@ -141,15 +53,17 @@ RSpec.describe Gitlab::Llm::Templates::ReviewMergeRequest, feature_category: :co
     end
 
     let(:expected_full_file_intro) do
-      " You will also be provided with the original content of modified files (before changes). " \
+      " You will also be provided with the original content of modified files (before changes) " \
+        "to help you better understand the context and scope of changes. " \
         "Newly added files are not included as their full content is already in the diffs."
     end
 
     let(:expected_full_content_section) do
       <<~CONTENT.chomp
-        Original file content (before changes):
+        <original_files>
+        Use this context to better understand the changes and identify genuine issues in the code.
 
-        Check for code duplication, redundancies, and inconsistencies.
+        Original file content (before changes):
 
         <full_file filename="UPDATED.md">
         @@ -1,4 +1,4 @@
@@ -159,6 +73,7 @@ RSpec.describe Gitlab::Llm::Templates::ReviewMergeRequest, feature_category: :co
         +Welcome!
         +This is an updated file.
         </full_file>
+        </original_files>
       CONTENT
     end
 
@@ -232,9 +147,10 @@ RSpec.describe Gitlab::Llm::Templates::ReviewMergeRequest, feature_category: :co
 
       let(:expected_full_content_section) do
         <<~CONTENT.chomp
-          Original file content (before changes):
+          <original_files>
+          Use this context to better understand the changes and identify genuine issues in the code.
 
-          Check for code duplication, redundancies, and inconsistencies.
+          Original file content (before changes):
 
           <full_file filename="UPDATED.md">
           # UPDATED
@@ -253,6 +169,7 @@ RSpec.describe Gitlab::Llm::Templates::ReviewMergeRequest, feature_category: :co
 
           This is updated content
           </full_file>
+          </original_files>
         CONTENT
       end
 
@@ -293,9 +210,8 @@ RSpec.describe Gitlab::Llm::Templates::ReviewMergeRequest, feature_category: :co
 
       it 'formats custom instructions section correctly' do
         expect(prompt_inputs[:custom_instructions_section]).to eq <<~SECTION
-          Custom Review Instructions:
           <custom_instructions>
-          You must also apply the following custom review instructions. Each instruction specifies which files it applies to:
+          Apply these additional review instructions to matching files:
 
           For files matching "*.rb" (Ruby Style Guide):
           Follow Ruby style conventions and best practices
@@ -307,6 +223,13 @@ RSpec.describe Gitlab::Llm::Templates::ReviewMergeRequest, feature_category: :co
           Focus on security vulnerabilities and data validation
 
           IMPORTANT: Only apply each custom instruction to files that match its specified pattern. If a file doesn't match any custom instruction pattern, only apply the standard review criteria.
+
+          When commenting based on custom instructions, format as:
+          "According to custom instructions in '[instruction_name]': [your comment here]"
+
+          Example: "According to custom instructions in 'Security Best Practices': This API endpoint should validate input parameters to prevent SQL injection."
+
+          This formatting is only required for custom instruction comments. Regular review comments based on standard review criteria should NOT include this prefix.
           </custom_instructions>
         SECTION
       end
@@ -329,9 +252,8 @@ RSpec.describe Gitlab::Llm::Templates::ReviewMergeRequest, feature_category: :co
 
         it 'treats each instruction individually even with same name' do
           expect(prompt_inputs[:custom_instructions_section]).to eq <<~SECTION
-            Custom Review Instructions:
             <custom_instructions>
-            You must also apply the following custom review instructions. Each instruction specifies which files it applies to:
+            Apply these additional review instructions to matching files:
 
             For files matching "*.rb" (General Code Review):
             Review for code quality and best practices
@@ -340,6 +262,13 @@ RSpec.describe Gitlab::Llm::Templates::ReviewMergeRequest, feature_category: :co
             Check for performance optimizations and memory leaks
 
             IMPORTANT: Only apply each custom instruction to files that match its specified pattern. If a file doesn't match any custom instruction pattern, only apply the standard review criteria.
+
+            When commenting based on custom instructions, format as:
+            "According to custom instructions in '[instruction_name]': [your comment here]"
+
+            Example: "According to custom instructions in 'Security Best Practices': This API endpoint should validate input parameters to prevent SQL injection."
+
+            This formatting is only required for custom instruction comments. Regular review comments based on standard review criteria should NOT include this prefix.
             </custom_instructions>
           SECTION
         end

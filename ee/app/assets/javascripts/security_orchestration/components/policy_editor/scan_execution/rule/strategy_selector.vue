@@ -40,12 +40,10 @@ export default {
           class="gl-mt-3"
           :data-testid="`${selected.key}-radio-button`"
         >
-          <div>
-            <h4 class="gl-mt-0">{{ selected.header }}</h4>
-            <p class="gl-text-gray-500">
-              {{ selected.description }}
-            </p>
-          </div>
+          <h6 class="gl-mt-0">{{ selected.header }}</h6>
+          <template #help>
+            {{ selected.description }}
+          </template>
         </gl-form-radio>
       </gl-card>
     </gl-form-radio-group>

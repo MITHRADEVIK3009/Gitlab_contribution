@@ -36,6 +36,8 @@ RSpec.describe Keeps::DeleteOldFeatureFlags, feature_category: :tooling do
 
   before do
     stub_request(:get, Keeps::Helpers::Groups::GROUPS_JSON_URL).to_return(status: 200, body: groups.to_json)
+    stub_request(:get, format(described_class::API_ISSUE_URL, project_path: 'gitlab-org%2Fgitlab', issue_iid: '123'))
+      .to_return(status: 200, body: { labels: [] }.to_json)
 
     allow(keep).to receive(:all_feature_flag_files).and_return([feature_flag_file])
     allow(keep).to receive(:milestones_helper).and_return(milestones_helper)
@@ -258,6 +260,126 @@ RSpec.describe Keeps::DeleteOldFeatureFlags, feature_category: :tooling do
         expect(keep.send(:can_remove_ff?, feature_flag, identifiers, :enabled)).to be true
       end
     end
+
+    context 'when feature flag has ready for removal label' do
+      let(:feature_flag) do
+        instance_double(
+          Feature::Definition,
+          name: feature_flag_name,
+          milestone: nil, # This would normally fail validation
+          rollout_issue_url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/123',
+          default_enabled: false,
+          group: groups.dig(:foo, :label),
+          path: feature_flag_file,
+          intended_to_rollout_by: (Time.zone.today + 30).to_s # Future date would normally fail validation
+        )
+      end
+
+      before do
+        stub_request(:get,
+          format(described_class::API_ISSUE_URL, project_path: 'gitlab-org%2Fgitlab', issue_iid: '123')
+        ).to_return(status: 200, body: { labels: ['feature flag::ready for removal'] }.to_json)
+
+        # Make milestone cutoff check fail to prove it's bypassed
+        allow(milestones_helper)
+          .to receive(:before_cuttoff?).with(milestone: feature_flag_milestone,
+            milestones_ago: described_class::CUTOFF_MILESTONE_FOR_ENABLED_FLAG)
+          .and_return(false)
+      end
+
+      it 'bypasses rollout date, milestone, and cutoff checks and returns true' do
+        expect(keep.send(:can_remove_ff?, feature_flag, identifiers, :enabled)).to be true
+      end
+    end
+
+    context 'when feature flag does not have ready for removal label' do
+      before do
+        stub_request(:get,
+          format(described_class::API_ISSUE_URL, project_path: 'gitlab-org%2Fgitlab', issue_iid: '123')
+        ).to_return(status: 200, body: { labels: ['some other label'] }.to_json)
+
+        # Make milestone cutoff check fail
+        allow(milestones_helper)
+          .to receive(:before_cuttoff?).with(milestone: feature_flag_milestone,
+            milestones_ago: described_class::CUTOFF_MILESTONE_FOR_ENABLED_FLAG)
+          .and_return(false)
+      end
+
+      it 'respects milestone cutoff check and returns false' do
+        expect(keep.send(:can_remove_ff?, feature_flag, identifiers, :enabled)).to be false
+      end
+    end
+  end
+
+  describe '#has_ready_for_removal_label?' do
+    let(:feature_flag) do
+      instance_double(
+        Feature::Definition,
+        name: feature_flag_name,
+        rollout_issue_url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/123'
+      )
+    end
+
+    before do
+      allow(keep).to receive(:logger).and_return(double.as_null_object)
+      allow(keep).to receive(:feature_flag_rollout_issue_url).and_return(feature_flag.rollout_issue_url)
+    end
+
+    context 'when rollout issue has ready for removal label' do
+      before do
+        stub_request(:get,
+          format(described_class::API_ISSUE_URL, project_path: 'gitlab-org%2Fgitlab', issue_iid: '123')
+        ).to_return(status: 200, body: { labels: ['feature flag::ready for removal',
+          'other label'] }.to_json)
+      end
+
+      it 'returns true' do
+        expect(keep.send(:has_ready_for_removal_label?, feature_flag)).to be true
+      end
+    end
+
+    context 'when rollout issue does not have ready for removal label' do
+      before do
+        stub_request(:get,
+          format(described_class::API_ISSUE_URL, project_path: 'gitlab-org%2Fgitlab', issue_iid: '123')
+        ).to_return(status: 200, body: { labels: ['some other label'] }.to_json)
+      end
+
+      it 'returns false' do
+        expect(keep.send(:has_ready_for_removal_label?, feature_flag)).to be false
+      end
+    end
+
+    context 'when rollout issue URL is missing' do
+      let(:feature_flag) do
+        instance_double(
+          Feature::Definition,
+          name: feature_flag_name,
+          milestone: feature_flag_milestone,
+          rollout_issue_url: nil
+        )
+      end
+
+      before do
+        allow(keep).to receive(:feature_flag_rollout_issue_url).and_return('(missing URL)')
+      end
+
+      it 'returns false' do
+        expect(keep.send(:has_ready_for_removal_label?, feature_flag)).to be false
+      end
+    end
+
+    context 'when API request fails' do
+      before do
+        stub_request(:get,
+          format(described_class::API_ISSUE_URL, project_path: 'gitlab-org%2Fgitlab', issue_iid: '123'))
+          .to_return(status: 404)
+      end
+
+      it 'returns false' do
+        expect(keep.send(:has_ready_for_removal_label?, feature_flag)).to be false
+      end
+    end
   end
 
   describe '#each_change' do
@@ -283,7 +405,8 @@ RSpec.describe Keeps::DeleteOldFeatureFlags, feature_category: :tooling do
         allow(keep).to receive(:execute_grep).and_return("grep results")
         expect(FileUtils).to receive(:rm).with(feature_flag_file)
 
-        actual_changes = keep.each_change(&:itself)
+        actual_changes = []
+        keep.each_change { |change| actual_changes << change }
 
         expect(actual_changes.size).to eq(1)
 
@@ -322,7 +445,8 @@ RSpec.describe Keeps::DeleteOldFeatureFlags, feature_category: :tooling do
         expect(Gitlab::Housekeeper::Shell).to receive(:execute).with('git', 'apply', feature_flag_patch_path)
         expect(FileUtils).to receive(:rm).with(feature_flag_patch_path)
 
-        actual_changes = keep.each_change(&:itself)
+        actual_changes = []
+        keep.each_change { |change| actual_changes << change }
 
         expect(actual_changes.size).to eq(1)
 
@@ -588,6 +712,61 @@ RSpec.describe Keeps::DeleteOldFeatureFlags, feature_category: :tooling do
 
       result = keep.send(:execute_grep, pattern)
       expect(result).to eq("")
+    end
+  end
+
+  describe '#each_feature_flag' do
+    let(:tmp_dir) { Pathname(Dir.mktmpdir) }
+    let(:feature_flag_file_1) { tmp_dir.join('feature_flag_1.yml') }
+    let(:feature_flag_file_2) { tmp_dir.join('feature_flag_2.yml') }
+    let(:feature_flag_file_3) { tmp_dir.join('feature_flag_3.yml') }
+
+    before do
+      # Create feature flags with different milestones
+      File.write(feature_flag_file_1, {
+        name: 'feature_flag_1',
+        milestone: '15.10',
+        rollout_issue: 'issue_url',
+        group: 'group::foo',
+        default_enabled: false
+      }.to_yaml)
+
+      File.write(feature_flag_file_2, {
+        name: 'feature_flag_2',
+        milestone: '15.8',
+        rollout_issue: 'issue_url',
+        group: 'group::foo',
+        default_enabled: false
+      }.to_yaml)
+
+      File.write(feature_flag_file_3, {
+        name: 'feature_flag_3',
+        milestone: '15.9',
+        rollout_issue: 'issue_url',
+        group: 'group::foo',
+        default_enabled: false
+      }.to_yaml)
+
+      allow(keep).to receive(:all_feature_flag_files).and_return([
+        feature_flag_file_1.to_s,
+        feature_flag_file_2.to_s,
+        feature_flag_file_3.to_s
+      ])
+    end
+
+    after do
+      FileUtils.rm_rf(tmp_dir)
+    end
+
+    it 'yields feature flags sorted by milestone' do
+      yielded_flags = []
+
+      keep.send(:each_feature_flag) do |feature_flag|
+        yielded_flags << feature_flag
+      end
+
+      expect(yielded_flags.map(&:milestone)).to eq(['15.8', '15.9', '15.10'])
+      expect(yielded_flags.map(&:name)).to eq(%w[feature_flag_2 feature_flag_3 feature_flag_1])
     end
   end
 end

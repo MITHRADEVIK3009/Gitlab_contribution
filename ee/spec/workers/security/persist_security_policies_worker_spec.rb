@@ -138,6 +138,49 @@ RSpec.describe Security::PersistSecurityPoliciesWorker, '#perform', feature_cate
 
         perform
       end
+
+      it 'calls CollectPoliciesLimitAuditEventsWorker' do
+        expect(Security::CollectPoliciesLimitAuditEventsWorker).to receive(:perform_async)
+          .with(policy_configuration.id).exactly(IdempotentWorkerHelper::WORKER_EXEC_TIMES)
+
+        perform
+      end
+
+      context 'if the collect_policies_limit_audit_events feature is disabled' do
+        before do
+          stub_feature_flags(collect_policies_limit_audit_events: false)
+        end
+
+        it 'persists policies' do
+          expect { perform }.to change { policy_configuration.security_policies.count }
+        end
+
+        it 'does not call CollectPoliciesLimitAuditEventsWorker' do
+          expect(Security::CollectPoliciesLimitAuditEventsWorker).not_to receive(:perform_async)
+
+          perform
+        end
+      end
+    end
+
+    describe 'CSP usage tracking' do
+      subject(:perform) { described_class.new.perform(policy_configuration.id) }
+
+      context 'when configuration does not belongs to a CSP group' do
+        it_behaves_like 'internal event not tracked'
+      end
+
+      context 'when configuration belongs to a CSP group' do
+        include_context 'with csp group configuration'
+
+        let(:policy_configuration) { csp_security_orchestration_policy_configuration }
+
+        it_behaves_like 'internal event tracking' do
+          let(:category) { described_class }
+          let(:event) { 'sync_csp_configuration' }
+          let(:namespace) { csp_group }
+        end
+      end
     end
   end
 end

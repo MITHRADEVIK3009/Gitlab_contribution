@@ -17,7 +17,7 @@ RSpec.describe EE::InviteMembersHelper, feature_category: :groups_and_projects d
 
     it 'has expected common attributes' do
       expect(helper.common_invite_group_modal_data(project, ProjectMember))
-        .to include({ free_user_cap_enabled: 'true', free_users_limit: 5 })
+        .to include({ free_user_cap_enabled: 'true', free_users_limit: 5, root_group_path: group.full_path })
     end
 
     describe 'invite_with_custom_role_enabled' do
@@ -108,7 +108,7 @@ RSpec.describe EE::InviteMembersHelper, feature_category: :groups_and_projects d
         stub_member_access_level(group, owner: current_user)
 
         expect(helper.common_invite_modal_dataset(project)[:add_seats_href])
-          .to eq(help_page_url("subscriptions/self_managed/_index.md", anchor: "buy-seats-for-a-subscription"))
+          .to eq(help_page_url("subscriptions/manage_users_and_seats.md", anchor: "buy-more-seats"))
       end
 
       context "when seat control feature is not licensed" do

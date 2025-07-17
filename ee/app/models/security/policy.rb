@@ -10,7 +10,7 @@ module Security
     self.inheritance_column = :_type_disabled
 
     POLICY_CONTENT_FIELDS = {
-      approval_policy: %i[actions approval_settings fallback_behavior policy_tuning],
+      approval_policy: %i[actions approval_settings fallback_behavior policy_tuning bypass_settings],
       scan_execution_policy: %i[actions skip_ci],
       pipeline_execution_policy: %i[content pipeline_config_strategy suffix skip_ci variables_override],
       vulnerability_management_policy: %i[actions],
@@ -19,6 +19,7 @@ module Security
     APPROVAL_MERGE_REQUEST_RULES_BATCH_SIZE = 5000
 
     belongs_to :security_orchestration_policy_configuration, class_name: 'Security::OrchestrationPolicyConfiguration'
+    belongs_to :security_policy_management_project, class_name: 'Project'
     has_many :approval_policy_rules, class_name: 'Security::ApprovalPolicyRule', foreign_key: 'security_policy_id',
       inverse_of: :security_policy
     has_many :scan_execution_policy_rules, class_name: 'Security::ScanExecutionPolicyRule',
@@ -71,6 +72,10 @@ module Security
 
     scope :for_custom_role, ->(custom_role_id) do
       where("content->'actions' @> ?", [{ role_approvers: [custom_role_id] }].to_json)
+    end
+
+    scope :with_bypass_settings, -> do
+      where("content->'bypass_settings' IS NOT NULL").where("content->'bypass_settings' <> ?", '{}')
     end
 
     delegate :namespace?, :namespace, :project?, :project, to: :security_orchestration_policy_configuration
@@ -312,6 +317,11 @@ module Security
     def enforced_scans=(scans)
       metadata['enforced_scans'] = scans
     end
+
+    def bypass_settings
+      Security::ScanResultPolicies::BypassSettings.new(policy_content[:bypass_settings])
+    end
+    strong_memoize_attr :bypass_settings
 
     private
 

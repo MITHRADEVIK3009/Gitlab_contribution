@@ -11,9 +11,11 @@ import DashboardsApp from './dashboards_app.vue';
 import createRouter from './router';
 import AnalyticsDashboardsBreadcrumbs from './components/analytics_dashboards_breadcrumbs.vue';
 
+const rawJSONtoObject = (json) => convertObjectPropsToCamelCase(JSON.parse(json));
+
 const buildAnalyticsDashboardPointer = (analyticsDashboardPointerJSON = '') => {
   return analyticsDashboardPointerJSON.length
-    ? convertObjectPropsToCamelCase(JSON.parse(analyticsDashboardPointerJSON))
+    ? rawJSONtoObject(analyticsDashboardPointerJSON)
     : null;
 };
 

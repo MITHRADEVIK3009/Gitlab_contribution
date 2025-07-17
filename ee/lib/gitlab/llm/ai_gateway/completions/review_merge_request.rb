@@ -10,17 +10,14 @@ module Gitlab
           include Gitlab::InternalEventsTracking
 
           DRAFT_NOTES_COUNT_LIMIT = 50
-          PRIORITY_THRESHOLD = 3
           LINE_MATCH_THRESHOLD = 3
           UNIT_PRIMITIVE = 'review_merge_request'
           CUSTOM_INSTRUCTIONS_FILE_PATH = '.gitlab/duo/mr-review-instructions.yaml'
           COMMENT_METRICS = %i[
             total_comments
-            p1_comments
-            p2_comments
-            p3_comments
             comments_with_valid_path
             comments_with_valid_line
+            comments_with_custom_instructions
             comments_line_matched_by_content
             created_draft_notes
           ].freeze
@@ -123,7 +120,7 @@ module Gitlab
 
           def perform_review
             # Initialize ivar that will be populated as AI review diff hunks
-            @draft_notes_by_priority = []
+            @draft_notes = []
             @comment_metrics = COMMENT_METRICS.index_with(0)
 
             diff_files = merge_request.ai_reviewable_diff_files
@@ -137,10 +134,9 @@ module Gitlab
             end
 
             mr_diff_refs = merge_request.diff_refs
+            return unless process_files(diff_files, mr_diff_refs)
 
-            process_files(diff_files, mr_diff_refs)
-
-            if @draft_notes_by_priority.empty?
+            if @draft_notes.empty?
               update_progress_note(review_summary, with_todo: true)
 
               log_duo_code_review_internal_event('find_no_issues_duo_code_review_after_review')
@@ -165,9 +161,21 @@ module Gitlab
             end
 
             response = process_review_with_retry(diffs_and_paths, files_content)
-            if note_not_required?(response)
+
+            if invalid_response?(response)
+              if duo_code_review_logging_enabled?
+                Gitlab::AppLogger.info(
+                  message: "Review merge request encountered an invalid response",
+                  event: "review_merge_request_invalid_response",
+                  unit_primitive: UNIT_PRIMITIVE,
+                  merge_request_id: merge_request&.id,
+                  errors: response.errors
+                )
+              end
+
+              update_progress_note(self.class.error_msg, with_todo: true)
               log_duo_code_review_internal_event('encounter_duo_code_review_error_during_review')
-              return
+              return false
             end
 
             parsed_body = ResponseBodyParser.new(response.response_body)
@@ -175,11 +183,9 @@ module Gitlab
             @review_description = parsed_body.review_description
 
             @comment_metrics[:total_comments] = comments.count
-            comments.each do |comment|
-              @comment_metrics[:"p#{comment.priority}_comments"] += 1 if comment.priority.in?(1..3)
-            end
 
             comments_by_file = comments.group_by(&:file)
+
             diff_files.each do |diff_file|
               file_comments = comments_by_file[diff_file.new_path]
               next if file_comments.blank?
@@ -188,6 +194,8 @@ module Gitlab
 
               process_comments(file_comments, diff_file, mr_diff_refs)
             end
+
+            true
           end
 
           def process_review_with_retry(diffs_and_paths, files_content)
@@ -232,10 +240,14 @@ module Gitlab
 
               @comment_metrics[:comments_with_valid_line] += 1
 
+              if comment.content.match?(/^According to custom instructions in .+?:/)
+                @comment_metrics[:comments_with_custom_instructions] += 1
+              end
+
               draft_note_params = build_draft_note_params(comment.content, diff_file, diff_line, diff_refs)
               next unless draft_note_params.present?
 
-              @draft_notes_by_priority << [comment.priority, draft_note_params]
+              @draft_notes << draft_note_params
             end
           end
 
@@ -444,8 +456,8 @@ module Gitlab
             )
           end
 
-          def note_not_required?(response_modifier)
-            response_modifier.errors.any? || response_modifier.response_body.blank?
+          def invalid_response?(response)
+            response.errors.any? || response.response_body.blank?
           end
 
           def build_draft_note_params(comment, diff_file, line, diff_refs)
@@ -520,7 +532,7 @@ module Gitlab
 
           # rubocop: disable CodeReuse/ActiveRecord -- NOT a ActiveRecord object
           def trimmed_draft_note_params
-            @draft_notes_by_priority.take(DRAFT_NOTES_COUNT_LIMIT).map(&:last)
+            @draft_notes.take(DRAFT_NOTES_COUNT_LIMIT)
           end
           # rubocop: enable CodeReuse/ActiveRecord
 

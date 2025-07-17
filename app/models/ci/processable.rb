@@ -277,13 +277,21 @@ module Ci
     end
 
     def manual_confirmation_message
-      options[:manual_confirmation] if manual_job?
+      options[:manual_confirmation] if manual_job? && playable?
     end
 
     def redis_state
       strong_memoize(:redis_state) do
         Ci::JobRedisState.find_or_initialize_by(job: self)
       end
+    end
+
+    def enqueue_immediately?
+      redis_state.enqueue_immediately?
+    end
+
+    def set_enqueue_immediately!
+      redis_state.enqueue_immediately = true
     end
 
     private

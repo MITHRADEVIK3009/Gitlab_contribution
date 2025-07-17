@@ -33,7 +33,7 @@ module GitlabSubscriptions
             lastName: user.last_name,
             showNameFields: user.last_name.blank?,
             emailDomain: user.email_domain,
-            companyName: user.organization,
+            companyName: user.user_detail_organization,
             phoneNumber: nil,
             country: '',
             state: ''
@@ -43,7 +43,7 @@ module GitlabSubscriptions
         def submit_path
           trials_path(
             step: GitlabSubscriptions::Trials::UltimateCreateService::FULL,
-            **params.slice(*::Onboarding::StatusPresenter::GLM_PARAMS, :namespace_id)
+            **params.slice(*::Onboarding::StatusPresenter::GLM_PARAMS)
           )
         end
 

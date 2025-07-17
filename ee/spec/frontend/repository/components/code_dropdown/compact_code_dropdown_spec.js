@@ -13,7 +13,9 @@ describe('EE Compact Code Dropdown component', () => {
   const currentPath = null;
   const projectPath = 'group/project';
   const projectId = '123';
+  const gitRef = 'v1.0.0';
   const newWorkspacePath = '/workspaces/new';
+  const organizationId = '1';
   const directoryDownloadLinks = [
     { text: 'zip', path: `${httpUrl}/archive.zip` },
     { text: 'tar.gz', path: `${httpUrl}/archive.tar.gz` },
@@ -27,6 +29,7 @@ describe('EE Compact Code Dropdown component', () => {
     directoryDownloadLinks,
     projectPath,
     projectId,
+    gitRef,
   };
 
   // Helper functions to find components
@@ -47,6 +50,7 @@ describe('EE Compact Code Dropdown component', () => {
       provide: {
         glFeatures: { remoteDevelopment: remoteDevelopmentFlag },
         newWorkspacePath,
+        organizationId,
       },
     });
   };
@@ -103,6 +107,7 @@ describe('EE Compact Code Dropdown component', () => {
         projectFullPath: projectPath,
         supportsWorkspaces: true,
         newWorkspacePath,
+        gitRef: 'v1.0.0',
       });
     });
 

@@ -83,7 +83,8 @@ module EE
         elasticsearch_analyzers_kuromoji_enabled: [:boolean, { default: false }],
         elasticsearch_indexed_field_length_limit: [:integer, { default: 0 }],
         elasticsearch_indexed_file_size_limit_kb: [:integer, { default: 1024 }],
-        elasticsearch_max_code_indexing_concurrency: [:integer, { default: 30 }]
+        elasticsearch_max_code_indexing_concurrency: [:integer, { default: 30 }],
+        elasticsearch_prefix: [:string, { default: 'gitlab' }]
 
       validates :search, json_schema: { filename: 'application_setting_ee_search' }
       validates :duo_workflow, json_schema: { filename: "application_setting_duo_workflow" }
@@ -135,6 +136,12 @@ module EE
       validates :security_and_compliance_settings,
         json_schema: { filename: "security_and_compliance_settings", detail_errors: true }
 
+      encrypts :sdrs_jwt_signing_key
+
+      validates :sdrs_jwt_signing_key, json_schema: { filename: 'application_setting_sdrs_jwt_signing_key' },
+        allow_nil: true
+      validates :sdrs_jwt_signing_key, length: { maximum: 10_000 }
+
       validates :mirror_capacity_threshold,
         :mirror_max_capacity,
         :elasticsearch_indexed_file_size_limit_kb,
@@ -160,6 +167,17 @@ module EE
 
       validates :elasticsearch_username, length: { maximum: 255 }
       validates :elasticsearch_password, length: { maximum: 255 }
+
+      validates :elasticsearch_prefix,
+        presence: true,
+        length: { minimum: 1, maximum: 100 },
+        format: {
+          with: /\A[a-z0-9]([a-z0-9_-]*[a-z0-9])?\z/,
+          message: 'must contain only lowercase alphanumeric characters, hyphens, ' \
+            'and underscores, and cannot start or end with a hyphen or underscore'
+        }
+
+      validate :elasticsearch_prefix_no_whitespace
 
       validate :check_elasticsearch_url_scheme, if: :elasticsearch_url_changed?
 
@@ -345,6 +363,12 @@ module EE
       override :defaults
       def defaults
         super.merge(
+          # As an exception, we need Elasticsearch default settings with jsonb accessor
+          # because they are needed for the E2E specs, contrary to the docs:
+          # https://docs.gitlab.com/development/application_settings/#default-values
+          # Please follow https://gitlab.com/gitlab-org/gitlab/-/issues/553575 for updates
+          jsonb_defaults_mapping_for_elasticsearch.transform_keys(&:to_sym)
+        ).merge(
           allow_group_owners_to_manage_ldap: true,
           automatic_purchased_storage_allocation: false,
           custom_project_templates_group_id: nil,
@@ -353,9 +377,6 @@ module EE
           default_project_deletion_protection: false,
           disable_personal_access_tokens: false,
           elasticsearch_url: ENV['ELASTIC_URL'] || 'http://localhost:9200',
-          elasticsearch_client_request_timeout: 0,
-          elasticsearch_max_bulk_size_mb: 10,
-          elasticsearch_worker_number_of_shards: 2,
           email_additional_text: nil,
           enforce_namespace_storage_limit: false,
           future_subscriptions: [],
@@ -727,6 +748,13 @@ module EE
       errors.add(:globally_allowed_ips, e.message)
     end
 
+    def elasticsearch_prefix_no_whitespace
+      return unless elasticsearch_prefix
+      return unless elasticsearch_prefix != elasticsearch_prefix.strip
+
+      errors.add(:elasticsearch_prefix, 'cannot contain leading or trailing whitespace')
+    end
+
     def check_elasticsearch_url_scheme
       # ElasticSearch only exposes a RESTful API, hence we need
       # to use the HTTP protocol on all URLs.
@@ -735,7 +763,8 @@ module EE
           schemes: %w[http https],
           allow_localhost: true,
           dns_rebind_protection: false,
-          deny_all_requests_except_allowed: deny_all_requests_except_allowed?)
+          deny_all_requests_except_allowed: deny_all_requests_except_allowed?,
+          outbound_local_requests_allowlist: outbound_local_requests_whitelist) # rubocop:disable Naming/InclusiveLanguage -- existing setting
       end
     rescue ::Gitlab::HTTP_V2::UrlBlocker::BlockedUrlError
       errors.add(:elasticsearch_url, "only supports valid HTTP(S) URLs.")

@@ -12,6 +12,8 @@ class Projects::MergeRequests::CreationsController < Projects::MergeRequests::Ap
   before_action :apply_diff_view_cookie!, only: [:diffs, :diff_for_path]
   before_action :build_merge_request, except: [:create]
 
+  feature_category :continuous_integration, [:pipelines]
+
   urgency :low, [
     :new,
     :create,
@@ -156,8 +158,7 @@ class Projects::MergeRequests::CreationsController < Projects::MergeRequests::Ap
   end
 
   def rapid_diffs?
-    ::Feature.enabled?(:rapid_diffs, current_user, type: :wip) &&
-      ::Feature.enabled?(:rapid_diffs_on_mr_creation, current_user, type: :wip) &&
+    ::Feature.enabled?(:rapid_diffs_on_mr_creation, current_user, type: :beta) &&
       !rapid_diffs_disabled?
   end
 

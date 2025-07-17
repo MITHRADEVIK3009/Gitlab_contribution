@@ -76,6 +76,7 @@ module EE
           subscribe_to_external_issue_links_events(store)
           subscribe_to_work_item_events(store)
           subscribe_to_milestone_events(store)
+          subscribe_to_active_context_code_events(store)
           subscribe_to_zoekt_events(store)
           subscribe_to_members_added_event(store)
           subscribe_to_users_activity_events(store)
@@ -137,6 +138,8 @@ module EE
             to: ::Groups::GroupTransferedEvent
           store.subscribe ::Security::AnalyzersStatus::ProcessProjectTransferEventsWorker,
             to: ::Projects::ProjectTransferedEvent
+          store.subscribe ::Security::AnalyzerNamespaceStatuses::ProcessGroupDeletedEventsWorker,
+            to: ::Groups::GroupDeletedEvent
         end
 
         def subscribe_to_external_issue_links_events(store)
@@ -199,6 +202,17 @@ module EE
             }
         end
 
+        def subscribe_to_active_context_code_events(store)
+          store.subscribe ::Ai::ActiveContext::Code::MarkRepositoryAsReadyEventWorker,
+            to: ::Ai::ActiveContext::Code::MarkRepositoryAsReadyEvent
+
+          store.subscribe ::Ai::ActiveContext::Code::ProcessPendingEnabledNamespaceEventWorker,
+            to: ::Ai::ActiveContext::Code::ProcessPendingEnabledNamespaceEvent
+
+          store.subscribe ::Ai::ActiveContext::Code::SaasInitialIndexingEventWorker,
+            to: ::Ai::ActiveContext::Code::SaasInitialIndexingEvent
+        end
+
         def subscribe_to_zoekt_events(store)
           store.subscribe ::Search::Zoekt::ForceUpdateOverprovisionedIndexEventWorker,
             to: ::Search::Zoekt::ForceUpdateOverprovisionedIndexEvent
@@ -253,6 +267,8 @@ module EE
           store.subscribe ::GitlabSubscriptions::Members::RecordLastActivityWorker,
             to: ::Users::ActivityEvent,
             if: ->(event) {
+              return unless ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions)
+
               namespace_id = event.data[:namespace_id]
 
               !GitlabSubscriptions::Members::ActivityService.lease_taken?(
@@ -304,6 +320,10 @@ module EE
             if: ->(_) { ::Feature.enabled?(:ai_events_backfill_to_ch, :instance) }
 
           store.subscribe ::Analytics::CodeSuggestionsEventsBackfillWorker,
+            to: ::Analytics::ClickHouseForAnalyticsEnabledEvent,
+            if: ->(_) { ::Feature.enabled?(:ai_events_backfill_to_ch, :instance) }
+
+          store.subscribe ::Analytics::AiUsageEventsBackfillWorker,
             to: ::Analytics::ClickHouseForAnalyticsEnabledEvent,
             if: ->(_) { ::Feature.enabled?(:ai_events_backfill_to_ch, :instance) }
         end

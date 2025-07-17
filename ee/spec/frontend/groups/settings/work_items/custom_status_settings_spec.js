@@ -25,9 +25,9 @@ const mockLifecycles = [
       { id: 'gid://gitlab/WorkItems::Type/2', name: 'Task', iconName: 'issue-type-task' },
     ],
     statuses: [
-      { id: '1', name: 'Open', iconName: 'issue-open', color: 'green' },
-      { id: '2', name: 'In Progress', iconName: 'progress', color: 'blue' },
-      { id: '3', name: 'Closed', iconName: 'issue-closed', color: 'gray' },
+      { id: '1', name: 'Open', iconName: 'issue-open', color: 'green', description: '' },
+      { id: '2', name: 'In Progress', iconName: 'progress', color: 'blue', description: '' },
+      { id: '3', name: 'Closed', iconName: 'issue-closed', color: 'gray', description: '' },
     ],
   },
   {
@@ -40,8 +40,8 @@ const mockLifecycles = [
       { id: 'gid://gitlab/WorkItems::Type/3', name: 'Incident', iconName: 'issue-type-incident' },
     ],
     statuses: [
-      { id: '4', name: 'New', iconName: 'issue-new', color: 'red' },
-      { id: '5', name: 'Resolved', iconName: 'check', color: 'green' },
+      { id: '4', name: 'New', iconName: 'issue-new', color: 'red', description: '' },
+      { id: '5', name: 'Resolved', iconName: 'check', color: 'green', description: '' },
     ],
   },
 ];
@@ -65,6 +65,7 @@ describe('CustomStatusSettings', () => {
   const findLifecycleContainers = () => wrapper.findAll('[data-testid="lifecycle-container"]');
   const findStatusBadges = () => wrapper.findAllComponents(WorkItemStatusBadge);
   const findEditButtons = () => wrapper.findAllComponents(GlButton);
+  const findHelpPageLink = () => wrapper.findByTestId('settings-help-page-link');
 
   const createComponent = ({
     props = {},
@@ -80,6 +81,15 @@ describe('CustomStatusSettings', () => {
       apolloProvider,
     });
   };
+
+  describe('Default', () => {
+    it('renders the help page link', async () => {
+      createComponent();
+      await waitForPromises();
+      expect(findHelpPageLink().exists()).toBe(true);
+      expect(findHelpPageLink().props('href')).toBe('user/work_items/status');
+    });
+  });
 
   describe('query success', () => {
     beforeEach(() => {
@@ -107,15 +117,19 @@ describe('CustomStatusSettings', () => {
       expect(statusBadges).toHaveLength(5); // 3 from first lifecycle + 2 from second
 
       expect(statusBadges.at(0).props()).toMatchObject({
-        name: 'Open',
-        iconName: 'issue-open',
-        color: 'green',
+        item: {
+          name: 'Open',
+          iconName: 'issue-open',
+          color: 'green',
+        },
       });
 
       expect(statusBadges.at(1).props()).toMatchObject({
-        name: 'In Progress',
-        iconName: 'progress',
-        color: 'blue',
+        item: {
+          name: 'In Progress',
+          iconName: 'progress',
+          color: 'blue',
+        },
       });
     });
 

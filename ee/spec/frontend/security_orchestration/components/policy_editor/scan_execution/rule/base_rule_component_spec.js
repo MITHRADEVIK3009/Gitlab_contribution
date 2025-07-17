@@ -284,7 +284,25 @@ describe('BaseRuleComponent', () => {
 
   describe('pipeline source dropdown', () => {
     describe('rendering', () => {
-      it('displays pipeline source dropdown when target branch type is selected', () => {
+      it('renders for branch type that does not target other branches', () => {
+        createComponent({
+          props: {
+            initRule: {
+              type: SCAN_EXECUTION_RULES_PIPELINE_KEY,
+              branch_type: ALL_PROTECTED_BRANCHES,
+            },
+          },
+          provide: { glFeatures: { flexibleScanExecutionPolicy: true } },
+        });
+
+        expect(findPipelineSourceSelector().exists()).toBe(true);
+        expect(findPipelineSourceSelector().props()).toEqual({
+          allSources: true,
+          pipelineSources: {},
+        });
+      });
+
+      it('renders for branch type that targets other branches', () => {
         createComponent({
           props: {
             initRule: {
@@ -296,24 +314,14 @@ describe('BaseRuleComponent', () => {
         });
 
         expect(findPipelineSourceSelector().exists()).toBe(true);
-      });
-
-      it('does not display pipeline source dropdown when non-target branch type is selected', () => {
-        createComponent({
-          props: {
-            initRule: {
-              type: SCAN_EXECUTION_RULES_PIPELINE_KEY,
-              branches: ['*'],
-            },
-          },
-          provide: { glFeatures: { flexibleScanExecutionPolicy: true } },
+        expect(findPipelineSourceSelector().props()).toEqual({
+          allSources: false,
+          pipelineSources: {},
         });
-
-        expect(findPipelineSourceSelector().exists()).toBe(false);
       });
     });
 
-    describe('pipeline source selection', () => {
+    describe('selection', () => {
       it('updates the rule when pipeline sources are selected', async () => {
         createComponent({
           props: {
@@ -332,7 +340,7 @@ describe('BaseRuleComponent', () => {
     });
 
     describe('with feature flag disabled', () => {
-      it('does not show pipeline source selector when feature flag is disabled', () => {
+      it('does not show when feature flag is disabled', () => {
         createComponent({
           props: {
             initRule: {

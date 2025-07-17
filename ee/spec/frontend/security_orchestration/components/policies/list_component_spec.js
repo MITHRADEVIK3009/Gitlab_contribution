@@ -266,7 +266,7 @@ describe('List component', () => {
       describe('breaking changes icon', () => {
         const expectNoBreakingChangesIcon = () => {
           const icons = findStatusCells().at(0).findAll('svg');
-          expect(icons.length).toBe(1);
+          expect(icons).toHaveLength(1);
           expect(icons.at(0).props('name')).toBe('check-circle-filled');
         };
 
@@ -425,6 +425,11 @@ describe('List component', () => {
           mountWrapper({ provide: { namespaceType } });
           expect(findScopeCells()).toHaveLength(4);
           expect(findListComponentScope().exists()).toBe(true);
+          expect(findListComponentScope().props()).toEqual({
+            isInstanceLevel: false,
+            linkedSppItems: [],
+            policyScope: expect.objectContaining({ __typename: 'PolicyScope' }),
+          });
         },
       );
     });

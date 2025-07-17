@@ -6,7 +6,25 @@ module Ai
       class Code
         include ::ActiveContext::Concerns::Collection
 
-        MODELS = { 1 => { field: :embeddings_v1, model: 'text-embedding-005' } }.freeze
+        # We have calculated an average about 500 tokens per chunk
+        # Vertex AI API limits 20,000 tokens per request
+        # Each embeddings generation request should have a batch size of:
+        # 20,000 / 50 = 40
+        # Details: https://gitlab.com/gitlab-org/gitlab/-/issues/551002#note_2595329124
+        EMBEDDINGS_V1_BATCH_SIZE = 40
+
+        MODELS = {
+          1 => {
+            field: :embeddings_v1,
+            model: 'text-embedding-005',
+            class: Ai::ActiveContext::Embeddings::Code::VertexText,
+            batch_size: EMBEDDINGS_V1_BATCH_SIZE
+          }
+        }.freeze
+
+        def self.indexing?
+          ::ActiveContext.indexing? && Ai::ActiveContext::Migration.complete?('SetCodeIndexingVersions')
+        end
 
         def self.collection_name
           'gitlab_active_context_code'
@@ -18,6 +36,14 @@ module Ai
 
         def self.reference_klass
           References::Code
+        end
+
+        def self.partition_name
+          collection_record.name
+        end
+
+        def self.partition_number(project_id)
+          collection_record.partition_for(project_id)
         end
 
         def self.routing(object)

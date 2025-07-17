@@ -21,12 +21,11 @@ class Groups::EpicsController < Groups::ApplicationController
     push_frontend_feature_flag(:preserve_markdown, @group)
     push_frontend_feature_flag(:notifications_todos_buttons, current_user)
 
-    push_force_frontend_feature_flag(:glql_integration, !!@group&.glql_integration_feature_flag_enabled?)
     push_force_frontend_feature_flag(:glql_load_on_click, !!@group&.glql_load_on_click_feature_flag_enabled?)
-    push_force_frontend_feature_flag(:continue_indented_text, !!@group&.continue_indented_text_feature_flag_enabled?)
     push_force_frontend_feature_flag(:work_items_alpha, !!group.work_items_alpha_feature_flag_enabled?)
     push_frontend_feature_flag(:epics_list_drawer, @group)
     push_frontend_feature_flag(:work_item_status_feature_flag, @group&.root_ancestor)
+    push_force_frontend_feature_flag(:work_items_bulk_edit, @group&.work_items_bulk_edit_feature_flag_enabled?)
   end
 
   before_action only: :show do
@@ -89,11 +88,7 @@ class Groups::EpicsController < Groups::ApplicationController
   end
 
   def render_as_work_item
-    @work_item = ::WorkItems::WorkItemsFinder
-      .new(current_user, group_id: group.id)
-      .execute
-      .with_work_item_type
-      .find_by_iid(epic.iid)
+    @work_item = epic.work_item
 
     render 'work_items_index'
   end

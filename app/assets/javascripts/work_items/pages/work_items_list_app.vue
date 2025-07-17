@@ -91,6 +91,7 @@ import CreateWorkItemModal from '../components/create_work_item_modal.vue';
 import WorkItemHealthStatus from '../components/work_item_health_status.vue';
 import WorkItemDrawer from '../components/work_item_drawer.vue';
 import WorkItemListHeading from '../components/work_item_list_heading.vue';
+import WorkItemUserPreferences from '../components/shared/work_item_user_preferences.vue';
 import {
   BASE_ALLOWED_CREATE_TYPES,
   DETAIL_VIEW_QUERY_PARAM_NAME,
@@ -101,7 +102,9 @@ import {
   WORK_ITEM_TYPE_NAME_ISSUE,
   WORK_ITEM_TYPE_NAME_KEY_RESULT,
   WORK_ITEM_TYPE_NAME_OBJECTIVE,
+  METADATA_KEYS,
 } from '../constants';
+import getUserWorkItemsDisplaySettingsPreferences from '../graphql/get_user_preferences.query.graphql';
 
 const EmojiToken = () =>
   import('~/vue_shared/components/filtered_search_bar/tokens/emoji_token.vue');
@@ -135,6 +138,7 @@ export default {
     CreateWorkItemModal,
     LocalBoard,
     WorkItemListHeading,
+    WorkItemUserPreferences,
   },
   mixins: [glFeatureFlagMixin()],
   inject: [
@@ -204,9 +208,35 @@ export default {
       initialLoadWasFiltered: false,
       showLocalBoard: false,
       namespaceId: null,
+      displaySettings: {},
     };
   },
   apollo: {
+    displaySettings: {
+      query: getUserWorkItemsDisplaySettingsPreferences,
+      variables() {
+        return {
+          namespace: this.rootPageFullPath,
+        };
+      },
+      update(data) {
+        const commonPreferences = data?.currentUser?.userPreferences?.workItemsDisplaySettings ?? {
+          shouldOpenItemsInSidePanel: true,
+        };
+        const namespacePreferences = data?.currentUser?.workItemPreferences?.displaySettings ?? {};
+        return {
+          commonPreferences,
+          namespacePreferences,
+        };
+      },
+      skip() {
+        return !this.isSignedIn;
+      },
+      error(error) {
+        this.error = __('An error occurred while getting work item user preference.');
+        Sentry.captureException(error);
+      },
+    },
     workItemsFull: {
       query() {
         return getWorkItemsQuery;
@@ -335,12 +365,19 @@ export default {
       });
     },
     workItemDrawerEnabled() {
+      const shouldOpenItemsInSidePanel =
+        this.displaySettings.commonPreferences?.shouldOpenItemsInSidePanel ?? true;
+      if (!shouldOpenItemsInSidePanel) return false;
+
       if (this.glFeatures.workItemViewForIssues) {
-        return true;
+        return shouldOpenItemsInSidePanel;
       }
-      return this.isEpicsList
-        ? this.glFeatures?.epicsListDrawer
-        : this.glFeatures?.issuesListDrawer;
+
+      if (this.isEpicsList) {
+        return this.glFeatures?.epicsListDrawer && shouldOpenItemsInSidePanel;
+      }
+
+      return this.glFeatures?.issuesListDrawer && shouldOpenItemsInSidePanel;
     },
     isEpicsList() {
       return this.workItemType === WORK_ITEM_TYPE_NAME_EPIC;
@@ -652,6 +689,9 @@ export default {
     preselectedWorkItemType() {
       return this.isEpicsList ? WORK_ITEM_TYPE_NAME_EPIC : WORK_ITEM_TYPE_NAME_ISSUE;
     },
+    hiddenMetadataKeys() {
+      return this.displaySettings?.namespacePreferences?.hiddenMetadataKeys || [];
+    },
   },
   watch: {
     eeWorkItemUpdateCount() {
@@ -951,6 +991,9 @@ export default {
       this.refetchItems({ refetchCounts: true });
     },
   },
+  constants: {
+    METADATA_KEYS,
+  },
 };
 </script>
 
@@ -1001,6 +1044,7 @@ export default {
         use-keyset-pagination
         :prevent-redirect="workItemDrawerEnabled"
         :detail-loading="detailLoading"
+        :hidden-metadata-keys="hiddenMetadataKeys"
         @click-tab="handleClickTab"
         @dismiss-alert="error = undefined"
         @filter="handleFilter"
@@ -1010,6 +1054,12 @@ export default {
         @sort="handleSort"
         @select-issuable="handleToggle"
       >
+        <template #user-preference>
+          <work-item-user-preferences
+            :display-settings="displaySettings"
+            :full-path="rootPageFullPath"
+          />
+        </template>
         <template v-if="!isPlanningViewsEnabled" #nav-actions>
           <div class="gl-flex gl-gap-3">
             <gl-button
@@ -1074,6 +1124,7 @@ export default {
           <issue-card-time-info
             :issue="issuable"
             :is-work-item-list="true"
+            :hidden-metadata-keys="hiddenMetadataKeys"
             :detail-loading="detailLoading"
           />
         </template>
@@ -1123,7 +1174,10 @@ export default {
         </template>
 
         <template #health-status="{ issuable = {} }">
-          <work-item-health-status :issue="issuable" />
+          <work-item-health-status
+            v-if="!hiddenMetadataKeys.includes($options.constants.METADATA_KEYS.HEALTH)"
+            :issue="issuable"
+          />
         </template>
       </issuable-list>
     </template>

@@ -3,7 +3,7 @@ import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import { AVAILABILITY_OPTIONS } from 'ee/ai/settings/constants';
 import DuoConfigurationSettingsInfoCard from 'ee/ai/settings/components/duo_configuration_settings_info_card.vue';
 import DuoConfigurationSettingsRow from 'ee/ai/settings/components/duo_configuration_settings_row.vue';
-import { DUO_CORE, DUO_ENTERPRISE } from 'ee/constants/duo';
+import { DUO_ENTERPRISE } from 'ee/constants/duo';
 
 jest.mock('~/lib/utils/url_utility');
 
@@ -59,6 +59,7 @@ describe('DuoConfigurationSettingsInfoCard', () => {
   const findDuoConfigurationSettingsInfo = () =>
     wrapper.findByTestId('duo-configuration-settings-info');
   const findConfigurationStatus = () => wrapper.findByTestId('configuration-status');
+  const findDuoCoreConfigValue = () => findDuoConfigurationRows().at(0).props('configValue');
 
   describe('on component loaded', () => {
     beforeEach(() => {
@@ -149,28 +150,34 @@ describe('DuoConfigurationSettingsInfoCard', () => {
       expect(findDuoConfigurationRows().at(2).props('configValue')).toBe(true);
     });
 
-    describe('with Duo Core', () => {
-      it('renders the title correctly', () => {
-        createComponent({}, { activeDuoTier: DUO_CORE });
-        expect(findDuoConfigurationSettingsInfo().text()).toBe('GitLab Duo Core');
-      });
-
-      it('renders add-on activation status', () => {
-        createComponent({ areDuoCoreFeaturesEnabled: true }, { activeDuoTier: DUO_CORE });
-        expect(findConfigurationStatus().text()).toContain('Enabled');
-
-        createComponent({ areDuoCoreFeaturesEnabled: false }, { activeDuoTier: DUO_CORE });
-        expect(findConfigurationStatus().text()).toContain('Not enabled');
+    describe('when Duo Core features are enabled and availability is on', () => {
+      it('sets config value for Duo Core to true', () => {
+        createComponent({
+          duoAvailability: AVAILABILITY_OPTIONS.DEFAULT_ON,
+          areDuoCoreFeaturesEnabled: true,
+        });
+        expect(findDuoCoreConfigValue()).toBe(true);
       });
     });
-  });
 
-  describe('with Duo Core', () => {
-    it('hides Duo Core settings row', () => {
-      createComponent({ isSaaS: true }, { activeDuoTier: DUO_CORE });
+    describe('when Duo Core features are enabled and availability is off', () => {
+      it('sets config value for Duo Core to false', () => {
+        createComponent({
+          duoAvailability: AVAILABILITY_OPTIONS.NEVER_ON,
+          areDuoCoreFeaturesEnabled: false,
+        });
+        expect(findDuoCoreConfigValue()).toBe(false);
+      });
+    });
 
-      expect(findDuoConfigurationRows()).toHaveLength(1);
-      expect(findDuoConfigurationRowTitlePropByRowIdx(0)).toBe('Experiment and beta features');
+    describe('when Duo Core features are disabled and availability is on', () => {
+      it('sets config value for Duo Core to false', () => {
+        createComponent({
+          duoAvailability: AVAILABILITY_OPTIONS.DEFAULT_ON,
+          areDuoCoreFeaturesEnabled: false,
+        });
+        expect(findDuoCoreConfigValue()).toBe(false);
+      });
     });
   });
 });

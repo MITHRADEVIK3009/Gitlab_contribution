@@ -1194,6 +1194,10 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
     subject(:upsert!) { policy.upsert_rule(rule_index, rule_hash) }
 
     context 'when rule does not exist' do
+      before do
+        Security::ApprovalPolicyRule.delete_all
+      end
+
       it 'creates a new rule' do
         expect { upsert! }.to change { Security::ApprovalPolicyRule.count }.by(1)
         expect(upsert!).to have_attributes(security_policy_id: policy.id, rule_index: rule_index, type: 'scan_finding')
@@ -1201,13 +1205,9 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
     end
 
     context 'when rule exists' do
-      let_it_be(:existing_rule) do
-        create(:approval_policy_rule, :scan_finding, security_policy: policy, rule_index: rule_index)
-      end
-
       it 'updates the existing rule' do
         expect { upsert! }.not_to change { Security::ApprovalPolicyRule.count }
-        expect(upsert!).to have_attributes(id: existing_rule.id, security_policy_id: policy.id, rule_index: rule_index)
+        expect(upsert!).to have_attributes(security_policy_id: policy.id, rule_index: rule_index)
       end
     end
   end
@@ -1257,6 +1257,60 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
       expect(policy.policy_content).to eq({
         actions: [{ type: 'require_approval', approvals_required: 1, user_approvers: %w[owner] }]
       })
+    end
+  end
+
+  describe '.with_bypass_settings' do
+    let_it_be(:policy_with_bypass) do
+      create(:security_policy, bypass_access_token_ids: [1])
+    end
+
+    let_it_be(:policy_without_bypass) do
+      create(:security_policy, :require_approval)
+    end
+
+    let_it_be(:policy_with_empty_bypass) { create(:security_policy, content: { bypass_settings: {} }) }
+
+    it 'returns only policies with non-empty bypass_settings' do
+      result = described_class.with_bypass_settings
+      expect(result).to contain_exactly(policy_with_bypass)
+    end
+  end
+
+  describe '#bypass_settings' do
+    let(:access_token_id) { 42 }
+    let(:service_account_id) { 99 }
+
+    context 'when bypass_settings is nil' do
+      let(:policy) { build(:security_policy, content: {}) }
+
+      it 'returns a BypassSettings object with nil ids' do
+        expect(policy.bypass_settings.access_token_ids).to be_nil
+        expect(policy.bypass_settings.service_account_ids).to be_nil
+      end
+    end
+
+    context 'when bypass_settings is empty' do
+      let(:policy) { build(:security_policy, content: { bypass_settings: {} }) }
+
+      it 'returns a BypassSettings object with nil ids' do
+        expect(policy.bypass_settings.access_token_ids).to be_nil
+        expect(policy.bypass_settings.service_account_ids).to be_nil
+      end
+    end
+
+    context 'when bypass_settings has access_tokens and service_accounts' do
+      let(:policy) do
+        build(:security_policy,
+          bypass_access_token_ids: [access_token_id],
+          bypass_service_account_ids: [service_account_id]
+        )
+      end
+
+      it 'returns the correct ids' do
+        expect(policy.bypass_settings.access_token_ids).to contain_exactly(access_token_id)
+        expect(policy.bypass_settings.service_account_ids).to contain_exactly(service_account_id)
+      end
     end
   end
 end

@@ -44,6 +44,7 @@ module VirtualRegistries
             .order('registry_upstreams.position ASC')
         }
 
+        scope :for_group, ->(group) { where(group:) }
         scope :for_id_and_group, ->(id:, group:) { where(id:, group:) }
 
         def url_for(path)
@@ -79,6 +80,10 @@ module VirtualRegistries
             hash[4..],
             root_hash: group_id
           ).to_s
+        end
+
+        def purge_cache!
+          ::VirtualRegistries::Packages::Cache::MarkEntriesForDestructionWorker.perform_async(id)
         end
 
         private

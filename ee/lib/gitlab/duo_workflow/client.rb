@@ -41,9 +41,17 @@ module Gitlab
 
       def self.cloud_connector_token(user:)
         ::CloudConnector::Tokens.get(
-          unit_primitive: :duo_workflow_execute_workflow,
-          root_group_ids: user.billable_gitlab_duo_pro_root_group_ids
+          unit_primitive: :duo_agent_platform,
+          resource: user
         )
+      end
+
+      def self.metadata(user)
+        {
+          extended_logging: Feature.enabled?(:duo_workflow_extended_logging, user),
+          is_team_member:
+            ::Gitlab::Tracking::StandardContext.new.gitlab_team_member?(user&.id)
+        }
       end
     end
   end

@@ -83,6 +83,7 @@ module GitlabSubscriptions
 
     PREMIUM_FEATURES = %i[
       ai_chat
+      ai_workflows
       admin_audit_log
       agent_managed_resources
       agentic_chat
@@ -209,7 +210,6 @@ module GitlabSubscriptions
       ai_agents
       ai_config_chat
       ai_features
-      ai_workflows
       amazon_q
       api_discovery
       api_fuzzing
@@ -277,6 +277,7 @@ module GitlabSubscriptions
       security_configuration_in_ui
       security_dashboard
       security_inventory
+      security_labels
       security_on_demand_scans
       security_orchestration_policies
       security_training
@@ -290,6 +291,7 @@ module GitlabSubscriptions
       unique_project_download_limit
       vulnerability_finding_signatures
       container_scanning_for_registry
+      secret_detection_validity_checks
       security_exclusions
       security_scans_api
       observability_alerts

@@ -26,7 +26,7 @@ RSpec.describe Security::AnalyzersStatus::SettingsBasedUpdateService, feature_ca
   describe '#execute' do
     subject(:execute) { service.execute }
 
-    context 'when post_pipeline_analyzer_status_updates feature flag is disabled for some root ancestors' do
+    context 'when group_settings_based_update_worker feature flag is disabled for some root ancestors' do
       let_it_be(:another_root_group) { create(:group) }
       let_it_be(:another_group) { create(:group, parent: another_root_group) }
       let_it_be_with_reload(:project_with_disabled_ff) { create(:project, group: another_group) }
@@ -34,7 +34,7 @@ RSpec.describe Security::AnalyzersStatus::SettingsBasedUpdateService, feature_ca
       let(:project_ids) { [project1.id, project2.id, project_with_disabled_ff.id] }
 
       before do
-        stub_feature_flags(post_pipeline_analyzer_status_updates: root_group)
+        stub_feature_flags(group_settings_based_update_worker: root_group)
 
         project1.security_setting.update!(secret_push_protection_enabled: true)
         project2.security_setting.update!(secret_push_protection_enabled: true)
@@ -229,13 +229,9 @@ RSpec.describe Security::AnalyzersStatus::SettingsBasedUpdateService, feature_ca
             project2.security_setting.update!(setting_field => false)
           end
 
-          it 'does not update the aggregated record when status matches' do
-            original_updated_at = existing_aggregated_record.updated_at
-
+          it 'updates the aggregated record when status matches' do
             travel_to(1.minute.from_now) do
-              execute
-
-              expect(existing_aggregated_record.reload.updated_at.to_i).to eq(original_updated_at.to_i)
+              expect { execute }.to change { existing_aggregated_record.reload.updated_at }
             end
           end
 
@@ -466,6 +462,26 @@ RSpec.describe Security::AnalyzersStatus::SettingsBasedUpdateService, feature_ca
         expect(Security::AnalyzersStatus::DiffsService).to receive(:new).with(expected_hash_structure).and_call_original
 
         execute
+      end
+    end
+  end
+
+  describe '#initialize' do
+    context 'when project_ids count is within limit' do
+      let(:project_ids) { (1..described_class::MAX_PROJECT_IDS).to_a }
+
+      it 'does not raise an error' do
+        expect { described_class.new(project_ids, analyzer_type) }.not_to raise_error
+      end
+    end
+
+    context 'when project_ids count exceeds maximum limit' do
+      let(:project_ids) { (1..(described_class::MAX_PROJECT_IDS + 1)).to_a }
+
+      it 'raises TooManyProjectIdsError with correct message' do
+        expect { described_class.new(project_ids, analyzer_type) }
+          .to raise_error(Security::AnalyzersStatus::SettingsBasedUpdateService::TooManyProjectIdsError,
+            "Cannot update analyzer statuses of more than #{described_class::MAX_PROJECT_IDS} projects")
       end
     end
   end

@@ -753,9 +753,9 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
       where(permission: %i[
         read_vulnerability_feedback
-              create_vulnerability_feedback
-              update_vulnerability_feedback
-              destroy_vulnerability_feedback
+        create_vulnerability_feedback
+        update_vulnerability_feedback
+        destroy_vulnerability_feedback
       ])
 
       with_them do
@@ -1575,6 +1575,28 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
         it_behaves_like 'ai permission to', :read_enterprise_ai_analytics
       end
+
+      context 'when Amazon Q is enabled' do
+        using RSpec::Parameterized::TableSyntax
+
+        where(:role, :amazon_q_enabled, :allow_policy) do
+          :guest    | true  | be_disallowed(:read_enterprise_ai_analytics)
+          :reporter | true  | be_allowed(:read_enterprise_ai_analytics)
+          :reporter | false | be_disallowed(:read_enterprise_ai_analytics)
+          :reporter | true  | be_allowed(:read_pro_ai_analytics)
+          :reporter | false | be_disallowed(:read_pro_ai_analytics)
+        end
+
+        with_them do
+          let(:current_user) { public_send(role) }
+
+          before do
+            allow(::Ai::AmazonQ).to receive(:enabled?).and_return(amazon_q_enabled)
+          end
+
+          it { is_expected.to allow_policy }
+        end
+      end
     end
 
     describe ':read_pro_ai_analytics' do
@@ -1607,6 +1629,70 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
           let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_enterprise, :self_managed) }
 
           it_behaves_like 'ai permission to', :read_pro_ai_analytics
+        end
+      end
+    end
+
+    describe ':read_duo_usage_analytics' do
+      let(:project) { private_project_in_group }
+      let(:guest) { inherited_guest }
+      let(:reporter) { inherited_reporter }
+
+      context 'when on SAAS', :saas do
+        context 'with core subscription' do
+          let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_core, namespace: group) }
+
+          it_behaves_like 'read_duo_usage_analytics permissions'
+        end
+
+        context 'with pro subscription' do
+          let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_pro, namespace: group) }
+
+          it_behaves_like 'read_duo_usage_analytics permissions'
+        end
+
+        context 'with enterprise subscription' do
+          let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_enterprise, namespace: group) }
+
+          it_behaves_like 'read_duo_usage_analytics permissions'
+        end
+
+        context 'with amazon q subscription' do
+          let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_amazon_q, namespace: group) }
+
+          it_behaves_like 'read_duo_usage_analytics permissions'
+        end
+      end
+
+      context 'when on self-managed' do
+        context 'with self-hosted subscription' do
+          let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_self_hosted, :self_managed) }
+
+          it_behaves_like 'read_duo_usage_analytics permissions'
+        end
+
+        context 'with core subscription' do
+          let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_core, :self_managed) }
+
+          it_behaves_like 'read_duo_usage_analytics permissions'
+        end
+
+        context 'with pro subscription' do
+          let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_pro, :self_managed) }
+
+          it_behaves_like 'read_duo_usage_analytics permissions'
+        end
+
+        context 'with enterprise subscription' do
+          let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_enterprise, :self_managed) }
+
+          it_behaves_like 'read_duo_usage_analytics permissions'
+        end
+
+        context 'with amazon q subscription' do
+          let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_amazon_q, :self_managed) }
+
+          it_behaves_like 'read_duo_usage_analytics permissions'
         end
       end
     end
@@ -2133,13 +2219,13 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
         # real abilities.
         let(:abilities_not_currently_enabled) do
           %i[create_merge_request create_issue_board_list create_issue_board update_issue_board
-             update_issue_board_list create_label update_label create_milestone
-             update_milestone update_wiki update_design admin_design update_note
-             update_pipeline_schedule admin_pipeline_schedule create_trigger update_trigger
-             admin_trigger create_pages admin_release request_access create_board update_board
-             create_issue_link update_issue_link create_approvers admin_approvers
-             admin_vulnerability_feedback create_feature_flags_client
-             update_feature_flags_client update_iteration update_vulnerability create_vulnerability]
+            update_issue_board_list create_label update_label create_milestone
+            update_milestone update_wiki update_design admin_design update_note
+            update_pipeline_schedule admin_pipeline_schedule create_trigger update_trigger
+            admin_trigger create_pages admin_release request_access create_board update_board
+            create_issue_link update_issue_link create_approvers admin_approvers
+            admin_vulnerability_feedback create_feature_flags_client
+            update_feature_flags_client update_iteration update_vulnerability create_vulnerability]
         end
 
         it { is_expected.to(be_allowed(*(abilities - abilities_not_currently_enabled))) }
@@ -2299,9 +2385,9 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
         let(:all_read_analytics_permissions) do
           %i[
             read_project_merge_request_analytics
-          read_code_review_analytics
-          read_cycle_analytics
-          read_issue_analytics
+            read_code_review_analytics
+            read_cycle_analytics
+            read_issue_analytics
           ]
         end
 
@@ -2897,9 +2983,9 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
         let(:member_role_abilities) { { admin_runners: true } }
         let(:allowed_abilities) do
           [
-            :admin_runner,
-            :create_runner,
-            :read_runner
+            :admin_runners,
+            :create_runners,
+            :read_runners
           ]
         end
 
@@ -2908,6 +2994,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
       context 'for a member role with read_vulnerability true' do
         let(:member_role_abilities) { { read_vulnerability: true } }
+        let(:licensed_features) { { security_dashboard: true } }
         let(:allowed_abilities) do
           [
             :access_security_and_compliance,
@@ -2936,6 +3023,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
       context 'for a member role with admin_vulnerability true' do
         let(:member_role_abilities) { { read_vulnerability: true, admin_vulnerability: true } }
+        let(:licensed_features) { { security_dashboard: true } }
         let(:allowed_abilities) do
           [
             :admin_vulnerability,
@@ -3008,7 +3096,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
         let(:licensed_features) { { security_orchestration_policies: true } }
         let(:allowed_abilities) do
           [:read_security_orchestration_policies, :update_security_orchestration_policy_project,
-           :access_security_and_compliance]
+            :access_security_and_compliance]
         end
 
         let(:disallowed_abilities) do
@@ -3176,7 +3264,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
       context 'for a custom role with the `read_runners` ability' do
         let(:member_role_abilities) { { read_runners: true } }
-        let(:allowed_abilities) { [:read_project_runners, :read_runner] }
+        let(:allowed_abilities) { [:read_runners] }
 
         it_behaves_like 'custom roles abilities'
       end
@@ -3185,7 +3273,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
         let(:member_role_abilities) { { admin_protected_branch: true } }
         let(:allowed_abilities) do
           [:admin_protected_branch, :read_protected_branch, :create_protected_branch,
-           :update_protected_branch, :destroy_protected_branch]
+            :update_protected_branch, :destroy_protected_branch]
         end
 
         it_behaves_like 'custom roles abilities'
@@ -3199,6 +3287,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
             security_on_demand_scans: true,
             coverage_fuzzing: true,
             secret_push_protection: true,
+            secret_detection_validity_checks: true,
             container_scanning_for_registry: true,
             project_level_compliance_dashboard: true }
         end
@@ -3224,9 +3313,9 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
             :build_download_code,
             :read_merge_request,
             :download_code,
-            :read_project_runners,
+            :read_runners,
             :read_secret_push_protection_info,
-            :read_secret_detection_validity_checks_status
+            :update_secret_detection_validity_checks_status
           ]
         end
 
@@ -3347,11 +3436,11 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       end
     end
 
-    describe 'read_project_runners' do
+    describe 'read_runners' do
       context 'with auditor' do
         let(:current_user) { auditor }
 
-        it { is_expected.to be_allowed(:read_project_runners) }
+        it { is_expected.to be_allowed(:read_runners) }
       end
     end
 
@@ -4541,22 +4630,93 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       end
     end
 
-    describe 'configure_secret_detection_validity_checks' do
-      where(:current_user, :feature_available, :match_expected_result) do
-        ref(:owner)      | true  | be_allowed(:configure_secret_detection_validity_checks)
-        ref(:maintainer) | true  | be_allowed(:configure_secret_detection_validity_checks)
-        ref(:developer)  | true  | be_disallowed(:configure_secret_detection_validity_checks)
-        ref(:owner)      | false | be_disallowed(:configure_secret_detection_validity_checks)
-        ref(:maintainer) | false | be_disallowed(:configure_secret_detection_validity_checks)
-        ref(:developer)  | false | be_disallowed(:configure_secret_detection_validity_checks)
+    describe 'secret_detection_validity_checks' do
+      before do
+        stub_feature_flags(validity_checks: true)
+        stub_feature_flags(secret_detection_validity_checks_refresh_token: true)
+        stub_licensed_features(secret_detection_validity_checks: true)
       end
 
-      with_them do
-        before do
-          stub_feature_flags(validity_checks: feature_available)
+      describe 'configure_secret_detection_validity_checks' do
+        where(:current_user, :match_expected_result) do
+          ref(:owner) | be_allowed(:configure_secret_detection_validity_checks)
+          ref(:maintainer) | be_allowed(:configure_secret_detection_validity_checks)
+          ref(:developer) | be_disallowed(:configure_secret_detection_validity_checks)
         end
 
-        it { is_expected.to match_expected_result }
+        with_them do
+          it { is_expected.to match_expected_result }
+        end
+      end
+
+      describe 'update_secret_detection_validity_checks_status' do
+        where(:current_user, :match_expected_result) do
+          ref(:owner) | be_allowed(:update_secret_detection_validity_checks_status)
+          ref(:maintainer) | be_allowed(:update_secret_detection_validity_checks_status)
+          ref(:developer) | be_allowed(:update_secret_detection_validity_checks_status)
+        end
+
+        with_them do
+          it { is_expected.to match_expected_result }
+        end
+      end
+
+      context 'when secret_detection_validity_checks licensed feature is not available' do
+        before do
+          stub_feature_flags(validity_checks: true)
+          stub_feature_flags(secret_detection_validity_checks_refresh_token: true)
+          stub_licensed_features(secret_detection_validity_checks: false)
+        end
+
+        %w[owner maintainer developer].each do |role|
+          context "with #{role}" do
+            let(:current_user) { send(role) }
+
+            it { is_expected.to be_disallowed(:configure_secret_detection_validity_checks) }
+            it { is_expected.to be_disallowed(:update_secret_detection_validity_checks_status) }
+          end
+        end
+      end
+
+      context 'when validity_checks feature flag is disabled' do
+        before do
+          stub_feature_flags(validity_checks: false)
+          stub_feature_flags(secret_detection_validity_checks_refresh_token: true)
+          stub_licensed_features(secret_detection_validity_checks: true)
+        end
+
+        %w[owner maintainer developer].each do |role|
+          context "with #{role}" do
+            let(:current_user) { send(role) }
+
+            it { is_expected.to be_disallowed(:configure_secret_detection_validity_checks) }
+            it { is_expected.to be_disallowed(:update_secret_detection_validity_checks_status) }
+          end
+        end
+      end
+
+      context 'when secret_detection_validity_checks_refresh_token feature flag is disabled' do
+        before do
+          stub_feature_flags(validity_checks: true)
+          stub_feature_flags(secret_detection_validity_checks_refresh_token: false)
+          stub_licensed_features(secret_detection_validity_checks: true)
+        end
+
+        %w[owner maintainer].each do |role|
+          context "with #{role}" do
+            let(:current_user) { send(role) }
+
+            it { is_expected.to be_allowed(:configure_secret_detection_validity_checks) }
+            it { is_expected.to be_disallowed(:update_secret_detection_validity_checks_status) }
+          end
+        end
+
+        context "with developer" do
+          let(:current_user) { developer }
+
+          it { is_expected.to be_disallowed(:configure_secret_detection_validity_checks) }
+          it { is_expected.to be_disallowed(:update_secret_detection_validity_checks_status) }
+        end
       end
     end
 
@@ -4601,9 +4761,20 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
           stub_feature_flags(duo_workflow: duo_workflow_feature_flag)
           allow(::Gitlab::Llm::StageCheck).to receive(:available?).with(project, :duo_workflow).and_return(stage_check_available)
           stub_ee_application_setting(duo_features_enabled: duo_features_enabled)
+          allow(current_user).to receive(:allowed_to_use?).and_return(false)
         end
 
-        it { is_expected.to match_expected_result }
+        context 'when user is not allowed to use duo_agent_platfrom' do
+          it { is_expected.to be_disallowed(:duo_workflow) }
+        end
+
+        context 'when user is allowed to use duo_agent_platfrom' do
+          before do
+            allow(current_user).to receive(:allowed_to_use?).and_return(true)
+          end
+
+          it { is_expected.to match_expected_result }
+        end
       end
     end
 
@@ -5112,39 +5283,236 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
     subject { described_class.new(current_user, project) }
 
-    context 'for all environments' do
+    context 'when on SaaS instance', :saas do
+      include_context 'with duo pro addon'
+
       where(
-        :can_access_duo_chat,
         :duo_agentic_chat_enabled,
         :agentic_chat_allowed,
         :has_pinned_duo_chat_model,
+        :amazon_q_enabled,
         :duo_agentic_chat_matcher
       ) do
-        true  | true  | true  | false | be_allowed(:access_duo_agentic_chat)
-        true  | true  | false | false | be_disallowed(:access_duo_agentic_chat)
+        true  | true  | false | false | be_allowed(:access_duo_agentic_chat)
+        true  | true  | false | true  | be_disallowed(:access_duo_agentic_chat)
         true  | false | false | false | be_disallowed(:access_duo_agentic_chat)
         false | false | false | false | be_disallowed(:access_duo_agentic_chat)
+        false | true  | false | false | be_disallowed(:access_duo_agentic_chat)
+        true  | true  | true  | false | be_disallowed(:access_duo_agentic_chat)
+        true  | false | true  | false | be_disallowed(:access_duo_agentic_chat)
         false | false | true  | false | be_disallowed(:access_duo_agentic_chat)
         false | true  | true  | false | be_disallowed(:access_duo_agentic_chat)
-        true  | true  | true  | true | be_disallowed(:access_duo_agentic_chat)
-        true  | true  | false | true | be_disallowed(:access_duo_agentic_chat)
-        true  | false | false | true | be_disallowed(:access_duo_agentic_chat)
-        false | false | false | true | be_disallowed(:access_duo_agentic_chat)
-        false | false | true  | true | be_disallowed(:access_duo_agentic_chat)
-        false | true  | true  | true | be_disallowed(:access_duo_agentic_chat)
       end
 
       with_them do
         before do
-          allow(subject).to receive(:allowed?).and_call_original
-          allow(subject).to receive(:allowed?).with(:access_duo_chat).and_return(can_access_duo_chat)
           stub_feature_flags(duo_agentic_chat: duo_agentic_chat_enabled)
-          allow(::Gitlab::Llm::StageCheck).to receive(:available?).with(project, :agentic_chat).and_return(agentic_chat_allowed)
+          allow(::Gitlab::Llm::StageCheck).to receive(:available?).with(group, :agentic_chat).and_return(agentic_chat_allowed)
           allow(Ai::ModelSelection::NamespaceFeatureSetting).to receive(:any_non_default_for_duo_chat?).and_return(has_pinned_duo_chat_model)
+          allow(::Ai::AmazonQ).to receive(:enabled?).and_return(amazon_q_enabled)
         end
 
         it { is_expected.to duo_agentic_chat_matcher }
       end
+    end
+  end
+
+  describe 'project secrets permissions' do
+    where(:project_visibility, :secrets_manager_active, :role, :allowed) do
+      :private  | false | :guest      | false
+      :private  | false | :reporter   | false
+      :private  | false | :owner      | false
+      :private  | true  | :anonymous  | false
+      :private  | true  | :guest      | false
+      :private  | true  | :reporter   | true
+      :private  | true  | :owner      | true
+      :private  | true  | :guest      | false
+      :private  | true  | :reporter   | true
+      :private  | true  | :developer  | true
+      :private  | true  | :owner      | true
+      :public   | true  | :anonymous  | false
+      :public   | true  | :reporter   | true
+    end
+
+    with_them do
+      let(:project) { create(:project, project_visibility) }
+      let!(:secrets_manager) do
+        if secrets_manager_active
+          secrets_manager_active_value = secrets_manager_active ? 1 : 0
+          create(:project_secrets_manager, project: project, status: secrets_manager_active_value)
+        end
+      end
+
+      let(:current_user) do
+        case role
+        when :anonymous
+          anonymous
+        when :guest
+          create(:user, guest_of: project)
+        when :reporter
+          create(:user, reporter_of: project)
+        when :developer
+          create(:user, developer_of: project)
+        when :maintainer
+          create(:user, maintainer_of: project)
+        when :owner
+          create(:user, owner_of: project)
+        else
+          public_send(role)
+        end
+      end
+
+      it "enforces the expected permissions" do
+        %i[read_project_secrets create_project_secrets update_project_secrets delete_project_secrets].each do |permission|
+          if allowed
+            is_expected.to be_allowed(permission)
+          else
+            is_expected.to be_disallowed(permission)
+          end
+        end
+      end
+    end
+  end
+
+  describe 'secrets_manager_status permissions' do
+    let(:policy) { :read_project_secrets_manager_status }
+
+    where(:project_visibility, :secrets_manager_active, :role, :allowed) do
+      :private  | false | :guest      | false
+      :private  | false | :reporter   | true
+      :private  | false | :owner      | true
+      :private  | true  | :anonymous  | false
+      :private  | true  | :guest      | false
+      :private  | true  | :reporter   | true
+      :private  | true  | :owner      | true
+      :private  | true  | :guest      | false
+      :private  | true  | :reporter   | true
+      :private  | true  | :developer  | true
+      :private  | true  | :owner      | true
+      :public   | true  | :anonymous  | false
+      :public   | true  | :reporter   | true
+    end
+
+    with_them do
+      let(:project) { create(:project, project_visibility) }
+      let!(:secrets_manager) do
+        if secrets_manager_active
+          secrets_manager_active_value = secrets_manager_active ? 1 : 0
+          create(:project_secrets_manager, project: project, status: secrets_manager_active_value)
+        end
+      end
+
+      let(:current_user) do
+        case role
+        when :anonymous
+          anonymous
+        when :guest
+          create(:user, guest_of: project)
+        when :reporter
+          create(:user, reporter_of: project)
+        when :developer
+          create(:user, developer_of: project)
+        when :maintainer
+          create(:user, maintainer_of: project)
+        when :owner
+          create(:user, owner_of: project)
+        else
+          public_send(role)
+        end
+      end
+
+      it "enforces the expected permissions" do
+        if allowed
+          is_expected.to be_allowed(policy)
+        else
+          is_expected.to be_disallowed(policy)
+        end
+      end
+    end
+  end
+
+  describe 'AI catalog abilities' do
+    let(:current_user) { maintainer }
+
+    context 'with global_ai_catalog feature flag enabled' do
+      context 'when maintainer' do
+        it { is_expected.to be_allowed(:admin_ai_catalog_item) }
+        it { is_expected.to be_allowed(:admin_ai_catalog_item_consumer) }
+      end
+
+      context 'when developer' do
+        let(:current_user) { developer }
+
+        it { is_expected.to be_disallowed(:admin_ai_catalog_item) }
+        it { is_expected.to be_disallowed(:admin_ai_catalog_item_consumer) }
+        it { is_expected.to be_allowed(:read_ai_catalog_item_consumer) }
+      end
+
+      context 'when reporter' do
+        let(:current_user) { reporter }
+
+        it { is_expected.to be_disallowed(:read_ai_catalog_item_consumer) }
+      end
+    end
+
+    context 'when global_ai_catalog feature flag is disabled' do
+      before do
+        stub_feature_flags(global_ai_catalog: false)
+      end
+
+      it { is_expected.to be_disallowed(:admin_ai_catalog_item) }
+      it { is_expected.to be_disallowed(:admin_ai_catalog_item_consumer) }
+      it { is_expected.to be_disallowed(:read_ai_catalog_item_consumer) }
+    end
+  end
+
+  context 'deploy token access' do
+    subject { described_class.new(deploy_token, project) }
+
+    context 'private project' do
+      let(:project) { private_project }
+
+      context 'a deploy token with read_registry scope' do
+        let(:deploy_token) { create(:deploy_token, read_registry: true, write_registry: false, projects: [project]) }
+
+        context 'with registry disabled' do
+          include_context 'registry disabled via project features'
+
+          it { is_expected.to be_disallowed(:create_container_registry_protection_immutable_tag_rule) }
+        end
+      end
+    end
+  end
+
+  describe 'creating container registry protection immutable tag rules' do
+    let(:current_user) { public_send(user_role) }
+
+    before do
+      stub_licensed_features(container_registry_immutable_tag_rules: feature_available)
+      enable_admin_mode!(current_user) if user_role == :admin
+    end
+
+    where(:feature_available, :user_role, :expected_result) do
+      true  | :admin      | :be_allowed
+      true  | :owner      | :be_allowed
+      true  | :maintainer | :be_disallowed
+      true  | :developer  | :be_disallowed
+      true  | :reporter   | :be_disallowed
+      true  | :planner    | :be_disallowed
+      true  | :guest      | :be_disallowed
+      true  | :anonymous  | :be_disallowed
+      false | :admin      | :be_disallowed
+      false | :owner      | :be_disallowed
+      false | :maintainer | :be_disallowed
+      false | :developer  | :be_disallowed
+      false | :reporter   | :be_disallowed
+      false | :planner    | :be_disallowed
+      false | :guest      | :be_disallowed
+      false | :anonymous  | :be_disallowed
+    end
+
+    with_them do
+      it { is_expected.to send(expected_result, :create_container_registry_protection_immutable_tag_rule) }
     end
   end
 end

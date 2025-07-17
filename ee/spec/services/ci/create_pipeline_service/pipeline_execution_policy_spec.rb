@@ -838,20 +838,6 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :security_policy_man
             expect(get_job_variable(project_policy_job, 'TEST_TOKEN')).to eq('project policy token')
           end
         end
-
-        context 'when feature flag "security_policies_optional_variables_control" is disabled' do
-          before do
-            stub_feature_flags(security_policies_optional_variables_control: false)
-          end
-
-          it 'ignores run variables' do
-            stages = execute.payload.stages
-            test_stage = stages.find_by(name: 'test')
-
-            project_policy_job = test_stage.builds.find_by(name: 'project_policy_job')
-            expect(get_job_variable(project_policy_job, 'TEST_TOKEN')).to eq('project policy token')
-          end
-        end
       end
 
       context 'when override is disallowed' do
@@ -877,20 +863,6 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :security_policy_man
 
             project_policy_job = test_stage.builds.find_by(name: 'project_policy_job')
             expect(get_job_variable(project_policy_job, 'TEST_TOKEN')).to eq('run token')
-          end
-
-          context 'when feature flag "security_policies_optional_variables_control" is disabled' do
-            before do
-              stub_feature_flags(security_policies_optional_variables_control: false)
-            end
-
-            it 'ignores run variables' do
-              stages = execute.payload.stages
-              test_stage = stages.find_by(name: 'test')
-
-              project_policy_job = test_stage.builds.find_by(name: 'project_policy_job')
-              expect(get_job_variable(project_policy_job, 'TEST_TOKEN')).to eq('project policy token')
-            end
           end
         end
       end
@@ -1324,6 +1296,33 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :security_policy_man
           expect(execute).to be_success
         end
       end
+    end
+  end
+
+  context 'with pipeline triggered via chat command' do
+    let(:source) { :chat }
+    let(:chat_name) { create(:chat_name) }
+    let(:params) do
+      {
+        ref: 'master',
+        chat_data: {
+          chat_name: chat_name,
+          name: 'spinach',
+          arguments: 'foo',
+          command: :project_policy_job,
+          response_url: 'https://example.com'
+        }
+      }
+    end
+
+    it 'creates the pipeline', :aggregate_failures do
+      expect { execute }.to change { Ci::Build.count }.by(1)
+
+      expect(execute).to be_success
+      expect(execute.payload).to be_persisted
+
+      test_stage = execute.payload.stages.find_by(name: 'test')
+      expect(test_stage.builds.map(&:name)).to include('project_policy_job')
     end
   end
 

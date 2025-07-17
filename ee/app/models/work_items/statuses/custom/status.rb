@@ -37,12 +37,13 @@ module WorkItems
         scope :converted_from_system_defined, -> { where.not(converted_from_system_defined_status_identifier: nil) }
 
         validates :namespace, :category, presence: true
-        validates :name, presence: true, length: { maximum: 255 }
+        validates :name, presence: true, length: { maximum: 32 }
         # Note that currently all statuses are created at root group level, if we would ever want to allow statuses
         # to be created at subgroup level, but unique across groups hierarchy, then this validation would need
         # to be adjusted to compute the uniqueness across hierarchy.
         validates :name, custom_uniqueness: { unique_sql: 'TRIM(BOTH FROM lower(?))', scope: :namespace_id }
         validates :color, presence: true, length: { maximum: 7 }, color: true
+        validates :description, length: { maximum: 128 }, allow_blank: true
         # Update doesn't change the overall status per namespace count
         # because you won't be able to change the namespace through the API.
         validate :validate_statuses_per_namespace_limit, on: :create
@@ -57,7 +58,10 @@ module WorkItems
         end
 
         def in_use?
-          ::WorkItems::Statuses::CurrentStatus.exists?(custom_status: self)
+          return true if direct_usage_exists?
+          return false unless has_system_defined_mapping?
+
+          system_defined_usage_exists?
         end
 
         private
@@ -69,6 +73,22 @@ module WorkItems
           errors.add(:namespace,
             format(_('can only have a maximum of %{limit} statuses.'), limit: MAX_STATUSES_PER_NAMESPACE)
           )
+        end
+
+        def direct_usage_exists?
+          ::WorkItems::Statuses::CurrentStatus.exists?(custom_status: self)
+        end
+
+        def has_system_defined_mapping?
+          converted_from_system_defined_status_identifier.present?
+        end
+
+        def system_defined_usage_exists?
+          system_defined_status = ::WorkItems::Statuses::SystemDefined::Status.find(
+            converted_from_system_defined_status_identifier
+          )
+
+          system_defined_status.in_use_in_namespace?(namespace)
         end
       end
     end

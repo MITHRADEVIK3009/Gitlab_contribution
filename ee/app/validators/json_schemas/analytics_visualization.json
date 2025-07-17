@@ -133,7 +133,9 @@
             "properties": {
               "component": {
                 "enum": [
-                  "DiffLineChanges"
+                  "AssigneeAvatars",
+                  "DiffLineChanges",
+                  "MergeRequestLink"
                 ]
               }
             }

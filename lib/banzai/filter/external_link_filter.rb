@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'uri'
+
 module Banzai
   module Filter
     # HTML Filter to modify the attributes of external links.
@@ -20,6 +22,7 @@ module Banzai
           uri = uri_strict(node_src(node))
           if uri
             node.set_attribute(node_src_attribute(node), uri.to_s)
+            node.set_attribute('data-canonical-src', URI.decode_www_form_component(uri.to_s))
             addressable_uri = addressable_uri(node_src(node))
           else
             addressable_uri = nil

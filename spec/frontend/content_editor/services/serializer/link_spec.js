@@ -151,3 +151,23 @@ it('correctly serializes links as an HTML tag', () => {
     ),
   ).toBe('<a href="https://example.com" title="example">new content</a>');
 });
+
+describe('decoding URL fragments', () => {
+  it('correctly decodes non-ASCII characters in URL fragments', () => {
+    const encodedUrl =
+      '#%D0%BF%D1%80%D0%B8%D0%BC%D0%B5%D1%80-%D0%B7%D0%B0%D0%B3%D0%BE%D0%BB%D0%BE%D0%B2%D0%BA%D0%B0';
+    const decodedUrl = '#пример-заголовка';
+
+    expect(serialize(paragraph(link({ href: encodedUrl }, 'link to this header')))).toBe(
+      `[link to this header](${decodedUrl})`,
+    );
+  });
+
+  it('returns original link when fragment cannot be decoded', () => {
+    const malformedUrl = '#%D0%B';
+
+    expect(serialize(paragraph(link({ href: malformedUrl }, 'link to header')))).toBe(
+      `[link to header](${malformedUrl})`,
+    );
+  });
+});

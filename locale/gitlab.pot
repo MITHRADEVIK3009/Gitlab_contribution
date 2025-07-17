@@ -65898,9 +65898,6 @@ msgstr ""
 msgid "Trend"
 msgstr ""
 
-msgid "Trending"
-msgstr ""
-
 msgid "Trial registration unsuccessful"
 msgstr ""
 

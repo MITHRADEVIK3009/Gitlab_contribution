@@ -11,7 +11,7 @@ module RuboCop
       # Checks the batched background migration has the corresponding dictionary file
       #
       # @example
-      #   # bad    
+      #   # bad
       #   # Invalid dictionary file missing required keys:
       #   # ---
       #   # name: :SomethingWrong
@@ -21,7 +21,7 @@ module RuboCop
       #   # Valid dictionary file structure:
       #   # ---
       #   # table_name: <Database table name>
-      #   # feature_category: 
+      #   # feature_category:
       #       - <List of feature categories using this table.>
       #   # introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/XXXX
       #   # milestone: '17.5'

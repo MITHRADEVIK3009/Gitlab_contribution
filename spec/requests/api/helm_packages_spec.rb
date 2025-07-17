@@ -182,7 +182,7 @@ RSpec.describe API::HelmPackages, feature_category: :package_registry do
           hash_including(use_final_store_path: true, final_store_path_root_id: project.id)
         ).and_call_original
 
-         authorize_upload_file(workhorse_headers.merge(personal_access_token_header))
+        authorize_upload_file(workhorse_headers.merge(personal_access_token_header))
       end
     end
 
@@ -193,14 +193,14 @@ RSpec.describe API::HelmPackages, feature_category: :package_registry do
       end
 
       it 'sends use_final_store_path with false' do
-         expect(::Packages::PackageFileUploader).to receive(:workhorse_authorize).with(
+        expect(::Packages::PackageFileUploader).to receive(:workhorse_authorize).with(
           hash_including(use_final_store_path: false)
-         ).and_call_original
+        ).and_call_original
 
-         authorize_upload_file(workhorse_headers.merge(personal_access_token_header))
+        authorize_upload_file(workhorse_headers.merge(personal_access_token_header))
       end
     end
-    
+
     context 'when an invalid token is passed' do
       let(:headers) { basic_auth_header(user.username, 'wrong') }
 

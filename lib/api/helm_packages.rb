@@ -126,10 +126,11 @@ module API
             subject: project,
             maximum_size: project.actual_limits.helm_max_file_size
           }
-          
+
           if ::Feature.enabled?(:skip_copy_operation_in_helm_package_upload, project)
-             params[:use_final_store_path] = true
+            params[:use_final_store_path] = true
           end
+
           params
         end
 

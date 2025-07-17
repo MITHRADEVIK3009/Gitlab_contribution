@@ -638,7 +638,7 @@
   :queue_namespace: :cronjob
 - :name: cronjob:deploy_tokens_expiring
   :worker_name: DeployTokens::ExpiringWorker
-  :feature_category: :system_access
+  :feature_category: :continuous_delivery
   :has_external_dependencies: false
   :urgency: :low
   :resource_boundary: :unknown

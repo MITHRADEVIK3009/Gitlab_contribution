@@ -19,21 +19,21 @@ RSpec.describe DeployTokens::ExpiringWorker, feature_category: :system_access do
     subject(:perform) { worker.perform }
 
     context 'when feature flag is disabled' do
+      let!(:expiring_token) do
+        create(:deploy_token, :project_type, projects: [project], expires_at: 15.days.from_now.iso8601)
+      end
+
       before do
         stub_feature_flags(deploy_token_expiring_notifications: false)
       end
 
-      it 'does not process any tokens' do
-        expect(worker).not_to receive(:process_deploy_tokens)
+      it 'does not send any notifications' do
+        expect(NotificationService).not_to receive(:new)
         perform
       end
     end
 
     context 'when feature flag is enabled' do
-      before do
-        stub_feature_flags(deploy_token_expiring_notifications: true)
-      end
-
       context 'when expiring deploy tokens have already been notified' do
         let_it_be(:already_notified_deploy_token_1) do
           create(

@@ -510,7 +510,7 @@ GitLab filters as you type.
 You can also look for the projects you [starred](#star-a-project) (**Starred projects**).
 
 You can **Explore** all public and internal projects available in GitLab.com, from which you can filter by visibility,
-through **Trending**, best rated with **Most stars**, or **All** of them.
+best rated with **Most stars**, or **All** of them.
 
 You can sort projects by:
 

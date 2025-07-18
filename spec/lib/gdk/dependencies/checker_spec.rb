@@ -92,12 +92,22 @@ RSpec.describe GDK::Dependencies::Checker do
   describe '#check_redis_version' do
     let(:redis_version) { "Redis server v=#{GDK::Redis.target_version} sha=00000000:0 malloc=libc bits=64 build=2d86b7859915655e" }
 
-    it 'detects the correct version' do
-      expect(subject).to receive(:check_binary).with('redis-server').and_return('redis-server')
-      expect(subject).to receive(:`).with('redis-server --version').and_return(redis_version)
+    shared_examples 'version check' do
+      it 'detects the correct version' do
+        expect(subject).to receive(:check_binary).with('redis-server').and_return('redis-server')
+        expect(subject).to receive(:`).with('redis-server --version').and_return(redis_version)
 
-      expect(subject.check_redis_version).to be_nil
-      expect(subject.error_messages).to be_empty
+        expect(subject.check_redis_version).to be_nil
+        expect(subject.error_messages).to be_empty
+      end
+    end
+
+    it_behaves_like 'version check'
+
+    context 'valkey acts like redis' do
+      let(:redis_version) { "Valkey server v=#{GDK::Redis.target_version} sha=00000000:0 malloc=jemalloc-5.3.0 bits=64 build=e80802904a2640cb" }
+
+      it_behaves_like 'version check'
     end
   end
 

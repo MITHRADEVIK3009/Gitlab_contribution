@@ -483,8 +483,15 @@ module API
                             route_setting :authorization, job_token_policies: :admin_packages
 
                             put 'authorize', urgency: :low do
-                              authorize_workhorse!(subject: project,
-                                maximum_size: project.actual_limits.conan_max_file_size)
+                              # Empty conaninfo.txt files are uploaded without a Content-Length header
+                              # and with Transfer-Encoding: chunked. So we need to force multipart uploads
+                              # for AWS by setting `has_length` to `false`, avoiding `501 NOT IMPLEMENTED`
+                              # errors for empty files.
+                              authorize_workhorse!(
+                                subject: project,
+                                has_length: false,
+                                maximum_size: project.actual_limits.conan_max_file_size
+                              )
                             end
                           end
                         end

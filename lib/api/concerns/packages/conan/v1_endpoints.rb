@@ -383,7 +383,7 @@ module API
                 route_setting :authorization, job_token_policies: :admin_packages
 
                 put 'authorize', urgency: :low do
-                  authorize_workhorse!(subject: project, maximum_size: project.actual_limits.conan_max_file_size)
+                  authorize_workhorse!(subject: project, has_length: false, maximum_size: project.actual_limits.conan_max_file_size)
                 end
               end
 
@@ -431,7 +431,7 @@ module API
                 route_setting :authorization, job_token_policies: :admin_packages
 
                 put 'authorize', urgency: :low do
-                  authorize_workhorse!(subject: project, maximum_size: project.actual_limits.conan_max_file_size)
+                  authorize_workhorse!(subject: project, has_length: false, maximum_size: project.actual_limits.conan_max_file_size)
                 end
 
                 desc 'Upload package files' do

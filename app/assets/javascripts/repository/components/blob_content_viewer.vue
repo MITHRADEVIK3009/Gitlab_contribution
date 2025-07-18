@@ -138,12 +138,8 @@ export default {
   },
   data() {
     return {
-      // eslint-disable-next-line vue/no-unused-properties -- project is kept for consistency with DEFAULT_BLOB_INFO and may be used by parent components.
       project: DEFAULT_BLOB_INFO.project,
-
-    // eslint-disable-next-line vue/no-unused-properties -- currentUser is part of DEFAULT_BLOB_INFO public API, may be used externally.
       currentUser: DEFAULT_BLOB_INFO.currentUser,
-
       forkTarget: null,
       legacyRichViewer: null,
       legacySimpleViewer: null,

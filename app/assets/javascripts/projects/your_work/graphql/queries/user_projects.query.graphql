@@ -12,6 +12,7 @@ query getYourWorkUserProjects(
   $search: String
   $minAccessLevel: AccessLevelEnum
   $programmingLanguageName: String
+  $includePersonal: Boolean = true
 ) {
   currentUser {
     id
@@ -24,6 +25,7 @@ query getYourWorkUserProjects(
       search: $search
       minAccessLevel: $minAccessLevel
       programmingLanguageName: $programmingLanguageName
+      includePersonal: $includePersonal
     ) @include(if: $contributed) {
       nodes {
         ...Project

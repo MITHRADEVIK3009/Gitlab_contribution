@@ -15,6 +15,7 @@ export default {
     StateContainer,
   },
   props: {
+    // eslint-disable-next-line vue/no-unused-properties -- mr prop is required by MR widget interface (mr_widget_options.vue) but not used in current implementation
     mr: {
       type: Object,
       required: true,

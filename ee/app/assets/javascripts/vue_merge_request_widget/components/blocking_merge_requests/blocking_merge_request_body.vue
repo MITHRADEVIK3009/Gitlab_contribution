@@ -13,10 +13,12 @@ export default {
       type: Object,
       required: true,
     },
+    // eslint-disable-next-line vue/no-unused-properties -- status prop is passed by ReportItem but not used in this component
     status: {
       type: String,
       required: true,
     },
+    // eslint-disable-next-line vue/no-unused-properties -- isNew prop is passed by ReportItem but not used in this component
     isNew: {
       type: Boolean,
       required: true,

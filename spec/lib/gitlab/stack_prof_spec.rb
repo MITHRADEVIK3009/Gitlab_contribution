@@ -70,6 +70,7 @@ RSpec.describe Gitlab::StackProf, feature_category: :shared do
 
       it 'creates a Thread to start StackProf profile when StackProf is not running' do
         allow(read_double).to receive(:getbyte)
+        allow(::StackProf).to receive(:running?).and_return(false)
 
         expect(described_class).to receive(:log_event).with('starting profile',
           { profile_interval: described_class::DEFAULT_INTERVAL_US,

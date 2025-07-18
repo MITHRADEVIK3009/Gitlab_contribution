@@ -82,13 +82,9 @@ class DeployToken < ApplicationRecord
     max_expiry_date = max_expires_at if max_expires_at
     interval_attr = "#{interval}_notification_sent_at"
 
-    sql_string = <<~SQL
-      revoked = FALSE
-      AND #{interval_attr} IS NULL
-      AND expires_at BETWEEN ? AND ?
-    SQL
-
-    where(sql_string, min_expiry_date, max_expiry_date)
+    where(revoked: false)
+      .where(interval_attr => nil)
+      .where(expires_at: min_expiry_date..max_expiry_date)
   end
 
   def valid_for_dependency_proxy?

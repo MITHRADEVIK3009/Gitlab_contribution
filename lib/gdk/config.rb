@@ -603,6 +603,27 @@ module GDK
       end
     end
 
+    settings :workspaces do
+      string(:api_host_url_prefix) { "/workspaces" }
+      bool(:enabled) { false }
+
+      settings :listen do
+        string(:address) { "#{config.listen_address}:8160" }
+        string(:listen_grace_period) { "5s" }
+        string(:network) { "tcp" }
+        string(:shutdown_grace_period) { "3600s" }
+      end
+
+      port(:port, "workspaces_nginx")
+
+      settings :tls do
+        string(:certificate) { config.gdk_root.join('_wildcard.workspaces.gdk.test.pem') }
+        string(:key) { config.gdk_root.join('_wildcard.workspaces.gdk.test-key.pem') }
+      end
+
+      string(:wildcard_host) { "workspaces.gdk.test" }
+    end
+
     settings :omniauth do
       settings :gitlab do
         bool(:enabled) { false }

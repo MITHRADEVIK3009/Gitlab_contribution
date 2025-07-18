@@ -1232,7 +1232,7 @@ RSpec.shared_examples 'workhorse authorization' do
         expect(json_response['RemoteObject']).to have_key('GetURL')
         expect(json_response['RemoteObject']).to have_key('StoreURL')
         expect(json_response['RemoteObject']).to have_key('DeleteURL')
-        expect(json_response['RemoteObject']).not_to have_key('MultipartUpload')
+        expect(json_response['RemoteObject']).to have_key('MultipartUpload')
       end
     end
 

@@ -86,6 +86,8 @@ export default {
         template: this.steps.get(i).get('template', true),
       }));
     },
+    
+    // eslint-disable-next-line vue/no-unused-properties -- Used in track method calls.
     tracking() {
       return {
         category: `pipeline_wizard:${this.templateId}`,

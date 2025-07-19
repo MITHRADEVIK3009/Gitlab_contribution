@@ -218,6 +218,39 @@ RSpec.describe Banzai::Filter::ExternalLinkFilter, feature_category: :markdown d
     end
   end
 
+  context 'for Cyrillic URLs' do
+    context 'with fragment link' do
+      it 'treats Cyrillic fragment links as external due to URI parsing limitations' do
+        doc = filter %q(<a href="#пример-заголовка">Fragment Link</a>)
+
+        expect(doc.at_css('a')).to have_attribute('rel')
+        expect(doc.at_css('a')['rel']).to include 'nofollow noreferrer noopener'
+        expect(doc.at_css('a')).to have_attribute('target')
+        expect(doc.at_css('a')['target']).to eq '_blank'
+        expect(doc.at_css('a')['href']).to eq '#пример-заголовка'
+      end
+    end
+
+    context 'with IDN domain' do
+      let(:doc) { filter %q(<a href="http://пример-заголовка">http://пример-заголовка</a>) }
+
+      it_behaves_like 'an external link with rel attribute'
+
+      it 'processes IDN domains but tooltip functionality is limited by URI parsing' do
+        expect(doc.to_html).to include('http://пример-заголовка</a>')
+
+        expect(doc.at_css('a')['href']).to eq 'http://пример-заголовка'
+
+        expect(doc.at_css('a')['class']).to be_nil
+        expect(doc.at_css('a')['title']).to be_nil
+        expect(doc.at_css('a')).to have_attribute('rel')
+        expect(doc.at_css('a')['rel']).to include 'nofollow noreferrer noopener'
+        expect(doc.at_css('a')).to have_attribute('target')
+        expect(doc.at_css('a')['target']).to eq '_blank'
+      end
+    end
+  end
+
   it_behaves_like 'does not use pipeline timing check'
 
   it_behaves_like 'a filter timeout' do

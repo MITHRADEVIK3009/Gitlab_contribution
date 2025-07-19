@@ -46,7 +46,6 @@ class UpdateFinishStatusForBbmMigrations < Gitlab::Database::Migration[2.2]
     BackfillProjectWikiRepositories
     BackfillRelatedEpicLinksToIssueLinks
     BackfillRootStorageStatisticsForkStorageSizes
-    BackfillSbomOccurrencesTraversalIdsAndArchived
     BackfillUserPreferencesWithDefaults
     BackfillUsersColorModeId
     BackfillUsersWithDefaults

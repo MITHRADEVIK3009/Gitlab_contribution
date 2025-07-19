@@ -147,6 +147,16 @@ module Types
       null: true,
       description: 'Indicates the archived status of the project.'
 
+    field :is_self_deletion_in_progress, GraphQL::Types::Boolean,
+      null: false,
+      description: 'Indicates if project deletion is in progress.',
+      method: :self_deletion_in_progress?
+
+    field :is_self_deletion_scheduled, GraphQL::Types::Boolean,
+      null: false,
+      description: 'Indicates if project deletion is scheduled.',
+      method: :self_deletion_scheduled?
+
     field :marked_for_deletion, GraphQL::Types::Boolean,
       null: true,
       description: 'Indicates if the project or any ancestor is scheduled for deletion.',

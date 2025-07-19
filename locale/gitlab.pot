@@ -70077,6 +70077,9 @@ msgstr ""
 msgid "Webhooks|A confidential issue is created, updated, closed, or reopened."
 msgstr ""
 
+msgid "Webhooks|A deploy token expires in the next 7 days. %{help_link}?"
+msgstr ""
+
 msgid "Webhooks|A deployment starts, finishes, fails, or is canceled."
 msgstr ""
 
@@ -70508,6 +70511,9 @@ msgid "Which emoji events trigger webhooks"
 msgstr ""
 
 msgid "Which project or group access token events trigger webhooks"
+msgstr ""
+
+msgid "Which project or group deploy token events trigger webhooks"
 msgstr ""
 
 msgid "Who can approve?"

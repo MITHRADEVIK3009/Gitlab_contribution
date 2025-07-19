@@ -171,15 +171,18 @@ RSpec.describe API::HelmPackages, feature_category: :package_registry do
         it_behaves_like params[:shared_examples_name], params[:user_role], params[:expected_status]
       end
     end
+
     context 'when an invalid token is passed' do
       let(:headers) { basic_auth_header(user.username, 'wrong') }
 
       it_behaves_like 'returning response status', :unauthorized
     end
+
     context 'for use_final_store_path in helm_packages' do
       before do
         project.add_developer(user)
       end
+
       it 'sends use_final_store_path with true' do
         expect(::Packages::PackageFileUploader).to receive(:workhorse_authorize).with(
           hash_including(use_final_store_path: true, final_store_path_root_id: project.id)
@@ -187,10 +190,12 @@ RSpec.describe API::HelmPackages, feature_category: :package_registry do
         authorize_upload_file(workhorse_headers.merge(personal_access_token_header))
       end
     end
+
     context 'when feature flag is disabled' do
       before do
         stub_feature_flags(skip_copy_operation_in_helm_package_upload: false)
       end
+
       it 'sends use_final_store_path with false' do
         expect(::Packages::PackageFileUploader).to receive(:workhorse_authorize).with(
           hash_including(use_final_store_path: false)
@@ -198,6 +203,7 @@ RSpec.describe API::HelmPackages, feature_category: :package_registry do
         authorize_upload_file(workhorse_headers.merge(personal_access_token_header))
       end
     end
+
     it_behaves_like 'deploy token for package uploads'
     it_behaves_like 'job token for package uploads', authorize_endpoint: true, accept_invalid_username: true do
       let_it_be(:job) { create(:ci_build, :running, user: user, project: project) }

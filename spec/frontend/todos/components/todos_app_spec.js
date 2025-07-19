@@ -566,11 +566,9 @@ describe('TodosApp', () => {
       createComponent();
       await waitForPromises();
 
-
       wrapper.vm.todos = [];
       wrapper.vm.doneTodosCount = 0;
       await nextTick();
-
 
       expect(findEmptyState().exists()).toBe(true);
     });
@@ -579,11 +577,9 @@ describe('TodosApp', () => {
       createComponent();
       await waitForPromises();
 
-
       wrapper.vm.todos = [{}];
       wrapper.vm.doneTodosCount = 1;
       await nextTick();
-
 
       expect(findEmptyState().exists()).toBe(false);
     });

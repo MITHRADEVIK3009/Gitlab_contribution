@@ -12,7 +12,7 @@ describe('TodosEmptyState', () => {
     wrapper = shallowMountExtended(TodosEmptyState, {
       propsData: {
         isFiltered: false,
-         doneTodosCount: 0,
+        doneTodosCount: 0,
         ...props,
       },
       provide: {

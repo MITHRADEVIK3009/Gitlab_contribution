@@ -27,7 +27,7 @@ export default {
       validator: (v) => v.every(isValidItemDefinition),
       default: () => [],
     },
-    
+
     id: {
       type: String,
       required: false,

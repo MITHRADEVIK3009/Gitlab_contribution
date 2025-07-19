@@ -89,7 +89,7 @@ export default {
       // Filter out empty steps
       return this.value.filter(({ value }) => Boolean(value)).map(({ value }) => value) || [];
     },
-    
+
     // eslint-disable-next-line vue/no-unused-properties -- Used by 'needsAnyValue' computed property
     hasAnyValue() {
       return this.value.some(({ value }) => Boolean(value));

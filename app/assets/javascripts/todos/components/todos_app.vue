@@ -24,6 +24,7 @@ import {
 } from '~/todos/constants';
 import getTodosQuery from './queries/get_todos.query.graphql';
 import getPendingTodosCount from './queries/get_pending_todos_count.query.graphql';
+import getDoneTodosCount from './queries/get_done_todos_count.query.graphql';
 import TodoItem from './todo_item.vue';
 import TodosEmptyState from './todos_empty_state.vue';
 import TodosFilterBar, { SORT_OPTIONS } from './todos_filter_bar.vue';
@@ -71,6 +72,7 @@ export default {
       todos: [],
       currentTab: TABS_INDICES.pending,
       pendingTodosCount: '-',
+      doneTodosCount: '-',
       queryFilterValues: {
         groupId: [],
         projectId: [],
@@ -116,6 +118,15 @@ export default {
     },
     pendingTodosCount: {
       query: getPendingTodosCount,
+      variables() {
+        return this.queryFilterValues;
+      },
+      update({ currentUser: { todos: { count } } = {} }) {
+        return count;
+      },
+    },
+    doneTodosCount: {
+      query: getDoneTodosCount,
       variables() {
         return this.queryFilterValues;
       },
@@ -287,7 +298,10 @@ export default {
       this.updateAllQueries(false);
     },
     updateCounts() {
-      return this.$apollo.queries.pendingTodosCount.refetch();
+      return Promise.all([
+        this.$apollo.queries.pendingTodosCount.refetch(),
+        this.$apollo.queries.doneTodosCount.refetch(),
+      ]);
     },
     async updateAllQueries(showLoading = true) {
       this.$root.$emit('bv::hide::tooltip', 'todo-refresh-btn');
@@ -434,7 +448,11 @@ export default {
           </transition-group>
         </div>
 
-        <todos-empty-state v-if="showEmptyState" :is-filtered="isFiltered" />
+        <todos-empty-state
+          v-if="showEmptyState"
+          :is-filtered="isFiltered"
+          :done-todos-count="doneTodosCount"
+        />
 
         <todos-pagination v-if="!showEmptyState" v-bind="pageInfo" @cursor-changed="updateCursor" />
 

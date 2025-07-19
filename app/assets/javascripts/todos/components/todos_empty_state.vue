@@ -31,6 +31,11 @@ export default {
       type: Boolean,
       required: true,
     },
+    doneTodosCount: {
+      type: String,
+      required: true,
+      default: '-',
+    },
   },
   computed: {
     title() {
@@ -60,7 +65,20 @@ export default {
   },
   methods: {
     pickRandomTitle() {
-      return this.$options.titles[Math.floor(Math.random() * this.$options.titles.length)];
+      const randomTitle =
+        this.$options.titles[Math.floor(Math.random() * this.$options.titles.length)];
+
+      const count = this.doneTodosCount;
+
+      if (count === 1) {
+        return this.$options.i18n.singleItemTitle
+          .replace('%{count}', count)
+          .replace('%{randomTitle}', randomTitle);
+      }
+
+      return this.$options.i18n.multipleItemsTitle
+        .replace('%{count}', count)
+        .replace('%{randomTitle}', randomTitle);
     },
   },
 
@@ -73,6 +91,8 @@ export default {
     whatNext: s__(
       'Todos|Not sure where to go next? Take a look at your %{assignedIssuesLinkStart}assigned issues%{assignedIssuesLinkEnd} or %{mergeRequestLinkStart}merge requests%{mergeRequestLinkEnd}.',
     ),
+    singleItemTitle: s__('Todos|You completed %{count} to-do item! %{randomTitle}'),
+    multipleItemsTitle: s__('Todos|%{count} to-do items complete. %{randomTitle}'),
   },
 };
 </script>

@@ -65093,6 +65093,9 @@ msgid_plural "Todos|%{count} selected"
 msgstr[0] ""
 msgstr[1] ""
 
+msgid "Todos|%{count} to-do items complete. %{randomTitle}"
+msgstr ""
+
 msgid "Todos|%{day}, %{time}"
 msgstr ""
 
@@ -65384,6 +65387,9 @@ msgid "Todos|Wiki page"
 msgstr ""
 
 msgid "Todos|You"
+msgstr ""
+
+msgid "Todos|You completed %{count} to-do item! %{randomTitle}"
 msgstr ""
 
 msgid "Todos|You now have access to AI-native features. Learn how to set up Code Suggestions and Chat in your IDE"

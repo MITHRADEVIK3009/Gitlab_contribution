@@ -190,6 +190,19 @@ export const getPendingTodosCountResponse = {
   },
 };
 
+export const getDoneTodosCountResponse = {
+  data: {
+    currentUser: {
+      id: 'gid://gitlab/User/1',
+      todos: {
+        count: 9,
+        __typename: 'TodoConnection',
+      },
+      __typename: 'CurrentUser',
+    },
+  },
+};
+
 export const todosGroupsResponse = {
   data: {
     currentUser: {

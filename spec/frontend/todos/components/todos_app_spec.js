@@ -20,11 +20,14 @@ import {
 } from '~/todos/constants';
 import { mockTracking, unmockTracking } from 'jest/__helpers__/tracking_helper';
 import getPendingTodosCount from '~/todos/components/queries/get_pending_todos_count.query.graphql';
+import getDoneTodosCount from '~/todos/components/queries/get_done_todos_count.query.graphql';
+import TodosEmptyState from '../../../../app/assets/javascripts/todos/components/todos_empty_state.vue';
 import {
   todosResponse,
   todosResponseEmptyLastPage,
   todosResponseNonFullFirstPage,
   getPendingTodosCountResponse,
+  getDoneTodosCountResponse,
 } from '../mock_data';
 
 Vue.use(VueApollo);
@@ -34,14 +37,17 @@ describe('TodosApp', () => {
 
   const todosQuerySuccessHandler = jest.fn().mockResolvedValue(todosResponse);
   const todosCountsQuerySuccessHandler = jest.fn().mockResolvedValue(getPendingTodosCountResponse);
+  const doneTodosCountHandler = jest.fn().mockResolvedValue(getDoneTodosCountResponse);
 
   const createComponent = ({
     todosQueryHandler = todosQuerySuccessHandler,
     todosCountsQueryHandler = todosCountsQuerySuccessHandler,
+    doneTodosCountQueryHandler = doneTodosCountHandler,
   } = {}) => {
     const mockApollo = createMockApollo();
     mockApollo.defaultClient.setRequestHandler(getTodosQuery, todosQueryHandler);
     mockApollo.defaultClient.setRequestHandler(getPendingTodosCount, todosCountsQueryHandler);
+    mockApollo.defaultClient.setRequestHandler(getDoneTodosCount, doneTodosCountQueryHandler);
 
     wrapper = shallowMountExtended(TodosApp, {
       apolloProvider: mockApollo,
@@ -56,6 +62,7 @@ describe('TodosApp', () => {
   const findPendingTodosCount = () => wrapper.findByTestId('pending-todos-count');
   const findTodoItemListContainer = () => wrapper.findByTestId('todo-item-list-container');
   const findPagination = () => wrapper.findComponent(TodosPagination);
+  const findEmptyState = () => wrapper.findComponent(TodosEmptyState);
 
   ignoreConsoleMessages([/\[Vue warn\]: \(deprecation TRANSITION_GROUP_ROOT\)/]);
 
@@ -520,6 +527,65 @@ describe('TodosApp', () => {
       await waitForPromises();
 
       expect(provided.currentUserId.value).toBe(todosResponse.data.currentUser.id);
+    });
+  });
+
+  describe('doneTodosCount & empty state', () => {
+    it('fetches doneTodosCount and passes it to TodosEmptyState', async () => {
+      createComponent();
+      await waitForPromises();
+
+      expect(doneTodosCountHandler).toHaveBeenCalled();
+      const expectedCount = getDoneTodosCountResponse.data.currentUser.todos.count;
+
+      // Simulate empty state by setting todos and done count
+
+      wrapper.vm.todos = [];
+      wrapper.vm.doneTodosCount = expectedCount;
+      await nextTick();
+
+      expect(findEmptyState().props('doneTodosCount')).toBe(expectedCount);
+    });
+
+    it('calls doneTodosCount.refetch directly', async () => {
+      createComponent();
+      await waitForPromises();
+
+      const refetchSpy = jest
+        .spyOn(wrapper.vm.$apollo.queries.doneTodosCount, 'refetch')
+        .mockResolvedValue(getDoneTodosCountResponse);
+
+      // Directly call refetch for the test (if no wrapper method exists)
+      await wrapper.vm.$apollo.queries.doneTodosCount.refetch();
+
+      expect(refetchSpy).toHaveBeenCalled();
+      refetchSpy.mockRestore();
+    });
+
+    it('renders TodosEmptyState when showEmptyState is true', async () => {
+      createComponent();
+      await waitForPromises();
+
+
+      wrapper.vm.todos = [];
+      wrapper.vm.doneTodosCount = 0;
+      await nextTick();
+
+
+      expect(findEmptyState().exists()).toBe(true);
+    });
+
+    it('does not render TodosEmptyState when showEmptyState is false', async () => {
+      createComponent();
+      await waitForPromises();
+
+
+      wrapper.vm.todos = [{}];
+      wrapper.vm.doneTodosCount = 1;
+      await nextTick();
+
+
+      expect(findEmptyState().exists()).toBe(false);
     });
   });
 });

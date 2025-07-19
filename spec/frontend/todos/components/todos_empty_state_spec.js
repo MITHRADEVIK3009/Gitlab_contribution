@@ -12,6 +12,7 @@ describe('TodosEmptyState', () => {
     wrapper = shallowMountExtended(TodosEmptyState, {
       propsData: {
         isFiltered: false,
+         doneTodosCount: 0,
         ...props,
       },
       provide: {
@@ -39,7 +40,8 @@ describe('TodosEmptyState', () => {
 
     it('renders a random title', () => {
       const title = wrapper.findComponent(GlEmptyState).props('title');
-      expect(TODO_EMPTY_TITLE_POOL).toContain(title);
+      const suffix = title.split(', ').slice(-1)[0].trim();
+      expect(TODO_EMPTY_TITLE_POOL).toContain(suffix);
     });
 
     it('uses the correct illustration', () => {
@@ -122,6 +124,34 @@ describe('TodosEmptyState', () => {
 
     it('uses the correct illustration', () => {
       expect(wrapper.findComponent(GlEmptyState).props('svgPath')).toBe(emptyTodosSvg);
+    });
+  });
+
+  describe('Random message with done todo count', () => {
+    beforeEach(() => {
+      createComponent();
+    });
+
+    it('displays singular message when doneTodosCount is 1', () => {
+      createComponent({ doneTodosCount: 1 });
+      const title = wrapper.vm.pickRandomTitle();
+
+      expect(title).toMatch(/^You completed 1 to-do item, /);
+    });
+
+    it('displays plural message when doneTodosCount is not 1', () => {
+      createComponent({ doneTodosCount: 5 });
+      const title = wrapper.vm.pickRandomTitle();
+
+      expect(title).toMatch(/^5 to-do items complete, /);
+    });
+
+    it('uses a title from the pool', () => {
+      createComponent({ doneTodosCount: 3 });
+      const title = wrapper.vm.pickRandomTitle();
+
+      const suffix = title.split(', ').slice(1).join(', ');
+      expect(TODO_EMPTY_TITLE_POOL).toContain(suffix);
     });
   });
 });

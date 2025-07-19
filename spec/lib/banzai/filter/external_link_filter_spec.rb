@@ -28,13 +28,13 @@ RSpec.describe Banzai::Filter::ExternalLinkFilter, feature_category: :markdown d
   end
 
   it 'ignores non-HTTP(S) links' do
-    exp = act = %q(<a href="irc://irc.freenode.net/gitlab">IRC</a>)
+    exp = act = %q(<a href="irc://irc.freenode.net/gitlab" data-canonical-src="irc://irc.freenode.net/gitlab">IRC</a>)
     expect(filter(act).to_html).to eq exp
   end
 
   it 'skips internal links' do
     internal = Gitlab.config.gitlab.url
-    exp = act = %(<a href="#{internal}/sign_in">Login</a>)
+    exp = act = %(<a href="#{internal}/sign_in" data-canonical-src="#{internal}/sign_in">Login</a>)
     expect(filter(act).to_html).to eq exp
   end
 
@@ -74,7 +74,7 @@ RSpec.describe Banzai::Filter::ExternalLinkFilter, feature_category: :markdown d
 
     it 'adds rel and target attributes to improperly formatted protocols' do
       doc = filter %q(<p><a target="_blank" href="http:evil.com">Reverse Tabnabbing</a></p>)
-      expected = %q(<p><a target="_blank" href="http:evil.com" rel="nofollow noreferrer noopener">Reverse Tabnabbing</a></p>)
+      expected = %q(<p><a target="_blank" href="http:evil.com" data-canonical-src="http:evil.com" rel="nofollow noreferrer noopener">Reverse Tabnabbing</a></p>)
 
       expect(doc.to_html).to eq(expected)
     end
@@ -113,12 +113,12 @@ RSpec.describe Banzai::Filter::ExternalLinkFilter, feature_category: :markdown d
       internal_link = Gitlab.config.gitlab.url + "/sign_in"
       url = internal_link.gsub(/\Ahttp/, 'HtTp')
       act = %(<a href="#{url}">Login</a>)
-      exp = %(<a href="#{internal_link}">Login</a>)
+      exp = %(<a href="#{internal_link}" data-canonical-src="#{internal_link}">Login</a>)
       expect(filter(act).to_html).to eq(exp)
     end
 
     it 'skips relative links' do
-      exp = act = %q(<a href="http_spec/foo.rb">Relative URL</a>)
+      exp = act = %q(<a href="http_spec/foo.rb" data-canonical-src="http_spec/foo.rb">Relative URL</a>)
       expect(filter(act).to_html).to eq(exp)
     end
   end

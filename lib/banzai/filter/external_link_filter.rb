@@ -22,12 +22,12 @@ module Banzai
           uri = uri_strict(node_src(node))
           if uri
             node.set_attribute(node_src_attribute(node), uri.to_s)
+            addressable_uri = addressable_uri(node_src(node))
             node.set_attribute('data-canonical-src', begin
               URI.decode_www_form_component(uri.to_s)
             rescue ArgumentError
               uri.to_s
             end)
-            addressable_uri = addressable_uri(node_src(node))
           else
             addressable_uri = nil
           end

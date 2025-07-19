@@ -46,54 +46,47 @@ RSpec.describe Gitlab::StackProf, feature_category: :shared do
       allow(Thread).to receive(:new).and_return(thread)
 
       expect(thread).to receive(:abort_on_exception=).with(true)
+
       on_worker_start
     end
 
-    context "when the IO receives a single byte" do
-      let(:read_double) { instance_double(IO) }
-      let(:write_double) { instance_double(IO) }
+    it 'logs the exception' do
+      read_double = instance_double(IO)
+      write_double = instance_double(IO)
 
-      before do
-        allow(Signal).to receive(:trap).with("SIGUSR2")
-        allow(IO).to receive(:pipe).and_return([read_double, write_double])
-        allow(read_double).to receive(:wait_readable).and_return(true)
-        allow(write_double).to receive(:write).with(".")
-      end
+      allow(IO).to receive(:pipe).and_return([read_double, write_double])
+      allow(write_double).to receive(:write).with(".")
+      allow(read_double).to receive(:wait_readable).and_return(true)
+      allow(read_double).to receive(:getbyte).and_raise(StandardError)
 
-      it 'logs the exception' do
-        allow(read_double).to receive(:getbyte).and_raise(StandardError)
+      expect(described_class).to receive(:log_event).with(/stackprof failed/)
 
-        expect(described_class).to receive(:log_event).with(/stackprof failed:/)
+      on_worker_start
+    end
 
-        on_worker_start
-      end
+    it 'creates a Thread to start StackProf profile when StackProf is not running' do
+      expect(described_class).to receive(:log_event).with('starting profile',
+        { profile_interval: described_class::DEFAULT_INTERVAL_US,
+          profile_mode: described_class::DEFAULT_MODE,
+          profile_timeout: described_class::DEFAULT_TIMEOUT_SEC })
 
-      it 'creates a Thread to start StackProf profile when StackProf is not running' do
-        allow(read_double).to receive(:getbyte)
-        allow(::StackProf).to receive(:running?).and_return(false)
+      expect(::StackProf).to receive(:start).with(mode: described_class::DEFAULT_MODE, raw: true,
+        interval: described_class::DEFAULT_INTERVAL_US)
 
-        expect(described_class).to receive(:log_event).with('starting profile',
-          { profile_interval: described_class::DEFAULT_INTERVAL_US,
-            profile_mode: described_class::DEFAULT_MODE,
-            profile_timeout: described_class::DEFAULT_TIMEOUT_SEC })
+      on_worker_start
+      Process.kill("SIGUSR2", Process.pid)
+    end
 
-        expect(::StackProf).to receive(:start).with(mode: described_class::DEFAULT_MODE, raw: true,
-          interval: described_class::DEFAULT_INTERVAL_US)
+    it 'creates a Thread to stop StackProf profile when StackProf is already running.' do
+      allow(::StackProf).to receive(:running?).and_return(true)
 
-        on_worker_start
-      end
+      expect(described_class).to receive(:log_event).with('stopping profile',
+        hash_including(profile_timeout_s: described_class::DEFAULT_TIMEOUT_SEC))
+      expect(::StackProf).to receive(:stop)
+      expect(::StackProf).to receive(:results)
 
-      it 'creates a Thread to stop StackProf profile when StackProf is already running.' do
-        allow(read_double).to receive(:getbyte)
-        allow(::StackProf).to receive(:running?).and_return(true)
-
-        expect(described_class).to receive(:log_event).with('stopping profile',
-          hash_including(profile_timeout_s: described_class::DEFAULT_TIMEOUT_SEC))
-        expect(::StackProf).to receive(:stop)
-        expect(::StackProf).to receive(:results)
-
-        on_worker_start
-      end
+      on_worker_start
+      Process.kill("SIGUSR2", Process.pid)
     end
   end
 

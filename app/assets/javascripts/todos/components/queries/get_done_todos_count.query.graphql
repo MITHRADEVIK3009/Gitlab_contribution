@@ -1,4 +1,4 @@
-query pending_todos_count(
+query done_todos_count(
   $projectId: [ID!]
   $groupId: [ID!]
   $authorId: [ID!]

@@ -177,7 +177,6 @@ RSpec.describe API::HelmPackages, feature_category: :package_registry do
 
       it_behaves_like 'returning response status', :unauthorized
     end
-
     context 'for use_final_store_path in helm_packages' do
       before do
         project.add_developer(user)
@@ -190,7 +189,6 @@ RSpec.describe API::HelmPackages, feature_category: :package_registry do
         authorize_upload_file(workhorse_headers.merge(personal_access_token_header))
       end
     end
-
     context 'when feature flag is disabled' do
       before do
         stub_feature_flags(skip_copy_operation_in_helm_package_upload: false)

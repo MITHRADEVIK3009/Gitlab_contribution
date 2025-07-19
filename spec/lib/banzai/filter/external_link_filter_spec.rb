@@ -186,6 +186,10 @@ RSpec.describe Banzai::Filter::ExternalLinkFilter, feature_category: :markdown d
         expect(doc.to_html).to include('class="has-tooltip"')
         expect(doc.to_html).to include('title="http://xn--example-6p25f.com/"')
       end
+
+      it 'adds a data-canonical-src with the original link' do
+        expect(doc.to_html).to include('data-canonical-src="http://exa😄mple.com"')
+      end
     end
 
     context 'with RTLO character' do
@@ -195,6 +199,10 @@ RSpec.describe Banzai::Filter::ExternalLinkFilter, feature_category: :markdown d
         expect(doc.to_html).to include('Evil Test</a>')
         expect(doc.to_html).to include('class="has-tooltip"')
         expect(doc.to_html).to include('title="http://example.com/evil%E2%80%AE3pm.exe"')
+      end
+
+      it 'adds a data-canonical-src with encoded RTLO' do
+        expect(doc.to_html).to include('data-canonical-src="http://example.com/evil%E2%80%AE3pm.exe"')
       end
     end
   end

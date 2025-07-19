@@ -24,9 +24,9 @@ module Banzai
             node.set_attribute(node_src_attribute(node), uri.to_s)
             addressable_uri = addressable_uri(node_src(node))
             node.set_attribute('data-canonical-src', begin
-              URI.decode_www_form_component(uri.to_s)
+              URI.decode_www_form_component(addressable_uri.to_s)
             rescue ArgumentError
-              uri.to_s
+              addressable_uri.to_s
             end)
           else
             addressable_uri = nil
@@ -113,6 +113,7 @@ module Banzai
       # escape any right-to-left (RTLO) characters in link text
       def sanitize_link_text!(node)
         node.inner_html = node.inner_html.gsub(RTLO, ENCODED_RTLO)
+        node['data-canonical-src'] = node['data-canonical-src'].gsub(RTLO, ENCODED_RTLO) if node['data-canonical-src']
       end
 
       # If the domain is an international domain name (IDN),

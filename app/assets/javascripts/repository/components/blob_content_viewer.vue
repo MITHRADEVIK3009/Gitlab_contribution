@@ -145,7 +145,6 @@ export default {
       isLoadingLegacyViewer: false,
       isRenderingLegacyTextViewer: false,
       activeViewerType: SIMPLE_BLOB_VIEWER,
-      // eslint-disable-next-line vue/no-unused-properties
       project: DEFAULT_BLOB_INFO.project,
       useFallback: false,
       pathLocks: DEFAULT_BLOB_INFO.pathLocks,
@@ -161,7 +160,7 @@ export default {
       return isLoggedIn();
     },
     isLoading() {
-      return this.$apollo.queries.project.loading;
+      return this.$apollo.queries.project.loading || Boolean(this.project);
     },
     isBinaryFileType() {
       return (

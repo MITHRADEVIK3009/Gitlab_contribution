@@ -145,8 +145,8 @@ export default {
       isLoadingLegacyViewer: false,
       isRenderingLegacyTextViewer: false,
       activeViewerType: SIMPLE_BLOB_VIEWER,
+      // eslint-disable-next-line vue/no-unused-properties
       project: DEFAULT_BLOB_INFO.project,
-      currentUser: DEFAULT_BLOB_INFO.currentUser,
       useFallback: false,
       pathLocks: DEFAULT_BLOB_INFO.pathLocks,
       userPermissions: DEFAULT_BLOB_INFO.userPermissions,
@@ -209,21 +209,6 @@ export default {
         (this.activeViewerType === RICH_BLOB_VIEWER && this.legacyRichViewer)
       );
     },
-    canLock() {
-      const { pushCode, downloadCode } = this.userPermissions;
-      const currentUsername = window.gon?.current_username;
-
-      if (this.pathLockedByUser && this.pathLockedByUser.username !== currentUsername) {
-        return false;
-      }
-
-      return pushCode && downloadCode;
-    },
-    pathLockedByUser() {
-      const pathLock = this.pathLocks?.nodes.find((node) => node.path === this.path);
-
-      return pathLock ? pathLock.user : null;
-    },
     canFork() {
       const { createMergeRequestIn, forkProject } = this.userPermissions;
 
@@ -237,18 +222,6 @@ export default {
       const { canModifyBlobWithWebIde } = this.blobInfo;
 
       return this.canFork && !canModifyBlobWithWebIde;
-    },
-    showForkSuggestion() {
-      return this.showSingleFileEditorForkSuggestion || this.showWebIdeForkSuggestion;
-    },
-    forkPath() {
-      const forkPaths = {
-        ide: this.blobInfo.ideForkAndEditPath,
-        simple: this.blobInfo.forkAndEditPath,
-        view: this.blobInfo.forkAndViewPath,
-      };
-
-      return forkPaths[this.forkTarget];
     },
     isUsingLfs() {
       return this.blobInfo.storedExternally && this.blobInfo.externalStorage === LFS_STORAGE;

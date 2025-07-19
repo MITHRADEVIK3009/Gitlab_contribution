@@ -154,9 +154,9 @@ export default {
     'app/assets/javascripts/pages/projects/pipeline_schedules/shared/components/interval_pattern_input.vue',
     'app/assets/javascripts/pages/projects/shared/permissions/components/settings_panel.vue',
     'app/assets/javascripts/performance_bar/components/performance_bar_app.vue',
-    'app/assets/javascripts/pipeline_wizard/components/widgets/checklist.vue',
-    'app/assets/javascripts/pipeline_wizard/components/widgets/list.vue',
-    'app/assets/javascripts/pipeline_wizard/components/wrapper.vue',
+    
+    
+    
     'app/assets/javascripts/popovers/components/popovers.vue',
     'app/assets/javascripts/projects/commit/components/form_modal.vue',
     'app/assets/javascripts/projects/commit/components/projects_dropdown.vue',
@@ -187,7 +187,6 @@ export default {
     'app/assets/javascripts/search/sidebar/components/scope_sidebar_navigation.vue',
     'app/assets/javascripts/search/topbar/components/app.vue',
     'app/assets/javascripts/security_configuration/components/secret_push_protection_feature_card.vue',
-    'app/assets/javascripts/set_status_modal/set_status_modal_wrapper.vue',
     'app/assets/javascripts/sidebar/components/assignees/issuable_assignees.vue',
     'app/assets/javascripts/sidebar/components/assignees/uncollapsed_assignee_list.vue',
     'app/assets/javascripts/sidebar/components/date/sidebar_date_widget.vue',

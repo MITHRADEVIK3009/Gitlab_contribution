@@ -104,7 +104,7 @@ GET /projects/:id/ci/lint
 Example request:
 
 ```shell
-curl --request \
+curl --request GET \
   --url "https://gitlab.example.com/api/v4/projects/:id/ci/lint"
 ```
 

@@ -36,12 +36,9 @@ POST /projects/:id/ci/lint
 Example request:
 
 ```shell
-curl --request POST \
-  --header "Content-Type: application/json" \
+curl --header "Content-Type: application/json" \
   --url "https://gitlab.example.com/api/v4/projects/:id/ci/lint" \
-  --data '{
-    "content": "image: ruby:2.6\nservices:\n  - postgres\nbefore_script:\n  - bundle install\n  - bundle exec rake db:create\nvariables:\n  DB_NAME: postgres\nstages:\n  - test\n  - deploy\n  - notify\nrspec:\n  script: rake spec\n  tags:\n    - ruby\n    - postgres\n  only:\n    - branches"
-  }'
+  --data '{"content": "{ \"image\": \"ruby:2.6\", \"services\": [\"postgres\"], \"before_script\": [\"bundle install\", \"bundle exec rake db:create\"], \"variables\": {\"DB_NAME\": \"postgres\"}, \"stages\": [\"test\", \"deploy\", \"notify\"], \"rspec\": { \"script\": \"rake spec\", \"tags\": [\"ruby\", \"postgres\"], \"only\": [\"branches\"]}}"}'
 ```
 
 Example responses:
@@ -104,8 +101,7 @@ GET /projects/:id/ci/lint
 Example request:
 
 ```shell
-curl --request GET \
-  --url "https://gitlab.example.com/api/v4/projects/:id/ci/lint"
+curl --url "https://gitlab.example.com/api/v4/projects/:id/ci/lint"
 ```
 
 Example responses:

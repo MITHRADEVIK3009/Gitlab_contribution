@@ -14,6 +14,7 @@ export default {
       type: String,
       required: true,
     },
+    // eslint-disable-next-line vue/no-unused-properties -- passed from HAML
     emptyIllustrationUrl: {
       type: String,
       required: true,

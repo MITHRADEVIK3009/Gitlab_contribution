@@ -40,7 +40,6 @@ Available for [supported platforms](#supported-platforms).
 
 #### Remote
 
-- [GitLab remote development workspaces](doc/howto/gitlab-remote-development.md).
 - [Gitpod](doc/howto/gitpod.md).
 
 ### Supported platforms

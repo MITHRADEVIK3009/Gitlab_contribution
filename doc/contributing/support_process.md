@@ -36,7 +36,6 @@ In case a GDK installation becomes unusable despite re-installation of
 GDK or re-installation is unfavorable, suggest running GDK in other
 environments.
 
-- [GDK in Workspaces](../howto/gitlab-remote-development.md#develop-gitlab-with-gitlab-remote-development-workspaces)
 - [GDK-in-a-box](../gdk_in_a_box.md)
 - [GDK-in-a-box container](https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/support/gdk-in-a-box/container/README.md)
 

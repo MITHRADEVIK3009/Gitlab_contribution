@@ -37,8 +37,8 @@ Example request:
 
 ```shell
 curl --header "Content-Type: application/json" \
-  --url "https://gitlab.example.com/api/v4/projects/:id/ci/lint" \
-  --data '{"content": "{ \"image\": \"ruby:2.6\", \"services\": [\"postgres\"], \"before_script\": [\"bundle install\", \"bundle exec rake db:create\"], \"variables\": {\"DB_NAME\": \"postgres\"}, \"stages\": [\"test\", \"deploy\", \"notify\"], \"rspec\": { \"script\": \"rake spec\", \"tags\": [\"ruby\", \"postgres\"], \"only\": [\"branches\"]}}"}'
+--url "https://gitlab.example.com/api/v4/projects/:id/ci/lint" \
+--data '{"content": "{ \"image\": \"ruby:2.6\", \"services\": [\"postgres\"], \"before_script\": [\"bundle install\", \"bundle exec rake db:create\"], \"variables\": {\"DB_NAME\": \"postgres\"}, \"stages\": [\"test\", \"deploy\", \"notify\"], \"rspec\": { \"script\": \"rake spec\", \"tags\": [\"ruby\", \"postgres\"], \"only\": [\"branches\"]}}"}'
 ```
 
 Example responses:
@@ -218,12 +218,10 @@ To escape and encode an input YAML file (`example-gitlab-ci.yml`), and `POST` it
 GitLab API using `curl` and `jq` in a one-line command:
 
 ```shell
-jq --null-input \
-  --arg yaml "$(<example-gitlab-ci.yml)" \
-  '.content=$yaml' \
+jq --null-input --arg yaml "$(<example-gitlab-ci.yml)" '.content=$yaml' \
 | curl "https://gitlab.com/api/v4/projects/:id/ci/lint?include_merged_yaml=true" \
-  --header 'Content-Type: application/json' \
-  --data @-
+--header 'Content-Type: application/json' \
+--data @-
 ```
 
 ### Parse a CI Lint response

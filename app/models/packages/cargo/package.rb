@@ -41,7 +41,7 @@ module Packages
       # Cargo doesn't treat versions with build metadata specially.
       def cargo_package_version_already_taken
         return unless project && name && version
-        return unless project&.package_already_taken?(name, version.sub(/\+.*\z/, ''), package_type: :cargo)
+        return unless project&.cargo_package_already_taken?(name, version.sub(/\+.*\z/, ''))
 
         errors.add(:base, _('Package already exists'))
       end

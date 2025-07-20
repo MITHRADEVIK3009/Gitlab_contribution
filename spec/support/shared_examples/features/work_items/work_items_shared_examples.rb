@@ -813,6 +813,31 @@ RSpec.shared_examples 'work items color' do
   end
 end
 
+RSpec.shared_examples 'color widget shared example' do |default_color = 'Blue'|
+  it "shows default color as #{default_color}" do
+    within_testid 'work-item-color' do
+      expect(page).to have_text(default_color)
+    end
+  end
+
+  it 'shows dropdown and color picker when editing' do
+    within_testid 'work-item-color' do
+      click_button 'Edit'
+      expect(page).to have_selector('[data-testid="color-picker"]')
+      expect(page).to have_selector('.gl-dropdown')
+    end
+  end
+
+  it 'displays selected color after selection' do
+    within_testid 'work-item-color' do
+      click_button 'Edit'
+      click_button 'Green'
+      expect(page).to have_text('Green')
+    end
+  end
+end
+
+
 RSpec.shared_examples 'work items hierarchy' do |testid, type|
   it 'shows no child items by default and toggles card', :aggregate_failures do
     within_testid testid do

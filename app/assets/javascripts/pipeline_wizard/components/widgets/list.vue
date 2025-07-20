@@ -52,7 +52,7 @@ export default {
       default: i18n.invalidFeedback,
     },
     // eslint-disable-next-line vue/no-unused-properties -- Used in template for label-for.
-    id: {
+    // eslint-disable-next-line vue/no-unused-properties -- Used as id attribute on gl-form-input-group.
       type: String,
       required: false,
       default: () => uniqueId('listWidget-'),

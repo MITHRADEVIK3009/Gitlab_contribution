@@ -44410,6 +44410,10 @@ definitions:
             type: string
       marked_for_deletion_on:
         type: string
+      can_admin:
+        type: boolean
+      can_remove:
+        type: boolean
       root_storage_statistics:
         "$ref": "#/definitions/API_Entities_Namespace_RootStorageStatistics"
       ldap_cn:
@@ -45087,6 +45091,10 @@ definitions:
             type: string
       marked_for_deletion_on:
         type: string
+      can_admin:
+        type: boolean
+      can_remove:
+        type: boolean
       root_storage_statistics:
         "$ref": "#/definitions/API_Entities_Namespace_RootStorageStatistics"
       ldap_cn:

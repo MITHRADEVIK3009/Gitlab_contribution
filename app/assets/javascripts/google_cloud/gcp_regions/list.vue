@@ -14,13 +14,14 @@ export default {
       type: String,
       required: true,
     },
-    // eslint-disable-next-line vue/no-unused-properties -- passed from HAML
-    emptyIllustrationUrl: {
-      type: String,
-      required: true,
-    },
-  },
-  tableFields: [
+    <gl-empty-state
+      v-if="list.length === 0"
+      :title="$options.i18n.emptyStateTitle"
+      :description="$options.i18n.description"
+      :svg-path="emptyIllustrationUrl"
+      :primary-button-link="createUrl"
+      :primary-button-text="$options.i18n.configureRegions"
+    />
     { key: 'environment', label: __('Environment'), sortable: true, isRowHeader: true },
     { key: 'gcp_region', label: __('Region'), sortable: true },
   ],

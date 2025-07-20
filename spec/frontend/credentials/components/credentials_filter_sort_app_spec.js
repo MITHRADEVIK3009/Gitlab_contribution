@@ -77,19 +77,19 @@ describe('CredentialsFilterSortApp', () => {
     createComponent();
     const filteredSearch = findFilteredSearch();
 
-    // Initially, without any filter, owner_type should not be available (6 tokens: filter + 5 base tokens)
-    expect(filteredSearch.props('availableTokens')).toHaveLength(6);
+    // Initially, without any filter, owner_type should not be available (7 tokens: filter + 5 base tokens)
+    expect(filteredSearch.props('availableTokens')).toHaveLength(7);
     expect(
       filteredSearch.props('availableTokens').some((token) => token.type === 'owner_type'),
     ).toBe(false);
 
-    // When personal_access_tokens is selected, owner_type should be available (7 tokens)
+    // When personal_access_tokens is selected, owner_type should be available (8 tokens)
     filteredSearch.vm.$emit('input', [
       { type: 'filter', value: { data: 'personal_access_tokens', operator: '=' } },
     ]);
     await nextTick();
 
-    expect(filteredSearch.props('availableTokens')).toHaveLength(7);
+    expect(filteredSearch.props('availableTokens')).toHaveLength(8);
     expect(
       filteredSearch.props('availableTokens').some((token) => token.type === 'owner_type'),
     ).toBe(true);
@@ -123,7 +123,7 @@ describe('CredentialsFilterSortApp', () => {
   it('removes all available tokens if ssh or gpg keys are chosen', async () => {
     createComponent();
     const filteredSearch = findFilteredSearch();
-    expect(filteredSearch.props('availableTokens')).toHaveLength(6);
+    expect(filteredSearch.props('availableTokens')).toHaveLength(7);
 
     filteredSearch.vm.$emit('input', [
       { type: 'filter', value: { data: 'ssh_keys', operator: '=' } },

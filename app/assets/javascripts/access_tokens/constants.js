@@ -70,6 +70,13 @@ export const FILTER_OPTIONS = [
     operators: OPERATORS_AFTER_BEFORE,
     unique: true,
   },
+  {
+    icon: 'task-done',
+    title: s__('AccessTokens|Scope'),
+    type: 'scope',
+    token: GlFilteredSearchToken,
+    operators: OPERATORS_IS,
+  },
 ];
 
 export const FILTER_OPTIONS_CREDENTIALS_INVENTORY = [

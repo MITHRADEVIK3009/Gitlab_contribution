@@ -40,4 +40,10 @@ describe('goTo', () => {
 
     expect(visitUrl).toHaveBeenCalledWith(`${getBaseURL()}/?page=1&filter=ssh_keys&sort=name_asc`);
   });
+
+  it('contains scope filter', () => {
+    goTo('name', true, [{ type: 'scope', value: { data: 'api', operator: '=' } }]);
+
+    expect(visitUrl).toHaveBeenCalledWith(`${getBaseURL()}/?page=1&scope%5B%5D=api&sort=name_asc`);
+  });
 });

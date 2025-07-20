@@ -16,6 +16,12 @@ export function goTo(sortValue, sortIsAsc, tokens) {
       const isBefore = token.value.operator === '<';
       const key = `${token.type}${isBefore ? '_before' : '_after'}`;
       newParams[key] = token.value.data;
+    } else if (token.type === 'scope') {
+      const scopeKey = 'scope[]';
+      newParams[scopeKey] = newParams[scopeKey] ?? [];
+      if (!newParams[scopeKey].includes(token.value.data)) {
+        newParams[scopeKey].push(token.value.data);
+      }
     } else {
       newParams[token.type] = token.value.data;
     }

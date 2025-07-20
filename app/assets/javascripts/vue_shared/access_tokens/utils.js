@@ -20,8 +20,9 @@ export function defaultDate(maxDate) {
  * Convert filter structure to an object that can be used as query params.
  * @param {import('./stores/access_tokens').Filters} filters
  * @param {number} [page]
+ * @param {boolean} [forUrl]
  */
-export function serializeParams(filters, page = 1) {
+export function serializeParams(filters, page = 1, forUrl = false) {
   /** @type {Object<string, number|string>} */
   const newParams = { page };
 
@@ -32,6 +33,12 @@ export function serializeParams(filters, page = 1) {
       const isBefore = token.value.operator === '<';
       const key = `${token.type}${isBefore ? '_before' : '_after'}`;
       newParams[key] = token.value.data;
+    } else if (token.type === 'scope') {
+      const scopeKey = forUrl ? 'scope[]' : 'scope';
+      newParams[scopeKey] = newParams[scopeKey] ?? [];
+      if (!newParams[scopeKey].includes(token.value.data)) {
+        newParams[scopeKey].push(token.value.data);
+      }
     } else {
       newParams[token.type] = token.value.data;
     }

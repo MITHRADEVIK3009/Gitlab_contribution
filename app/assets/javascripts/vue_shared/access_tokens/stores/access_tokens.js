@@ -287,7 +287,7 @@ export const useAccessTokens = defineStore('accessTokens', {
     },
     urlParams() {
       return {
-        ...this.params,
+        ...serializeParams(this.filters, this.page, true),
         sort: this.sort,
       };
     },

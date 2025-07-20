@@ -47,6 +47,10 @@ describe('serializeParams', () => {
             type: 'state',
             value: { data: 'inactive', operator: '=' },
           },
+          {
+            type: 'scope',
+            value: { data: 'api', operator: '=' },
+          },
         ],
         2,
       ),
@@ -57,6 +61,7 @@ describe('serializeParams', () => {
       page: 2,
       search: 'my token',
       state: 'inactive',
+      scope: ['api'],
     });
   });
 });

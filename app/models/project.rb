@@ -3280,6 +3280,15 @@ class Project < ApplicationRecord
       ).exists?
   end
 
+  def cargo_package_already_taken?(package_name, package_version)
+    Packages::Package.with_name(package_name)
+      .with_version(package_version)
+      .with_package_type(:cargo)
+      .not_pending_destruction
+      .where(project_id: id)
+      .exists?
+  end
+
   def default_branch_or_main
     return default_branch if default_branch
 

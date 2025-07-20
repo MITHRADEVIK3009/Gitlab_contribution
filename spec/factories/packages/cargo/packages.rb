@@ -6,8 +6,8 @@ FactoryBot.define do
     sequence(:version) { |n| "1.0.#{n}" }
     package_type { :cargo }
 
-    cargo_metadatum do
-      association(:cargo_metadatum, package: instance)
+    trait :with_metadatum do
+      cargo_metadatum { association(:cargo_metadatum, package: instance) }
     end
   end
 end

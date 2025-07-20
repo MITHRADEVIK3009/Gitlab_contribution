@@ -50,6 +50,14 @@ module API
       # It is always enabled since 18.0
       expose :marked_for_deletion_on
 
+      expose(:can_admin, documentation: { type: 'boolean' }) do |group, options|
+        Ability.allowed?(options[:current_user], :admin_group, group)
+      end
+
+      expose(:can_remove, documentation: { type: 'boolean' }) do |group, options|
+        Ability.allowed?(options[:current_user], :remove_group, group)
+      end
+
       expose :root_storage_statistics, using: Entities::Namespace::RootStorageStatistics,
         if: ->(group, opts) {
               expose_root_storage_statistics?(group, opts)

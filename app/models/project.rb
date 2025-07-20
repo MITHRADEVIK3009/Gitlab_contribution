@@ -3281,9 +3281,9 @@ class Project < ApplicationRecord
   end
 
   def cargo_package_already_taken?(package_name, package_version)
-    Packages::Package.with_name(package_name)
-      .with_version(package_version)
-      .with_package_type(:cargo)
+    Packages::Cargo::Package
+      .with_normalized_cargo_name(package_name)
+      .with_normalized_cargo_version(package_version)
       .not_pending_destruction
       .where(project_id: id)
       .exists?

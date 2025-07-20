@@ -27,6 +27,11 @@ module Packages
         )
       end
 
+      scope :with_normalized_cargo_version, ->(version) do
+        normalized = version.sub(/\+.*\z/, '') if version
+        where("split_part(version, '+', 1) = ?", normalized)
+      end
+
       def cargo_reserved_name
         return unless name.present?
 
@@ -38,10 +43,9 @@ module Packages
         end
       end
 
-      # Cargo doesn't treat versions with build metadata specially.
       def cargo_package_version_already_taken
         return unless project && name && version
-        return unless project&.cargo_package_already_taken?(name, version.sub(/\+.*\z/, ''))
+        return unless project&.cargo_package_already_taken?(name, version)
 
         errors.add(:base, _('Package already exists'))
       end

@@ -47,8 +47,8 @@ RSpec.shared_examples Integrations::Base::Youtrack do
   describe '#attribution_notice' do
     it 'returns attribution notice' do
       expect(subject.attribution_notice)
-        .to eq('Copyright © 2024 JetBrains s.r.o. JetBrains YouTrack and the JetBrains YouTrack logo are registered ' \
-          'trademarks of JetBrains s.r.o.')
+        .to eq("Copyright © #{Time.current.year} JetBrains s.r.o. JetBrains YouTrack and the JetBrains " \
+          'YouTrack logo are registered trademarks of JetBrains s.r.o.')
     end
   end
 end

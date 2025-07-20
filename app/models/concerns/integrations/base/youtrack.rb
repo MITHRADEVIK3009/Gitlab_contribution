@@ -36,7 +36,7 @@ module Integrations
         end
 
         def attribution_notice
-          'Copyright © 2024 JetBrains s.r.o. JetBrains YouTrack and the JetBrains ' \
+          "Copyright © #{Time.current.year} JetBrains s.r.o. JetBrains YouTrack and the JetBrains " \
             'YouTrack logo are registered trademarks of JetBrains s.r.o.'
         end
       end

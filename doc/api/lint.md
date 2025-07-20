@@ -36,7 +36,12 @@ POST /projects/:id/ci/lint
 Example request:
 
 ```shell
-curl --header "Content-Type: application/json" "https://gitlab.example.com/api/v4/projects/:id/ci/lint" --data '{"content": "{ \"image\": \"ruby:2.6\", \"services\": [\"postgres\"], \"before_script\": [\"bundle install\", \"bundle exec rake db:create\"], \"variables\": {\"DB_NAME\": \"postgres\"}, \"stages\": [\"test\", \"deploy\", \"notify\"], \"rspec\": { \"script\": \"rake spec\", \"tags\": [\"ruby\", \"postgres\"], \"only\": [\"branches\"]}}"}'
+curl --request POST \
+  --header "Content-Type: application/json" \
+  --url "https://gitlab.example.com/api/v4/projects/:id/ci/lint" \
+  --data '{
+    "content": "image: ruby:2.6\nservices:\n  - postgres\nbefore_script:\n  - bundle install\n  - bundle exec rake db:create\nvariables:\n  DB_NAME: postgres\nstages:\n  - test\n  - deploy\n  - notify\nrspec:\n  script: rake spec\n  tags:\n    - ruby\n    - postgres\n  only:\n    - branches"
+  }'
 ```
 
 Example responses:
@@ -99,7 +104,8 @@ GET /projects/:id/ci/lint
 Example request:
 
 ```shell
-curl "https://gitlab.example.com/api/v4/projects/:id/ci/lint"
+curl --request GET \
+  --url "https://gitlab.example.com/api/v4/projects/:id/ci/lint"
 ```
 
 Example responses:
@@ -216,10 +222,12 @@ To escape and encode an input YAML file (`example-gitlab-ci.yml`), and `POST` it
 GitLab API using `curl` and `jq` in a one-line command:
 
 ```shell
-jq --null-input --arg yaml "$(<example-gitlab-ci.yml)" '.content=$yaml' \
+jq --null-input \
+  --arg yaml "$(<example-gitlab-ci.yml)" \
+  '.content=$yaml' \
 | curl "https://gitlab.com/api/v4/projects/:id/ci/lint?include_merged_yaml=true" \
---header 'Content-Type: application/json' \
---data @-
+  --header 'Content-Type: application/json' \
+  --data @-
 ```
 
 ### Parse a CI Lint response
@@ -265,6 +273,7 @@ With a one-line command, you can:
 ```shell
 jq --null-input --arg yaml "$(<example-gitlab-ci.yml)" '.content=$yaml' \
 | curl "https://gitlab.com/api/v4/projects/:id/ci/lint?include_merged_yaml=true" \
---header 'Content-Type: application/json' --data @- \
+  --header 'Content-Type: application/json' \
+  --data @- \
 | jq --raw-output '.merged_yaml | fromjson'
 ```

@@ -5,12 +5,17 @@ require 'spec_helper'
 RSpec.describe Ai::Catalog::Agents::UpdateService, feature_category: :workflow_catalog do
   let_it_be(:project) { create(:project) }
   let_it_be(:user) { create(:user) }
+<<<<<<< HEAD
   let_it_be_with_reload(:agent) { create(:ai_catalog_item, public: false, project: project) }
   let_it_be_with_reload(:latest_released_version) do
     create(:ai_catalog_item_version, :released, version: '1.0.0', item: agent)
   end
 
   let_it_be_with_reload(:latest_version) { create(:ai_catalog_item_version, version: '1.1.0', item: agent) }
+=======
+  let_it_be_with_reload(:agent) { create(:ai_catalog_item, :with_version, public: false, project: project) }
+  let_it_be_with_reload(:latest_version) { create(:ai_catalog_item_version, :draft, version: '1.1.0', item: agent) }
+>>>>>>> 9069eeee1bbe (Enforce readonly for released public versions)
 
   let(:tools) { Ai::Catalog::BuiltInTool.where(id: [1, 9]) }
   let(:params) do

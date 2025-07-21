@@ -89,6 +89,7 @@ export default {
     },
   },
   methods: {
+    // eslint-disable-next-line vue/no-unused-properties -- Method emits error event for parent component communication
     onError(message) {
       this.$emit('error', message);
     },

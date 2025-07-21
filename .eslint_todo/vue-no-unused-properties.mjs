@@ -186,7 +186,6 @@ export default {
     'app/assets/javascripts/search/sidebar/components/project_filter.vue',
     'app/assets/javascripts/search/sidebar/components/scope_sidebar_navigation.vue',
     'app/assets/javascripts/search/topbar/components/app.vue',
-    'app/assets/javascripts/security_configuration/components/secret_push_protection_feature_card.vue',
     'app/assets/javascripts/set_status_modal/set_status_modal_wrapper.vue',
     'app/assets/javascripts/sidebar/components/assignees/issuable_assignees.vue',
     'app/assets/javascripts/sidebar/components/assignees/uncollapsed_assignee_list.vue',

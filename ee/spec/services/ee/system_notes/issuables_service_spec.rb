@@ -411,25 +411,46 @@ RSpec.describe ::SystemNotes::IssuablesService, feature_category: :team_planning
       let_it_be(:previous_color) { '#1068bf' }
 
       it 'creates system note when work item color changes' do
-        expect(system_note.note).to eq "changed color from `#{previous_color}` to `#{new_color.color}`"
+        color_chip_html = '<span style="background-color: #1068bf;" class="gl-mr-1 gl-inline-block gl-h-5 gl-w-5 gl-rounded-base gl-border-solid gl-border-alpha-dark-24 gl-align-middle"></span><span class="gl-inline-block gl-align-middle">Blue (#1068bf)</span>'
+        new_color_html = '<span style="background-color: #0052cc;" class="gl-mr-1 gl-inline-block gl-h-5 gl-w-5 gl-rounded-base gl-border-solid gl-border-alpha-dark-24 gl-align-middle"></span><span class="gl-inline-block gl-align-middle">Blue (#0052cc)</span>'
+        
+        expect(system_note.note).to eq "changed color from #{color_chip_html} to #{new_color_html}"
       end
     end
 
     context 'when argument is nil and color is present' do
       let_it_be(:previous_color) { nil }
 
-      it 'creates system note when work item color changes' do
-        expect(system_note.note).to eq "set color to `#{new_color.color}`"
+      it 'creates system note when work item color is set' do
+        color_html = '<span style="background-color: #0052cc;" class="gl-mr-1 gl-inline-block gl-h-5 gl-w-5 gl-rounded-base gl-border-solid gl-border-alpha-dark-24 gl-align-middle"></span><span class="gl-inline-block gl-align-middle">Blue (#0052cc)</span>'
+        
+        expect(system_note.note).to eq "set color to #{color_html}"
       end
     end
 
     context 'when color was destroyed' do
       let_it_be(:previous_color) { nil }
 
-      it 'creates system note when work item color changes' do
+      it 'creates system note when work item color was removed' do
         allow(noteable.color).to receive(:destroyed?).and_return(true)
-
-        expect(system_note.note).to eq "removed color `#{new_color.color}`"
+        
+        color_html = '<span style="background-color: #0052cc;" class="gl-mr-1 gl-inline-block gl-h-5 gl-w-5 gl-rounded-base gl-border-solid gl-border-alpha-dark-24 gl-align-middle"></span><span class="gl-inline-block gl-align-middle">Blue (#0052cc)</span>'
+        
+        expect(system_note.note).to eq "removed color #{color_html}"
+      end
+    end
+    
+    context 'with a non-standard color' do
+      let_it_be(:previous_color) { '#f3ad5d' }
+      let_it_be(:custom_color) { create(:color, work_item: noteable, color: '#abcdef') }
+      
+      it 'uses the friendly name for known colors' do
+        allow(noteable).to receive(:color).and_return(custom_color)
+        
+        apricot_color_html = '<span style="background-color: #f3ad5d;" class="gl-mr-1 gl-inline-block gl-h-5 gl-w-5 gl-rounded-base gl-border-solid gl-border-alpha-dark-24 gl-align-middle"></span><span class="gl-inline-block gl-align-middle">Apricot (#f3ad5d)</span>'
+        custom_color_html = '<span style="background-color: #abcdef;" class="gl-mr-1 gl-inline-block gl-h-5 gl-w-5 gl-rounded-base gl-border-solid gl-border-alpha-dark-24 gl-align-middle"></span><span class="gl-inline-block gl-align-middle">#abcdef (#abcdef)</span>'
+        
+        expect(system_note.note).to eq "changed color from #{apricot_color_html} to #{custom_color_html}"
       end
     end
   end

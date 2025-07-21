@@ -65,6 +65,7 @@ export default {
       type: Array,
       required: true,
     },
+    // eslint-disable-next-line vue/no-unused-properties -- unused prop kept to avoid breaking existing parent components and tests
     projectId: {
       type: String,
       required: true,

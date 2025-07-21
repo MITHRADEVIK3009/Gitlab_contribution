@@ -45,12 +45,6 @@ export default {
     resolvedText() {
       return this.discussion.resolved_by_push ? __('Automatically resolved') : __('Resolved');
     },
-    lastUpdatedBy() {
-      return this.notes.length > 1 ? this.lastNote.author : null;
-    },
-    lastUpdatedAt() {
-      return this.notes.length > 1 ? this.lastNote.created_at : null;
-    },
     headerText() {
       const linkStart = `<a href="${escape(this.discussion.discussion_path)}">`;
       const linkEnd = '</a>';

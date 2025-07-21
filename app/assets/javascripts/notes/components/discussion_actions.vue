@@ -28,10 +28,6 @@ export default {
       required: false,
       default: '',
     },
-    shouldShowJumpToNextDiscussion: {
-      type: Boolean,
-      required: true,
-    },
   },
   computed: {
     resolvableNotes() {

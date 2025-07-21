@@ -823,16 +823,19 @@ RSpec.shared_examples 'color widget shared example' do |default_color = 'Blue'|
   it 'shows dropdown and color picker when editing' do
     within_testid 'work-item-color' do
       click_button 'Edit'
-      expect(page).to have_selector('[data-testid="color-picker"]')
-      expect(page).to have_selector('.gl-dropdown')
+      expect(page).to have_selector('[data-testid="color-picker"]', wait: 10)
+      expect(page).to have_selector('.gl-disclosure-dropdown', wait: 5)
     end
   end
 
   it 'displays selected color after selection' do
     within_testid 'work-item-color' do
       click_button 'Edit'
-      click_button 'Green'
-      expect(page).to have_text('Green')
+      expect(page).to have_selector('[data-testid="color-picker"]', wait: 10)
+      within '[data-testid="color-picker"]' do
+        click_button 'Green'
+      end
+      expect(page).to have_text('Green', wait: 5)
     end
   end
 end

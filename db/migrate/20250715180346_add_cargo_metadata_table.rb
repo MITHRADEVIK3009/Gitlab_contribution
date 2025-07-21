@@ -1,14 +1,11 @@
 # frozen_string_literal: true
 
-# See https://docs.gitlab.com/ee/development/migration_style_guide.html
-# for more information on how to write migrations for GitLab.
-
 class AddCargoMetadataTable < Gitlab::Database::Migration[2.3]
-  milestone '18.2'
+  milestone '18.3'
   disable_ddl_transaction!
 
   def up
-    create_table :packages_cargo_metadata, id: false do |t| # rubocop:disable Migration/EnsureFactoryForTable, Lint/RedundantCopDisableDirective -- False Positive
+    create_table :packages_cargo_metadata, id: false do |t|
       t.references :package, primary_key: true, index: false, default: nil,
         foreign_key: { to_table: :packages_packages, on_delete: :cascade }, type: :bigint
       t.jsonb :index_content

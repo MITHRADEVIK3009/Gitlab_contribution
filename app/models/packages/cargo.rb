@@ -3,7 +3,7 @@
 module Packages
   module Cargo
     def self.table_name_prefix
-      "packages_cargo_"
+      'packages_cargo_'
     end
   end
 end

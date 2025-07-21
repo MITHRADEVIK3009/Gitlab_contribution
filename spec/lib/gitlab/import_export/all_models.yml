@@ -428,6 +428,7 @@ builds:
 - deployment
 - job_environment
 - pending_state
+- prerequisite_state
 - queuing_entry
 - runtime_metadata
 - trace_chunks

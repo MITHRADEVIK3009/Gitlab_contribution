@@ -11,6 +11,7 @@ module Ci
         Ci::BuildMetadata
         Ci::BuildName
         Ci::BuildNeed
+        Ci::BuildPrerequisiteState
         Ci::BuildReportResult
         Ci::BuildRunnerSession
         Ci::BuildSource

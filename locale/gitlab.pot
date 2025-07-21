@@ -70311,6 +70311,9 @@ msgstr ""
 msgid "Webhooks|Project or group access token events"
 msgstr ""
 
+msgid "Webhooks|Project or group deploy token events"
+msgstr ""
+
 msgid "Webhooks|Rate limited"
 msgstr ""
 

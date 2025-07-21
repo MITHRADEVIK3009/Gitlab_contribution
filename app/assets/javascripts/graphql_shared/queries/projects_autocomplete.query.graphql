@@ -1,5 +1,5 @@
 query projectsAutocomplete($search: String) {
-  projects(search: $search) {
+  projects(search: $search, searchNamespaces: true) {
     nodes {
       id
       name

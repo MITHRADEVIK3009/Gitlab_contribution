@@ -3,7 +3,7 @@ query groupsAutocomplete($search: String) {
     nodes {
       id
       name
-      fullName
+      fullPath
       avatarUrl
     }
   }

@@ -1,0 +1,167 @@
+import { GlFilteredSearchTokenSegment } from '@gitlab/ui';
+import { mount } from '@vue/test-utils';
+import MockAdapter from 'axios-mock-adapter';
+import Vue, { nextTick } from 'vue';
+import VueApollo from 'vue-apollo';
+import createMockApollo from 'helpers/mock_apollo_helper';
+import waitForPromises from 'helpers/wait_for_promises';
+import { createAlert } from '~/alert';
+import axios from '~/lib/utils/axios_utils';
+
+import projectAutocompleteQuery from '~/graphql_shared/queries/projects_autocomplete.query.graphql';
+import projectToken from '~/vue_shared/components/filtered_search_bar/tokens/project_token.vue';
+import BaseToken from '~/vue_shared/components/filtered_search_bar/tokens/base_token.vue';
+
+import { mockProjectToken, mockProjects, mockProjectResponse } from '../mock_data';
+
+Vue.use(VueApollo);
+
+jest.mock('~/alert');
+const defaultStubs = {
+  Portal: true,
+  GlFilteredSearchSuggestionList: {
+    template: '<div></div>',
+    methods: {
+      getValue: () => '=',
+    },
+  },
+};
+
+const projectsQueryHandler = jest.fn().mockResolvedValue(mockProjectResponse);
+const mockApollo = createMockApollo([[projectAutocompleteQuery, projectsQueryHandler]]);
+
+function createComponent(options = {}) {
+  const {
+    config = mockProjectToken,
+    value = { data: '' },
+    active = false,
+    stubs = defaultStubs,
+    data = {},
+    listeners = {},
+  } = options;
+  return mount(projectToken, {
+    apolloProvider: mockApollo,
+    propsData: {
+      config,
+      value,
+      active,
+      cursorPosition: 'start',
+    },
+    provide: {
+      portalName: 'fake target',
+      alignSuggestions: function fakeAlignSuggestions() {},
+      suggestionsListClass: () => 'custom-class',
+      termsAsTokens: () => false,
+    },
+    data() {
+      return { ...data };
+    },
+    stubs,
+    listeners,
+  });
+}
+
+describe('ProjectToken', () => {
+  let mock;
+  let fetchProjectsBySearchTermSpy;
+  let wrapper;
+
+  const findBaseToken = () => wrapper.findComponent(BaseToken);
+  // const findSuggestions = () => wrapper.findAllComponents(GlFilteredSearchSuggestion);
+
+  beforeEach(() => {
+    mock = new MockAdapter(axios);
+  });
+
+  afterEach(() => {
+    mock.restore();
+  });
+
+  describe('methods', () => {
+    describe('fetchProjectsBySearchTerm', () => {
+      const triggerFetchProjects = (searchTerm = null) => {
+        findBaseToken().vm.$emit('fetch-suggestions', searchTerm);
+        return waitForPromises();
+      };
+
+      beforeEach(() => {
+        fetchProjectsBySearchTermSpy = jest.spyOn(
+          projectToken.methods,
+          'fetchProjectsBySearchTerm',
+        );
+      });
+
+      it('sets loading state', async () => {
+        wrapper = createComponent({
+          config: {
+            ...mockProjectToken,
+          },
+        });
+        await nextTick();
+
+        expect(findBaseToken().props('suggestionsLoading')).toBe(true);
+      });
+
+      describe('when request is successful', () => {
+        const searchTerm = 'coverage';
+
+        beforeEach(() => {
+          wrapper = createComponent();
+          return triggerFetchProjects(searchTerm);
+        });
+
+        it('calls `fetchProjects` with provided searchTerm param', () => {
+          expect(fetchProjectsBySearchTermSpy).toHaveBeenCalledWith(searchTerm);
+        });
+
+        it('sets response to `projects` when request is successful', () => {
+          expect(findBaseToken().props('suggestions')).toEqual(mockProjects);
+        });
+      });
+
+      describe('when request fails', () => {
+        beforeEach(() => {
+          wrapper = createComponent();
+          fetchProjectsBySearchTermSpy = jest
+            .spyOn(projectToken.methods, 'fetchProjectsBySearchTerm')
+            .mockRejectedValue({});
+          return triggerFetchProjects();
+        });
+
+        it('calls `createAlert`', () => {
+          expect(createAlert).toHaveBeenCalledWith({
+            message: 'There was a problem fetching projects.',
+          });
+        });
+
+        it('sets `loading` to false when request completes', () => {
+          expect(findBaseToken().props('suggestionsLoading')).toBe(false);
+        });
+      });
+    });
+  });
+
+  describe('template', () => {
+    const activateSuggestionsList = async () => {
+      const tokenSegments = wrapper.findAllComponents(GlFilteredSearchTokenSegment);
+      const suggestionsSegment = tokenSegments.at(2);
+      suggestionsSegment.vm.$emit('activate');
+      await nextTick();
+    };
+
+    it('renders base-token component', () => {
+      wrapper = createComponent({
+        ...mockProjectToken,
+        value: { data: mockProjects[0].username },
+        data: { users: mockProjects },
+      });
+      activateSuggestionsList();
+      const baseTokenEl = findBaseToken();
+
+      expect(baseTokenEl.props()).toMatchObject({
+        // valueIdentifier: expect.any(Function),
+        getActiveTokenValue: baseTokenEl.props('getActiveTokenValue'),
+      });
+    });
+  });
+});

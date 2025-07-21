@@ -8,4 +8,5 @@ export const groupTokenConfig = {
   type: PARAM_KEY_GROUP,
   token: GroupToken,
   operators: OPERATORS_IS,
+  unique: true,
 };

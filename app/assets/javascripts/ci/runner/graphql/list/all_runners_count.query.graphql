@@ -6,7 +6,7 @@ query getAllRunnersCount(
   $search: String
   $versionPrefix: String
   $creator: String
-  $owner: String
+  $ownerFullPath: String
 ) {
   runners(
     paused: $paused
@@ -16,7 +16,7 @@ query getAllRunnersCount(
     search: $search
     versionPrefix: $versionPrefix
     creatorUsername: $creator
-    ownerFullPath: $owner
+    ownerFullPath: $ownerFullPath
   ) {
     count
   }

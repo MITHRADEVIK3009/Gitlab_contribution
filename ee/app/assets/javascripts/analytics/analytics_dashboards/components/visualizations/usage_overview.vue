@@ -32,6 +32,7 @@ export default {
       type: Object,
       required: true,
     },
+    // eslint-disable-next-line vue/no-unused-properties -- Part of the visualizations API, but left unused for usage overview.
     options: {
       type: Object,
       required: false,

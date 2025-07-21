@@ -15,7 +15,7 @@ export default {
       type: Object,
       required: true,
     },
-    // Part of the visualizations API, but left unused for dora chart.
+    // eslint-disable-next-line vue/no-unused-properties -- Part of the visualizations API, but left unused for dora chart.
     options: {
       type: Object,
       required: false,

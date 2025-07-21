@@ -16,7 +16,7 @@ export default {
       type: Object,
       required: true,
     },
-    // Part of the visualizations API, but left unused for dora performers score.
+    // eslint-disable-next-line vue/no-unused-properties -- Part of the visualizations API, but left unused for dora performers score.
     options: {
       type: Object,
       required: false,

@@ -97,6 +97,71 @@ RSpec.describe GDK::Command do
     end
   end
 
+  describe '.check_workspace_setup_complete', :hide_output do
+    let(:argv) { ['help'] }
+    let(:in_workspace) { false }
+    let(:setup_finished) { false }
+    let(:cache_setup_complete) { GDK.config.__cache_dir.join('.gdk_setup_complete') }
+    let(:help_text) { "Help! I need somebody! Help!\n" }
+
+    subject(:run) do
+      expect { described_class.run(argv) }.to raise_error(SystemExit)
+    end
+
+    before do
+      stub_env('GL_WORKSPACE_DOMAIN_TEMPLATE', in_workspace ? '1' : nil)
+
+      File.write(GDK.root.join('HELP'), help_text)
+      allow(FileTest).to receive(:exist?).with(cache_setup_complete.to_s).and_return(setup_finished)
+    end
+
+    it 'does not warn anything' do
+      expect(GDK::Output).to receive(:puts).with(help_text)
+      expect(GDK::Output).not_to receive(:warn).with('GDK setup in progress...')
+
+      run
+    end
+
+    context 'when in Workspace' do
+      let(:in_workspace) { true }
+
+      it 'warns about setup in progress' do
+        expect(GDK::Output).to receive(:puts).with(help_text)
+        expect(GDK::Output).to receive(:warn).with('GDK setup in progress...')
+        expect(GDK::Output).to receive(:puts).with('Run `tail -f /projects/workspace-logs/poststart-stdout.log` to watch the progress.')
+
+        run
+      end
+
+      context 'when command errors' do
+        before do
+          help = instance_double(GDK::Command::Help)
+
+          allow(help).to receive(:run).and_raise(GDK::UserInteractionRequired, '')
+          allow(GDK::Command::Help).to receive(:new).and_return(help)
+        end
+
+        it 'still warnings about setup in progress' do
+          expect(GDK::Output).not_to receive(:puts).with(help_text)
+          expect(GDK::Output).to receive(:warn).with('GDK setup in progress...')
+
+          run
+        end
+      end
+
+      context 'when setup finished' do
+        let(:setup_finished) { true }
+
+        it 'does not warn anything' do
+          expect(GDK::Output).to receive(:puts).with(help_text)
+          expect(GDK::Output).not_to receive(:warn).with('GDK setup in progress...')
+
+          run
+        end
+      end
+    end
+  end
+
   private
 
   def expect_output(level, message: nil)

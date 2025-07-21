@@ -52546,12 +52546,12 @@ definitions:
           line_range:
             start:
               line_code: 1c497fbb3a46b78edf04cc2a2fa33f67e3ffbe2a_2_4
-              type:
+              type: 
               old_line: 2
               new_line: 4
             end:
               line_code: 1c497fbb3a46b78edf04cc2a2fa33f67e3ffbe2a_2_4
-              type:
+              type: 
               old_line: 2
               new_line: 4
     description: API_Entities_DraftNote model
@@ -59292,6 +59292,8 @@ definitions:
       emoji_events:
         type: boolean
       resource_access_token_events:
+        type: boolean
+      resource_deploy_token_events:
         type: boolean
       vulnerability_events:
         type: boolean

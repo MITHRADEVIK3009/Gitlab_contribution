@@ -817,6 +817,16 @@ RSpec.shared_examples 'test web-hook endpoint' do
       end
     end
 
+    context 'when resource_deploy_token_events' do
+      let(:trigger_name) { 'resource_deploy_token_events' }
+
+      it 'executes hook' do
+        post api("#{hook_uri}/test/#{trigger_name}", user, admin_mode: user.admin?), params: {}
+
+        expect(response).to have_gitlab_http_status(:created)
+      end
+    end
+
     it "returns a 400 error when trigger is invalid" do
       post api("#{hook_uri}/test/xyz", user, admin_mode: user.admin?), params: {}
 

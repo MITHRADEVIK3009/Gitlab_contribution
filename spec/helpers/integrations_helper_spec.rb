@@ -406,6 +406,7 @@ RSpec.describe IntegrationsHelper, feature_category: :integrations do
       :feature_flag_events | 'Feature flag events'
       :releases_events | 'Releases events'
       :resource_access_token_events | 'Project or group access token events'
+      :resource_deploy_token_events | 'Project or group deploy token events'
       :vulnerability_events | 'Vulnerability events'
     end
 

@@ -93,11 +93,11 @@ module DeployTokens
         end
 
         # Execute webhook
-        execute_resource_deploy_token_web_hooks(deploy_token, interval, interval_days)
+        execute_resource_deploy_token_web_hooks(deploy_token, interval)
       end
     end
 
-    def execute_resource_deploy_token_web_hooks(deploy_token, interval, days_to_expire)
+    def execute_resource_deploy_token_web_hooks(deploy_token, interval)
       resources = deploy_token.project_type? ? deploy_token.projects : deploy_token.groups
 
       resources.each do |resource|
@@ -108,7 +108,6 @@ module DeployTokens
           :expiring,
           resource,
           {
-            days_to_expire: days_to_expire,
             interval: interval
           }
         )

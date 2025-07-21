@@ -9,8 +9,6 @@ module Gitlab
         username
         expires_at
         created_at
-        last_used_at
-        scopes
         revoked
         deploy_token_type
       ].freeze

@@ -79,6 +79,7 @@ Example response:
   "url_variables": [ ],
   "created_at": "2012-10-12T17:04:47Z",
   "resource_access_token_events": true,
+  "resource_deploy_token_events": true,
   "custom_webhook_template": "{\"event\":\"{{object_kind}}\"}",
   "custom_headers": [
     {
@@ -437,6 +438,7 @@ Supported attributes:
 | `token`                        | string            | No       | Secret token to validate received payloads; the token isn't returned in the response. |
 | `wiki_page_events`             | boolean           | No       | Trigger project webhook on wiki events. |
 | `resource_access_token_events` | boolean           | No       | Trigger project webhook on project access token expiry events. |
+| `resource_deploy_token_events` | boolean           | No       | Trigger project webhook on project deploy token expiry events. |
 | `custom_webhook_template`      | string            | No       | Custom webhook template for the project webhook. |
 | `custom_headers`               | array             | No       | Custom headers for the project webhook. |
 
@@ -482,6 +484,7 @@ Supported attributes:
 | `token`                        | string            | No       | Secret token to validate received payloads. Not returned in the response. When you change the webhook URL, the secret token is reset and not retained. |
 | `wiki_page_events`             | boolean           | No       | Trigger project webhook on wiki page events. |
 | `resource_access_token_events` | boolean           | No       | Trigger project webhook on project access token expiry events. |
+| `resource_deploy_token_events` | boolean           | No       | Trigger project webhook on project deploy token expiry events. |
 | `custom_webhook_template`      | string            | No       | Custom webhook template for the project webhook. |
 | `custom_headers`               | array             | No       | Custom headers for the project webhook. |
 
@@ -534,7 +537,7 @@ Supported attributes:
 |:----------|:------------------|:---------|:------------|
 | `hook_id` | integer           | Yes      | ID of the project webhook. |
 | `id`      | integer or string | Yes      | ID or [URL-encoded path of the project](rest/_index.md#namespaced-paths). |
-| `trigger` | string            | Yes      | One of `push_events`, `tag_push_events`, `issues_events`, `confidential_issues_events`, `note_events`, `merge_requests_events`, `job_events`, `pipeline_events`, `wiki_page_events`, `releases_events`, `milestone_events`, `emoji_events`, or `resource_access_token_events`. |
+| `trigger` | string            | Yes      | One of `push_events`, `tag_push_events`, `issues_events`, `confidential_issues_events`, `note_events`, `merge_requests_events`, `job_events`, `pipeline_events`, `wiki_page_events`, `releases_events`, `milestone_events`, `emoji_events`,`resource_access_token_events` or `resource_deploy_token_events`. |
 
 Example response:
 

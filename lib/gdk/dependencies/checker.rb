@@ -119,7 +119,7 @@ module GDK
       def check_redis_version
         return unless check_binary('redis-server')
 
-        current_version = Checker.parse_version(`redis-server --version`, prefix: 'Redis server v=')
+        current_version = Checker.parse_version(`redis-server --version`, prefix: '(?:Redis|Valkey) server v=')
         expected = Gem::Version.new(EXPECTED_REDIS_VERSION)
 
         raise MissingDependency unless current_version

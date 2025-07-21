@@ -19457,6 +19457,19 @@ CREATE SEQUENCE p_catalog_resource_sync_events_id_seq
 
 ALTER SEQUENCE p_catalog_resource_sync_events_id_seq OWNED BY p_catalog_resource_sync_events.id;
 
+CREATE TABLE p_ci_build_prerequisite_states (
+    project_id bigint NOT NULL,
+    partition_id bigint NOT NULL,
+    build_id bigint NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
+    state smallint,
+    prereq_type smallint NOT NULL,
+    message text,
+    CONSTRAINT check_b7b1e5c580 CHECK ((char_length(message) <= 255))
+)
+PARTITION BY LIST (partition_id);
+
 CREATE SEQUENCE p_ci_build_tags_id_seq
     START WITH 1
     INCREMENT BY 1
@@ -31386,6 +31399,9 @@ ALTER TABLE ONLY p_catalog_resource_sync_events
 ALTER TABLE ONLY p_ci_build_names
     ADD CONSTRAINT p_ci_build_names_pkey PRIMARY KEY (build_id, partition_id);
 
+ALTER TABLE ONLY p_ci_build_prerequisite_states
+    ADD CONSTRAINT p_ci_build_prerequisite_states_pkey PRIMARY KEY (build_id, partition_id);
+
 ALTER TABLE ONLY p_ci_build_sources
     ADD CONSTRAINT p_ci_build_sources_pkey PRIMARY KEY (build_id, partition_id);
 
@@ -37425,6 +37441,8 @@ CREATE INDEX index_p_catalog_resource_sync_events_on_id_where_pending ON ONLY p_
 CREATE INDEX index_p_ci_build_names_on_project_id_and_build_id ON ONLY p_ci_build_names USING btree (project_id, build_id);
 
 CREATE INDEX index_p_ci_build_names_on_search_vector ON ONLY p_ci_build_names USING gin (search_vector);
+
+CREATE INDEX index_p_ci_build_prerequisite_states_on_project_id ON ONLY p_ci_build_prerequisite_states USING btree (project_id);
 
 CREATE INDEX index_p_ci_build_sources_on_pipeline_source ON ONLY p_ci_build_sources USING btree (pipeline_source);
 
@@ -47282,6 +47300,9 @@ ALTER TABLE ONLY incident_management_issuable_escalation_statuses
 
 ALTER TABLE ONLY vulnerability_export_parts
     ADD CONSTRAINT fk_rails_f50ca1aabf FOREIGN KEY (vulnerability_export_id) REFERENCES vulnerability_exports(id) ON DELETE CASCADE;
+
+ALTER TABLE p_ci_build_prerequisite_states
+    ADD CONSTRAINT fk_rails_f567d6a63c FOREIGN KEY (partition_id, build_id) REFERENCES p_ci_builds(partition_id, id) ON UPDATE CASCADE ON DELETE CASCADE;
 
 ALTER TABLE ONLY resource_state_events
     ADD CONSTRAINT fk_rails_f5827a7ccd FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL;

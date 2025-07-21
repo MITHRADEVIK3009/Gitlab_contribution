@@ -8,4 +8,5 @@ export const projectTokenConfig = {
   type: PARAM_KEY_PROJECT,
   token: ProjectToken,
   operators: OPERATORS_IS,
+  unique: true,
 };

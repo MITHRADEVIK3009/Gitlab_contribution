@@ -1,7 +1,7 @@
 <script>
 import { GlFilteredSearchSuggestion } from '@gitlab/ui';
 import projectsAutocompleteQuery from '~/graphql_shared/queries/projects_autocomplete.query.graphql';
-import { getIdFromGraphQLId } from '~/graphql_shared/utils';
+import glFilteredSearchTokenMixin from '~/vue_shared/mixins/filtered_search_token_mixin';
 import BaseToken from '~/vue_shared/components/filtered_search_bar/tokens/base_token.vue';
 
 import { createAlert } from '~/alert';
@@ -13,6 +13,7 @@ export default {
     BaseToken,
     GlFilteredSearchSuggestion,
   },
+  mixins: [glFilteredSearchTokenMixin],
   props: {
     config: {
       type: Object,
@@ -29,7 +30,7 @@ export default {
   },
   data() {
     return {
-      Projects: this.config.initialProjects || [],
+      projects: this.config.initialProjects || [],
       loading: false,
     };
   },
@@ -39,7 +40,7 @@ export default {
     },
   },
   methods: {
-    fetchProjects(search = '') {
+    fetchProjectsBySearchTerm(search = '') {
       this.loading = true;
       return this.$apollo
         .query({
@@ -47,7 +48,7 @@ export default {
           variables: { search },
         })
         .then(({ data }) => {
-          this.Projects = data.projects.nodes;
+          this.projects = data.projects.nodes;
         })
         .catch(() =>
           createAlert({
@@ -61,15 +62,6 @@ export default {
     getValue(project) {
       return project.fullPath;
     },
-    displayValue(project) {
-      const prefix = this.config.skipIdPrefix
-        ? ''
-        : `${this.getprojectIdProperty(project)}${this.$options.separator}`;
-      return `${prefix}${project?.fullPath}`;
-    },
-    getprojectIdProperty(project) {
-      return getIdFromGraphQLId(project.id);
-    },
   },
 };
 </script>
@@ -80,16 +72,16 @@ export default {
     :value="value"
     :active="active"
     :suggestions-loading="loading"
-    :suggestions="Projects"
+    :suggestions="projects"
     :default-suggestions="defaultProjects"
     search-by="title"
     :value-identifier="getValue"
     v-bind="$attrs"
-    @fetch-suggestions="fetchProjects"
+    @fetch-suggestions="fetchProjectsBySearchTerm"
     v-on="$listeners"
   >
     <template #view="{ viewTokenProps: { inputValue, activeTokenValue } }">
-      {{ activeTokenValue ? displayValue(activeTokenValue) : inputValue }}
+      {{ activeTokenValue ? displayValue(activeTokenValue, 'fullPath') : inputValue }}
     </template>
     <template #suggestions-list="{ suggestions }">
       <gl-filtered-search-suggestion

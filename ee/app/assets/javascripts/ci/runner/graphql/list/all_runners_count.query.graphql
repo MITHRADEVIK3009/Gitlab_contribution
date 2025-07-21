@@ -7,7 +7,7 @@ query getAllRunnersCountEE(
   $search: String
   $versionPrefix: String
   $creator: String
-  $group: String
+  $ownerFullPath: String
 ) {
   runners(
     paused: $paused
@@ -18,7 +18,7 @@ query getAllRunnersCountEE(
     search: $search
     versionPrefix: $versionPrefix
     creatorUsername: $creator
-    ownerFullPath: $group
+    ownerFullPath: $ownerFullPath
   ) {
     count
   }

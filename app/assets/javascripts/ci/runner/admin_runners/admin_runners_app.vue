@@ -84,6 +84,8 @@ export default {
   data() {
     return {
       search: fromUrlQueryToSearch(),
+      projectTokenPreselected: false,
+      groupTokenPreselected: false,
       runners: {
         items: [],
         pageInfo: {},
@@ -129,6 +131,21 @@ export default {
     noRunnersFound() {
       return !this.runnersLoading && !this.runners.items.length;
     },
+
+    isProjectTokenVisible() {
+      return (
+        this.projectTokenPreselected ||
+        Boolean(this.search.filters.find((f) => f.type === PARAM_KEY_PROJECT))
+      );
+    },
+
+    isGroupTokenVisible() {
+      return (
+        this.groupTokenPreselected ||
+        Boolean(this.search.filters.find((f) => f.type === PARAM_KEY_GROUP))
+      );
+    },
+
     searchTokens() {
       const preloadedUsers = [];
       if (gon.current_user_id) {
@@ -139,32 +156,22 @@ export default {
           avatar_url: gon.current_user_avatar_url,
         });
       }
-      const isFilteringByProject = Boolean(
-        this.search.filters.find((f) => f.type === PARAM_KEY_PROJECT),
-      );
-      const isFilteringByGroup = Boolean(
-        this.search.filters.find((f) => f.type === PARAM_KEY_GROUP),
-      );
-      const notExclusive = !isFilteringByProject && !isFilteringByGroup;
 
-      const tokens = [];
-      // Add tokens one at a time, to allow for exclusive options
-      // to still be alphabetically ordered
-      tokens.push({
-        ...creatorTokenConfig,
-        fetchUsers: (search) => {
-          return this.$apollo
-            .query({
-              query: usersSearchAllQuery,
-              variables: { search },
-            })
-            .then(({ data }) => data.users.nodes);
+      const tokens = [
+        {
+          ...creatorTokenConfig,
+          fetchUsers: (search) => {
+            return this.$apollo
+              .query({
+                query: usersSearchAllQuery,
+                variables: { search },
+              })
+              .then(({ data }) => data.users.nodes);
+          },
+          defaultUsers: [],
+          preloadedUsers,
         },
-        defaultUsers: [],
-        preloadedUsers,
-      });
-      if (isFilteringByGroup || notExclusive) {
-        tokens.push({
+        {
           ...groupTokenConfig,
           fetchGroups: (search = '') => {
             return this.$apollo.query({
@@ -173,21 +180,20 @@ export default {
             });
           },
           defaultGroups: [],
+          preloadedGroups: [],
           skipIdPrefix: true,
-        });
-      }
-      tokens.push(pausedTokenConfig);
-      if (isFilteringByProject || notExclusive) {
-        tokens.push(projectTokenConfig);
-      }
-      tokens.push(statusTokenConfig);
-      tokens.push({
-        ...tagTokenConfig,
-        recentSuggestionsStorageKey: `${this.$options.filteredSearchNamespace}-recent-tags`,
-      });
-      tokens.push(versionTokenConfig);
-      tokens.push(upgradeStatusTokenConfig);
-
+          disabled: this.isProjectTokenVisible,
+        },
+        pausedTokenConfig,
+        { ...projectTokenConfig, disabled: this.isGroupTokenVisible },
+        statusTokenConfig,
+        {
+          ...tagTokenConfig,
+          recentSuggestionsStorageKey: `${this.$options.filteredSearchNamespace}-recent-tags`,
+        },
+        versionTokenConfig,
+        upgradeStatusTokenConfig,
+      ];
       return tokens;
     },
     isSearchFiltered() {
@@ -223,8 +229,27 @@ export default {
     reportToSentry(error) {
       captureException({ error, component: this.$options.name });
     },
+    onInput(value) {
+      this.search = value;
+      this.projectTokenPreselected = false;
+      this.groupTokenPreselected = false;
+    },
     onPaginationInput(value) {
       this.search.pagination = value;
+    },
+    onTokenComplete(token) {
+      if (token.type === PARAM_KEY_PROJECT) {
+        this.projectTokenPreselected = true;
+      } else if (token.type === PARAM_KEY_GROUP) {
+        this.groupTokenPreselected = true;
+      }
+    },
+    onTokenDestroy(token) {
+      if (token.type === PARAM_KEY_PROJECT) {
+        this.projectTokenPreselected = false;
+      } else if (token.type === PARAM_KEY_GROUP) {
+        this.groupTokenPreselected = false;
+      }
     },
   },
   filteredSearchNamespace: ADMIN_FILTERED_SEARCH_NAMESPACE,
@@ -257,10 +282,13 @@ export default {
     />
 
     <runner-filtered-search-bar
-      v-model="search"
+      value="search"
       :class="$options.FILTER_CSS_CLASSES"
       :tokens="searchTokens"
       :namespace="$options.filteredSearchNamespace"
+      @token-complete="onTokenComplete"
+      @token-destroy="onTokenDestroy"
+      @input="onInput"
     />
 
     <runner-stats :scope="$options.INSTANCE_TYPE" :variables="countVariables" />

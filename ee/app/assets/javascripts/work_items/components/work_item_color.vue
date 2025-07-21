@@ -265,6 +265,7 @@ export default {
             :suggested-colors="$options.EPIC_COLORS"
             :error-message="errorMessage"
             class="gl-mt-3 gl-px-3"
+            data-testid="color-picker"
           />
         </gl-disclosure-dropdown-item>
       </gl-disclosure-dropdown>

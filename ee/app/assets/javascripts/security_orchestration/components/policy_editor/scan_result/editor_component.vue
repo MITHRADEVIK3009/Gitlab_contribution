@@ -180,9 +180,15 @@ export default {
       isGroup: isGroup(this.namespaceType),
     });
 
-    const yamlEditorValue = this.existingPolicy
-      ? policyToYaml(this.existingPolicy, this.selectedPolicyType)
-      : newPolicyYaml;
+    let yamlEditorValue;
+    try {
+      yamlEditorValue = this.existingPolicy
+        ? policyToYaml(this.existingPolicy, this.selectedPolicyType)
+        : newPolicyYaml;
+    } catch (error) {
+      // console.error('Error converting policy to YAML in data():', error);
+      yamlEditorValue = newPolicyYaml;
+    }
 
     const { policy, parsingError } = createPolicyObject(yamlEditorValue);
 
@@ -340,7 +346,13 @@ export default {
   },
   methods: {
     areManifestsEqual(manifest) {
-      const policyManifest = policyToYaml(this.policy, this.selectedPolicyType);
+      let policyManifest;
+      try {
+        policyManifest = policyToYaml(this.policy, this.selectedPolicyType);
+      } catch (error) {
+        // console.error('Error converting policy to YAML in areManifestsEqual:', error);
+        return false;
+      }
       return policyManifest === manifest && this.hasNewSplitView;
     },
     ruleHasBranchesProperty(rule) {
@@ -483,7 +495,12 @@ export default {
       this.policy = policy;
     },
     updateYamlEditorValue(policy) {
-      this.yamlEditorValue = policyToYaml(policy, this.selectedPolicyType);
+      try {
+        this.yamlEditorValue = policyToYaml(policy, this.selectedPolicyType);
+      } catch (error) {
+        // console.error('Error updating YAML editor value:', error);
+        this.yamlEditorValue = getPolicyYaml({ isGroup: isGroup(this.namespaceType) });
+      }
     },
     async changeEditorMode(mode) {
       this.mode = mode;

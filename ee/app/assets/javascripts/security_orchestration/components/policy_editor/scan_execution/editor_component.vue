@@ -166,9 +166,16 @@ export default {
     },
   },
   data() {
-    const yamlEditorValue = this.existingPolicy
-      ? policyToYaml(this.existingPolicy, this.selectedPolicyType)
-      : getPolicyYaml({ isGroup: isGroup(this.namespaceType) });
+    let yamlEditorValue;
+    
+    try {
+      yamlEditorValue = this.existingPolicy
+        ? policyToYaml(this.existingPolicy, this.selectedPolicyType)
+        : getPolicyYaml({ isGroup: isGroup(this.namespaceType) });
+    } catch (error) {
+      // console.error('Error converting policy to YAML in data():', error);
+      yamlEditorValue = getPolicyYaml({ isGroup: isGroup(this.namespaceType) });
+    }
 
     const yamlEditorValueWithVariables = addDefaultVariablesToManifest({
       manifest: yamlEditorValue,
@@ -244,7 +251,13 @@ export default {
   },
   methods: {
     areManifestsEqual(manifest) {
-      const policyManifest = policyToYaml(this.policy, this.selectedPolicyType);
+      let policyManifest;
+      try {
+        policyManifest = policyToYaml(this.policy, this.selectedPolicyType);
+      } catch (error) {
+        // console.error('Error converting policy to YAML in areManifestsEqual:', error);
+        return false;
+      }
       return policyManifest === manifest && this.hasNewSplitView;
     },
     addAction({ scanner = DEFAULT_SCANNER, isOptimized = false } = { scanner: DEFAULT_SCANNER }) {
@@ -363,7 +376,12 @@ export default {
       this.specificActionSectionError = '';
     },
     updateYamlEditorValue(policy) {
-      this.yamlEditorValue = policyToYaml(policy, this.selectedPolicyType);
+      try {
+        this.yamlEditorValue = policyToYaml(policy, this.selectedPolicyType);
+      } catch (error) {
+        // console.error('Error updating YAML editor value:', error);
+        this.yamlEditorValue = getPolicyYaml({ isGroup: isGroup(this.namespaceType) });
+      }
     },
   },
 };

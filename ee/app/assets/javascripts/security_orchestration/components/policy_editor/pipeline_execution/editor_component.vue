@@ -80,7 +80,12 @@ export default {
 
     if (this.existingPolicy) {
       type = this.existingPolicy.type;
-      yamlEditorValue = policyToYaml(this.existingPolicy, type);
+      try {
+        yamlEditorValue = policyToYaml(this.existingPolicy, type);
+      } catch (error) {
+        // console.error('Error converting existing policy to YAML in data():', error);
+        yamlEditorValue = DEFAULT_PIPELINE_EXECUTION_POLICY;
+      }
     } else {
       type = this.selectedPolicyType;
       yamlEditorValue = getInitialPolicy(
@@ -138,7 +143,13 @@ export default {
   },
   methods: {
     areManifestsEqual(manifest) {
-      const policyManifest = policyToYaml(this.policy, this.policy.type);
+      let policyManifest;
+      try {
+        policyManifest = policyToYaml(this.policy, this.policy.type);
+      } catch (error) {
+        // console.error('Error converting policy to YAML in areManifestsEqual:', error);
+        return false;
+      }
       return policyManifest === manifest && this.hasNewSplitView;
     },
     changeEditorMode(mode) {
@@ -204,7 +215,12 @@ export default {
       // This method is only ever called after from rule mode, so policy.type will be accurate
       // policy.type would not be accurate if called from yaml mode because you can change
       // type in yaml mode without triggering an update to this.policy
-      this.yamlEditorValue = policyToYaml(policy, policy.type);
+      try {
+        this.yamlEditorValue = policyToYaml(policy, policy.type);
+      } catch (error) {
+        // console.error('Error updating YAML editor value:', error);
+        this.yamlEditorValue = DEFAULT_PIPELINE_EXECUTION_POLICY;
+      }
     },
   },
 };

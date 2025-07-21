@@ -164,7 +164,7 @@ module EE
         friendly_name = color_map[normalized_hex] || normalized_hex
         
         # Return the HTML for the color chip followed by the friendly name
-        %(<span style="background-color: #{normalized_hex};" class="gl-mr-1 gl-inline-block gl-h-5 gl-w-5 gl-rounded-base gl-border-solid gl-border-alpha-dark-24 gl-align-middle"></span><span class="gl-inline-block gl-align-middle">#{friendly_name} (#{normalized_hex})</span>)
+%(<span style="background-color: #{normalized_hex};" class="gl-mr-1 gl-inline-block gl-h-5 gl-w-5 gl-rounded-base gl-border-solid gl-border-alpha-dark-24 gl-align-middle"></span><span class="gl-inline-block gl-align-middle">#{ERB::Util.html_escape(friendly_name)} (#{normalized_hex})</span>)
       end
 
       # Called when the reminder_frequency of a WorkItemProgress is changed

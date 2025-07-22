@@ -222,31 +222,6 @@ export default {
 
       return this.canFork && !canModifyBlobWithWebIde;
     },
-    /* eslint-disable vue/no-unused-properties */
-    canLock() {
-      const { pushCode, downloadCode } = this.userPermissions;
-      const currentUsername = window.gon?.current_username;
-
-      if (this.pathLockedByUser && this.pathLockedByUser.username !== currentUsername) {
-        return false;
-      }
-
-      return pushCode && downloadCode;
-    },
-    pathLockedByUser() {
-      const pathLock = this.pathLocks?.nodes.find((node) => node.path === this.path);
-      return pathLock ? pathLock.user : null;
-    },
-    forkPath() {
-      const forkPaths = {
-        ide: this.blobInfo.ideForkAndEditPath,
-        simple: this.blobInfo.forkAndEditPath,
-        view: this.blobInfo.forkAndViewPath,
-      };
-
-      return forkPaths[this.forkTarget];
-    },
-    /* eslint-enable vue/no-unused-properties */
     isUsingLfs() {
       return this.blobInfo.storedExternally && this.blobInfo.externalStorage === LFS_STORAGE;
     },

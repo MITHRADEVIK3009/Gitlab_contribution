@@ -731,10 +731,8 @@ module GDK
     settings :zoekt do
       bool(:enabled) { false }
       bool(:auto_update) { true }
-      port(:web_port_test, 'gitlab-zoekt-webserver-test')
       port(:web_port_dev_1, 'gitlab-zoekt-webserver-development-1')
       port(:web_port_dev_2, 'gitlab-zoekt-webserver-development-2')
-      port(:index_port_test, 'gitlab-zoekt-indexer-test')
       port(:index_port_dev_1, 'gitlab-zoekt-indexer-development-1')
       port(:index_port_dev_2, 'gitlab-zoekt-indexer-development-2')
       string(:indexer_version) { 'main' }

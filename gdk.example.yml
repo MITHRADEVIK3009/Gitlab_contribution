@@ -626,8 +626,6 @@ zoekt:
   enabled: false
   index_port_dev_1: 6080
   index_port_dev_2: 6081
-  index_port_test: 6060
   indexer_version: main
   web_port_dev_1: 6090
   web_port_dev_2: 6091
-  web_port_test: 6070

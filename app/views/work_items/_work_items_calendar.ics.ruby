@@ -4,7 +4,8 @@ cal = Icalendar::Calendar.new
 cal.prodid = '-//GitLab//NONSGML GitLab//EN'
 cal.x_wr_calname = 'GitLab Work Items'
 
-@work_items.preload(project: :namespace, namespace: :parent).find_each do |work_item|
+work_items = local_assigns[:work_items]
+work_items.preload(project: :namespace, namespace: :parent).find_each do |work_item|
   cal.event do |event|
     event.dtstart = Icalendar::Values::Date.new(work_item.due_date)
 

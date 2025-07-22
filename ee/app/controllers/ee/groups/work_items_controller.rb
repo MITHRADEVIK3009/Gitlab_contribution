@@ -39,6 +39,14 @@ module EE
 
       private
 
+      def work_items_for_calendar
+        ::WorkItems::WorkItemsFinder.new(current_user, group_id: group.id)
+                       .execute
+                       .non_archived
+                       .with_due_date
+                       .limit(100)
+      end
+
       def issuable
         ::WorkItem.find_by_namespace_and_iid!(group, params[:iid])
       end

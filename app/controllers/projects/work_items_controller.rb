@@ -6,6 +6,7 @@ class Projects::WorkItemsController < Projects::ApplicationController
 
   EXTENSION_ALLOWLIST = %w[csv].map(&:downcase).freeze
 
+  helper_method :work_items_for_calendar
   before_action :authorize_import_access!, only: [:import_csv, :authorize] # rubocop:disable Rails/LexicallyScopedActionFilter
   before_action do
     push_frontend_feature_flag(:notifications_todos_buttons, current_user)
@@ -45,12 +46,6 @@ class Projects::WorkItemsController < Projects::ApplicationController
   end
 
   def calendar
-    @work_items = WorkItems::WorkItemsFinder.new(current_user, project_id: project.id)
-                   .execute
-                   .non_archived
-                   .with_due_date
-                   .limit(100)
-
     respond_to do |format|
       format.ics do
         response.headers['Content-Type'] = 'text/plain' if request.referer&.start_with?(::Settings.gitlab.base_url)
@@ -59,6 +54,14 @@ class Projects::WorkItemsController < Projects::ApplicationController
   end
 
   private
+
+  def work_items_for_calendar
+    ::WorkItems::WorkItemsFinder.new(current_user, project_id: project.id)
+                   .execute
+                   .non_archived
+                   .with_due_date
+                   .limit(100)
+  end
 
   def import_params
     params.permit(:file)

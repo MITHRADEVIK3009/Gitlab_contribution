@@ -39,6 +39,11 @@ module GDK
     end
 
     def create_package
+      if File.exist?(package_path)
+        GDK::Output.info("Skipping package creation because #{package_path} already exists.")
+        return
+      end
+
       File.open(package_path, 'wb') do |file|
         Zlib::GzipWriter.wrap(file) do |gzip|
           Gem::Package::TarWriter.new(gzip) do |tar|
@@ -61,7 +66,7 @@ module GDK
     end
 
     def upload_package
-      create_package unless package_name == 'gdk_preseeded_db'
+      create_package
 
       base_uri = "#{API_V4_URL}/projects/#{project_id}/packages/generic/#{package_name}"
 
@@ -83,7 +88,7 @@ module GDK
       end
     end
 
-    def download_package(retries: 3)
+    def download_package(retries: 3, skip_cache: false, return_path: false)
       if platform_specific && !GDK::PackageHelper.supported_os_arch?
         GDK::Output.info("Unsupported OS or architecture detected in #{GDK::Machine.package_platform}.
           To continue, please enable local compilation and then update by running `gdk config set #{package_basename}.skip_compile false && gdk update`.
@@ -91,7 +96,7 @@ module GDK
         return
       end
 
-      return GDK::Output.success("No changes detected in #{project_path}, skipping package download and extraction.") if current_commit_sha == stored_commit_sha && package_name != 'gdk_preseeded_db'
+      return GDK::Output.success("No changes detected in #{project_path}, skipping package download and extraction.") unless skip_cache || current_commit_sha != stored_commit_sha
 
       uri = URI.parse("#{API_V4_URL}/projects/#{project_id}/packages/generic/#{package_name}/#{package_version}/#{File.basename(package_path)}")
       GDK::Output.info("Downloading package from #{uri}")
@@ -112,7 +117,7 @@ module GDK
       File.write(package_path, response.body)
       GDK::Output.success("Package downloaded successfully to #{package_path}")
 
-      return package_path if package_name == 'gdk_preseeded_db'
+      return package_path if return_path
 
       @download_paths.each { |path| extract_package(path) }
 

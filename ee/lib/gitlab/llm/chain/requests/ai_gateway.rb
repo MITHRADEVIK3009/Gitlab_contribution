@@ -150,7 +150,6 @@ module Gitlab
           def model_params(options)
             if chat_feature_setting&.self_hosted?
               self_hosted_model = chat_feature_setting.self_hosted_model
-
               {
                 provider: :litellm,
                 model: self_hosted_model.model,

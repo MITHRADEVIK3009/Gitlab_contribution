@@ -2,7 +2,8 @@
 
 module BlobViewer
   class Terraform < Base
-    include SimpleViewer
+    include Simple
+    include ServerSide
 
     self.extensions = %w[.tf .tfvars]
     self.binary = false

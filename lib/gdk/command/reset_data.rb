@@ -61,12 +61,15 @@ module GDK
         end
 
         helper = GDK::PackageHelper.new(package: :gdk_preseeded_db)
-        package_path = helper.download_package
+        package_path = helper.download_package(skip_cache: true, return_path: true)
 
         GDK::Shellout.new(%W[tar xf #{package_path}]).stream
 
         cmd = GDK::Postgresql.new.psql_cmd([])
-        GDK::Shellout.new("cat postgres.sql | #{cmd.join(' ')}").stream
+        pid = Kernel.spawn(*cmd, in: 'postgres.sql')
+        _, status = Process.wait2(pid)
+        out.abort("Failed to restore database from postgres.sql (exit code: #{status.exitstatus})") unless status.success?
+
         out.notice('Successfully reset with preeseeded database!')
         out.info("Migrations may be pending. If GDK restart fails, try: #{out.wrap_in_color('gdk rails db:migrate', out::COLOR_CODE_YELLOW)}")
         true

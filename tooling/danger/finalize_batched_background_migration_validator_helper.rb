@@ -20,7 +20,7 @@ module Tooling
           file_content = File.read(file_path)
 
           # Check only finalize batched background migration files
-          next unless file_content.include?('ensure_batched_background_migration_is_finished')
+          next unless file_content.match?(/^\s+ensure_batched_background_migration_is_finished\s*\(/m)
 
           errors << validate_job_class_name_format(file_path, file_content)
 

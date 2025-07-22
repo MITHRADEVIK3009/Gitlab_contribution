@@ -235,7 +235,7 @@ To resolve this issue:
 To help with troubleshooting, you can manually trigger the container registry replication process:
 
 1. On the left sidebar, at the bottom, select **Admin**.
-1. Select **Geo > Sites**.
+1. Select **Geo** > **Sites**.
 1. In **Replication Details** for a **Secondary Site**, select **Container Repositories**.
 1. Select **Resync** for one row, or **Resync all**.
 

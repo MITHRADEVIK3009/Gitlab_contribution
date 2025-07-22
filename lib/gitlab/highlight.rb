@@ -35,7 +35,7 @@ module Gitlab
     end
 
     def lexer
-      @lexer ||= custom_language || begin
+      @lexer ||= custom_language || language_from_extension || begin
         Rouge::Lexer.guess(filename: @blob_name, source: @blob_content).new
       rescue Rouge::Guesser::Ambiguous => e
         e.alternatives.min_by(&:tag)
@@ -54,6 +54,13 @@ module Gitlab
       return unless @language
 
       Rouge::Lexer.find_fancy(@language)
+    end
+
+    def language_from_extension
+      return unless @blob_name
+
+      override_language = Gitlab::MarkupHelper.language_override(@blob_name)
+      Rouge::Lexer.find_fancy(override_language) if override_language
     end
 
     def highlight_text(text, continue: true, plain: false, used_on: :blob)

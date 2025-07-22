@@ -13,6 +13,7 @@ export const ROUGE_TO_HLJS_LANGUAGE_MAP = {
   elixir: 'elixir',
   glimmer: 'glimmer',
   'glimmer-javascript': 'glimmer-javascript',
+  hcl: 'plaintext', // Force HCL (Terraform) to use plaintext highlighting on frontend
   html: 'xml',
   hylang: 'hy',
   tex: 'latex',

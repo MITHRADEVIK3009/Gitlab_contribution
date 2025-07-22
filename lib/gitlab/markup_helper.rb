@@ -10,6 +10,12 @@ module Gitlab
     EXTENSIONS = MARKDOWN_EXTENSIONS + ASCIIDOC_EXTENSIONS + OTHER_EXTENSIONS
     PLAIN_FILENAMES = %w[readme index].freeze
 
+    # Map file extensions to specific Rouge lexers for better highlighting
+    EXTENSION_TO_LANGUAGE_OVERRIDES = {
+      'tf' => 'hcl',
+      'tfvars' => 'hcl'
+    }.freeze
+
     # Public: Determines if a given filename is compatible with GitHub::Markup.
     #
     # filename - Filename string to check
@@ -49,6 +55,15 @@ module Gitlab
 
     def previewable?(filename)
       markup?(filename)
+    end
+
+    # Public: Gets the language override for a given filename
+    #
+    # filename - Filename string to check
+    #
+    # Returns string or nil
+    def language_override(filename)
+      EXTENSION_TO_LANGUAGE_OVERRIDES[extension(filename)]
     end
 
     private

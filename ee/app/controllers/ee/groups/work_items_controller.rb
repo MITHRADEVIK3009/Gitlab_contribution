@@ -21,6 +21,22 @@ module EE
         super
       end
 
+      # rubocop:disable Gitlab/ModuleWithInstanceVariables -- TODO: use method
+      def calendar
+        @work_items = ::WorkItems::WorkItemsFinder.new(current_user, group_id: group.id)
+                       .execute
+                       .non_archived
+                       .with_due_date
+                       .limit(100)
+
+        respond_to do |format|
+          format.ics do
+            response.headers['Content-Type'] = 'text/plain' if request.referer&.start_with?(::Settings.gitlab.base_url)
+          end
+        end
+      end
+      # rubocop:enable Gitlab/ModuleWithInstanceVariables
+
       private
 
       def issuable

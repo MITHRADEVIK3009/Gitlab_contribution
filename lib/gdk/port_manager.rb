@@ -33,8 +33,6 @@ module GDK
       6003 => 'redis_cluster_test_1',
       6004 => 'redis_cluster_test_2',
       6005 => 'redis_cluster_test_3',
-      6060 => 'gitlab-zoekt-indexer-test',
-      6070 => 'gitlab-zoekt-webserver-test',
       6080 => 'gitlab-zoekt-indexer-development-1',
       6081 => 'gitlab-zoekt-indexer-development-2',
       6090 => 'gitlab-zoekt-webserver-development-1',

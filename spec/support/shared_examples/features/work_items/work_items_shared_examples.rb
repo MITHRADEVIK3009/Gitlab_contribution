@@ -813,7 +813,7 @@ RSpec.shared_examples 'work items color' do
   end
 end
 
-RSpec.shared_examples 'color widget shared example' do |default_color = 'Blue'|
+RSpec.shared_examples 'work items color widget shared example' do |default_color = 'Blue'|
   it "shows default color as #{default_color}" do
     within_testid 'work-item-color' do
       expect(page).to have_text(default_color)
@@ -833,7 +833,8 @@ RSpec.shared_examples 'color widget shared example' do |default_color = 'Blue'|
       click_button 'Edit'
       expect(page).to have_selector('[data-testid="color-picker"]', wait: 10)
       within '[data-testid="color-picker"]' do
-        expect(page).to have_button('Green', disabled: false, wait: 10)
+        find('.gl-disclosure-dropdown button').click
+        expect(page).to have_button('Green', wait: 15)
         click_button 'Green'
       end
       expect(page).to have_text('Green', wait: 10)

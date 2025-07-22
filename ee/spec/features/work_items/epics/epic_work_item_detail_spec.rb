@@ -57,7 +57,7 @@ RSpec.describe 'Epic work item detail', :js, feature_category: :team_planning do
     it_behaves_like 'work items rolled up dates'
     it_behaves_like 'work items health status'
     it_behaves_like 'work items color'
-    it_behaves_like 'color widget shared example'
+    it_behaves_like 'work items color widget shared example'
     it_behaves_like 'work items time tracking'
 
     describe 'work item hierarchy' do

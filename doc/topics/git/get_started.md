@@ -13,9 +13,9 @@ manage your software development lifecycle.
 You can use GitLab without knowing Git.
 However, it is advantageous to understand Git when you use GitLab for source control.
 
- Learning Git is part of a larger workflow:
+  Learning Git is part of a larger workflow:
 
- ![Workflow](img/get_started_git_v16_11.png)
+  ![Workflow](img/get_started_git_v16_11.png)
 
 ## Repositories
 

@@ -44492,6 +44492,7 @@ four standard [pagination arguments](#pagination-arguments):
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
+| <a id="workitemwidgethierarchychildrensort"></a>`sort` {{< icon name="warning-solid" >}} | [`WorkItemSort`](#workitemsort) | **Introduced** in GitLab 18.2. **Status**: Experiment. Sort work item child items. Available only when the feature flag `work_item_children_filter_sort` is enabled. |
 | <a id="workitemwidgethierarchychildrenstate"></a>`state` | [`WorkItemState`](#workitemstate) | Current state of the child work items. Returns all states when omitted. |
 
 ### `WorkItemWidgetIteration`

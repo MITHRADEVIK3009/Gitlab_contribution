@@ -1,0 +1,8 @@
+---
+name: work_item_children_filter_sort
+introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/193092
+rollout_issue_url: https://gitlab.com/gitlab-org/gitlab/-/issues/526569
+milestone: '18.2'
+type: development
+group: group::project management
+default_enabled: false

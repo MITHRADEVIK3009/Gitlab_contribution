@@ -2,6 +2,7 @@
 
 class Projects::WorkItemsController < Projects::ApplicationController
   include WorkhorseAuthorization
+  include IssuesCalendar
   extend Gitlab::Utils::Override
 
   EXTENSION_ALLOWLIST = %w[csv].map(&:downcase).freeze
@@ -42,6 +43,20 @@ class Projects::WorkItemsController < Projects::ApplicationController
     return if show_params[:iid] == 'new'
 
     @work_item = issuable
+  end
+
+  def calendar
+    @work_items = WorkItems::WorkItemsFinder.new(current_user, project_id: project.id)
+                   .execute
+                   .non_archived
+                   .with_due_date
+                   .limit(100)
+
+    respond_to do |format|
+      format.ics do
+        response.headers['Content-Type'] = 'text/plain' if request.referer&.start_with?(::Settings.gitlab.base_url)
+      end
+    end
   end
 
   private

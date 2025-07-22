@@ -77,7 +77,6 @@ export default {
     const store = new PipelineStore();
 
     return {
-      store,
       state: store.state,
       page: getParameterByName('page') || '1',
       requestData: {},
@@ -140,25 +139,6 @@ export default {
     this.service = new PipelinesService(this.endpoint);
     this.requestData = { page: this.page };
   },
-  methods: {
-    successCallback(resp) {
-      // depending of the endpoint the response can either bring a `pipelines` key or not.
-      const pipelines = resp.data.pipelines || resp.data;
-
-      this.store.storePagination(resp.headers);
-      this.setCommonData(pipelines, this.isMergeRequestTable);
-
-      if (resp.headers?.['x-total']) {
-        const updatePipelinesEvent = new CustomEvent('update-pipelines-count', {
-          detail: { pipelineCount: resp.headers['x-total'] },
-        });
-
-        // notifiy to update the count in tabs
-        if (this.$el.parentElement) {
-          this.$el.parentElement.dispatchEvent(updatePipelinesEvent);
-        }
-      }
-    },
     /**
      * When the user clicks on the "Run pipeline" button
      * we need to make a post request and
@@ -183,7 +163,6 @@ export default {
         this.$refs.modal.show();
       }
     },
-  },
   pipelineIdKey: PIPELINE_ID_KEY,
   modal: {
     actionPrimary: {

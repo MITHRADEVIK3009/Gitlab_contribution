@@ -148,4 +148,28 @@ RSpec.describe Projects::WorkItemsController, feature_category: :team_planning d
       end
     end
   end
+
+  describe 'GET calendar' do
+    subject { get :calendar, params: { namespace_id: project.namespace, project_id: project, format: :ics } }
+
+    let(:work_item) { create(:work_item, project: project, due_date: Date.current) }
+
+    before do
+      work_item
+    end
+
+    it 'returns calendar format' do
+      subject
+
+      expect(response).to have_gitlab_http_status(:ok)
+      expect(response.content_type).to eq('text/plain')
+    end
+
+    it 'includes work items with due dates' do
+      subject
+
+      expect(response.body).to include(work_item.title)
+      expect(response.body).to include(work_item.project.full_path)
+    end
+  end
 end

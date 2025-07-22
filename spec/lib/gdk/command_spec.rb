@@ -14,10 +14,11 @@ RSpec.describe GDK::Command do
   end
 
   describe '.run' do
-    validating_config = commands.values.map(&:call).select(&:validate_config?)
+    real_commands = commands.select { |_key, block| block.call.name }
+    validating_config = real_commands.values.map(&:call).select(&:validate_config?)
 
-    describe 'command invokation' do
-      commands.each do |command, command_class_proc|
+    describe 'command invocation' do
+      real_commands.each do |command, command_class_proc|
         command_klass = command_class_proc.call
 
         context "when invoking 'gdk #{command}' from command-line" do

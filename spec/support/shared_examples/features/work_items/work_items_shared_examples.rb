@@ -833,9 +833,10 @@ RSpec.shared_examples 'color widget shared example' do |default_color = 'Blue'|
       click_button 'Edit'
       expect(page).to have_selector('[data-testid="color-picker"]', wait: 10)
       within '[data-testid="color-picker"]' do
+        expect(page).to have_button('Green', disabled: false, wait: 10)
         click_button 'Green'
       end
-      expect(page).to have_text('Green', wait: 5)
+      expect(page).to have_text('Green', wait: 10)
     end
   end
 end

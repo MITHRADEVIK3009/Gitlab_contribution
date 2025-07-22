@@ -4,6 +4,7 @@ module Groups
   class WorkItemsController < Groups::ApplicationController
     feature_category :team_planning
 
+    helper_method :work_items_for_calendar
     before_action do
       push_frontend_feature_flag(:notifications_todos_buttons, current_user)
       push_force_frontend_feature_flag(:work_items, !!group&.work_items_feature_flag_enabled?)

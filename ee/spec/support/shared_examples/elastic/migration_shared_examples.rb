@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 RSpec.shared_examples 'migration backfills fields' do
+  let_it_be(:client) { Gitlab::Search::Client.new }
   let(:migration) { described_class.new(version) }
   let(:klass) { objects.first.class }
   let(:index_name) { migration.index_name }
@@ -137,9 +138,9 @@ RSpec.shared_examples 'migration backfills fields' do
   end
 
   def update_by_query(objects, script)
-    object_ids = objects.map(&:id)
+    primary_key = objects.first&.class&.primary_key || "id"
+    primary_key_ids = objects.map(&primary_key.to_sym)
 
-    client = klass.__elasticsearch__.client
     client.update_by_query({
       index: index_name,
       wait_for_completion: true, # run synchronously
@@ -151,7 +152,7 @@ RSpec.shared_examples 'migration backfills fields' do
             must: [
               {
                 terms: {
-                  id: object_ids
+                  "#{primary_key}": primary_key_ids
                 }
               }
             ]
@@ -345,7 +346,8 @@ RSpec.shared_examples 'migration reindex based on schema_version' do
   private
 
   def update_by_query(objects, script)
-    object_ids = objects.map(&:id)
+    primary_key = objects.first&.class&.primary_key || "id"
+    primary_key_ids = objects.map(&primary_key.to_sym)
 
     client.update_by_query({
       index: index_name,
@@ -358,7 +360,7 @@ RSpec.shared_examples 'migration reindex based on schema_version' do
             must: [
               {
                 terms: {
-                  id: object_ids
+                  "#{primary_key}": primary_key_ids
                 }
               }
             ]
@@ -802,7 +804,9 @@ RSpec.shared_examples 'migration deletes documents based on schema version' do
   private
 
   def update_by_query(objects, script)
-    object_ids = objects.map(&:id)
+    primary_key = objects.first&.class&.primary_key || "id"
+    primary_key_ids = objects.map(&primary_key.to_sym)
+
     client.update_by_query({
       index: migration.index_name,
       wait_for_completion: true, # run synchronously
@@ -814,7 +818,7 @@ RSpec.shared_examples 'migration deletes documents based on schema version' do
             must: [
               {
                 terms: {
-                  id: object_ids
+                  "#{primary_key}": primary_key_ids
                 }
               }
             ]
@@ -911,7 +915,14 @@ RSpec.shared_examples 'migration removes field' do
 
   def add_field_value_to_documents!(count, value)
     client.update_by_query(index: index_name, refresh: true, body: {
-      script: { source: "ctx._source.#{field}=#{value}" }, max_docs: count
+      script: {
+        source: "ctx._source.#{field}=params.content",
+        lang: 'painless',
+        params: {
+          content: value
+        }
+      },
+      max_docs: count
     })
   end
 

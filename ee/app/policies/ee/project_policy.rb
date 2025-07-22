@@ -55,16 +55,6 @@ module EE
         ::Feature.enabled?(:ai_global_switch, type: :ops)
       end
 
-      with_scope :subject
-      condition(:generate_cube_query_enabled) do
-        ::Feature.enabled?(:generate_cube_query, @subject) &&
-          ::Gitlab::Llm::FeatureAuthorizer.new(
-            container: subject,
-            feature_name: :generate_cube_query,
-            user: @user
-          ).allowed?
-      end
-
       with_scope :global
       condition(:locked_approvers_rules) do
         !@user.can_admin_all_resources? &&
@@ -362,16 +352,13 @@ module EE
       end
 
       rule { custom_role_enables_admin_runners }.policy do
-        enable :admin_runner
-        enable :create_runner
+        enable :admin_runners
+        enable :create_runners
       end
 
-      rule { can?(:admin_runner) }.enable :read_runner
+      rule { can?(:admin_runners) }.enable :read_runners
 
-      rule { custom_role_enables_read_runners }.policy do
-        enable :read_project_runners
-        enable :read_runner
-      end
+      rule { custom_role_enables_read_runners }.enable :read_runners
 
       rule { admin_custom_role_enables_read_admin_cicd }.policy do
         enable :read_project_metadata
@@ -589,7 +576,7 @@ module EE
         enable :create_on_demand_dast_scan
         enable :edit_on_demand_dast_scan
 
-        enable :read_project_runners # read runner tags when creating scan
+        enable :read_runners # read runner tags when creating scan
         enable :create_pipeline # run a scan
       end
 
@@ -728,7 +715,7 @@ module EE
         enable :read_approvers
         enable :read_on_demand_dast_scan
 
-        enable :read_project_runners
+        enable :read_runners
         enable :read_project_security_exclusions
         enable :read_security_settings
 
@@ -825,9 +812,7 @@ module EE
         @user.duo_code_review_bot?
       end
 
-      # NOTE: This condition does not use :subject scope because it needs to be evaluated for each request,
-      # as the request IP can change
-      condition(:ip_enforcement_prevents_access) do
+      condition(:ip_enforcement_prevents_access, scope: :subject) do
         !::Gitlab::IpRestriction::Enforcer.new(subject.group).allows_current_ip? if subject.group
       end
 
@@ -1141,8 +1126,6 @@ module EE
       end
 
       rule { guest | admin }.enable :read_limit_alert
-
-      rule { ai_available & generate_cube_query_enabled }.enable :generate_cube_query
 
       rule { guest & agent_registry_enabled }.policy do
         enable :read_ai_agents

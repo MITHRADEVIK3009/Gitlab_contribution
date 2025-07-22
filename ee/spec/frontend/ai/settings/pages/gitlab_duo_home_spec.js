@@ -154,18 +154,8 @@ describe('GitLab Duo Home', () => {
         createComponent({ showDuoWorkflowSettings: true });
       });
 
-      it('renders DuoWorkflowSettings but not CodeSuggestionsUsage', () => {
+      it('renders DuoWorkflowSettings', () => {
         expect(findDuoWorkflowSettings().exists()).toBe(true);
-        expect(findCodeSuggestionsUsage().exists()).toBe(false);
-        expect(findDuoSeatUtilizationInfoCard().exists()).toBe(false);
-        expect(findHealthCheckList().exists()).toBe(false);
-      });
-
-      it('passes the correct props to DuoWorkflowSettings', () => {
-        expect(findDuoWorkflowSettings().props('title')).toBe('GitLab Duo');
-        expect(findDuoWorkflowSettings().props('subtitle')).toBe(
-          'Monitor, manage, and customize AI-powered features to ensure efficient utilization and alignment.',
-        );
       });
     });
   });

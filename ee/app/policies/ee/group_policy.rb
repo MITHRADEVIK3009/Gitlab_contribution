@@ -112,9 +112,7 @@ module EE
         saml_provider.enabled? && saml_provider.enforced_sso?
       end
 
-      # NOTE: This condition does not use :subject scope because it needs to be evaluated for each request,
-      # as the request IP can change
-      condition(:ip_enforcement_prevents_access) do
+      condition(:ip_enforcement_prevents_access, scope: :subject) do
         !::Gitlab::IpRestriction::Enforcer.new(subject).allows_current_ip?
       end
 
@@ -230,9 +228,11 @@ module EE
         ::Gitlab::CurrentSettings.current_application_settings.allow_top_level_group_owners_to_create_service_accounts?
       end
 
+      # score needs to be higher than reporter / developer / maintainer_access
+      # so access_level condition is evaluated before any custom_role conditions
       MemberRole.all_customizable_group_permissions.each do |ability|
         desc "Custom role on group that enables #{ability.to_s.tr('_', ' ')}"
-        condition(:"custom_role_enables_#{ability}") do
+        condition(:"custom_role_enables_#{ability}", score: 65) do
           custom_role_ability(@user, @subject).allowed?(ability)
         end
       end
@@ -383,7 +383,7 @@ module EE
         enable :read_billable_member
 
         enable :read_group_all_available_runners
-        enable :read_group_runners
+        enable :read_runners
       end
 
       rule { auditor & group_ci_cd_analytics_available }.policy do
@@ -397,6 +397,8 @@ module EE
       end
 
       rule { can?(:owner_access) }.policy do
+        enable :admin_compliance_framework
+        enable :manage_deploy_tokens
         enable :set_epic_created_at
         enable :set_epic_updated_at
       end
@@ -642,10 +644,10 @@ module EE
       end
 
       rule { can?(:maintainer_access) }.policy do
-        enable :admin_security_labels
+        enable :admin_security_attributes
       end
 
-      rule { custom_role_enables_admin_security_labels }.enable(:admin_security_labels)
+      rule { custom_role_enables_admin_security_attributes }.enable(:admin_security_attributes)
 
       rule { ~security_inventory_available }.prevent :read_security_inventory
 
@@ -782,7 +784,7 @@ module EE
       end
 
       rule { custom_role_enables_read_runners }.policy do
-        enable :read_group_runners
+        enable :read_runners
       end
 
       rule { can?(:admin_group) | can?(:admin_compliance_framework) | can?(:manage_deploy_tokens) | can?(:manage_merge_request_settings) }.policy do
@@ -824,10 +826,10 @@ module EE
       end
 
       rule { custom_role_enables_admin_runners }.policy do
-        enable :admin_runner
-        enable :create_runner
+        enable :admin_runners
+        enable :create_runners
         enable :read_group_all_available_runners
-        enable :read_group_runners
+        enable :read_runners
       end
 
       rule { admin | owner }.policy do
@@ -930,7 +932,7 @@ module EE
         prevent :update_epic
         prevent :admin_pipeline
         prevent :register_group_runners
-        prevent :create_runner
+        prevent :create_runners
         prevent :update_runner
         prevent :add_cluster
         prevent :create_cluster
@@ -942,7 +944,6 @@ module EE
       end
 
       rule { can?(:owner_access) & group_membership_export_available }.enable :export_group_memberships
-      rule { can?(:owner_access) & compliance_framework_available }.enable :admin_compliance_framework
       rule { can?(:owner_access) & group_level_compliance_pipeline_available }.enable :admin_compliance_pipeline_configuration
       rule { can?(:owner_access) & external_audit_events_available }.policy do
         enable :admin_external_audit_events
@@ -1034,10 +1035,6 @@ module EE
         prevent :invite_group_members
       end
 
-      condition(:duo_workflow_enabled, scope: :user) do
-        ::Feature.enabled?(:duo_workflow, @user)
-      end
-
       with_scope :subject
       condition(:duo_workflow_available) do
         @subject.duo_features_enabled &&
@@ -1045,7 +1042,7 @@ module EE
           @user&.allowed_to_use?(:duo_agent_platform)
       end
 
-      rule { duo_workflow_enabled & duo_workflow_available & can?(:admin_group) }.policy do
+      rule { duo_workflow_available & can?(:admin_group) }.policy do
         enable :admin_duo_workflow
       end
 

@@ -152,7 +152,7 @@ export default {
 
       this.linkText = text;
       this.linkHref = href;
-      this.linkCanonicalSrc = encodeURI(canonicalSrc || href);
+      this.linkCanonicalSrc = canonicalSrc || href;
     },
 
     onTransaction({ transaction }) {

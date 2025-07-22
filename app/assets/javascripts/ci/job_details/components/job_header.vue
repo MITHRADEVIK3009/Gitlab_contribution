@@ -126,13 +126,6 @@ export default {
     time() {
       return this.job.startedAt || this.job.createdAt;
     },
-    userAvatarAltText() {
-      return sprintf(__(`%{username}'s avatar`), { username: this.user.name });
-    },
-    userPath() {
-      // GraphQL returns `webPath` and Rest `path`
-      return this.user?.webPath || this.user?.path;
-    },
     avatarUrl() {
       // GraphQL returns `avatarUrl` and Rest `avatar_url`
       return this.user?.avatarUrl || this.user?.avatar_url;

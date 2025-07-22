@@ -40,6 +40,7 @@ RSpec.describe 'rake object_store:setup' do
         %r{minio/data/dependency-proxy},
         %r{minio/data/external-diffs},
         %r{minio/data/gitaly-backups},
+        %r{minio/data/gitaly-bundles},
         %r{minio/data/lfs},
         %r{minio/data/packages},
         %r{minio/data/pages},

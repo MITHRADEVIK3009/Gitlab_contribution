@@ -1518,7 +1518,16 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
       shared_examples 'command applied successfully' do
         it 'executes command successfully' do
           expect { unlink_issues }.to change { IssueLink.count }.by(-1)
-          expect(unlink_issues[2]).to eq("Removed linked item #{unlink_target.to_reference(issue)}.")
+          result = unlink_issues
+
+          expect(result[2]).to eq("Removed linked item #{unlink_target.to_reference(issue)}.")
+
+          expect(issue.notes.last.note).to eq("removed the relation with #{unlink_target.to_reference}")
+          expect(unlink_target.notes.last.note).to eq("removed the relation with #{issue.to_reference}")
+
+          source = defined?(unlink_source) ? unlink_source : issue
+          link = WorkItems::RelatedWorkItemLink.for_items(source, unlink_target).first
+          expect(link).to be_nil
           expect(issue.notes.last.note).to eq("removed the relation with #{unlink_target.to_reference}")
           expect(unlink_target.notes.last.note).to eq("removed the relation with #{issue.to_reference}")
         end
@@ -1543,22 +1552,29 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
       context 'when target is not an issue' do
         let_it_be(:unlink_target) { create(:work_item, :epic, namespace: group) }
         let_it_be(:unlink_source) { create(:work_item, :epic, namespace: group) }
-        let_it_be(:issue) { unlink_source }
+        let_it_be(:related_epic_link) { create(:related_epic_link, source: unlink_target.sync_object, target: unlink_source.sync_object) }
+        let(:content) { "/unlink #{unlink_target.sync_object.to_reference(unlink_source.sync_object)}" }
+        let(:link) { WorkItems::RelatedWorkItemLink.for_source_and_target(unlink_source, unlink_target).first }
 
         before do
           group.add_owner(current_user)
           stub_licensed_features(epics: true)
 
-          create(:issue_link, source: unlink_source, target: unlink_target, link_type: 'relates_to')
+          create(:work_item_link, source: unlink_source, target: unlink_target, link_type: 'relates_to')
+          link
         end
 
-        it_behaves_like 'command applied successfully'
+        it_behaves_like 'command applied successfully' do
+          it 'has a valid link before running the command' do
+            expect(link).to be_present
+          end
+        end
       end
 
       context 'when provided issue is not linked' do
         it 'fails to execute command' do
           expect { unlink_issues }.not_to change { IssueLink.count }
-          expect(unlink_issues[2]).to eq('No linked issue matches the provided parameter.')
+          expect(unlink_issues[2]).to eq('No linked item matches the provided parameter.')
         end
       end
     end

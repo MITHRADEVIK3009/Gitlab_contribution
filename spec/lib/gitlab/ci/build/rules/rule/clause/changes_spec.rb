@@ -13,9 +13,10 @@ RSpec.describe Gitlab::Ci::Build::Rules::Rule::Clause::Changes, feature_category
 
       let(:pipeline) { build(:ci_pipeline) }
       let(:context) {}
+      let(:changed_files) { files.keys.map { |path| instance_double(Gitlab::Git::ChangedPath, path: path) } }
 
       before do
-        allow(pipeline).to receive(:modified_paths).and_return(files.keys)
+        allow(pipeline).to receive(:changed_paths).and_return(changed_files)
       end
 
       # rubocop:disable Layout/LineLength
@@ -50,9 +51,10 @@ RSpec.describe Gitlab::Ci::Build::Rules::Rule::Clause::Changes, feature_category
     context 'when multiple rules have the same glob paths' do
       let(:pipeline) { build(:ci_pipeline) }
       let(:globs) { { paths: ['some/glob/*'] } }
+      let(:changed_paths) { [instance_double(Gitlab::Git::ChangedPath, path: 'some/modified/file')] }
 
       before do
-        allow(pipeline).to receive(:modified_paths).and_return(['some/modified/file'])
+        allow(pipeline).to receive(:changed_paths).and_return(changed_paths)
         allow(pipeline).to receive(:modified_paths_since).and_return(['some/modified/file'])
         allow(pipeline.project).to receive(:commit).and_return(build_stubbed(:commit, sha: 'sha'))
       end
@@ -132,12 +134,12 @@ RSpec.describe Gitlab::Ci::Build::Rules::Rule::Clause::Changes, feature_category
 
     context 'when using variable expansion' do
       let(:pipeline) { build(:ci_pipeline) }
-      let(:modified_paths) { ['helm/test.txt'] }
+      let(:changed_paths) { [instance_double(Gitlab::Git::ChangedPath, path: 'helm/test.txt')] }
       let(:globs) { { paths: ['$HELM_DIR/**/*'] } }
       let(:context) { instance_double(Gitlab::Ci::Build::Context::Base) }
 
       before do
-        allow(pipeline).to receive(:modified_paths).and_return(modified_paths)
+        allow(pipeline).to receive(:changed_paths).and_return(changed_paths)
       end
 
       context 'when context is nil' do
@@ -146,8 +148,8 @@ RSpec.describe Gitlab::Ci::Build::Rules::Rule::Clause::Changes, feature_category
         it { is_expected.to be_falsey }
       end
 
-      context 'when modified paths are nil' do
-        let(:modified_paths) {}
+      context 'when changed paths are nil' do
+        let(:changed_paths) { [] }
 
         it { is_expected.to be_truthy }
       end
@@ -182,7 +184,7 @@ RSpec.describe Gitlab::Ci::Build::Rules::Rule::Clause::Changes, feature_category
 
       context 'when variable expansion does not match' do
         let(:globs) { { paths: ['path/with/$in/it/*'] } }
-        let(:modified_paths) { ['path/with/$in/it/file.txt'] }
+        let(:changed_paths) { [instance_double(Gitlab::Git::ChangedPath, path: 'path/with/$in/it/file.txt')] }
 
         before do
           allow(context).to receive(:variables_hash_expanded).and_return({})

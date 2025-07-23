@@ -99,10 +99,10 @@ RSpec.describe Gitlab::Ci::Config::External::Rules, feature_category: :pipeline_
       let(:rule_hashes) { [{ changes: ['file.txt'] }] }
 
       shared_examples 'when the pipeline has modified paths' do
-        let(:modified_paths) { ['file.txt'] }
+        let(:changed_paths) { [instance_double(Gitlab::Git::ChangedPath, path: 'file.txt')] }
 
         before do
-          allow(pipeline).to receive(:modified_paths).and_return(modified_paths)
+          allow(pipeline).to receive(:changed_paths).and_return(changed_paths)
         end
 
         context 'when the file has changed' do
@@ -112,7 +112,7 @@ RSpec.describe Gitlab::Ci::Config::External::Rules, feature_category: :pipeline_
         end
 
         context 'when the file has not changed' do
-          let(:modified_paths) { ['README.md'] }
+          let(:changed_paths) { [instance_double(Gitlab::Git::ChangedPath, path: 'README.md')] }
 
           it { is_expected.to eq(false) }
         end

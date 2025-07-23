@@ -18,15 +18,15 @@ module SystemCheck
 
       def self.common_checks
         [
-          SystemCheck::Geo::LicenseCheck,
-          SystemCheck::Geo::EnabledCheck,
-          SystemCheck::Geo::CurrentNodeCheck,
-          SystemCheck::Geo::GeoDatabasePromotedCheck,
-          SystemCheck::Geo::HTTPCloneEnabledCheck,
-          SystemCheck::Geo::ClocksSynchronizationCheck,
+          Geo::SystemCheck::LicenseCheck,
+          Geo::SystemCheck::EnabledCheck,
+          Geo::SystemCheck::CurrentNodeCheck,
+          Geo::SystemCheck::GeoDatabasePromotedCheck,
+          Geo::SystemCheck::HTTPCloneEnabledCheck,
+          Geo::SystemCheck::ClocksSynchronizationCheck,
           SystemCheck::App::GitUserDefaultSSHConfigCheck,
-          SystemCheck::Geo::AuthorizedKeysCheck,
-          SystemCheck::Geo::AuthorizedKeysFlagCheck,
+          Geo::SystemCheck::AuthorizedKeysCheck,
+          Geo::SystemCheck::AuthorizedKeysFlagCheck,
           SystemCheck::App::HashedStorageEnabledCheck,
           SystemCheck::App::HashedStorageAllProjectsCheck
         ]
@@ -34,11 +34,11 @@ module SystemCheck
 
       def self.secondary_checks
         [
-          SystemCheck::Geo::GeoDatabaseConfiguredCheck,
-          SystemCheck::Geo::DatabaseReplicationEnabledCheck,
-          SystemCheck::Geo::DatabaseReplicationWorkingCheck,
-          SystemCheck::Geo::HttpConnectionCheck,
-          SystemCheck::Geo::SshPortCheck
+          Geo::SystemCheck::GeoDatabaseConfiguredCheck,
+          Geo::SystemCheck::DatabaseReplicationEnabledCheck,
+          Geo::SystemCheck::DatabaseReplicationWorkingCheck,
+          Geo::SystemCheck::HttpConnectionCheck,
+          Geo::SystemCheck::SshPortCheck
         ] + common_checks
       end
     end

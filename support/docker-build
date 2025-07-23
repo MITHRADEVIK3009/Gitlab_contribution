@@ -4,24 +4,32 @@
 
 set -e
 
+DOCKERFILE="Dockerfile"
+if [[ "$1" == "-f" ]]; then
+  DOCKERFILE="$2"
+  shift 2
+fi
+
 DIR="$1"
 IMAGE="$2"
 
 if [[ -z $DIR ]]; then
   echo "Error: Directory must exist"
-  echo "Usage: $0 <dir> [image]"
+  echo "Usage: $0 [-f dockerfile] <dir> [image]"
   echo
   echo "Build docker <image> from <dir> for current CI commit and repo"
   echo
   echo "Example:"
   echo "  ./support/docker-build support/gitpod"
   echo "  ./support/docker-build support/gitlab-remote-development workspace"
+  echo "  ./support/docker-build -f Dockerfile.base support/gitlab-remote-development workspace-base"
   exit 1
 fi
 
 if [[ -z $IMAGE ]]; then
   IMAGE="$(basename "$DIR"):local"
 fi
+
 if [[ -n $CI_REGISTRY_IMAGE ]]; then
   IMAGE="$CI_REGISTRY_IMAGE/$IMAGE"
 fi
@@ -33,22 +41,61 @@ COMMIT="${CI_MERGE_REQUEST_SOURCE_BRANCH_SHA:-${CI_COMMIT_SHA}}"
 # shellcheck source=support/bashlib/echo.sh
 source "$(dirname "$0")/bashlib/echo.sh"
 
-yellow "Bulding image: $IMAGE"
+yellow "Building image: $IMAGE"
 yellow "From path:     $DIR"
+yellow "Using file:    $DOCKERFILE"
 yellow "For repo:      $REPO_URL"
 yellow "For commit:    $COMMIT"
 
 cd "$DIR" || { echo "Failed to change directory to $DIR"; exit 1; }
 
-docker build \
-  --progress=plain \
-  --build-arg CI="$CI" \
-  --build-arg git_remote_origin_url="$REPO_URL" \
-  --build-arg git_checkout_branch="$COMMIT" \
-  --tag "$IMAGE" .
+BASE_IMAGE="${IMAGE%:*}"
+
+CACHE_FROM_ARGS="--cache-from=$BASE_IMAGE:main"
+yellow "Cache strategy:"
+
+if [[ "$CI_COMMIT_REF_SLUG" != "main" ]]; then
+  CACHE_FROM_ARGS="--cache-from=$BASE_IMAGE:$CI_COMMIT_REF_SLUG $CACHE_FROM_ARGS"
+  yellow "  1. $BASE_IMAGE:$CI_COMMIT_REF_SLUG"
+  yellow "  2. $BASE_IMAGE:main"
+else
+  yellow "  1. $BASE_IMAGE:main"
+fi
+
+# This value changes every build. Any Dockerfile stage using this arg will always rebuild.
+CACHE_BUSTER="$(date +%s)-${CI_COMMIT_SHA:0:8}"
+yellow "Cache buster for install: $CACHE_BUSTER"
 
 if [[ -n $CI_REGISTRY_IMAGE ]]; then
-  docker push "$IMAGE"
+  # shellcheck disable=SC2086
+  docker buildx build \
+    --progress=plain \
+    --cache-to=type=inline \
+    $CACHE_FROM_ARGS \
+    --build-arg CI="$CI" \
+    --build-arg git_remote_origin_url="$REPO_URL" \
+    --build-arg git_checkout_branch="$COMMIT" \
+    --build-arg CACHE_BUSTER="$CACHE_BUSTER" \
+    --file "$DOCKERFILE" \
+    --tag "$IMAGE" \
+    "${@:3}" \
+    --push \
+    .
 else
-  yellow "Registry is disabled, not pushing the $IMAGE image."
+  # shellcheck disable=SC2086
+  docker buildx build \
+    --progress=plain \
+    --cache-to=type=inline \
+    $CACHE_FROM_ARGS \
+    --build-arg CI="$CI" \
+    --build-arg git_remote_origin_url="$REPO_URL" \
+    --build-arg git_checkout_branch="$COMMIT" \
+    --build-arg CACHE_BUSTER="$CACHE_BUSTER" \
+    --file "$DOCKERFILE" \
+    --tag "$IMAGE" \
+    "${@:3}" \
+    --load \
+    .
+
+  yellow "Registry is disabled, image loaded locally."
 fi

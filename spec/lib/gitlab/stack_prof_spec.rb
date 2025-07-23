@@ -8,8 +8,6 @@ RSpec.describe Gitlab::StackProf, feature_category: :shared do
 
     it "initiates a startup hook on Puma workers" do
       allow(Gitlab::Runtime).to receive(:sidekiq?).and_return(false)
-      allow(Gitlab::Cluster::LifecycleEvents).to receive(:on_worker_start)
-
       expect(Gitlab::Cluster::LifecycleEvents).to receive(:on_worker_start)
 
       install

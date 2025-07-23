@@ -41759,7 +41759,7 @@ msgstr ""
 msgid "No labels with such name or description"
 msgstr ""
 
-msgid "No linked issue matches the provided parameter."
+msgid "No linked item matches the provided parameter."
 msgstr ""
 
 msgid "No matches found"

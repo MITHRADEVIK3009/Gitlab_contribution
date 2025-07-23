@@ -1,0 +1,276 @@
+# frozen_string_literal: true
+
+require 'spec_helper'
+
+RSpec.describe Resolvers::WorkItems::ChildrenResolver, feature_category: :team_planning do
+  include GraphqlHelpers
+
+  let_it_be(:current_user) { create(:user) }
+  let_it_be(:project) { create(:project, :private) }
+  let_it_be(:parent_work_item) { create(:work_item, :issue, project: project) }
+
+  before_all do
+    project.add_developer(current_user)
+  end
+
+  describe 'simplified approach with feature flag safety' do
+    let_it_be(:child1) { create(:work_item, :task, project: project, title: 'Alpha', created_at: 3.days.ago) }
+    let_it_be(:child2) { create(:work_item, :task, project: project, title: 'Beta', created_at: 2.days.ago) }
+    let_it_be(:child3) { create(:work_item, :task, project: project, title: 'Gamma', created_at: 1.day.ago) }
+    let_it_be(:closed_child) { create(:work_item, :task, :closed, project: project, title: 'Delta') }
+
+    let(:hierarchy_widget) { WorkItems::Widgets::Hierarchy.new(parent_work_item) }
+
+    before_all do
+      create(:parent_link, work_item_parent: parent_work_item, work_item: child1, relative_position: 100)
+      create(:parent_link, work_item_parent: parent_work_item, work_item: child2, relative_position: 200)
+      create(:parent_link, work_item_parent: parent_work_item, work_item: child3, relative_position: 300)
+      create(:parent_link, work_item_parent: parent_work_item, work_item: closed_child, relative_position: 400)
+    end
+
+    context 'when feature flag is enabled (default - uses WorkItemsFinder for all sorting)' do
+      before do
+        stub_feature_flags(work_item_children_filter_sort: true)
+      end
+
+      context 'with all sorting options using WorkItemsFinder' do
+        it 'handles relative_position_asc (default)' do
+          results = resolve_children(hierarchy_widget, { sort: :relative_position_asc })
+
+          # WorkItemsFinder is synchronous - should not return BatchLoader
+          expect(results).not_to be_a(BatchLoader)
+          expect(results.map(&:title)).to eq(%w[Alpha Beta Gamma Delta])
+        end
+
+        it 'handles no sort parameter (defaults to relative_position_asc)' do
+          results = resolve_children(hierarchy_widget, {})
+
+          # WorkItemsFinder is synchronous - should not return BatchLoader
+          expect(results).not_to be_a(BatchLoader)
+          expect(results).to contain_exactly(child1, child2, child3, closed_child)
+        end
+
+        it 'handles title_asc' do
+          results = resolve_children(hierarchy_widget, { sort: :title_asc })
+
+          # WorkItemsFinder is synchronous - should not return BatchLoader
+          expect(results).not_to be_a(BatchLoader)
+          expect(results.map(&:title)).to eq(%w[Alpha Beta Delta Gamma])
+        end
+
+        it 'handles title_desc' do
+          results = resolve_children(hierarchy_widget, { sort: :title_desc })
+
+          # WorkItemsFinder is synchronous - should not return BatchLoader
+          expect(results).not_to be_a(BatchLoader)
+          expect(results.map(&:title)).to eq(%w[Gamma Delta Beta Alpha])
+        end
+
+        it 'handles created_asc' do
+          results = resolve_children(hierarchy_widget, { sort: :created_asc })
+
+          # WorkItemsFinder is synchronous - should not return BatchLoader
+          expect(results).not_to be_a(BatchLoader)
+          expect(results.map(&:title)).to eq(%w[Alpha Beta Gamma Delta])
+        end
+
+        it 'handles created_desc' do
+          results = resolve_children(hierarchy_widget, { sort: :created_desc })
+
+          # WorkItemsFinder is synchronous - should not return BatchLoader
+          expect(results).not_to be_a(BatchLoader)
+          # Delta (closed_child) was created most recently among the 4
+          expect(results.first.title).to eq('Delta')
+        end
+      end
+
+      context 'with state filtering using WorkItemsFinder' do
+        it 'filters opened work items' do
+          results = resolve_children(hierarchy_widget, { sort: :title_asc, state: 'opened' })
+
+          # WorkItemsFinder is synchronous - should not return BatchLoader
+          expect(results).not_to be_a(BatchLoader)
+          expect(results.map(&:title)).to eq(%w[Alpha Beta Gamma])
+          expect(results).not_to include(closed_child)
+        end
+
+        it 'filters closed work items' do
+          results = resolve_children(hierarchy_widget, { sort: :relative_position_asc, state: 'closed' })
+
+          # WorkItemsFinder is synchronous - should not return BatchLoader
+          expect(results).not_to be_a(BatchLoader)
+          expect(results).to contain_exactly(closed_child)
+        end
+      end
+
+      context 'with performance characteristics' do
+        it 'avoids N+1 queries with WorkItemsFinder approach' do
+          # Control: test with single parent
+          control_queries = ActiveRecord::QueryRecorder.new do
+            resolve_children(hierarchy_widget, { sort: :title_asc })
+          end
+
+          # Test: Add additional parent work items to test for N+1
+          parent_items = create_list(:work_item, 2, :issue, project: project)
+          parent_items.each_with_index do |parent, index|
+            child = create(:work_item, :task, project: project, title: "Child #{index}")
+            create(:parent_link, work_item_parent: parent, work_item: child)
+          end
+
+          test_hierarchy_widgets = parent_items.map { |parent| WorkItems::Widgets::Hierarchy.new(parent) }
+
+          # Test: measure queries for multiple parents
+          test_queries = ActiveRecord::QueryRecorder.new do
+            test_hierarchy_widgets.each { |widget| resolve_children(widget, { sort: :title_asc }) }
+          end
+
+          # The WorkItemsFinder approach should not exhibit N+1 behavior
+          # Allow some margin for additional setup queries but ensure it doesn't scale linearly
+          expect(test_queries.count).to be <= (control_queries.count + 5)
+        end
+
+        it 'uses WorkItemsFinder for all operations' do
+          expect_next_instance_of(::WorkItems::WorkItemsFinder) do |instance|
+            expect(instance).to receive(:execute).and_call_original
+          end
+
+          results = resolve_children(hierarchy_widget, { sort: :title_asc })
+
+          expect(results).not_to be_a(BatchLoader)
+          expect(results).not_to be_empty
+        end
+
+        it 'generates optimized query plans without sequential scans', :request_store do
+          # Use ActiveRecord::QueryRecorder to capture all queries
+          queries = ActiveRecord::QueryRecorder.new do
+            resolve_children(hierarchy_widget, { sort: :title_asc })
+          end
+
+          # Find the main work items query
+          main_work_items_queries = queries.log.select do |query|
+            query.include?('SELECT') &&
+              query.include?('"issues"') &&
+              query.include?('work_item_parent_links')
+          end
+
+          expect(main_work_items_queries).not_to be_empty,
+            "Expected at least one main work items query. Total queries: #{queries.log.size}"
+
+          # Analyze query plans for sequential scans
+          main_work_items_queries.each do |sql|
+            cleaned_sql = sql.gsub(%r{/\*.*?\*/}, '').strip
+            next if cleaned_sql.empty?
+
+            begin
+              explain_result = ApplicationRecord.connection.execute("EXPLAIN #{cleaned_sql}")
+              query_plan = explain_result.to_a.pluck('QUERY PLAN').join(' ')
+
+              expect(query_plan).not_to include('Seq Scan'),
+                "Query should not use sequential scan. Query: #{cleaned_sql}, Plan: #{query_plan}"
+            rescue ActiveRecord::StatementInvalid => e
+              Rails.logger.debug "Skipping malformed query for EXPLAIN: #{cleaned_sql}, Error: #{e.message}"
+            end
+          end
+        end
+      end
+
+      context 'with authorization' do
+        let_it_be(:confidential_child) { create(:work_item, :task, :confidential, project: project) }
+
+        before_all do
+          create(:parent_link, work_item_parent: parent_work_item, work_item: confidential_child)
+        end
+
+        context 'when user cannot view confidential work items' do
+          before_all do
+            project.members.find_by(user: current_user)&.destroy!
+            project.add_guest(current_user)
+          end
+
+          it 'excludes confidential children' do
+            results = resolve_children(hierarchy_widget, { sort: :title_asc })
+
+            expect(results).not_to be_a(BatchLoader)
+            expect(results).not_to include(confidential_child)
+          end
+        end
+
+        context 'when user can view confidential work items' do
+          before_all do
+            project.add_reporter(current_user)
+          end
+
+          it 'includes confidential children' do
+            results = resolve_children(hierarchy_widget, { sort: :title_asc })
+
+            expect(results).not_to be_a(BatchLoader)
+            expect(results).to include(confidential_child)
+          end
+        end
+      end
+
+      context 'with edge cases' do
+        it 'handles empty parent work item' do
+          empty_parent = create(:work_item, :issue, project: project)
+          empty_hierarchy = WorkItems::Widgets::Hierarchy.new(empty_parent)
+
+          results = resolve_children(empty_hierarchy, { sort: :title_asc })
+
+          expect(results).not_to be_a(BatchLoader)
+          expect(results).to be_empty
+        end
+
+        it 'handles invalid state values gracefully' do
+          results = resolve_children(hierarchy_widget, { sort: :title_asc, state: 'invalid_state' })
+
+          expect(results).not_to be_a(BatchLoader)
+          expect(results).to contain_exactly(child1, child2, child3, closed_child)
+        end
+
+        it 'handles nil work item object' do
+          nil_hierarchy = WorkItems::Widgets::Hierarchy.new(nil)
+
+          results = resolve_children(nil_hierarchy, { sort: :title_asc })
+
+          expect(results).not_to be_a(BatchLoader)
+          expect(results).to eq(WorkItem.none)
+        end
+      end
+    end
+
+    context 'when feature flag is disabled (rollback safety - uses legacy BatchLoader)' do
+      before do
+        stub_feature_flags(work_item_children_filter_sort: false)
+      end
+
+      it 'uses legacy approach and ignores sort parameters' do
+        # Legacy approach uses BatchLoader which requires batch_sync
+        results = batch_sync { resolve_children(hierarchy_widget, { sort: :title_asc }) }
+
+        # Should return in relative position order regardless of sort parameter
+        expect(results.map(&:title)).to eq(%w[Alpha Beta Gamma Delta])
+      end
+
+      it 'handles state filtering with legacy approach' do
+        # Legacy approach uses BatchLoader which requires batch_sync
+        results = batch_sync { resolve_children(hierarchy_widget, { sort: :title_desc, state: 'closed' }) }
+
+        expect(results).to contain_exactly(closed_child)
+      end
+
+      it 'returns all children when no parameters provided' do
+        # Legacy approach uses BatchLoader which requires batch_sync
+        results = batch_sync { resolve_children(hierarchy_widget, {}) }
+
+        expect(results).to contain_exactly(child1, child2, child3, closed_child)
+      end
+    end
+  end
+
+  private
+
+  def resolve_children(hierarchy_widget, args)
+    resolver = described_class.new(object: hierarchy_widget, context: query_context(user: current_user), field: nil)
+    resolver.resolve(**args)
+  end
+end

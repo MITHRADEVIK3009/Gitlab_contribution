@@ -15,19 +15,13 @@ module Resolvers
         description: 'Sort work item child items. Available only when the feature flag ' \
           '`work_item_children_filter_sort` is enabled.',
         default_value: :relative_position_asc,
-        experiment: { milestone: '18.2' }
-
-      def ready?(**args)
-        return GraphQL::Execution::Skip if args.key?(:sort) && !use_finder_for_sorting?(args[:sort])
-
-        super
-      end
+        experiment: { milestone: '18.3' }
 
       def resolve_with_lookahead(state: nil, sort: :relative_position_asc)
         return WorkItem.none unless object.present?
 
-        # Use WorkItemsFinder for optimized queries when sorting is enabled
-        if use_finder_for_sorting?(sort)
+        # Use WorkItemsFinder when feature flag is enabled (default), fallback to legacy for rollback safety
+        if Feature.enabled?(:work_item_children_filter_sort, current_user)
           resolve_with_finder(state: state, sort: sort)
         else
           resolve_legacy(state: state)
@@ -67,7 +61,6 @@ module Resolvers
       def work_item
         object&.work_item
       end
-
       def use_finder_for_sorting?(sort)
         sort != :relative_position_asc && Feature.enabled?(:work_item_children_filter_sort, current_user)
       end

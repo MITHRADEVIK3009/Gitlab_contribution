@@ -86,6 +86,12 @@
   - "gitlab-openldap/**/*"
   - "vagrant/assets/**/*"
 
+.gitlab-remote-workspace-base-changes: &gitlab-remote-workspace-base-changes
+  - ".tool-versions"
+  - "support/bootstrap"
+  - "support/bootstrap-common.sh"
+  - "support/gitlab-remote-development/Dockerfile.base"
+
 .gitlab-remote-code-changes: &gitlab-remote-code-changes
   - "packages_debian.txt"
   - "support/gitlab-remote-development/**/*"
@@ -184,6 +190,14 @@
 .rules:docs-code-changes:
   rules:
     - changes: *docs-code-changes
+
+.rules:gitlab-remote-workspace-base-changes:
+  rules:
+    - <<: *if-default-branch-refs
+      changes: *gitlab-remote-workspace-base-changes
+    - <<: *if-merge-request
+      changes: *gitlab-remote-workspace-base-changes
+    - <<: *if-default-branch-schedule-nightly
 
 .rules:gitlab-remote-code-changes:
   rules:

@@ -1,6 +1,7 @@
-FROM jdkato/vale AS vale-source
+ARG from_image
+FROM ${from_image} AS base
 
-FROM ubuntu:22.04
+ARG CACHE_BUSTER=false
 
 ARG git_checkout_branch
 ENV GIT_CHECKOUT_BRANCH $git_checkout_branch
@@ -8,43 +9,50 @@ ENV GIT_CHECKOUT_BRANCH $git_checkout_branch
 ARG git_remote_origin_url
 ENV GIT_REMOTE_ORIGIN_URL $git_remote_origin_url
 
-ARG workspace_user=gitlab-workspaces
-ENV WORKSPACE_USER ${workspace_user}
-
-ENV HOME=/home/${WORKSPACE_USER}
-
-ENV WORKSPACE_DIR_NAME ${HOME}/workspace
-
-ENV ASDF_DIR=$WORKSPACE_DIR_NAME/.asdf
-ENV ASDF_DATA_DIR=$WORKSPACE_DIR_NAME/.asdf
-
-# See https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2807
-ARG mise_http_timeout=60s
-ENV MISE_HTTP_TIMEOUT $mise_http_timeout
-ARG mise_fetch_remote_versions_timeout=60s
-ENV MISE_FETCH_REMOTE_VERSIONS_TIMEOUT $mise_fetch_remote_versions_timeout
-
-# See https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2611
-ENV VITE_RUBY_SKIP_PROXY=false
-
-# --- Install vale (scripts/lint-doc.sh dependency)
-COPY --from=vale-source /bin/vale /usr/bin/vale
-
-COPY configure-image-base.sh /tmp
-RUN bash /tmp/configure-image-base.sh
-
-WORKDIR ${HOME}
-
-COPY install-additional-tools.sh /tmp
-RUN bash /tmp/install-additional-tools.sh
-
+USER ${WORKSPACE_USER}
 WORKDIR $WORKSPACE_DIR_NAME
 
-USER ${WORKSPACE_USER}
+RUN git clone https://gitlab.com/gitlab-org/gitlab-development-kit.git && \
+    cd gitlab-development-kit && \
+    if [ -n "${GIT_REMOTE_ORIGIN_URL:-}" ]; then \
+        git remote set-url origin "${GIT_REMOTE_ORIGIN_URL}.git" && \
+        git fetch; \
+    fi && \
+    if [ -n "${GIT_CHECKOUT_BRANCH:-}" ]; then \
+        git checkout "${GIT_CHECKOUT_BRANCH}"; \
+    fi && \
+    cp /tmp/gdk.yml gdk.yml
 
-ARG GITLAB_ROOT_PASSWORD=5iveL!fe
-COPY --chown=${WORKSPACE_USER} bootstrap-remote-development-image.sh /tmp
-RUN bash /tmp/bootstrap-remote-development-image.sh
+FROM base AS install
+
+ARG CACHE_BUSTER
+RUN echo "Installing GDK (cache buster: ${CACHE_BUSTER})" && \
+    cd gitlab-development-kit && \
+    gdk install shallow_clone=true && \
+    gdk stop || true && \
+    GDK_KILL_CONFIRM=true gdk kill || true && \
+    ps -ef || true && \
+    mv gitlab/config/secrets.yml . && \
+    rm -rf gitlab/ tmp/ || true && \
+    git restore tmp && \
+    gdk config set gitlab.rails.bootsnap true && \
+    cd "${WORKSPACE_DIR_NAME}" && \
+    ln -s "${WORKSPACE_DIR_NAME}/gitlab-development-kit/.tool-versions" "${HOME}/.tool-versions"
+
+FROM install AS final
+
+USER root
+RUN cp ./gitlab-development-kit/support/completions/gdk.bash "/etc/profile.d/90-gdk.sh" && \
+    chgrp -R 0 "${WORKSPACE_DIR_NAME}" && \
+    chmod -R g=u "${WORKSPACE_DIR_NAME}" && \
+    chmod g-w "${WORKSPACE_DIR_NAME}/gitlab-development-kit/postgresql/data" && \
+    rm -rf "${WORKSPACE_DIR_NAME}/gitlab-development-kit/gitaly/_build/deps/libgit2/source" && \
+    rm -rf "${WORKSPACE_DIR_NAME}/gitlab-development-kit/gitaly/_build/cache" && \
+    rm -rf "${WORKSPACE_DIR_NAME}/gitlab-development-kit/gitaly/_build/deps" && \
+    rm -rf "${WORKSPACE_DIR_NAME}/gitlab-development-kit/gitaly/_build/intermediate" && \
+    rm -rf /tmp/*
+
+USER ${WORKSPACE_USER}
 
 COPY entrypoint.sh /tmp
 ENTRYPOINT ["/tmp/entrypoint.sh"]

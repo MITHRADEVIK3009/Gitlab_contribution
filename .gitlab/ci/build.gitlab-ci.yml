@@ -49,12 +49,21 @@ build-gitpod-workspace-image:
   script:
     - ./support/docker-build ./support/gitpod "$GITPOD_WORKSPACE_IMAGE:$CI_COMMIT_REF_SLUG"
 
+build-gitlab-remote-workspace-base-image:
+  extends:
+    - .build-job
+    - .rules:gitlab-remote-workspace-base-changes
+  script:
+    - ./support/docker-build -f Dockerfile.base ./support/gitlab-remote-development "$GITLAB_REMOTE_WORKSPACE_BASE_IMAGE:$CI_COMMIT_REF_SLUG"
+
 build-gitlab-remote-workspace-image:
   extends:
     - .build-job
     - .rules:gitlab-remote-code-changes
+  needs:
+    - build-gitlab-remote-workspace-base-image
   script:
-    - ./support/docker-build ./support/gitlab-remote-development "$GITLAB_REMOTE_WORKSPACE_IMAGE:$CI_COMMIT_REF_SLUG"
+    - ./support/docker-build ./support/gitlab-remote-development "$GITLAB_REMOTE_WORKSPACE_IMAGE:$CI_COMMIT_REF_SLUG" --build-arg from_image="${CI_REGISTRY_IMAGE}/$GITLAB_REMOTE_WORKSPACE_BASE_IMAGE:$CI_COMMIT_REF_SLUG"
 
 build-gdk-in-a-box-image:
   extends:

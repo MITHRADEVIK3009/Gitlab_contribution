@@ -6,9 +6,6 @@ tasks:
       echo "--- adding community fork for GDK into remotes ---"
       git remote add patches https://gitlab.com/gitlab-community/gitlab-org/gitlab-development-kit.git
 
-      echo "--- install pinned Ruby version ---"
-      rvm install $(cat .ruby-version)
-
       echo "--- install rspec, lefthook and other dev gems ---"
       bundle install
       lefthook install

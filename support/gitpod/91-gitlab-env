@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
-# Initialize asdf
-source "$HOME/.asdf/asdf.sh"
+# Initialize mise
+eval "$(~/.local/bin/mise activate bash --shims)"
 
 if [[ ! -d /workspace/gitlab-development-kit ]]; then
   # Depending on the state of the Gitpod image, the GDK:init task may not

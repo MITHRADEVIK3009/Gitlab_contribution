@@ -84,7 +84,7 @@ export default {
         yamlEditorValue = policyToYaml(this.existingPolicy, type);
       } catch (error) {
         // console.error('Error converting existing policy to YAML in data():', error);
-        yamlEditorValue = DEFAULT_PIPELINE_EXECUTION_POLICY;
+        yamlEditorValue = this.existingPolicy.yaml || DEFAULT_PIPELINE_EXECUTION_POLICY;
       }
     } else {
       type = this.selectedPolicyType;

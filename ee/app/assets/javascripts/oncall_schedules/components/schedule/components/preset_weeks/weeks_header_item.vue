@@ -10,6 +10,7 @@ export default {
   },
   mixins: [CommonMixin],
   props: {
+    // eslint-disable-next-line vue/no-unused-properties -- Reserved for layout context or test flexibility.
     timeframeIndex: {
       type: Number,
       required: true,
@@ -18,12 +19,9 @@ export default {
       type: Date,
       required: true,
     },
-    timeframe: {
-      type: Array,
-      required: true,
-    },
   },
   computed: {
+    // eslint-disable-next-line vue/no-unused-properties -- Used in unit tests (see weeks_header_item_spec.js); necessary for validating week logic.
     lastDayOfCurrentWeek() {
       const lastDayOfCurrentWeek = new Date(this.timeframeItem.getTime());
       lastDayOfCurrentWeek.setDate(lastDayOfCurrentWeek.getDate() + 7);

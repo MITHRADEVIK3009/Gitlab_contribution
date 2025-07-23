@@ -14,13 +14,11 @@ describe('WeeksHeaderItemComponent', () => {
   function mountComponent({
     timeframeIndex = mockTimeframeIndex,
     timeframeItem = mockTimeframeWeeks[mockTimeframeIndex],
-    timeframe = mockTimeframeWeeks,
   } = {}) {
     wrapper = shallowMountExtended(WeeksHeaderItemComponent, {
       propsData: {
         timeframeIndex,
         timeframeItem,
-        timeframe,
       },
     });
   }

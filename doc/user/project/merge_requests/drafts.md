@@ -18,6 +18,7 @@ If a merge request isn't ready to merge, you can block it from merging until you
 cannot merge until you remove the **Draft** flag, even if they meet all other merge criteria:
 
 ![merge blocked](img/merge_request_draft_blocked_v16_0.png)
+![A merge request showing the draft status with merge blocked until marked as ready](img/merge_request_draft_blocked_v16_0.png)
 
 ## Mark merge requests as drafts
 
@@ -69,6 +70,7 @@ draft merge requests:
    to update the list of merge requests:
 
    ![Filter draft merge requests](img/filter_draft_merge_requests_v16_0.png)
+   ![The merge request filter dropdown showing draft filter options with Yes/No selection](img/filter_draft_merge_requests_v16_0.png)
 
 ## Pipelines for drafts
 

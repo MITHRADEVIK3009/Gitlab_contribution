@@ -2495,7 +2495,7 @@ RSpec.describe GDK::Config do
     describe '#version' do
       context 'when no version is specified' do
         it 'returns the default version' do
-          expect(config.registry.version).to eq('v4.24.0-gitlab')
+          expect(config.registry.version).to eq('v4.25.0-gitlab')
         end
       end
     end

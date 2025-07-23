@@ -80,7 +80,7 @@ module Security
         'gitlab_oauth_access_token' => {
           model: Security::SecretDetection::OauthApplication,
           lookup_method: :with_token_digests,
-          token_method: :uid
+          token_method: :secret
         }
       }.freeze
 

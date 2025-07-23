@@ -7,7 +7,7 @@ module Security
       scope :with_token_digests, ->(hashed_tokens) do
         return none if hashed_tokens.blank?
 
-        where(uid: hashed_tokens)
+        where(secret: hashed_tokens)
       end
 
       # Hashes raw token

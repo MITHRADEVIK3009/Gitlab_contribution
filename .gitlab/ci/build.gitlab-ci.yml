@@ -61,9 +61,16 @@ build-gitlab-remote-workspace-image:
     - .build-job
     - .rules:gitlab-remote-code-changes
   needs:
-    - build-gitlab-remote-workspace-base-image
+    - job: build-gitlab-remote-workspace-base-image
+      optional: true
   script:
-    - ./support/docker-build ./support/gitlab-remote-development "$GITLAB_REMOTE_WORKSPACE_IMAGE:$CI_COMMIT_REF_SLUG" --build-arg from_image="${CI_REGISTRY_IMAGE}/$GITLAB_REMOTE_WORKSPACE_BASE_IMAGE:$CI_COMMIT_REF_SLUG"
+    - |
+      if docker manifest inspect "${CI_REGISTRY_IMAGE}/$GITLAB_REMOTE_WORKSPACE_BASE_IMAGE:$CI_COMMIT_REF_SLUG" >/dev/null 2>&1; then
+        BASE_IMAGE="${CI_REGISTRY_IMAGE}/$GITLAB_REMOTE_WORKSPACE_BASE_IMAGE:$CI_COMMIT_REF_SLUG"
+      else
+        BASE_IMAGE="${CI_REGISTRY_IMAGE}/$GITLAB_REMOTE_WORKSPACE_BASE_IMAGE:main"
+      fi
+    - ./support/docker-build ./support/gitlab-remote-development "$GITLAB_REMOTE_WORKSPACE_IMAGE:$CI_COMMIT_REF_SLUG" --build-arg from_image="$BASE_IMAGE"
 
 build-gdk-in-a-box-image:
   extends:

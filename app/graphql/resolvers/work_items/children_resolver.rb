@@ -60,6 +60,10 @@ module Resolvers
         authorized_work_items(children)
       end
 
+      # Helper method to safely access the work item from the hierarchy widget object.
+      # The resolver object is a WorkItems::Widgets::Hierarchy instance, and we need
+      # the underlying work item for operations like accessing its ID and resource_parent.
+      # The safe navigation (&.) handles cases where object might be nil during testing.
       def work_item
         object&.work_item
       end

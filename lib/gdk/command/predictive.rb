@@ -5,7 +5,8 @@ module GDK
     class Predictive < BaseCommand
       def run(args = [])
         begin
-          GDK::Predictive::Rspec.new.execute(force: args.include?('--yes')) if args.empty? || args.include?('--rspec')
+          force = !!args.delete('--yes')
+          GDK::Predictive::Rspec.new.execute(force: force) if args.empty? || args.include?('--rspec')
         rescue StandardError => e
           out.error("RSpec test execution failed: #{e.message}", e, report_error: true)
         end

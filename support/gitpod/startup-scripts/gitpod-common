@@ -2,6 +2,8 @@
 
 set -e
 
+eval "$(~/.local/bin/mise activate bash --shims)"
+
 log() {
   echo "$(date) – $1" | tee -a /workspace/startup.log
 }

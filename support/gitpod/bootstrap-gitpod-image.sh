@@ -2,6 +2,7 @@
 
 set -xeuo pipefail
 IFS=$'\n\t'
+TOOL_VERSION_MANAGER=${TOOL_VERSION_MANAGER:-mise}
 
 clone_gdk() {
   echo "# --- Clone GDK ---"
@@ -9,6 +10,22 @@ clone_gdk() {
   sudo chown -R gitpod:gitpod /workspace
   cd /workspace
   git clone https://gitlab.com/gitlab-org/gitlab-development-kit.git
+}
+
+configure_dependency_tooling() {
+  echo "# --- Configure dependency tooling ---"
+  if [[ "${TOOL_VERSION_MANAGER}" == "mise" ]]; then
+    cat << EOF > "./gdk.yml"
+---
+asdf:
+  opt_out: true
+mise:
+  enabled: true
+EOF
+  else
+    echo "Error: asdf is no longer supported. Please use TOOL_VERSION_MANAGER=mise instead."
+    exit 1
+  fi
 }
 
 configure_gdk() {
@@ -23,11 +40,17 @@ configure_gdk() {
 
   [[ -n "${GIT_CHECKOUT_BRANCH:-}" ]] && git checkout "${GIT_CHECKOUT_BRANCH}"
 
+  configure_dependency_tooling
+
   make bootstrap
 
-  # Set asdf dir correctly
-  ASDF_DIR="${ASDF_DIR:-${HOME}/.asdf}"
-  source "${ASDF_DIR}/asdf.sh"
+  eval "$(~/.local/bin/mise activate bash --shims)"
+
+  if ! mise --version >/dev/null 2>&1; then
+    echo "Error: mise is not properly installed or accessible"
+    exit 1
+  fi
+  mise settings add idiomatic_version_file_enable_tools "[]"
 
   configure_rails
   configure_webpack

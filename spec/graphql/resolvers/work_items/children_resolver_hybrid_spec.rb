@@ -36,8 +36,6 @@ RSpec.describe Resolvers::WorkItems::ChildrenResolver, feature_category: :team_p
       it 'uses legacy implementation for all sorting options' do
         expect_next_instance_of(described_class) do |instance|
           expect(instance).to receive(:resolve_legacy).and_call_original
-        end
-        expect_next_instance_of(described_class) do |instance|
           expect(instance).not_to receive(:resolve_with_finder)
         end
 
@@ -61,8 +59,6 @@ RSpec.describe Resolvers::WorkItems::ChildrenResolver, feature_category: :team_p
         it 'uses legacy implementation for performance' do
           expect_next_instance_of(described_class) do |instance|
             expect(instance).to receive(:resolve_legacy).and_call_original
-          end
-          expect_next_instance_of(described_class) do |instance|
             expect(instance).not_to receive(:resolve_with_finder)
           end
 
@@ -84,8 +80,6 @@ RSpec.describe Resolvers::WorkItems::ChildrenResolver, feature_category: :team_p
         it 'uses WorkItemsFinder for title_asc' do
           expect_next_instance_of(described_class) do |instance|
             expect(instance).to receive(:resolve_with_finder).and_call_original
-          end
-          expect_next_instance_of(described_class) do |instance|
             expect(instance).not_to receive(:resolve_legacy)
           end
 

@@ -27,7 +27,7 @@ module Geo
         (?:\#.*)?$                 # optional start-comment symbol followed by
                                    # optionally any character until end of line
       }x
-      OPENSSH_EXPECTED_COMMAND = '/opt/gitlab/embedded/service/gitlab-shell/bin/gitlab-shell-authorized-keys-check' \
+      OPENSSH_EXPECTED_COMMAND = '/opt/gitlab/embedded/service/gitlab-shell/bin/gitlab-shell-authorized-keys-check ' \
         'git %u %k'
 
       def multi_check

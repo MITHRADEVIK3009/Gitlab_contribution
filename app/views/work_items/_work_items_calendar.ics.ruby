@@ -1,3 +1,4 @@
+# rubocop:disable Naming/FileName -- Not applicable for ics file
 # frozen_string_literal: true
 
 cal = Icalendar::Calendar.new
@@ -24,3 +25,5 @@ work_items.preload(project: :namespace, namespace: :parent).find_each do |work_i
 end
 
 cal.to_ical
+
+# rubocop:enable Naming/FileName

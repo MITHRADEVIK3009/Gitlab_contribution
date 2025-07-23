@@ -124,13 +124,13 @@ class NotificationService
   end
 
   # Notify the owner of the deploy token, when it is about to expire
-  def deploy_token_about_to_expire(user, token_name, project, params = {})
+  def deploy_token_about_to_expire(user, token_name, resource, params = {})
     return unless user.can?(:receive_notifications)
-    return unless project.team.owner?(user) || project.team.maintainer?(user)
+    return unless user_has_deploy_token_permissions?(user, resource)
 
     log_info("Notifying user about expiring deploy tokens", user)
 
-    mailer.deploy_token_about_to_expire_email(user, token_name, project, params).deliver_later
+    mailer.deploy_token_about_to_expire_email(user, token_name, resource, params).deliver_later
   end
 
   # Notify the user when at least one of their ssh key has expired today
@@ -932,6 +932,17 @@ class NotificationService
       class: self.class,
       user_id: user.id
     )
+  end
+
+  def user_has_deploy_token_permissions?(user, resource)
+    case resource
+    when Project
+      resource.team.owner?(user) || resource.team.maintainer?(user)
+    when Group
+      resource.owners.include?(user)
+    else
+      false
+    end
   end
 
   def approve_mr_email(merge_request, project, current_user)

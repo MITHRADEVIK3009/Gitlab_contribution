@@ -548,12 +548,20 @@ RSpec.describe DeployToken, feature_category: :continuous_delivery do
     let_it_be(:project) { create(:project) }
 
     context 'for seven_days interval' do
-      let!(:token_in_range) do
+      let!(:project_token_in_range) do
         create(:deploy_token, :project, projects: [project], expires_at: 5.days.from_now.iso8601)
       end
 
-      let!(:token_out_of_range) do
+      let!(:group_token_in_range) do
+        create(:deploy_token, :group, expires_at: 3.days.from_now.iso8601)
+      end
+
+      let!(:project_token_out_of_range) do
         create(:deploy_token, :project, projects: [project], expires_at: 10.days.from_now.iso8601)
+      end
+
+      let!(:group_token_out_of_range) do
+        create(:deploy_token, :group, expires_at: 8.days.from_now.iso8601)
       end
 
       let!(:already_notified_token) do
@@ -563,32 +571,46 @@ RSpec.describe DeployToken, feature_category: :continuous_delivery do
       end
 
       let!(:revoked_token) do
-        create(:deploy_token, :project, :revoked, projects: [project], expires_at: 4.days.from_now.iso8601)
+        create(:deploy_token, :group, :revoked, expires_at: 4.days.from_now.iso8601)
       end
 
       it 'returns tokens expiring within the interval that have not been notified' do
         result = described_class.scope_for_notification_interval(:seven_days)
 
-        expect(result).to include(token_in_range)
-        expect(result).not_to include(token_out_of_range)
+        expect(result).to include(project_token_in_range)
+        expect(result).to include(group_token_in_range)
+        expect(result).not_to include(project_token_out_of_range)
+        expect(result).not_to include(group_token_out_of_range)
         expect(result).not_to include(already_notified_token)
         expect(result).not_to include(revoked_token)
       end
     end
 
     context 'with custom date range' do
-      let!(:token) do
+      let!(:expiring_in_15_days) do
         create(:deploy_token, :project, projects: [project], expires_at: 15.days.from_now.iso8601)
+      end
+
+      let!(:expiring_in_9_days) do
+        create(:deploy_token, :group, expires_at: 9.days.from_now.iso8601)
+      end
+
+      let!(:expiring_in_25_days) do
+        create(:deploy_token, :project, projects: [project], expires_at: 25.days.from_now.iso8601)
       end
 
       it 'respects min_expires_at parameter' do
         result = described_class.scope_for_notification_interval(:thirty_days, min_expires_at: 20.days.from_now)
-        expect(result).not_to include(token)
+        expect(result).not_to include(expiring_in_15_days)
+        expect(result).not_to include(expiring_in_9_days)
+        expect(result).to include(expiring_in_25_days)
       end
 
       it 'respects max_expires_at parameter' do
         result = described_class.scope_for_notification_interval(:thirty_days, max_expires_at: 10.days.from_now)
-        expect(result).not_to include(token)
+        expect(result).not_to include(expiring_in_15_days)
+        expect(result).not_to include(expiring_in_25_days)
+        expect(result).to include(expiring_in_9_days)
       end
     end
   end
@@ -629,6 +651,13 @@ RSpec.describe DeployToken, feature_category: :continuous_delivery do
       it 'orders tokens by expires_at in ascending order' do
         result = described_class.order_expires_at_asc.to_a
         expect(result.index(token_expires_sooner)).to be < result.index(token_expires_later)
+      end
+    end
+
+    describe '.with_group_owners' do
+      it 'includes groups association with owners' do
+        query = described_class.with_group_owners
+        expect(query.includes_values).to include(groups: :owners)
       end
     end
 

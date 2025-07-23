@@ -149,20 +149,32 @@ module Emails
       )
     end
 
-    def deploy_token_about_to_expire_email(user, token_name, project, params = {})
+    def deploy_token_about_to_expire_email(user, token_name, resource, params = {})
       params = params.with_indifferent_access
 
       @user = user
-      @project = project
-      @target_url = project_settings_repository_url(project, anchor: "js-deploy-tokens")
-      @days_to_expire = params.fetch(:days_to_expire, DeployToken::DAYS_TO_EXPIRE)
+      @resource = resource
       @token_name = token_name
-      @user_role = project.team.owner?(user) ? _('an Owner') : _('a Maintainer')
+      @resource_path = resource.full_path
+      @days_to_expire = params.fetch(:days_to_expire, DeployToken::DAYS_TO_EXPIRE)
+
+      if resource.is_a?(Project)
+
+        @target_url = project_settings_repository_url(resource, anchor: "js-deploy-tokens")
+        @user_role = resource.team.owner?(user) ? _('an Owner') : _('a Maintainer')
+        @resource_type = _('project')
+      elsif resource.is_a?(Group)
+
+        @target_url = group_settings_repository_url(resource, anchor: "js-deploy-tokens")
+        @user_role = _('an Owner')
+        @resource_type = _('group')
+      end
 
       email_with_layout(
         to: @user.notification_email_or_default,
         subject: subject(
-          _("Your deploy token will expire in %{days_to_expire} days or less") % {
+          _("%{resource_name} | Your deploy token will expire in %{days_to_expire} days or less") % {
+            resource_name: resource.name,
             days_to_expire: @days_to_expire
           }
         )

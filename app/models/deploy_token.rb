@@ -60,6 +60,7 @@ class DeployToken < ApplicationRecord
   scope :group_token, -> { where(deploy_token_type: :group_type) }
   scope :order_expires_at_asc, -> { order(expires_at: :asc) }
   scope :with_project_owners_and_maintainers, -> { includes(projects: :owners_and_maintainers) }
+  scope :with_group_owners, -> { includes(groups: :owners) }
 
   def self.gitlab_deploy_token
     active.find_by(name: GITLAB_DEPLOY_TOKEN_NAME)

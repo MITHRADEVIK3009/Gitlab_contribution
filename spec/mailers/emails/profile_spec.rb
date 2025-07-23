@@ -175,53 +175,109 @@ RSpec.describe Emails::Profile, feature_category: :user_profile do
     end
   end
 
-  describe 'deploy token is about to expire' do
+  describe 'resource deploy token is about to expire' do
     let_it_be(:user) { create(:user) }
-    let_it_be_with_refind(:project) { create(:project) }
 
-    let(:token_name) { 'my-token' }
-
-    subject(:mail) do
-      Notify.deploy_token_about_to_expire_email(user, token_name, project, days_to_expire: 60)
-    end
-
-    it { is_expected.to deliver_to(user) }
-
-    it 'has subject containing deploy token expiry notice' do
-      expect(mail.subject).to include("Your deploy token will expire in 60 days or less")
-    end
-
-    it { is_expected.to have_body_text(/#{project_settings_repository_path(project)}/) }
-    it { is_expected.to have_body_text(/#{token_name}/) }
-    it { is_expected.to have_body_text(/#{project.full_path}/) }
-    it { is_expected.to have_body_text(/You are receiving this email because you are/) }
-
-    context 'when user is project owner' do
-      before_all do
-        project.add_owner(user)
+    shared_examples 'resource about to expire email' do
+      it 'is sent to the owners' do
+        is_expected.to deliver_to user
       end
 
-      it { is_expected.to have_body_text(/you are an Owner of the project/) }
+      it 'has the correct subject' do
+        is_expected.to have_subject("#{resource.name} | Your deploy token will expire in 7 days or less")
+      end
+
+      it 'includes a link to deploy tokens settings page' do
+        is_expected.to have_body_text(/#{resource_settings_repository_path}/)
+      end
+
+      it 'includes a link to resource full path' do
+        is_expected.to have_body_text(/#{resource.full_path}/)
+      end
+
+      it 'provides the names of expiring tokens' do
+        is_expected.to have_body_text(/#{token_name}/)
+      end
     end
 
-    context 'when user is project maintainer' do
-      before_all do
-        project.add_maintainer(user)
+    context 'when deploy token belongs to a group' do
+      let(:token_name) { 'my-token' }
+      let_it_be(:resource) { create(:group) }
+      let_it_be(:resource_settings_repository_path) { group_settings_repository_path(resource) }
+
+      subject { Notify.deploy_token_about_to_expire_email(user, token_name, resource) }
+
+      it_behaves_like 'an email sent from GitLab'
+      it_behaves_like 'it should not have Gmail Actions links'
+      it_behaves_like 'a user cannot unsubscribe through footer link'
+      it_behaves_like 'resource about to expire email'
+      it_behaves_like 'appearance header and footer enabled'
+      it_behaves_like 'appearance header and footer not enabled'
+
+      context 'when user is group owner' do
+        before_all do
+          resource.add_owner(user)
+        end
+
+        it 'includes the email reason' do
+          is_expected.to have_body_text _('You are receiving this email because you are an Owner of the group.')
+        end
       end
 
-      it { is_expected.to have_body_text(/you are a Maintainer of the project/) }
+      context 'when passed days_to_expire parameter' do
+        subject { Notify.deploy_token_about_to_expire_email(user, token_name, resource, days_to_expire: 30) }
+
+        it 'has subject containing deploy token expiry notice' do
+          is_expected.to have_subject("#{resource.name} | Your deploy token will expire in 30 days or less")
+        end
+
+        it { is_expected.to have_body_text('30') }
+      end
     end
 
-    context 'when passed days_to_expire parameter' do
-      subject(:mail) do
-        Notify.deploy_token_about_to_expire_email(user, token_name, project, days_to_expire: 30)
+    context 'when deploy token belongs to a project' do
+      let(:token_name) { 'my-token' }
+      let_it_be_with_refind(:resource) { create(:project) }
+      let_it_be(:resource_settings_repository_path) { project_settings_repository_path(resource) }
+
+      subject { Notify.deploy_token_about_to_expire_email(user, token_name, resource) }
+
+      it_behaves_like 'an email sent from GitLab'
+      it_behaves_like 'it should not have Gmail Actions links'
+      it_behaves_like 'a user cannot unsubscribe through footer link'
+      it_behaves_like 'resource about to expire email'
+      it_behaves_like 'appearance header and footer enabled'
+      it_behaves_like 'appearance header and footer not enabled'
+
+      context 'when passed days_to_expire parameter' do
+        subject { Notify.deploy_token_about_to_expire_email(user, token_name, resource, days_to_expire: 60) }
+
+        it 'has subject containing deploy token expiry notice' do
+          is_expected.to have_subject("#{resource.name} | Your deploy token will expire in 60 days or less")
+        end
+
+        it { is_expected.to have_body_text('60') }
       end
 
-      it 'has subject containing deploy token expiry notice' do
-        expect(mail.subject).to include("#{project.name} | Your deploy token will expire in 30 days or less")
+      context 'when user is project owner' do
+        before_all do
+          resource.add_owner(user)
+        end
+
+        it 'includes the email reason' do
+          is_expected.to have_body_text _('You are receiving this email because you are an Owner of the project.')
+        end
       end
 
-      it { is_expected.to have_body_text('30') }
+      context 'when user is project maintainer' do
+        before_all do
+          resource.add_maintainer(user)
+        end
+
+        it 'includes the email reason' do
+          is_expected.to have_body_text _('You are receiving this email because you are a Maintainer of the project.')
+        end
+      end
     end
   end
 

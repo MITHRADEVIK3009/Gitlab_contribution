@@ -23,8 +23,6 @@ module DeployTokens
     end
 
     def perform(*args)
-      return unless Feature.enabled?(:deploy_token_expiring_notifications, Feature.current_request)
-
       @runtime_limiter = Gitlab::Metrics::RuntimeLimiter.new(MAX_RUNTIME)
 
       notification_intervals.each do |interval|
@@ -58,21 +56,40 @@ module DeployTokens
                                   .limit(self.class.batch_size)
                                   .load
 
-        break if project_deploy_tokens.empty?
-
-        project_deploy_tokens.each do |deploy_token|
-          notify_users_of_deploy_token(deploy_token, interval)
+        unless project_deploy_tokens.empty?
+          project_deploy_tokens.each do |deploy_token|
+            notify_users_of_project_deploy_token(deploy_token, interval)
+          end
+          notification_updates = { "#{interval}_notification_sent_at" => Time.current }
+          project_deploy_tokens.update_all(notification_updates)
         end
 
-        notification_updates = { "#{interval}_notification_sent_at" => Time.current }
-        project_deploy_tokens.update_all(notification_updates)
+        group_deploy_tokens = DeployToken
+                                .scope_for_notification_interval(interval, min_expires_at: min_expires_at)
+                                .group_token
+                                .active
+                                .with_group_owners
+                                .order_expires_at_asc
+                                .limit(self.class.batch_size)
+                                .load
 
-        min_expires_at = project_deploy_tokens.last&.expires_at
+        unless group_deploy_tokens.empty?
+          group_deploy_tokens.each do |deploy_token|
+            notify_users_of_group_deploy_token(deploy_token, interval)
+          end
+          notification_updates = { "#{interval}_notification_sent_at" => Time.current }
+          group_deploy_tokens.update_all(notification_updates)
+        end
+
+        all_tokens = project_deploy_tokens + group_deploy_tokens
+        break if all_tokens.empty?
+
+        min_expires_at = all_tokens.last&.expires_at
         return if over_time?
       end
     end
 
-    def notify_users_of_deploy_token(deploy_token, interval)
+    def notify_users_of_project_deploy_token(deploy_token, interval)
       deploy_token.projects.each do |project|
         next unless Feature.enabled?(:deploy_token_expiring_notifications, project)
 
@@ -94,6 +111,28 @@ module DeployTokens
 
         # Execute webhook
         execute_resource_deploy_token_web_hooks(deploy_token, interval)
+      end
+    end
+
+    def notify_users_of_group_deploy_token(deploy_token, interval)
+      deploy_token.groups.each do |group|
+        next unless Feature.enabled?(:deploy_token_expiring_notifications, group)
+
+        users = group.owners
+        next if users.empty?
+
+        interval_days = DeployToken.notification_interval(interval)
+
+        users.each do |user|
+          with_context(user: user) do
+            notification_service.deploy_token_about_to_expire(
+              user,
+              deploy_token.name,
+              group,
+              days_to_expire: interval_days
+            )
+          end
+        end
       end
     end
 

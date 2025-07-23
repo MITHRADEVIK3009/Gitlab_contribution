@@ -6,6 +6,8 @@ RSpec.describe DeployTokens::ExpiringWorker, feature_category: :continuous_deliv
   subject(:worker) { described_class.new }
 
   let_it_be(:project) { create(:project) }
+  let_it_be(:group) { create(:group) }
+  let_it_be(:group_owner) { create(:user) }
   let_it_be(:user) { create(:user) }
   let_it_be(:maintainer) { create(:user) }
   let_it_be(:owner) { create(:user) }
@@ -13,6 +15,7 @@ RSpec.describe DeployTokens::ExpiringWorker, feature_category: :continuous_deliv
   before_all do
     project.add_maintainer(maintainer)
     project.add_owner(owner)
+    group.add_owner(group_owner)
   end
 
   describe '#perform' do
@@ -20,7 +23,7 @@ RSpec.describe DeployTokens::ExpiringWorker, feature_category: :continuous_deliv
 
     context 'when feature flag is disabled' do
       let!(:expiring_token) do
-        create(:deploy_token, :project_type, projects: [project], expires_at: 15.days.from_now.iso8601)
+        create(:deploy_token, :project, projects: [project], expires_at: 15.days.from_now.iso8601)
       end
 
       before do
@@ -40,21 +43,19 @@ RSpec.describe DeployTokens::ExpiringWorker, feature_category: :continuous_deliv
 
     context 'when feature flag is enabled' do
       context 'when expiring deploy tokens have already been notified' do
-        let_it_be(:already_notified_deploy_token_1) do
+        let_it_be(:already_notified_project_deploy_token) do
           create(
             :deploy_token,
-            :project_type,
-            projects: [project],
+            :project,
             expires_at: 5.days.from_now.iso8601,
             seven_days_notification_sent_at: 2.days.ago.iso8601
           )
         end
 
-        let_it_be(:already_notified_deploy_token_2) do
+        let_it_be(:already_notified_group_deploy_token) do
           create(
             :deploy_token,
-            :project_type,
-            projects: [project],
+            :group,
             expires_at: 4.days.from_now.iso8601,
             seven_days_notification_sent_at: 3.days.ago.iso8601
           )
@@ -68,8 +69,8 @@ RSpec.describe DeployTokens::ExpiringWorker, feature_category: :continuous_deliv
         it "doesn't update notification sent timestamps of deploy tokens" do
           expect { perform }.not_to change {
             [
-              already_notified_deploy_token_1.reload.seven_days_notification_sent_at,
-              already_notified_deploy_token_2.reload.seven_days_notification_sent_at
+              already_notified_project_deploy_token.reload.seven_days_notification_sent_at,
+              already_notified_group_deploy_token.reload.seven_days_notification_sent_at
             ]
           }
         end
@@ -81,40 +82,43 @@ RSpec.describe DeployTokens::ExpiringWorker, feature_category: :continuous_deliv
       end
 
       context 'when tokens expire within 30 days' do
-        let!(:expiring_token) do
-          create(:deploy_token, :project_type, projects: [project], expires_at: 15.days.from_now.iso8601)
+        let!(:project_expiring_token) do
+          create(:deploy_token, :project, projects: [project], expires_at: 15.days.from_now.iso8601)
         end
 
-        let!(:expiring_token2) do
-          create(:deploy_token, :project_type, projects: [project], expires_at: 20.days.from_now.iso8601)
+        let!(:group_expiring_token) do
+          create(:deploy_token, :group, groups: [group], expires_at: 20.days.from_now.iso8601)
         end
 
         let!(:notified_token) do
-          create(:deploy_token, :project_type, projects: [project], expires_at: 25.days.from_now.iso8601,
+          create(:deploy_token, :group, groups: [group], expires_at: 25.days.from_now.iso8601,
             thirty_days_notification_sent_at: Time.current)
         end
 
         let!(:not_expiring_token) do
-          create(:deploy_token, :project_type, projects: [project], expires_at: 6.months.from_now.iso8601)
+          create(:deploy_token, :project, projects: [project], expires_at: 6.months.from_now.iso8601)
         end
 
         let!(:revoked_token) do
-          create(:deploy_token, :project_type, :revoked, projects: [project], expires_at: 28.days.from_now.iso8601)
+          create(:deploy_token, :project, :revoked, projects: [project], expires_at: 28.days.from_now.iso8601)
         end
 
         it 'uses notification service to send emails to all users for each token' do
           expect_next_instance_of(NotificationService) do |notification_service|
             project.owners_and_maintainers.each do |user|
               expect(notification_service).to receive(:deploy_token_about_to_expire)
-                .with(user, expiring_token.name, project, hash_including(days_to_expire: 30))
-              expect(notification_service).to receive(:deploy_token_about_to_expire)
-                .with(user, expiring_token2.name, project, hash_including(days_to_expire: 30))
+                .with(user, project_expiring_token.name, project, hash_including(days_to_expire: 30))
               expect(notification_service).not_to receive(:deploy_token_about_to_expire)
                 .with(user, not_expiring_token.name, project, hash_including(days_to_expire: 30))
               expect(notification_service).not_to receive(:deploy_token_about_to_expire)
-                .with(user, notified_token.name, project, hash_including(days_to_expire: 30))
-              expect(notification_service).not_to receive(:deploy_token_about_to_expire)
                 .with(user, revoked_token.name, project, hash_including(days_to_expire: 30))
+            end
+
+            group.owners.each do |user|
+              expect(notification_service).to receive(:deploy_token_about_to_expire)
+                .with(user, group_expiring_token.name, group, hash_including(days_to_expire: 30))
+              expect(notification_service).not_to receive(:deploy_token_about_to_expire)
+                .with(user, notified_token.name, group, hash_including(days_to_expire: 30))
             end
           end
 
@@ -122,55 +126,58 @@ RSpec.describe DeployTokens::ExpiringWorker, feature_category: :continuous_deliv
         end
 
         it 'marks the notification as delivered', :freeze_time do
-          expect(expiring_token.thirty_days_notification_sent_at).to be_nil
-          expect(expiring_token2.thirty_days_notification_sent_at).to be_nil
+          expect(project_expiring_token.thirty_days_notification_sent_at).to be_nil
+          expect(group_expiring_token.thirty_days_notification_sent_at).to be_nil
           expect(not_expiring_token.thirty_days_notification_sent_at).to be_nil
           expect(notified_token.thirty_days_notification_sent_at).to eq(Time.current)
 
           perform
 
-          expect(expiring_token.reload.thirty_days_notification_sent_at).to eq(Time.current)
-          expect(expiring_token2.reload.thirty_days_notification_sent_at).to eq(Time.current)
+          expect(project_expiring_token.reload.thirty_days_notification_sent_at).to eq(Time.current)
+          expect(group_expiring_token.reload.thirty_days_notification_sent_at).to eq(Time.current)
           expect(not_expiring_token.reload.thirty_days_notification_sent_at).to be_nil
           expect(notified_token.reload.thirty_days_notification_sent_at).to eq(Time.current)
         end
       end
 
       context 'when tokens expire within 60 days' do
-        let!(:expiring_token) do
-          create(:deploy_token, :project_type, projects: [project], expires_at: 36.days.from_now.iso8601)
+        let!(:project_expiring_token) do
+          create(:deploy_token, :project, projects: [project], expires_at: 36.days.from_now.iso8601)
         end
 
-        let!(:expiring_token2) do
-          create(:deploy_token, :project_type, projects: [project], expires_at: 47.days.from_now.iso8601)
+        let!(:group_expiring_token) do
+          create(:deploy_token, :group, groups: [group], expires_at: 47.days.from_now.iso8601)
         end
 
         let!(:notified_token) do
-          create(:deploy_token, :project_type, projects: [project], expires_at: 55.days.from_now.iso8601,
+          create(:deploy_token, :project, projects: [project], expires_at: 55.days.from_now.iso8601,
             sixty_days_notification_sent_at: Time.current)
         end
 
         let!(:not_expiring_token) do
-          create(:deploy_token, :project_type, projects: [project], expires_at: 6.months.from_now.iso8601)
+          create(:deploy_token, :group, groups: [group], expires_at: 6.months.from_now.iso8601)
         end
 
         let!(:revoked_token) do
-          create(:deploy_token, :project_type, :revoked, projects: [project], expires_at: 58.days.from_now.iso8601)
+          create(:deploy_token, :project, :revoked, projects: [project], expires_at: 58.days.from_now.iso8601)
         end
 
         it 'uses notification service to send emails to all users for each token' do
           expect_next_instance_of(NotificationService) do |notification_service|
             project.owners_and_maintainers.each do |user|
               expect(notification_service).to receive(:deploy_token_about_to_expire)
-                .with(user, expiring_token.name, project, hash_including(days_to_expire: 60))
-              expect(notification_service).to receive(:deploy_token_about_to_expire)
-                .with(user, expiring_token2.name, project, hash_including(days_to_expire: 60))
-              expect(notification_service).not_to receive(:deploy_token_about_to_expire)
-                .with(user, not_expiring_token.name, project, hash_including(days_to_expire: 60))
+                .with(user, project_expiring_token.name, project, hash_including(days_to_expire: 60))
               expect(notification_service).not_to receive(:deploy_token_about_to_expire)
                 .with(user, notified_token.name, project, hash_including(days_to_expire: 60))
               expect(notification_service).not_to receive(:deploy_token_about_to_expire)
                 .with(user, revoked_token.name, project, hash_including(days_to_expire: 60))
+            end
+
+            group.owners.each do |user|
+              expect(notification_service).to receive(:deploy_token_about_to_expire)
+                .with(user, group_expiring_token.name, group, hash_including(days_to_expire: 60))
+              expect(notification_service).not_to receive(:deploy_token_about_to_expire)
+                .with(user, not_expiring_token.name, group, hash_including(days_to_expire: 60))
             end
           end
 
@@ -178,23 +185,23 @@ RSpec.describe DeployTokens::ExpiringWorker, feature_category: :continuous_deliv
         end
 
         it 'marks the notification as delivered', :freeze_time do
-          expect(expiring_token.sixty_days_notification_sent_at).to be_nil
-          expect(expiring_token2.sixty_days_notification_sent_at).to be_nil
+          expect(project_expiring_token.sixty_days_notification_sent_at).to be_nil
+          expect(group_expiring_token.sixty_days_notification_sent_at).to be_nil
           expect(not_expiring_token.sixty_days_notification_sent_at).to be_nil
           expect(notified_token.sixty_days_notification_sent_at).to eq(Time.current)
 
           perform
 
-          expect(expiring_token.reload.sixty_days_notification_sent_at).to eq(Time.current)
-          expect(expiring_token2.reload.sixty_days_notification_sent_at).to eq(Time.current)
+          expect(project_expiring_token.reload.sixty_days_notification_sent_at).to eq(Time.current)
+          expect(group_expiring_token.reload.sixty_days_notification_sent_at).to eq(Time.current)
           expect(not_expiring_token.reload.sixty_days_notification_sent_at).to be_nil
           expect(notified_token.reload.sixty_days_notification_sent_at).to eq(Time.current)
         end
       end
 
       context 'when no deploy tokens are within notification window' do
-        let_it_be(:deploy_token_1) { create(:deploy_token, :project_type, expires_at: 75.days.from_now.iso8601) }
-        let_it_be(:deploy_token_2) { create(:deploy_token, :project_type, expires_at: 64.days.from_now.iso8601) }
+        let_it_be(:deploy_token_1) { create(:deploy_token, :project, expires_at: 75.days.from_now.iso8601) }
+        let_it_be(:deploy_token_2) { create(:deploy_token, :project, expires_at: 64.days.from_now.iso8601) }
 
         it 'does not send any notifications' do
           expect(NotificationService).not_to receive(:new)
@@ -217,12 +224,12 @@ RSpec.describe DeployTokens::ExpiringWorker, feature_category: :continuous_deliv
       end
 
       context 'when deploy tokens have already expired' do
-        let_it_be(:expired_deploy_token_1) do
-          create(:deploy_token, :project_type, projects: [project], expires_at: 5.days.ago.iso8601)
+        let_it_be(:expired_project_deploy_token) do
+          create(:deploy_token, :project, projects: [project], expires_at: 5.days.ago.iso8601)
         end
 
-        let_it_be(:expired_deploy_token_2) do
-          create(:deploy_token, :project_type, projects: [project], expires_at: 10.days.ago.iso8601)
+        let_it_be(:expired_group_deploy_token) do
+          create(:deploy_token, :group, groups: [group], expires_at: 10.days.ago.iso8601)
         end
 
         it 'does not send any notifications' do
@@ -233,8 +240,8 @@ RSpec.describe DeployTokens::ExpiringWorker, feature_category: :continuous_deliv
         it "doesn't update notification sent timestamps of deploy tokens" do
           expect { perform }.not_to change {
             [
-              expired_deploy_token_1.reload.seven_days_notification_sent_at,
-              expired_deploy_token_2.reload.seven_days_notification_sent_at
+              expired_project_deploy_token.reload.seven_days_notification_sent_at,
+              expired_group_deploy_token.reload.seven_days_notification_sent_at
             ]
           }
         end
@@ -244,7 +251,7 @@ RSpec.describe DeployTokens::ExpiringWorker, feature_category: :continuous_deliv
         let_it_be(:revoked_deploy_token_1) do
           create(
             :deploy_token,
-            :project_type, :revoked,
+            :project, :revoked,
             expires_at: 5.days.ago.iso8601,
             projects: [project]
           )
@@ -265,7 +272,7 @@ RSpec.describe DeployTokens::ExpiringWorker, feature_category: :continuous_deliv
         let_it_be(:project_without_members) { create(:project) }
 
         let_it_be(:token_without_members) do
-          create(:deploy_token, :project_type, expires_at: 5.days.from_now.iso8601, projects: [project_without_members])
+          create(:deploy_token, :project, expires_at: 5.days.from_now.iso8601, projects: [project_without_members])
         end
 
         before do
@@ -282,31 +289,52 @@ RSpec.describe DeployTokens::ExpiringWorker, feature_category: :continuous_deliv
         end
       end
 
+      context 'when group has no owners' do
+        let_it_be(:group_without_members) { create(:group) }
+
+        let_it_be(:group_deploy_token_without_members) do
+          create(:deploy_token, :group, expires_at: 5.days.from_now.iso8601, groups: [group_without_members])
+        end
+
+        before do
+          group_without_members.group_members.delete_all
+        end
+
+        it 'does not send notifications' do
+          notification_service = instance_double(NotificationService)
+          allow(NotificationService).to receive(:new).and_return(notification_service)
+
+          expect(notification_service).not_to receive(:deploy_token_about_to_expire)
+
+          perform
+        end
+      end
+
       context 'when there are expiring deploy tokens' do
-        let!(:expiring_seven_day_token) do
-          create(:deploy_token, :project_type, projects: [project], expires_at: 6.days.from_now.iso8601)
+        let!(:expiring_project_deploy_token_7days) do
+          create(:deploy_token, :project, projects: [project], expires_at: 6.days.from_now.iso8601)
         end
 
-        let!(:expiring_thirty_day_token) do
-          create(:deploy_token, :project_type, projects: [project], expires_at: 15.days.from_now.iso8601)
+        let!(:expiring_group_deploy_token_30days) do
+          create(:deploy_token, :group, groups: [group], expires_at: 15.days.from_now.iso8601)
         end
 
-        let!(:expiring_sixty_day_token) do
-          create(:deploy_token, :project_type, projects: [project], expires_at: 45.days.from_now.iso8601)
+        let!(:expiring_group_deploy_token_60days) do
+          create(:deploy_token, :group, groups: [group], expires_at: 45.days.from_now.iso8601)
         end
 
         let!(:revoked_token) do
-          create(:deploy_token, :revoked, :project_type, projects: [project], expires_at: 5.days.from_now.iso8601)
+          create(:deploy_token, :revoked, :project, projects: [project], expires_at: 5.days.from_now.iso8601)
         end
 
-        let!(:not_expiring_token) do
-          create(:deploy_token, :project_type, projects: [project], expires_at: 6.months.from_now.iso8601)
+        let!(:not_expiring_group_deploy_token) do
+          create(:deploy_token, :group, groups: [group], expires_at: 6.months.from_now.iso8601)
         end
 
         let!(:notified_token) do
           create(
             :deploy_token,
-            :project_type,
+            :project,
             projects: [project],
             expires_at: 4.days.from_now.iso8601,
             seven_days_notification_sent_at: 2.days.ago.iso8601
@@ -325,11 +353,20 @@ RSpec.describe DeployTokens::ExpiringWorker, feature_category: :continuous_deliv
           expect_next_instance_of(NotificationService) do |notification_service|
             project.owners_and_maintainers.each do |user|
               expect(notification_service).to receive(:deploy_token_about_to_expire)
-                .with(user, expiring_seven_day_token.name, project, hash_including(days_to_expire: 7))
+                .with(user, expiring_project_deploy_token_7days.name, project, hash_including(days_to_expire: 7))
+              expect(notification_service).not_to receive(:deploy_token_about_to_expire)
+                .with(user, revoked_token.name, project, hash_including(days_to_expire: 7))
+              expect(notification_service).not_to receive(:deploy_token_about_to_expire)
+                .with(user, notified_token.name, project, hash_including(days_to_expire: 7))
+            end
+
+            group.owners.each do |user|
               expect(notification_service).to receive(:deploy_token_about_to_expire)
-                .with(user, expiring_thirty_day_token.name, project, hash_including(days_to_expire: 30))
+                .with(user, expiring_group_deploy_token_30days.name, group, hash_including(days_to_expire: 30))
               expect(notification_service).to receive(:deploy_token_about_to_expire)
-                .with(user, expiring_sixty_day_token.name, project, hash_including(days_to_expire: 60))
+                .with(user, expiring_group_deploy_token_60days.name, group, hash_including(days_to_expire: 60))
+              expect(notification_service).not_to receive(:deploy_token_about_to_expire)
+                .with(user, not_expiring_group_deploy_token.name, group)
             end
           end
 
@@ -339,9 +376,9 @@ RSpec.describe DeployTokens::ExpiringWorker, feature_category: :continuous_deliv
         it 'updates notification sent timestamps', :freeze_time do
           expect { perform }.to change {
             [
-              expiring_seven_day_token.reload.seven_days_notification_sent_at,
-              expiring_thirty_day_token.reload.thirty_days_notification_sent_at,
-              expiring_sixty_day_token.reload.sixty_days_notification_sent_at
+              expiring_project_deploy_token_7days.reload.seven_days_notification_sent_at,
+              expiring_group_deploy_token_30days.reload.thirty_days_notification_sent_at,
+              expiring_group_deploy_token_60days.reload.sixty_days_notification_sent_at
             ]
           }.from([nil, nil, nil]).to([Time.current, Time.current, Time.current])
         end
@@ -360,7 +397,7 @@ RSpec.describe DeployTokens::ExpiringWorker, feature_category: :continuous_deliv
           project1 = create(:project)
           user1 = create(:user)
           project1.add_maintainer(user1)
-          create(:deploy_token, :project_type, projects: [project1], expires_at: 5.days.from_now.iso8601)
+          create(:deploy_token, :project, projects: [project1], expires_at: 5.days.from_now.iso8601)
 
           control = ActiveRecord::QueryRecorder.new(skip_cached: false) do
             worker.perform
@@ -369,7 +406,7 @@ RSpec.describe DeployTokens::ExpiringWorker, feature_category: :continuous_deliv
           project2 = create(:project)
           user2 = create(:user)
           project2.add_maintainer(user2)
-          create(:deploy_token, :project_type, projects: [project2], expires_at: 5.days.from_now.iso8601)
+          create(:deploy_token, :project, projects: [project2], expires_at: 5.days.from_now.iso8601)
 
           expect { worker.perform }.not_to exceed_all_query_limit(control).with_threshold(2)
         end
@@ -377,7 +414,7 @@ RSpec.describe DeployTokens::ExpiringWorker, feature_category: :continuous_deliv
 
       context 'when testing project webhook execution with deploy token' do
         let!(:project_expiring_token) do
-          create(:deploy_token, :project_type, projects: [project], expires_at: 6.days.from_now.iso8601)
+          create(:deploy_token, :project, projects: [project], expires_at: 6.days.from_now.iso8601)
         end
 
         let(:mock_wh_service) { double }
@@ -409,7 +446,7 @@ RSpec.describe DeployTokens::ExpiringWorker, feature_category: :continuous_deliv
 
       context 'with multiple batches of tokens' do
         let_it_be(:expiring_deploy_tokens) do
-          create_list(:deploy_token, 4, :project_type, expires_at: 6.days.from_now.iso8601, projects: [project])
+          create_list(:deploy_token, 4, :project, expires_at: 6.days.from_now.iso8601, projects: [project])
         end
 
         before do

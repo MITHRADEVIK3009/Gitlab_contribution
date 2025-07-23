@@ -18,10 +18,7 @@ module Resolvers
         experiment: { milestone: '18.2' }
 
       def ready?(**args)
-        if args.key?(:sort) && args[:sort] != :relative_position_asc &&
-            !Feature.enabled?(:work_item_children_filter_sort, current_user)
-          return GraphQL::Execution::Skip
-        end
+        return GraphQL::Execution::Skip if args.key?(:sort) && !use_finder_for_sorting?(args[:sort])
 
         super
       end
@@ -30,7 +27,7 @@ module Resolvers
         return WorkItem.none unless object.present?
 
         # Use WorkItemsFinder for optimized queries when sorting is enabled
-        if sort != :relative_position_asc && Feature.enabled?(:work_item_children_filter_sort, current_user)
+        if use_finder_for_sorting?(sort)
           resolve_with_finder(state: state, sort: sort)
         else
           resolve_legacy(state: state)
@@ -65,6 +62,10 @@ module Resolvers
 
       def work_item
         object&.work_item
+      end
+
+      def use_finder_for_sorting?(sort)
+        sort != :relative_position_asc && Feature.enabled?(:work_item_children_filter_sort, current_user)
       end
 
       def unconditional_includes

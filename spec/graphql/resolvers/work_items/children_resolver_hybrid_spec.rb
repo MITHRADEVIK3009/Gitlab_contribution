@@ -164,9 +164,9 @@ RSpec.describe Resolvers::WorkItems::ChildrenResolver, feature_category: :team_p
         expect(queries.count).to be <= 60
       end
 
-      it 'uses optimized queries that avoid sequential scans' do
-        # This test verifies that WorkItemsFinder produces better query plans
-        # than the BatchLoader approach from MR 198784
+      it 'uses WorkItemsFinder for non-default sorting operations' do
+        # This test verifies that the hybrid approach correctly delegates
+        # to WorkItemsFinder for non-default sorting operations
         expect_next_instance_of(::WorkItems::WorkItemsFinder) do |instance|
           expect(instance).to receive(:execute).and_call_original
         end

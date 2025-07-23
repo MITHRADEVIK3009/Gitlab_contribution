@@ -56,6 +56,17 @@ RSpec.describe GDK::Command::Predictive do
       end
     end
 
+    context 'when only the rspec execution is forced' do
+      let(:args) { ['--yes'] }
+
+      it 'runs both rspec and jest predictive tests' do
+        expect(predictive_rspec).to receive(:execute).with(force: true).and_return(true)
+        expect(predictive_jest).to receive(:execute).and_return(true)
+
+        expect(subject).to be(true)
+      end
+    end
+
     context 'when there is an execution error with rspec' do
       let(:error_message) { 'Failed to find RSpec tests' }
       let(:runtime_error) { RuntimeError.new(error_message) }

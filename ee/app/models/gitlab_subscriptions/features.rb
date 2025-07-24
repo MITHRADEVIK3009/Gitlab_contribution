@@ -233,7 +233,6 @@ module GitlabSubscriptions
       external_audit_events
       experimental_features
       generate_test_file
-      ai_generate_cube_query
       git_abuse_rate_limit
       group_ci_cd_analytics
       group_level_compliance_adherence_report
@@ -274,10 +273,10 @@ module GitlabSubscriptions
       sast_custom_rulesets
       sast_fp_reduction
       secret_detection
+      security_attributes
       security_configuration_in_ui
       security_dashboard
       security_inventory
-      security_labels
       security_on_demand_scans
       security_orchestration_policies
       security_training

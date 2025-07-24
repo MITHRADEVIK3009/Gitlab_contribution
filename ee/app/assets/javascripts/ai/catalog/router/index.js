@@ -1,15 +1,18 @@
 import Vue from 'vue';
 import VueRouter from 'vue-router';
 import AiCatalogAgents from '../pages/ai_catalog_agents.vue';
-import AiCatalogAgentsShow from '../pages/ai_catalog_agents_show.vue';
+import AiCatalogAgentsEdit from '../pages/ai_catalog_agents_edit.vue';
 import AiCatalogAgentsRun from '../pages/ai_catalog_agents_run.vue';
 import AiCatalogAgentsNew from '../pages/ai_catalog_agents_new.vue';
+import AiCatalogFlows from '../pages/ai_catalog_flows.vue';
 import {
   AI_CATALOG_INDEX_ROUTE,
   AI_CATALOG_AGENTS_ROUTE,
-  AI_CATALOG_AGENTS_SHOW_ROUTE,
+  AI_CATALOG_AGENTS_EDIT_ROUTE,
   AI_CATALOG_AGENTS_RUN_ROUTE,
   AI_CATALOG_AGENTS_NEW_ROUTE,
+  AI_CATALOG_FLOWS_ROUTE,
+  AI_CATALOG_SHOW_QUERY_PARAM,
 } from './constants';
 
 Vue.use(VueRouter);
@@ -35,14 +38,27 @@ export const createRouter = (base) => {
         component: AiCatalogAgentsNew,
       },
       {
-        name: AI_CATALOG_AGENTS_SHOW_ROUTE,
-        path: '/agents/:id',
-        component: AiCatalogAgentsShow,
+        name: AI_CATALOG_AGENTS_EDIT_ROUTE,
+        path: '/agents/:id/edit',
+        component: AiCatalogAgentsEdit,
       },
       {
         name: AI_CATALOG_AGENTS_RUN_ROUTE,
         path: '/agents/:id/run',
         component: AiCatalogAgentsRun,
+      },
+      {
+        name: AI_CATALOG_FLOWS_ROUTE,
+        path: '/flows',
+        component: AiCatalogFlows,
+      },
+      // Catch-all route for /agents/:id - redirect to /agents?show=:id
+      {
+        path: '/agents/:id',
+        redirect: (to) => ({
+          path: '/agents',
+          query: { [AI_CATALOG_SHOW_QUERY_PARAM]: to.params.id },
+        }),
       },
     ],
   });

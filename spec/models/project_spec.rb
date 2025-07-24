@@ -124,6 +124,7 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
     it { is_expected.to have_many(:ci_pipelines) }
     it { is_expected.to have_many(:ci_refs) }
     it { is_expected.to have_many(:builds) }
+    it { is_expected.to have_many(:bridges) }
     it { is_expected.to have_many(:build_report_results) }
     it { is_expected.to have_many(:runner_projects) }
     it { is_expected.to have_many(:runners) }
@@ -164,7 +165,6 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
     it { is_expected.to have_many(:repository_storage_moves) }
     it { is_expected.to have_many(:reviews).inverse_of(:project) }
     it { is_expected.to have_many(:packages).class_name('Packages::Package') }
-    it { is_expected.to have_many(:package_files).class_name('Packages::PackageFile') }
     it { is_expected.to have_many(:rpm_repository_files).class_name('Packages::Rpm::RepositoryFile').inverse_of(:project).dependent(:destroy) }
     it { is_expected.to have_many(:debian_distributions).class_name('Packages::Debian::ProjectDistribution').dependent(:destroy) }
     it { is_expected.to have_many(:npm_metadata_caches).class_name('Packages::Npm::MetadataCache') }
@@ -1312,33 +1312,38 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
   end
 
   describe '#self_or_ancestors_archived?' do
-    let_it_be(:group) { create(:group) }
-    let_it_be(:subgroup) { create(:group, parent: group) }
-    let_it_be(:user_namespace_project) { create(:project) }
-
+    let_it_be_with_reload(:group) { create(:group) }
+    let_it_be_with_reload(:subgroup) { create(:group, parent: group) }
+    let_it_be_with_reload(:user_namespace_project) { create(:project) }
     let_it_be_with_reload(:group_project) { create(:project, group: group) }
     let_it_be_with_reload(:subgroup_project) { create(:project, group: subgroup) }
 
     context 'when project itself is archived' do
-      it 'returns true' do
+      before do
         group_project.update!(archived: true)
+      end
 
+      it 'returns true' do
         expect(group_project.self_or_ancestors_archived?).to eq(true)
       end
     end
 
     context 'when project is not archived but parent group is archived' do
-      it 'returns true' do
-        group.archive
+      before do
+        group.update!(archived: true)
+      end
 
+      it 'returns true' do
         expect(group_project.self_or_ancestors_archived?).to eq(true)
       end
     end
 
     context 'when project is not archived but parent subgroup is archived' do
-      it 'returns true' do
-        subgroup.archive
+      before do
+        subgroup.update!(archived: true)
+      end
 
+      it 'returns true' do
         expect(subgroup_project.self_or_ancestors_archived?).to eq(true)
       end
     end
@@ -1352,6 +1357,55 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
     context 'when project and any its ancestor are not archived' do
       it 'returns false' do
         expect(user_namespace_project.self_or_ancestors_archived?).to eq(false)
+      end
+    end
+
+    context 'when namespace_settings_with_ancestors_inherited_settings is preload' do
+      context 'when project itself is archived' do
+        before do
+          group_project.update!(archived: true)
+          group.namespace_settings_with_ancestors_inherited_settings
+          allow(group_project).to receive(:namespace).and_return(group)
+        end
+
+        it 'returns true' do
+          expect(group_project.self_or_ancestors_archived?).to eq(true)
+        end
+      end
+
+      context 'when project is not archived but parent group is archived' do
+        before do
+          group.update!(archived: true)
+          group.namespace_settings_with_ancestors_inherited_settings
+          allow(group_project).to receive(:namespace).and_return(group)
+        end
+
+        it 'returns true' do
+          expect(group_project.self_or_ancestors_archived?).to eq(true)
+        end
+      end
+
+      context 'when project is not archived but parent subgroup is archived' do
+        before do
+          subgroup.update!(archived: true)
+          subgroup.namespace_settings_with_ancestors_inherited_settings
+          allow(subgroup_project).to receive(:namespace).and_return(subgroup)
+        end
+
+        it 'returns true' do
+          expect(subgroup_project.self_or_ancestors_archived?).to eq(true)
+        end
+      end
+
+      context 'when neither project nor any ancestor group is archived' do
+        before do
+          subgroup.namespace_settings_with_ancestors_inherited_settings
+          allow(subgroup_project).to receive(:namespace).and_return(subgroup)
+        end
+
+        it 'returns false' do
+          expect(subgroup_project.self_or_ancestors_archived?).to eq(false)
+        end
       end
     end
   end
@@ -9493,16 +9547,6 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
     end
   end
 
-  describe '#glql_integration_feature_flag_enabled?' do
-    let_it_be(:group_project) { create(:project, :in_subgroup) }
-
-    it_behaves_like 'checks parent group and self feature flag' do
-      let(:feature_flag_method) { :glql_integration_feature_flag_enabled? }
-      let(:feature_flag) { :glql_integration }
-      let(:subject_project) { group_project }
-    end
-  end
-
   describe '#glql_load_on_click_feature_flag_enabled?' do
     let_it_be(:group_project) { create(:project, :in_subgroup) }
 
@@ -9539,6 +9583,16 @@ RSpec.describe Project, factory_default: :keep, feature_category: :groups_and_pr
     it_behaves_like 'checks parent group feature flag' do
       let(:feature_flag_method) { :work_items_alpha_feature_flag_enabled? }
       let(:feature_flag) { :work_items_alpha }
+      let(:subject_project) { group_project }
+    end
+  end
+
+  describe '#work_items_project_issues_list_feature_flag_enabled?' do
+    let_it_be(:group_project) { create(:project, :in_subgroup) }
+
+    it_behaves_like 'checks parent group feature flag' do
+      let(:feature_flag_method) { :work_items_project_issues_list_feature_flag_enabled? }
+      let(:feature_flag) { :work_items_project_issues_list }
       let(:subject_project) { group_project }
     end
   end

@@ -186,8 +186,28 @@ module EE
       end
     end
 
+    def group_scim_identity
+      return unless group&.saml_provider
+
+      if user.group_scim_identities.loaded?
+        user.group_scim_identities.detect { |i| i.group_id == group.id }
+      else
+        user.group_scim_identities.find_by(group_id: group.id)
+      end
+    end
+
     def prevent_role_assignement?(_current_user, _params)
       false
+    end
+
+    def update_user_group_member_roles
+      return unless source.is_a?(Group)
+      return unless ::Feature.enabled?(:cache_user_group_member_roles, source.root_ancestor)
+      return unless member_role || ::GroupGroupLink.for_shared_with_groups(source.id).with_custom_role.exists?
+
+      run_after_commit_or_now do
+        ::Authz::UserGroupMemberRoles::UpdateForGroupWorker.perform_async(id)
+      end
     end
 
     private
@@ -296,6 +316,20 @@ module EE
         data = ::Gitlab::HookData::GroupMemberBuilder.new(self).build(event)
         source.execute_hooks(data, :member_hooks)
       end
+    end
+
+    override :after_accept_invite
+    def after_accept_invite
+      super
+
+      update_user_group_member_roles
+    end
+
+    override :after_accept_request
+    def after_accept_request
+      super
+
+      update_user_group_member_roles
     end
   end
 end

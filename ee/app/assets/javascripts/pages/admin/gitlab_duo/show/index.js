@@ -81,7 +81,7 @@ export function mountGitlabDuoHomeApp() {
       duoWorkflowSettingsPath,
       redirectPath,
       duoWorkflowDisablePath,
-      showDuoWorkflowSettings: parseBoolean(isSaas),
+      showDuoWorkflowSettings: true,
     },
     render: (h) => h(GitlabDuoHome),
   });

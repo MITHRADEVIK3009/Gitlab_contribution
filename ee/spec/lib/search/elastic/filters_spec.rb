@@ -917,6 +917,42 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
       end
     end
 
+    context 'when read_cross_project is not allowed for user' do
+      let(:fixtures_path) { 'ee/spec/fixtures/search/elastic/filters/by_search_level_and_group_membership' }
+      let(:expected_query) do
+        json = File.read(Rails.root.join(fixtures_path, fixture_file))
+        # the traversal_id for the group the user has access to
+        json.gsub!('NAMESPACE_ANCESTRY', namespace_ancestry) if defined?(namespace_ancestry)
+        # the project for the project the user has access to
+        json.gsub!('PROJECT_ID', project_id) if defined?(project_id)
+        # group search: the traversal_id for the searched group
+        json.gsub!('SEARCHED_GROUP', searched_group) if defined?(searched_group)
+        # project search: the project_id for the searched project
+        json.gsub!('SEARCHED_PROJECT', searched_project) if defined?(searched_project)
+        ::Gitlab::Json.parse(json).deep_symbolize_keys
+      end
+
+      let_it_be(:user) { create(:user) }
+      let(:fixture_file) { 'global_search_user_no_read_cross_project.json' }
+
+      before do
+        allow(Ability).to receive(:allowed?).and_call_original
+        allow(Ability).to receive(:allowed?).with(user, :read_cross_project).and_return(false)
+      end
+
+      it { is_expected.to eq(expected_query) }
+
+      context 'when search_refactor_membership_filter feature flag is false' do
+        let(:fixture_file) { 'global_search_user_no_read_cross_project.json' }
+
+        before do
+          stub_feature_flags(search_refactor_membership_filter: false)
+        end
+
+        it { is_expected.to eq(expected_query) }
+      end
+    end
+
     context 'when user.can_read_all_resources? is true' do
       before do
         allow(user).to receive(:can_read_all_resources?).and_return(true)
@@ -2955,12 +2991,24 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
 
       context 'when user has no access' do
         let_it_be(:user) { create(:user) }
-        let(:fixture_file) { 'global_search_user_no_access_v2.json' }
+        let(:fixture_file) { 'global_search_user_no_access.json' }
+
+        it { is_expected.to eq(expected_query) }
+      end
+
+      context 'when read_cross_project is not allowed for user' do
+        let_it_be(:user) { create(:user) }
+        let(:fixture_file) { 'global_search_user_no_read_cross_project.json' }
+
+        before do
+          allow(Ability).to receive(:allowed?).and_call_original
+          allow(Ability).to receive(:allowed?).with(user, :read_cross_project).and_return(false)
+        end
 
         it { is_expected.to eq(expected_query) }
 
         context 'when search_refactor_membership_filter feature flag is false' do
-          let(:fixture_file) { 'global_search_user_no_access.json' }
+          let(:fixture_file) { 'global_search_user_no_read_cross_project.json' }
 
           before do
             stub_feature_flags(search_refactor_membership_filter: false)
@@ -2978,19 +3026,9 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
             end
 
             let(:namespace_ancestry) { subgroup.elastic_namespace_ancestry }
-            let(:fixture_file) { 'global_search_user_access_to_group_as_reporter_v2.json' }
+            let(:fixture_file) { 'global_search_user_access_to_group_as_reporter.json' }
 
             it { is_expected.to eq(expected_query) }
-
-            context 'when search_refactor_membership_filter feature flag is false' do
-              let(:fixture_file) { 'global_search_user_access_to_group_as_reporter.json' }
-
-              before do
-                stub_feature_flags(search_refactor_membership_filter: false)
-              end
-
-              it { is_expected.to eq(expected_query) }
-            end
           end
 
           context 'with guest role' do
@@ -2999,19 +3037,9 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
             end
 
             let(:namespace_ancestry) { subgroup.elastic_namespace_ancestry }
-            let(:fixture_file) { 'global_search_user_access_to_group_as_guest_v2.json' }
+            let(:fixture_file) { 'global_search_user_access_to_group_as_guest.json' }
 
             it { is_expected.to eq(expected_query) }
-
-            context 'when search_refactor_membership_filter feature flag is false' do
-              let(:fixture_file) { 'global_search_user_access_to_group_as_guest.json' }
-
-              before do
-                stub_feature_flags(search_refactor_membership_filter: false)
-              end
-
-              it { is_expected.to eq(expected_query) }
-            end
           end
         end
 
@@ -3022,19 +3050,9 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
             end
 
             let(:project_id) { project.id.to_s }
-            let(:fixture_file) { 'global_search_user_access_to_project_as_reporter_v2.json' }
+            let(:fixture_file) { 'global_search_user_access_to_project_as_reporter.json' }
 
             it { is_expected.to eq(expected_query) }
-
-            context 'when search_refactor_membership_filter feature flag is false' do
-              let(:fixture_file) { 'global_search_user_access_to_project_as_reporter.json' }
-
-              before do
-                stub_feature_flags(search_refactor_membership_filter: false)
-              end
-
-              it { is_expected.to eq(expected_query) }
-            end
           end
 
           context 'with guest role' do
@@ -3043,19 +3061,9 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
             end
 
             let(:project_id) { project.id.to_s }
-            let(:fixture_file) { 'global_search_user_access_to_project_as_guest_v2.json' }
+            let(:fixture_file) { 'global_search_user_access_to_project_as_guest.json' }
 
             it { is_expected.to eq(expected_query) }
-
-            context 'when search_refactor_membership_filter feature flag is false' do
-              let(:fixture_file) { 'global_search_user_access_to_project_as_guest.json' }
-
-              before do
-                stub_feature_flags(search_refactor_membership_filter: false)
-              end
-
-              it { is_expected.to eq(expected_query) }
-            end
           end
         end
 
@@ -3068,77 +3076,37 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
           end
 
           let(:namespace_ancestry) { group.elastic_namespace_ancestry }
-          let(:fixture_file) { 'global_search_user_access_to_group_with_custom_role_v2.json' }
+          let(:fixture_file) { 'global_search_user_access_to_group_with_custom_role.json' }
 
           it { is_expected.to eq(expected_query) }
-
-          context 'when search_refactor_membership_filter feature flag is false' do
-            let(:fixture_file) { 'global_search_user_access_to_group_with_custom_role.json' }
-
-            before do
-              stub_feature_flags(search_refactor_membership_filter: false)
-            end
-
-            it { is_expected.to eq(expected_query) }
-          end
         end
 
         context 'in project when access is shared through another group' do
           let_it_be(:group_shared) { create(:group, :private, reporters: user) }
           let(:project_id) { project.id.to_s }
           let(:namespace_ancestry) { group_shared.elastic_namespace_ancestry }
-          let(:fixture_file) { 'global_search_user_access_to_project_with_shared_group_v2.json' }
+          let(:fixture_file) { 'global_search_user_access_to_project_with_shared_group.json' }
 
           before_all do
             create(:project_group_link, :reporter, project: project, group: group_shared)
           end
 
           it { is_expected.to eq(expected_query) }
-
-          context 'when search_refactor_membership_filter feature flag is false' do
-            let(:fixture_file) { 'global_search_user_access_to_project_with_shared_group.json' }
-
-            before do
-              stub_feature_flags(search_refactor_membership_filter: false)
-            end
-
-            it { is_expected.to eq(expected_query) }
-          end
         end
       end
 
       context 'when user is an admin', :enable_admin_mode do
         let_it_be(:user) { create(:admin) }
-        let(:fixture_file) { 'global_search_admin_v2.json' }
+        let(:fixture_file) { 'global_search_admin.json' }
 
         it { is_expected.to eq(expected_query) }
-
-        context 'when search_refactor_membership_filter feature flag is false' do
-          let(:fixture_file) { 'global_search_admin.json' }
-
-          before do
-            stub_feature_flags(search_refactor_membership_filter: false)
-          end
-
-          it { is_expected.to eq(expected_query) }
-        end
       end
 
       context 'when user is anonymous' do
         let(:user) { nil }
-        let(:fixture_file) { 'global_search_anonymous_v2.json' }
+        let(:fixture_file) { 'global_search_anonymous.json' }
 
         it { is_expected.to eq(expected_query) }
-
-        context 'when search_refactor_membership_filter feature flag is false' do
-          let(:fixture_file) { 'global_search_anonymous.json' }
-
-          before do
-            stub_feature_flags(search_refactor_membership_filter: false)
-          end
-
-          it { is_expected.to eq(expected_query) }
-        end
       end
     end
 
@@ -3158,19 +3126,9 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
 
       context 'when user has no access' do
         let_it_be(:user) { create(:user) }
-        let(:fixture_file) { 'group_search_user_no_access_v2.json' }
+        let(:fixture_file) { 'group_search_user_no_access.json' }
 
         it { is_expected.to eq(expected_query) }
-
-        context 'when search_refactor_membership_filter feature flag is false' do
-          let(:fixture_file) { 'group_search_user_no_access.json' }
-
-          before do
-            stub_feature_flags(search_refactor_membership_filter: false)
-          end
-
-          it { is_expected.to eq(expected_query) }
-        end
       end
 
       context 'when user has access' do
@@ -3181,19 +3139,9 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
             end
 
             let(:namespace_ancestry) { subgroup.elastic_namespace_ancestry }
-            let(:fixture_file) { 'group_search_user_access_to_group_as_reporter_v2.json' }
+            let(:fixture_file) { 'group_search_user_access_to_group_as_reporter.json' }
 
             it { is_expected.to eq(expected_query) }
-
-            context 'when search_refactor_membership_filter feature flag is false' do
-              let(:fixture_file) { 'group_search_user_access_to_group_as_reporter.json' }
-
-              before do
-                stub_feature_flags(search_refactor_membership_filter: false)
-              end
-
-              it { is_expected.to eq(expected_query) }
-            end
           end
 
           context 'with guest role' do
@@ -3202,19 +3150,9 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
             end
 
             let(:namespace_ancestry) { subgroup.elastic_namespace_ancestry }
-            let(:fixture_file) { 'group_search_user_access_to_group_as_guest_v2.json' }
+            let(:fixture_file) { 'group_search_user_access_to_group_as_guest.json' }
 
             it { is_expected.to eq(expected_query) }
-
-            context 'when search_refactor_membership_filter feature flag is false' do
-              let(:fixture_file) { 'group_search_user_access_to_group_as_guest.json' }
-
-              before do
-                stub_feature_flags(search_refactor_membership_filter: false)
-              end
-
-              it { is_expected.to eq(expected_query) }
-            end
           end
         end
 
@@ -3225,22 +3163,12 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
             end
 
             let(:project_id) { project.id.to_s }
-            let(:fixture_file) { 'group_search_user_access_to_project_as_reporter_v2.json' }
+            let(:fixture_file) { 'group_search_user_access_to_project_as_reporter.json' }
 
             it { is_expected.to eq(expected_query) }
 
-            context 'when search_refactor_membership_filter feature flag is false' do
-              let(:fixture_file) { 'group_search_user_access_to_project_as_reporter.json' }
-
-              before do
-                stub_feature_flags(search_refactor_membership_filter: false)
-              end
-
-              it { is_expected.to eq(expected_query) }
-            end
-
             context 'and searching in the project namespace' do
-              let(:fixture_file) { 'group_search_user_access_to_project_as_reporter_v2.json' }
+              let(:fixture_file) { 'group_search_user_access_to_project_as_reporter.json' }
               let(:searched_group) { subgroup.elastic_namespace_ancestry }
               let(:options) do
                 {
@@ -3254,16 +3182,6 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
               end
 
               it { is_expected.to eq(expected_query) }
-
-              context 'when search_refactor_membership_filter feature flag is false' do
-                let(:fixture_file) { 'group_search_user_access_to_project_as_reporter.json' }
-
-                before do
-                  stub_feature_flags(search_refactor_membership_filter: false)
-                end
-
-                it { is_expected.to eq(expected_query) }
-              end
             end
           end
 
@@ -3273,19 +3191,9 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
             end
 
             let(:project_id) { project.id.to_s }
-            let(:fixture_file) { 'group_search_user_access_to_project_as_guest_v2.json' }
+            let(:fixture_file) { 'group_search_user_access_to_project_as_guest.json' }
 
             it { is_expected.to eq(expected_query) }
-
-            context 'when search_refactor_membership_filter feature flag is false' do
-              let(:fixture_file) { 'group_search_user_access_to_project_as_guest.json' }
-
-              before do
-                stub_feature_flags(search_refactor_membership_filter: false)
-              end
-
-              it { is_expected.to eq(expected_query) }
-            end
           end
         end
 
@@ -3298,23 +3206,13 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
           end
 
           let(:namespace_ancestry) { group.elastic_namespace_ancestry }
-          let(:fixture_file) { 'group_search_user_access_to_group_with_custom_role_v2.json' }
+          let(:fixture_file) { 'group_search_user_access_to_group_with_custom_role.json' }
 
           it { is_expected.to eq(expected_query) }
-
-          context 'when search_refactor_membership_filter feature flag is false' do
-            let(:fixture_file) { 'group_search_user_access_to_group_with_custom_role.json' }
-
-            before do
-              stub_feature_flags(search_refactor_membership_filter: false)
-            end
-
-            it { is_expected.to eq(expected_query) }
-          end
         end
 
         context 'in project when access is shared through another group' do
-          let(:fixture_file) { 'group_search_user_access_to_project_with_shared_group_v2.json' }
+          let(:fixture_file) { 'group_search_user_access_to_project_with_shared_group.json' }
           let_it_be(:group_shared) { create(:group, :private, reporters: user) }
           let(:project_id) { project.id.to_s }
 
@@ -3323,51 +3221,21 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
           end
 
           it { is_expected.to eq(expected_query) }
-
-          context 'when search_refactor_membership_filter feature flag is false' do
-            let(:fixture_file) { 'group_search_user_access_to_project_with_shared_group.json' }
-
-            before do
-              stub_feature_flags(search_refactor_membership_filter: false)
-            end
-
-            it { is_expected.to eq(expected_query) }
-          end
         end
       end
 
       context 'when user is an admin', :enable_admin_mode do
         let_it_be(:user) { create(:admin) }
-        let(:fixture_file) { 'group_search_admin_v2.json' }
+        let(:fixture_file) { 'group_search_admin.json' }
 
         it { is_expected.to eq(expected_query) }
-
-        context 'when search_refactor_membership_filter feature flag is false' do
-          let(:fixture_file) { 'group_search_admin.json' }
-
-          before do
-            stub_feature_flags(search_refactor_membership_filter: false)
-          end
-
-          it { is_expected.to eq(expected_query) }
-        end
       end
 
       context 'when user is anonymous' do
         let(:user) { nil }
-        let(:fixture_file) { 'group_search_anonymous_v2.json' }
+        let(:fixture_file) { 'group_search_anonymous.json' }
 
         it { is_expected.to eq(expected_query) }
-
-        context 'when search_refactor_membership_filter feature flag is false' do
-          let(:fixture_file) { 'group_search_anonymous.json' }
-
-          before do
-            stub_feature_flags(search_refactor_membership_filter: false)
-          end
-
-          it { is_expected.to eq(expected_query) }
-        end
       end
     end
 
@@ -3387,19 +3255,9 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
 
       context 'when user has no access' do
         let_it_be(:user) { create(:user) }
-        let(:fixture_file) { 'project_search_user_no_access_v2.json' }
+        let(:fixture_file) { 'project_search_user_no_access.json' }
 
         it { is_expected.to eq(expected_query) }
-
-        context 'when search_refactor_membership_filter feature flag is false' do
-          let(:fixture_file) { 'project_search_user_no_access.json' }
-
-          before do
-            stub_feature_flags(search_refactor_membership_filter: false)
-          end
-
-          it { is_expected.to eq(expected_query) }
-        end
       end
 
       context 'when user has access' do
@@ -3410,19 +3268,9 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
             end
 
             let(:namespace_ancestry) { subgroup.elastic_namespace_ancestry }
-            let(:fixture_file) { 'project_search_user_access_to_group_as_reporter_v2.json' }
+            let(:fixture_file) { 'project_search_user_access_to_group_as_reporter.json' }
 
             it { is_expected.to eq(expected_query) }
-
-            context 'when search_refactor_membership_filter feature flag is false' do
-              let(:fixture_file) { 'project_search_user_access_to_group_as_reporter.json' }
-
-              before do
-                stub_feature_flags(search_refactor_membership_filter: false)
-              end
-
-              it { is_expected.to eq(expected_query) }
-            end
           end
 
           context 'with guest role' do
@@ -3431,19 +3279,9 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
             end
 
             let(:namespace_ancestry) { subgroup.elastic_namespace_ancestry }
-            let(:fixture_file) { 'project_search_user_access_to_group_as_guest_v2.json' }
+            let(:fixture_file) { 'project_search_user_access_to_group_as_guest.json' }
 
             it { is_expected.to eq(expected_query) }
-
-            context 'when search_refactor_membership_filter feature flag is false' do
-              let(:fixture_file) { 'project_search_user_access_to_group_as_guest.json' }
-
-              before do
-                stub_feature_flags(search_refactor_membership_filter: false)
-              end
-
-              it { is_expected.to eq(expected_query) }
-            end
           end
         end
 
@@ -3454,19 +3292,9 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
             end
 
             let(:project_id) { project.id.to_s }
-            let(:fixture_file) { 'project_search_user_access_to_project_as_reporter_v2.json' }
+            let(:fixture_file) { 'project_search_user_access_to_project_as_reporter.json' }
 
             it { is_expected.to eq(expected_query) }
-
-            context 'when search_refactor_membership_filter feature flag is false' do
-              let(:fixture_file) { 'project_search_user_access_to_project_as_reporter.json' }
-
-              before do
-                stub_feature_flags(search_refactor_membership_filter: false)
-              end
-
-              it { is_expected.to eq(expected_query) }
-            end
           end
 
           context 'with guest role' do
@@ -3475,19 +3303,9 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
             end
 
             let(:project_id) { project.id.to_s }
-            let(:fixture_file) { 'project_search_user_access_to_project_as_guest_v2.json' }
+            let(:fixture_file) { 'project_search_user_access_to_project_as_guest.json' }
 
             it { is_expected.to eq(expected_query) }
-
-            context 'when search_refactor_membership_filter feature flag is false' do
-              let(:fixture_file) { 'project_search_user_access_to_project_as_guest.json' }
-
-              before do
-                stub_feature_flags(search_refactor_membership_filter: false)
-              end
-
-              it { is_expected.to eq(expected_query) }
-            end
           end
         end
 
@@ -3500,23 +3318,13 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
           end
 
           let(:namespace_ancestry) { project.namespace.elastic_namespace_ancestry }
-          let(:fixture_file) { 'project_search_user_access_to_group_with_custom_role_v2.json' }
+          let(:fixture_file) { 'project_search_user_access_to_group_with_custom_role.json' }
 
           it { is_expected.to eq(expected_query) }
-
-          context 'when search_refactor_membership_filter feature flag is false' do
-            let(:fixture_file) { 'project_search_user_access_to_group_with_custom_role.json' }
-
-            before do
-              stub_feature_flags(search_refactor_membership_filter: false)
-            end
-
-            it { is_expected.to eq(expected_query) }
-          end
         end
 
         context 'in project when access is shared through another group' do
-          let(:fixture_file) { 'project_search_user_access_to_project_with_shared_group_v2.json' }
+          let(:fixture_file) { 'project_search_user_access_to_project_with_shared_group.json' }
 
           let_it_be(:group_shared) { create(:group, :private, reporters: user) }
           let(:project_id) { project.id.to_s }
@@ -3526,51 +3334,21 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
           end
 
           it { is_expected.to eq(expected_query) }
-
-          context 'when search_refactor_membership_filter feature flag is false' do
-            let(:fixture_file) { 'project_search_user_access_to_project_with_shared_group.json' }
-
-            before do
-              stub_feature_flags(search_refactor_membership_filter: false)
-            end
-
-            it { is_expected.to eq(expected_query) }
-          end
         end
       end
 
       context 'when user is an admin', :enable_admin_mode do
         let_it_be(:user) { create(:admin) }
-        let(:fixture_file) { 'project_search_admin_v2.json' }
+        let(:fixture_file) { 'project_search_admin.json' }
 
         it { is_expected.to eq(expected_query) }
-
-        context 'when search_refactor_membership_filter feature flag is false' do
-          let(:fixture_file) { 'project_search_admin.json' }
-
-          before do
-            stub_feature_flags(search_refactor_membership_filter: false)
-          end
-
-          it { is_expected.to eq(expected_query) }
-        end
       end
 
       context 'when user is anonymous' do
         let(:user) { nil }
-        let(:fixture_file) { 'project_search_anonymous_v2.json' }
+        let(:fixture_file) { 'project_search_anonymous.json' }
 
         it { is_expected.to eq(expected_query) }
-
-        context 'when search_refactor_membership_filter feature flag is false' do
-          let(:fixture_file) { 'project_search_anonymous.json' }
-
-          before do
-            stub_feature_flags(search_refactor_membership_filter: false)
-          end
-
-          it { is_expected.to eq(expected_query) }
-        end
       end
     end
 
@@ -3586,19 +3364,9 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
         }
       end
 
-      let(:fixture_file) { 'global_search_anonymous_custom_project_visibility_level_field_v2.json' }
+      let(:fixture_file) { 'global_search_anonymous_custom_project_visibility_level_field.json' }
 
       it { is_expected.to eq(expected_query) }
-
-      context 'when search_refactor_membership_filter feature flag is false' do
-        let(:fixture_file) { 'global_search_anonymous_custom_project_visibility_level_field.json' }
-
-        before do
-          stub_feature_flags(search_refactor_membership_filter: false)
-        end
-
-        it { is_expected.to eq(expected_query) }
-      end
     end
 
     context 'when multiple features are provided' do
@@ -3612,19 +3380,9 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
         }
       end
 
-      let(:fixture_file) { 'global_search_anonymous_multiple_features_v2.json' }
+      let(:fixture_file) { 'global_search_anonymous_multiple_features.json' }
 
       it { is_expected.to eq(expected_query) }
-
-      context 'when search_refactor_membership_filter feature flag is false' do
-        let(:fixture_file) { 'global_search_anonymous_multiple_features.json' }
-
-        before do
-          stub_feature_flags(search_refactor_membership_filter: false)
-        end
-
-        it { is_expected.to eq(expected_query) }
-      end
     end
   end
 
@@ -4064,6 +3822,80 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
               { term: { label_names: '*workflow' } },
               { term: { label_names: '::workflow' } }
             ]
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+  end
+
+  describe '.by_weight' do
+    subject(:by_weight) { described_class.by_weight(query_hash: query_hash, options: options) }
+
+    context 'when all weight options are empty' do
+      let(:options) { {} }
+
+      it_behaves_like 'does not modify the query_hash'
+    end
+
+    context 'when options[:weight] is provided' do
+      let(:options) { { weight: 3 } }
+      let(:expected_filter) do
+        [{
+          term: {
+            weight: {
+              _name: 'filters:weight',
+              value: 3
+            }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when options[:not_weight] is provided' do
+      let(:options) { { not_weight: 2 } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            must_not: {
+              term: {
+                weight: {
+                  _name: 'filters:not_weight',
+                  value: 2
+                }
+              }
+            }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when options[:any_weight] is provided' do
+      let(:options) { { any_weight: true } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:any_weight',
+            must: { exists: { field: 'weight' } }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when options[:none_weight] is provided' do
+      let(:options) { { none_weight: true } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:none_weight',
+            must_not: { exists: { field: 'weight' } }
           }
         }]
       end

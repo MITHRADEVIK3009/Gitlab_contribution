@@ -357,6 +357,110 @@ RSpec.describe Member, type: :model, feature_category: :groups_and_projects do
     end
   end
 
+  describe '#group_scim_identity' do
+    shared_examples_for 'member with group scim identity' do
+      context 'without saml_provider' do
+        it { is_expected.to eq nil }
+      end
+
+      context 'with saml_provider enabled' do
+        let!(:saml_provider) { create(:saml_provider, group: member.group) }
+
+        context 'when member has no connected identity' do
+          it { is_expected.to eq nil }
+        end
+
+        context 'when member has connected identity' do
+          let!(:group_related_identity) do
+            create(:group_scim_identity, user: member.user, group: member.group)
+          end
+
+          it 'returns related identity' do
+            expect(group_scim_identity).to eq group_related_identity
+          end
+
+          context 'when group_scim_identities is preloaded' do
+            before do
+              member.user.group_scim_identities.load
+            end
+
+            it 'returns related identity' do
+              expect(group_scim_identity).to eq group_related_identity
+            end
+          end
+        end
+
+        context 'when member has connected identity of different group' do
+          before do
+            create(:group_scim_identity, user: member.user)
+          end
+
+          it { is_expected.to eq nil }
+        end
+      end
+    end
+
+    shared_examples_for 'member with group scim identity on the top level' do
+      let!(:saml_provider) { create(:saml_provider, group: parent_group) }
+
+      let!(:group_related_identity) do
+        create(:group_scim_identity, user: member.user, group: parent_group)
+      end
+
+      it 'does not return identity' do
+        expect(member.group_scim_identity).to eq nil
+      end
+    end
+
+    describe 'for group members' do
+      context 'when member is in a top-level group' do
+        let(:member) { create :group_member }
+
+        subject(:group_scim_identity) { member.group_scim_identity }
+
+        it_behaves_like 'member with group scim identity'
+      end
+
+      context 'when member is in a subgroup' do
+        let(:parent_group) { create(:group) }
+        let(:group) { create(:group, parent: parent_group) }
+        let(:member) { create(:group_member, source: group) }
+
+        it_behaves_like 'member with group scim identity on the top level'
+      end
+    end
+
+    describe 'for project members' do
+      context 'when project is nested in a group' do
+        let_it_be(:group) { create(:group) }
+        let_it_be(:project) { create(:project, namespace: group) }
+        let(:member) { create :project_member, source: project }
+
+        subject(:group_scim_identity) { member.group_scim_identity }
+
+        it_behaves_like 'member with group scim identity'
+      end
+
+      context 'when project is nested in a subgroup' do
+        let_it_be(:parent_group) { create(:group) }
+        let_it_be(:group) { create(:group, parent: parent_group) }
+        let_it_be(:project) { create(:project, namespace: group) }
+        let(:member) { create :project_member, source: project }
+
+        it_behaves_like 'member with group scim identity on the top level'
+      end
+
+      context 'when project is nested in a personal namespace' do
+        let_it_be(:project) { create(:project, namespace: create(:user).namespace) }
+        let(:member) { create :project_member, source: project }
+
+        it 'returns nothing' do
+          expect(member.group_scim_identity).to be_nil
+        end
+      end
+    end
+  end
+
   context 'when after_update :post_update_hook' do
     context 'for webhooks', :sidekiq_inline, :saas do
       let_it_be(:group) { create(:group_with_plan, plan: :ultimate_plan) }
@@ -884,6 +988,95 @@ RSpec.describe Member, type: :model, feature_category: :groups_and_projects do
           expect(members.first.member_role_id).to eq(member.member_role_id)
         end
       end
+    end
+  end
+
+  describe "user's Authz::UserGroupMemberRole records" do
+    shared_examples "updates the user's Authz::UserGroupMemberRole records" do |factory_args = []|
+      let_it_be(:group) { create(:group) }
+
+      before do
+        stub_feature_flags(cache_user_group_member_roles: group)
+      end
+
+      shared_examples 'enqueues an UpdateForGroupWorker job' do
+        it 'enqueues an ::Authz::UserGroupMemberRoles::UpdateForGroupWorker job' do
+          expect(::Authz::UserGroupMemberRoles::UpdateForGroupWorker).to receive(:perform_async).with(member.id)
+
+          call_method
+        end
+      end
+
+      shared_examples 'does not enqueue UpdateForGroupWorker job' do
+        it 'does not enqueue a ::Authz::UserGroupMemberRoles::UpdateForGroupWorker job' do
+          expect(::Authz::UserGroupMemberRoles::UpdateForGroupWorker).not_to receive(:perform_async)
+
+          call_method
+        end
+      end
+
+      context 'when source is a group' do
+        let_it_be(:member_role) { create(:member_role, namespace: group) }
+        let_it_be(:member) { create(:group_member, *factory_args, source: group, member_role: member_role) }
+
+        it_behaves_like 'enqueues an UpdateForGroupWorker job'
+
+        context 'when feature flag is disabled' do
+          before do
+            stub_feature_flags(cache_user_group_member_roles: false)
+          end
+
+          it_behaves_like 'does not enqueue UpdateForGroupWorker job'
+        end
+
+        context 'when no member role was assigned' do
+          let_it_be(:member) { create(:group_member, *factory_args, source: group) }
+
+          it_behaves_like 'does not enqueue UpdateForGroupWorker job'
+        end
+
+        context 'when source has been invited to another group with a member role' do
+          let_it_be(:member) { create(:group_member, *factory_args, source: group) }
+          let_it_be(:other_group) { create(:group) }
+
+          before do
+            create(:group_group_link,
+              shared_group: other_group,
+              shared_with_group: member.source,
+              member_role: create(:member_role, namespace: other_group)
+            )
+          end
+
+          it_behaves_like 'enqueues an UpdateForGroupWorker job'
+        end
+      end
+
+      context 'when source is a project' do
+        let_it_be(:project) { create(:project, group: group) }
+        let_it_be(:member) { create(:project_member, *factory_args, source: project) }
+
+        it_behaves_like 'does not enqueue UpdateForGroupWorker job'
+      end
+    end
+
+    describe '#update_user_group_member_roles' do
+      subject(:call_method) { member.update_user_group_member_roles }
+
+      it_behaves_like "updates the user's Authz::UserGroupMemberRole records"
+    end
+
+    context "after invite is accepted" do
+      let(:user) { build(:user, email: member.invite_email) }
+
+      subject(:call_method) { member.accept_invite!(user) }
+
+      it_behaves_like "updates the user's Authz::UserGroupMemberRole records", [:invited]
+    end
+
+    context "after access request is granted" do
+      subject(:call_method) { member.accept_request(create(:user)) }
+
+      it_behaves_like "updates the user's Authz::UserGroupMemberRole records", [:access_request]
     end
   end
 end

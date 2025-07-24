@@ -13,7 +13,12 @@ module Ai
           return error_no_permissions unless allowed?
           return error_no_agent unless valid_agent?
 
-          agent.destroy ? success : error_response
+          if delete_agent
+            track_ai_item_events('delete_ai_catalog_item', agent.item_type)
+            return ServiceResponse.success
+          end
+
+          error_response
         end
 
         private
@@ -24,16 +29,18 @@ module Ai
           agent && agent.agent?
         end
 
-        def success
-          ServiceResponse.success
-        end
-
         def error_response
           error(agent.errors.full_messages)
         end
 
         def error_no_agent
           error('Agent not found')
+        end
+
+        def delete_agent
+          return agent.soft_delete if agent.consumers.any?
+
+          agent.destroy
         end
       end
     end

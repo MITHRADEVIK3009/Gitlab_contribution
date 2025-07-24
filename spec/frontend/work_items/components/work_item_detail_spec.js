@@ -88,7 +88,9 @@ describe('WorkItemDetail component', () => {
     .fn()
     .mockResolvedValue({ data: { workItemUpdated: null } });
 
-  const allowedChildrenTypesHandler = jest.fn().mockResolvedValue(allowedChildrenTypesResponse);
+  const allowedChildrenTypesSuccessHandler = jest
+    .fn()
+    .mockResolvedValue(allowedChildrenTypesResponse);
   const workspacePermissionsAllowedHandler = jest
     .fn()
     .mockResolvedValue(mockProjectPermissionsQueryResponse());
@@ -163,9 +165,9 @@ describe('WorkItemDetail component', () => {
     modalIsGroup = null,
     workspacePermissionsHandler = workspacePermissionsAllowedHandler,
     uploadDesignMutationHandler = uploadSuccessDesignMutationHandler,
+    allowedChildrenTypesHandler = allowedChildrenTypesSuccessHandler,
     hasLinkedItemsEpicsFeature = true,
     showSidebar = true,
-    newCommentTemplatePaths = [],
     lastRealtimeUpdatedAt = new Date('2023-01-01T12:00:00.000Z'),
   } = {}) => {
     wrapper = shallowMountExtended(WorkItemDetail, {
@@ -187,7 +189,6 @@ describe('WorkItemDetail component', () => {
         workItemIid,
         isDrawer,
         modalIsGroup,
-        newCommentTemplatePaths,
       },
       data() {
         return {
@@ -254,7 +255,7 @@ describe('WorkItemDetail component', () => {
     });
 
     it('does not fetch allowed children types for current work item', () => {
-      expect(allowedChildrenTypesHandler).not.toHaveBeenCalled();
+      expect(allowedChildrenTypesSuccessHandler).not.toHaveBeenCalled();
     });
   });
 
@@ -293,7 +294,32 @@ describe('WorkItemDetail component', () => {
     });
 
     it('fetches allowed children types for current work item', () => {
-      expect(allowedChildrenTypesHandler).toHaveBeenCalled();
+      expect(allowedChildrenTypesSuccessHandler).toHaveBeenCalled();
+    });
+
+    it('fetches and sets allowedChildTypes when workItem.id changes', async () => {
+      wrapper.vm.workItem = { id: 'gid://gitlab/WorkItem/123' };
+
+      await nextTick();
+
+      expect(allowedChildrenTypesSuccessHandler).toHaveBeenCalledWith({
+        id: 'gid://gitlab/WorkItem/123',
+      });
+    });
+
+    it('handles Apollo error when fetching allowedChildTypes', async () => {
+      const allowedChildrenTypesErrorHandler = jest
+        .fn()
+        .mockRejectedValue(new Error('Apollo error'));
+
+      createComponent({
+        workItemId: 'gid://gitlab/WorkItem/123',
+        allowedChildrenTypesHandler: allowedChildrenTypesErrorHandler,
+      });
+
+      await waitForPromises();
+
+      expect(wrapper.vm.allowedChildTypes).toEqual([]);
     });
 
     it('passes `parentMilestone` prop to work item tree', () => {
@@ -880,9 +906,6 @@ describe('WorkItemDetail component', () => {
           __typename: 'CommentTemplatePathType',
         },
       ];
-      const newCommentTemplatePaths = [
-        { text: 'Default template', href: '/groups/gitlab-org/-/comment_templates' },
-      ];
 
       it('passes fetched comment template paths to WorkItemNotes component', async () => {
         const commentTemplateQueryResponse = workItemByIidResponseFactory({
@@ -897,32 +920,6 @@ describe('WorkItemDetail component', () => {
         expect(findNotesWidget().props('newCommentTemplatePaths')).toEqual(
           mockCommentTemplatePaths,
         );
-      });
-
-      it('uses prop `newCommentTemplatePaths` value  if the query returns empty array', async () => {
-        const commentTemplateQueryResponse = workItemByIidResponseFactory({
-          commentTemplatesPaths: [],
-        });
-
-        const commentTemplateHandler = jest.fn().mockResolvedValue(commentTemplateQueryResponse);
-
-        createComponent({ handler: commentTemplateHandler, newCommentTemplatePaths });
-        await waitForPromises();
-
-        expect(findNotesWidget().props('newCommentTemplatePaths')).toEqual(newCommentTemplatePaths);
-      });
-
-      it('uses prop `newCommentTemplatePaths` value  if the query returns null', async () => {
-        const commentTemplateQueryResponse = workItemByIidResponseFactory({
-          commentTemplatesPaths: null,
-        });
-
-        const commentTemplateHandler = jest.fn().mockResolvedValue(commentTemplateQueryResponse);
-
-        createComponent({ handler: commentTemplateHandler, newCommentTemplatePaths });
-        await waitForPromises();
-
-        expect(findNotesWidget().props('newCommentTemplatePaths')).toEqual(newCommentTemplatePaths);
       });
     });
   });

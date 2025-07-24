@@ -76,13 +76,7 @@ export default {
 
 <template>
   <div>
-    <duo-workflow-settings
-      v-if="showDuoWorkflowSettings"
-      :title="$options.i18n.gitlabDuoHomeTitle"
-      :subtitle="$options.i18n.gitlabDuoHomeSubtitle"
-    />
     <code-suggestions-usage
-      v-else
       :title="$options.i18n.gitlabDuoHomeTitle"
       :subtitle="$options.i18n.gitlabDuoHomeSubtitle"
       :force-hide-title="false"
@@ -109,5 +103,6 @@ export default {
         />
       </template>
     </code-suggestions-usage>
+    <duo-workflow-settings v-if="showDuoWorkflowSettings" />
   </div>
 </template>

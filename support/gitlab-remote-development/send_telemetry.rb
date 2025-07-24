@@ -11,6 +11,11 @@ class SendTelemetry
   SETUP_TIMEOUT_SECONDS = ENV.fetch('SETUP_TIMEOUT_SECONDS', 30 * 60).to_i.freeze
 
   def run
+    unless workspace_environment?
+      GDK::Output.info("Nothing to do as we're not a GitLab Workspace")
+      return
+    end
+
     GDK::Output.error("Waited #{SETUP_TIMEOUT_SECONDS} seconds for setup to finish. Check the workspace logs for any errors.") unless wait_for_setup_flag_file(SETUP_TIMEOUT_SECONDS)
 
     success, duration = last_run_status
@@ -28,6 +33,10 @@ class SendTelemetry
   end
 
   private
+
+  def workspace_environment?
+    !ENV['GL_WORKSPACE_DOMAIN_TEMPLATE'].to_s.empty?
+  end
 
   def wait_for_setup_flag_file(timeout_seconds)
     start_time = Time.now

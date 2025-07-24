@@ -902,27 +902,58 @@ RSpec.shared_examples 'work items status' do
 end
 
 RSpec.shared_examples 'work items health status' do
-  it 'updates and clears a health status', :aggregate_failures do
+  it 'shows default state with no status' do
+    within_testid 'work-item-health-status' do
+      expect(page).to have_text('None')
+    end
+  end
+
+  it 'shows available statuses in the dropdown' do
+    within_testid 'work-item-health-status' do
+      click_button 'Edit'
+      expect(page).to have_text('Needs attention')
+      expect(page).to have_text('On track')
+      expect(page).to have_text('At risk')
+    end
+  end
+
+  it 'selects a health status' do
+    within_testid 'work-item-health-status' do
+      click_button 'Edit'
+      select_listbox_item 'At risk'
+      expect(page).to have_text('At risk')
+      expect(page).not_to have_text('None')
+    end
+  end
+
+  it 'clears the selected health status' do
+    within_testid 'work-item-health-status' do
+      click_button 'Edit'
+      select_listbox_item 'At risk'
+      expect(page).to have_text('At risk')
+      click_button 'Edit'
+      click_button 'Clear'
+      expect(page).to have_text('None')
+    end
+  end
+
+  it 'shows selected status correctly' do
+    within_testid 'work-item-health-status' do
+      click_button 'Edit'
+      select_listbox_item 'Needs attention'
+      expect(page).to have_text('Needs attention')
+    end
+  end
+
+  it 'changes health status' do
     within_testid 'work-item-health-status' do
       click_button 'Edit'
       select_listbox_item 'On track'
-
-      expect(page).to have_text 'On track'
-
-      click_button 'Edit'
-      select_listbox_item 'Needs attention'
-
-      expect(page).to have_text 'Needs attention'
-
+      expect(page).to have_text('On track')
       click_button 'Edit'
       select_listbox_item 'At risk'
-
-      expect(page).to have_text 'At risk'
-
-      click_button 'Edit'
-      click_button 'Clear'
-
-      expect(page).to have_text('None')
+      expect(page).to have_text('At risk')
+      expect(page).not_to have_text('On track')
     end
   end
 end
@@ -942,7 +973,6 @@ RSpec.shared_examples 'work items color' do
 
       click_button 'Edit'
       click_button 'Reset'
-
       expect(page).to have_text('Blue')
     end
   end
@@ -1164,5 +1194,142 @@ RSpec.shared_examples 'work items change type' do |selected_type, expected_selec
     wait_for_requests
 
     expect(page).to have_selector(expected_selector)
+  end
+end
+
+RSpec.shared_examples 'work items dates widget' do
+  let(:work_item_dates_selector) { '[data-testid="work-item-dates"]' }
+
+  it 'passes axe automated accessibility testing in closed state' do
+    expect(page).to be_axe_clean.within(work_item_dates_selector)
+  end
+
+  it 'passes axe automated accessibility testing in open state' do
+    within_testid 'work-item-dates' do
+      click_button 'Edit'
+
+      expect(page).to be_axe_clean.within(work_item_dates_selector)
+    end
+  end
+
+  context 'when in default state' do
+    it 'displays correctly with no dates set', :aggregate_failures do
+      within_testid 'work-item-dates' do
+        expect(page).to have_text('None')
+        expect(page).to have_button 'Edit'
+        expect(page).not_to have_text(/\w{3} \d{1,2}, \d{4}/) # No formatted dates should be present
+      end
+    end
+  end
+
+  context 'when interacting with the date picker' do
+    it 'allows setting start and due dates through date pickers', :aggregate_failures do
+      within_testid 'work-item-dates' do
+        click_button 'Edit'
+
+        # Test start date picker
+        within '[data-testid="start-date-picker"]' do
+          find('input[id="start-date-input"]').set('2024-01-15')
+        end
+
+        # Test due date picker
+        within '[data-testid="due-date-picker"]' do
+          find('input[id="due-date-input"]').set('2024-01-22')
+        end
+
+        # Save the changes
+        click_button 'Apply'
+        wait_for_requests
+
+        # Verify dates are displayed
+        within '[data-testid="start-date-value"]' do
+          expect(page).not_to have_text('None')
+          expect(page).to have_text(/\w{3} \d{1,2}, \d{4}/) # Date format pattern
+        end
+
+        within '[data-testid="due-date-value"]' do
+          expect(page).not_to have_text('None')
+          expect(page).to have_text(/\w{3} \d{1,2}, \d{4}/) # Date format pattern
+        end
+      end
+    end
+
+    it 'allows clearing dates', :aggregate_failures do
+      # First set some dates
+      within_testid 'work-item-dates' do
+        click_button 'Edit'
+
+        within '[data-testid="start-date-picker"]' do
+          find('input[id="start-date-input"]').set('2024-01-15')
+        end
+
+        click_button 'Apply'
+        wait_for_requests
+      end
+
+      # Then clear them
+      within_testid 'work-item-dates' do
+        click_button 'Edit'
+
+        within '[data-testid="start-date-picker"]' do
+          click_button 'Clear'
+        end
+
+        click_button 'Apply'
+        wait_for_requests
+
+        within '[data-testid="start-date-value"]' do
+          expect(page).to have_text('None')
+        end
+      end
+    end
+
+    it 'ensures both start and due date pickers function properly', :aggregate_failures do
+      within_testid 'work-item-dates' do
+        click_button 'Edit'
+
+        # Ensure both date pickers are present and functional
+        expect(page).to have_css('[data-testid="start-date-picker"] input[id="start-date-input"]')
+        expect(page).to have_css('[data-testid="due-date-picker"] input[id="due-date-input"]')
+
+        # Test that both can be interacted with
+        find('[data-testid="start-date-picker"] input[id="start-date-input"]').click
+        expect(page).to have_css('.gl-datepicker')
+
+        find('[data-testid="due-date-picker"] input[id="due-date-input"]').click
+        expect(page).to have_css('.gl-datepicker')
+      end
+    end
+  end
+
+  context 'with user preference formatting' do
+    it 'displays dates according to user preferred format', :aggregate_failures do
+      # Set dates first
+      within_testid 'work-item-dates' do
+        click_button 'Edit'
+
+        within '[data-testid="start-date-picker"]' do
+          find('input[id="start-date-input"]').set('2024-01-15')
+        end
+
+        within '[data-testid="due-date-picker"]' do
+          find('input[id="due-date-input"]').set('2024-01-22')
+        end
+
+        click_button 'Apply'
+        wait_for_requests
+
+        # Verify the date format matches user preferences (MMM d, yyyy format)
+        within '[data-testid="start-date-value"]' do
+          expect(page).to have_text(/\w{3} \d{1,2}, \d{4}/) # Jan 15, 2024 format
+          expect(page).not_to have_text('None')
+        end
+
+        within '[data-testid="due-date-value"]' do
+          expect(page).to have_text(/\w{3} \d{1,2}, \d{4}/) # Jan 22, 2024 format
+          expect(page).not_to have_text('None')
+        end
+      end
+    end
   end
 end

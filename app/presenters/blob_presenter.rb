@@ -50,6 +50,7 @@ class BlobPresenter < Gitlab::View::Presenter::Delegated
   end
 
   def blob_language
+    return 'terraform' if %w[.tf .tfvars].include?(File.extname(blob.path))
     @_blob_language ||= gitattr_language || detect_language
   end
 

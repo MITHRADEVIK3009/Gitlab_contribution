@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'rouge/lexers/terraform'
+
 module BlobViewer
   class Terraform < Base
     include Simple
@@ -9,5 +11,9 @@ module BlobViewer
     self.binary = false
     self.switcher_icon = 'doc-code'
     self.switcher_title = 'Terraform'
+
+    def lexer
+      Rouge::Lexers::Terraform.new
+    end
   end
 end

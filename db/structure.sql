@@ -19448,7 +19448,11 @@ CREATE TABLE packages_cargo_metadata (
     index_content jsonb,
     project_id bigint NOT NULL,
     created_at timestamp with time zone NOT NULL,
-    updated_at timestamp with time zone NOT NULL
+    updated_at timestamp with time zone NOT NULL,
+    normalized_name text,
+    normalized_version text,
+    CONSTRAINT check_245ce00e05 CHECK ((char_length(normalized_name) <= 64)),
+    CONSTRAINT check_de6f67d97b CHECK ((char_length(normalized_version) <= 255))
 );
 
 CREATE TABLE packages_cleanup_policies (

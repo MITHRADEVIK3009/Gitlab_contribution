@@ -46,11 +46,15 @@ RUN cp ./gitlab-development-kit/support/completions/gdk.bash "/etc/profile.d/90-
     chgrp -R 0 "${WORKSPACE_DIR_NAME}" && \
     chmod -R g=u "${WORKSPACE_DIR_NAME}" && \
     chmod g-w "${WORKSPACE_DIR_NAME}/gitlab-development-kit/postgresql/data" && \
-    rm -rf "${WORKSPACE_DIR_NAME}/gitlab-development-kit/gitaly/_build/deps/libgit2/source" && \
+    rm -rf /tmp/* && \
+    rm -rf ${HOME}/.cache/* && \
+    rm -rf ${HOME}/go/pkg/mod/* && \
     rm -rf "${WORKSPACE_DIR_NAME}/gitlab-development-kit/gitaly/_build/cache" && \
     rm -rf "${WORKSPACE_DIR_NAME}/gitlab-development-kit/gitaly/_build/deps" && \
+    rm -rf "${WORKSPACE_DIR_NAME}/gitlab-development-kit/gitaly/_build/deps/libgit2/source" && \
     rm -rf "${WORKSPACE_DIR_NAME}/gitlab-development-kit/gitaly/_build/intermediate" && \
-    rm -rf /tmp/*
+    echo "=== Final disk usage ===" && \
+    du -ah / 2>/dev/null | sort -rh | head -20 || true
 
 USER ${WORKSPACE_USER}
 

@@ -193,11 +193,13 @@
 
 .rules:gitlab-remote-workspace-base-changes:
   rules:
+    - <<: *if-default-branch-schedule-nightly
+    - <<: *if-merge-request-expedited
+      when: never
     - <<: *if-default-branch-refs
       changes: *gitlab-remote-workspace-base-changes
     - <<: *if-merge-request
       changes: *gitlab-remote-workspace-base-changes
-    - <<: *if-default-branch-schedule-nightly
 
 .rules:gitlab-remote-code-changes:
   rules:

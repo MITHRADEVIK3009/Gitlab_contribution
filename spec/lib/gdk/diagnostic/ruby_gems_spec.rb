@@ -121,16 +121,16 @@ RSpec.describe GDK::Diagnostic::RubyGems do
   end
 
   def stub_bundle_check(success)
-    stub_shellout("/home/git/gdk/support/bundle-exec bundle check", success)
+    stub_shellout("/home/git/gdk/support/asdf-exec . bundle exec bundle check", success)
   end
 
   def stub_gem_installed(name, success)
-    stub_shellout("/home/git/gdk/support/bundle-exec gem list -i #{name}", success)
+    stub_shellout("/home/git/gdk/support/asdf-exec . bundle exec gem list -i #{name}", success)
   end
 
   def stub_gem_loads_ok(name, success)
     gem_name = GDK::Diagnostic::RubyGems::GEM_REQUIRE_MAPPING[name]
-    stub_shellout("/home/git/gdk/support/bundle-exec ruby -r #{gem_name} -e 'nil'", success)
+    stub_shellout("/home/git/gdk/support/asdf-exec . bundle exec ruby -r #{gem_name} -e 'nil'", success)
   end
 
   def stub_shellout(cmd, success)

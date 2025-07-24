@@ -275,6 +275,20 @@ directories, and cleaning the global Go cache:
 gdk pristine
 ```
 
+## GDK predictive
+
+Verify your local changes, whether they are committed or still in the works, by running local predicted RSpec and Jest tests with:
+
+```shell
+gdk predictive
+```
+
+The predictive command has several options.
+
+- `--yes` - Skip the confirmation prompt for RSpec tests
+- `--rspec` - Run only RSpec tests
+- `--jest` - Run only Jest tests
+
 ## Cleanup
 
 Over time, your GDK may contain large log files in addition to mise-installed

@@ -14,6 +14,7 @@ RSpec.describe SendTelemetry do
   before do
     stub_const('GDK::Config::FILE', temp_path.join('gdk.yml'))
     stub_persisted_gdk_yaml({ 'telemetry' => { 'enabled' => telemetry_enabled } })
+    stub_env('GL_WORKSPACE_DOMAIN_TEMPLATE', 'workspace.example.com')
 
     allow(GDK::Telemetry).to receive(:send_telemetry)
     allow(GDK::Telemetry).to receive(:flush_events)

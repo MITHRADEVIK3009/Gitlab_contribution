@@ -15,13 +15,12 @@ module GDK
       def execute_command!(args)
         exec(
           GDK.config.env,
-          *generate_command(args),
-          chdir: GDK.root.join('gitlab')
+          *generate_command(args)
         )
       end
 
       def generate_command(args)
-        %w[../support/bundle-exec rails] + args
+        %w[support/asdf-exec gitlab rails] + args
       end
     end
   end

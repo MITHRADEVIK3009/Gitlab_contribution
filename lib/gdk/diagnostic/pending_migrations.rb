@@ -17,7 +17,7 @@ module GDK
         <<~MESSAGE
           There are pending database migrations.  To update your database, run:
 
-            (gdk start db && cd #{config.gitlab.dir} && #{config.gdk_root}/support/bundle-exec rails db:migrate)
+            (gdk start db && gdk rails db:migrate)
         MESSAGE
       end
 

@@ -61,7 +61,7 @@ module GDK
       end
 
       def bundle_exec_cmd
-        @bundle_exec_cmd ||= config.gdk_root.join('support', 'bundle-exec')
+        @bundle_exec_cmd ||= "#{config.gdk_root.join('support', 'asdf-exec')} . bundle exec"
       end
 
       def gem_installed?(name)

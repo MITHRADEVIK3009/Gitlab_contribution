@@ -1,7 +1,6 @@
 gitlab_dir = ${gitlab_development_root}/gitlab
-gitlab_rake_cmd = $(in_gitlab) ${support_bundle_exec} rake
+gitlab_rake_cmd = support/asdf-exec gitlab bundle exec rake
 gitlab_git_cmd = git -C $(gitlab_dir)
-in_gitlab = cd $(gitlab_dir) &&
 default_branch ?= $(if $(gitlab_default_branch),$(gitlab_default_branch),master)
 
 ifeq ($(asdf_opt_out),false)
@@ -85,7 +84,7 @@ ifeq ($(gitlab_lefthook_enabled),true)
 	@echo "${DIVIDER}"
 	@echo "Enabling Lefthook for gitlab-org/gitlab"
 	@echo "${DIVIDER}"
-	$(Q)$(in_gitlab) ${support_bundle_exec} lefthook install
+	$(Q)support/asdf-exec gitlab bundle exec lefthook install
 	$(Q)touch $@
 else
 .gitlab-lefthook:

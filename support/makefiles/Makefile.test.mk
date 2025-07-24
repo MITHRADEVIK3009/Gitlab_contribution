@@ -5,7 +5,7 @@ dev_checkmake_binary := $(or $(dev_checkmake_binary),$(shell command -v checkmak
 
 .PHONY: test
 test: gdk_bundle_install
-	@${support_bundle_exec} lefthook run pre-push
+	@support/asdf-exec . bundle exec lefthook run pre-push
 
 .PHONY: gdk_bundle_install
 gdk_bundle_install:
@@ -19,7 +19,7 @@ rubocop:
 else
 rubocop: gdk_bundle_install
 	@echo -n "RuboCop: "
-	@${support_bundle_exec} $@ --config .rubocop-gdk.yml --parallel
+	@support/asdf-exec . bundle exec $@ --config .rubocop-gdk.yml --parallel
 endif
 
 .PHONY: rspec
@@ -30,7 +30,7 @@ rspec:
 else
 rspec: gdk_bundle_install
 	@echo -n "RSpec: "
-	@${support_bundle_exec} $@ ${RSPEC_ARGS}
+	@support/asdf-exec . bundle exec $@ ${RSPEC_ARGS}
 endif
 
 .PHONY: lint

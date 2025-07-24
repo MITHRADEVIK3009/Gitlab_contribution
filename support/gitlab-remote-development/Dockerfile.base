@@ -40,7 +40,7 @@ RUN useradd -l -u 5001 -G sudo -m -d "/home/${WORKSPACE_USER}" -s /bin/bash "${W
 
 RUN apt-get clean -y && \
     apt-get autoremove -y && \
-    rm -rf /var/cache/apt/* /var/lib/apt/lists/*
+    rm -rf /var/cache/apt/* /var/cache/apt/archives/* /var/lib/apt/lists/* /var/log/*.log /var/tmp/*
 
 # Set up SSH
 RUN sed -i 's/nullok_secure/nullok/' /etc/pam.d/common-auth && \
@@ -82,4 +82,9 @@ RUN git clone --depth 1 https://gitlab.com/gitlab-org/gitlab-development-kit.git
     gdk rake update:tool-versions && \
     mise list && \
     cd ${WORKSPACE_DIR_NAME} && \
-    rm -rf gitlab-development-kit
+    rm -rf gitlab-development-kit && \
+    rm -rf ${HOME}/.cache/* && \
+    rm -rf ${HOME}/.rustup/toolchains/*/share/doc && \
+    find /tmp -mindepth 1 ! -name 'gdk.yml' -user gitlab-workspaces -delete 2>/dev/null || true && \
+    echo "=== Final disk usage ===" && \
+    du -ah / 2>/dev/null | sort -rh | head -20 || true

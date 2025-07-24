@@ -3,7 +3,7 @@
 import { GlTooltipDirective, GlLink, GlBadge, GlIcon, GlAvatarLink, GlAvatar } from '@gitlab/ui';
 import { escape, isEmpty } from 'lodash';
 import Alerts from 'ee/vue_shared/dashboards/components/alerts.vue';
-import ProjectPipeline from 'ee/vue_shared/dashboards/components/project_pipeline.vue';
+import DeploymentStatusBadge from '~/environments/components/deployment_status_badge.vue';
 import TimeAgo from 'ee/vue_shared/dashboards/components/time_ago.vue';
 import { STATUS_FAILED } from 'ee/vue_shared/dashboards/constants';
 import { s__, __, sprintf } from '~/locale';
@@ -17,11 +17,11 @@ export default {
     GlBadge,
     Commit,
     Alerts,
-    ProjectPipeline,
     TimeAgo,
     GlIcon,
     GlAvatarLink,
     GlAvatar,
+    DeploymentStatusBadge,
   },
   directives: {
     'gl-tooltip': GlTooltipDirective,
@@ -49,11 +49,14 @@ export default {
     hasPipelineErrors() {
       return this.environment.alert_count > 0;
     },
+    hasDeploymentFailed() {
+      return this.lastDeployment && this.lastDeployment.status === STATUS_FAILED;
+    },
     cardClasses() {
       return {
-        'dashboard-card-body-warning': !this.hasPipelineFailed && this.hasPipelineErrors,
-        'dashboard-card-body-failed': this.hasPipelineFailed,
-        'bg-secondary': !this.hasPipelineFailed && !this.hasPipelineErrors,
+        'dashboard-card-body-warning': !this.hasDeploymentFailed && this.hasPipelineErrors,
+        'dashboard-card-body-failed': this.hasDeploymentFailed,
+        'bg-secondary': !this.hasDeploymentFailed && !this.hasPipelineErrors,
         'gl-flex flex-column justify-content-center gl-items-center': !this.lastDeployment,
       };
     },
@@ -167,8 +170,11 @@ export default {
           <alerts v-if="environment.alert_count > 0" :count="environment.alert_count" />
         </div>
 
-        <div v-if="lastPipeline" class="col-12">
-          <project-pipeline :last-pipeline="lastPipeline" />
+        <div v-if="lastDeployment" class="col-12 -gl-ml-1 gl-mt-4">
+          <deployment-status-badge
+            :status="lastDeployment.status"
+            :href="lastDeployment.deployable.build_path"
+          />
         </div>
       </div>
 

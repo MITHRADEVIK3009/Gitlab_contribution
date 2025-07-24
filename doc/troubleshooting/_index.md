@@ -151,6 +151,56 @@ For example the Git module in [prezto](https://github.com/sorin-ionescu/prezto)
 has an [alias](https://github.com/sorin-ionescu/prezto/blob/master/modules/git/README.md#data)
 for `gdk` that lists killed files.
 
+### Blobless clones
+
+After you've installed GDK, it might have made a blobless partial clone of
+the `gitlab` repository. This can cause `git blame` to be slow or even fail:
+
+```shell
+$ git blame -- db/structure.sql
+
+remote: Enumerating objects: 1, done.
+remote: Counting objects: 100% (1/1), done.
+remote: Total 1 (delta 0), reused 0 (delta 0), pack-reused 0 (from 0)
+Receiving objects: 100% (1/1), 219.47 KiB | 1.37 MiB/s, done.
+remote: Enumerating objects: 1, done.
+remote: Counting objects: 100% (1/1), done.
+remote: Total 1 (delta 0), reused 0 (delta 0), pack-reused 0 (from 0)
+Receiving objects: 100% (1/1), 219.32 KiB | 1.39 MiB/s, done.
+remote: Enumerating objects: 1, done.
+remote: Counting objects: 100% (1/1), done.
+remote: Total 1 (delta 0), reused 0 (delta 0), pack-reused 0 (from 0)
+Receiving objects: 100% (1/1), 219.38 KiB | 1.36 MiB/s, done.
+remote: Enumerating objects: 1, done.
+remote: Counting objects: 100% (1/1), done.
+...
+```
+
+Here you can see that Git downloads objects one by one.
+
+GDK created a partial clone because it's a lot faster, but it comes with the
+downside of not having all objects through history of the repository.
+
+```shell
+git blame <file>
+fatal: You are attempting to fetch XYZ, which is in the commit graph file but not in the object database
+```
+
+To check if your clone is blobless, run:
+
+```shell
+$ git config remote.origin.partialclonefilter
+blob:none
+```
+
+If your clone is a blobless partial clone, this returns `blob:none`.
+If you have a blobless clone, you can backfill your repo by running:
+
+```shell
+# This requires Git version 2.49 or higher.
+$ git backfill
+```
+
 ## Puma
 
 The following are possible solutions to problems you might encounter with Puma and GDK.

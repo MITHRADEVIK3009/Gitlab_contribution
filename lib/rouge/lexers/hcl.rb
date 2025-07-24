@@ -13,7 +13,7 @@ module Rouge
         rule %r/#.*$/, Comment::Single
         rule %r/".*?"/, Str
         rule %r/\b(true|false|null)\b/, Name::Constant
-        rule %r/[{}[\](),.=]/, Punctuation
+        rule %r/[{}\[\](),.=]/, Punctuation
         rule %r/\b(resource|variable|provider|output|module|terraform|backend|locals|data)\b/, Keyword
         rule %r/[0-9]+/, Num
         rule %r/[a-zA-Z_][a-zA-Z0-9_-]*/, Name

@@ -84,6 +84,8 @@ module GDK
         rescue UserInteractionRequired => e
           e.print!
           exit 1
+        ensure
+          check_workspace_setup_complete
         end
 
         exit result
@@ -124,6 +126,17 @@ module GDK
       GDK::Output.info("Please update your `gitlab-development-kit` to version #{GDK::REQUIRED_GEM_VERSION}:")
       GDK::Output.info("gem install gitlab-development-kit -v #{GDK::REQUIRED_GEM_VERSION}")
       GDK::Output.puts
+    end
+
+    def self.check_workspace_setup_complete
+      # Set by Workspaces
+      return unless ENV['GL_WORKSPACE_DOMAIN_TEMPLATE']
+
+      return if GDK.config.__cache_dir.join('.gdk_setup_complete').exist?
+
+      GDK::Output.puts
+      GDK::Output.warn('GDK setup in progress...')
+      GDK::Output.puts('Run `tail -f /projects/workspace-logs/poststart-stdout.log` to watch the progress.')
     end
   end
 end

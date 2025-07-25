@@ -127,9 +127,17 @@ restart_gdk() {
 }
 
 configure_license(){
-  pushd gitlab
-  bundle exec rake "gitlab:license:load[verbose]" || true
-  popd
+  echo "Configure license"
+
+  if [ -z "$GITLAB_ACTIVATION_CODE" ]; then
+    echo "No envvar GITLAB_ACTIVATION_CODE provided. Skipping."
+    return 0
+  else
+    pushd gitlab
+    echo "Activating Cloud license via envvar GITLAB_ACTIVATION_CODE..."
+    bundle exec rake "gitlab:license:load[verbose]" || true
+    popd
+  fi
 }
 
 fix_mise_config(){

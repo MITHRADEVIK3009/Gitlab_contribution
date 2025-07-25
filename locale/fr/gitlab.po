@@ -35902,6 +35902,9 @@ msgstr "Télécharger"
 msgid "Job|Download SAST report"
 msgstr "Télécharger le rapport SAST"
 
+msgid "Job|Download log"
+msgstr "Télécharger le journal"
+
 msgid "Job|Duration"
 msgstr "Durée"
 

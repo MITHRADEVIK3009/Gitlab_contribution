@@ -296,6 +296,7 @@ export default {
             :class="{
               'has-archived-block': job.archived,
             }"
+            :job-id="job.id"
             :size="jobLogSize"
             :raw-path="job.raw_path"
             :log-viewer-path="logViewerPath"

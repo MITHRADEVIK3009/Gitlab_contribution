@@ -11,6 +11,7 @@ export default {
     scrollToTopButtonLabel: s__('Job|Scroll to top'),
     scrollToNextFailureButtonLabel: s__('Job|Scroll to next failure'),
     showRawButtonLabel: s__('Job|Show complete raw'),
+    downloadLogButtonLabel: s__('Job|Download log'),
     searchPlaceholder: s__('Job|Search visible log output'),
     noResults: s__('Job|No search results found'),
     logLineNumberNotFound: s__('Job|We could not find this element'),
@@ -28,6 +29,10 @@ export default {
     GlTooltip: GlTooltipDirective,
   },
   props: {
+    jobId: {
+      type: Number,
+      required: true,
+    },
     size: {
       type: Number,
       required: true,
@@ -189,6 +194,22 @@ export default {
         this.$toast.show(this.$options.i18n.noResults);
       }
     },
+    downloadJobLog() {
+      const compactedLog = compactJobLog(this.jobLog);
+      const logContent = compactedLog
+        .map((line) => {
+          const text = line.content?.[0]?.text;
+          return text !== undefined ? text : '';
+        })
+        .join('\n');
+      const blob = new Blob([logContent], { type: 'text/plain' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `job-${this.jobId}-log.txt`;
+      link.click();
+      URL.revokeObjectURL(url);
+    },
   },
 };
 </script>
@@ -245,6 +266,15 @@ export default {
           :href="rawPath"
           data-testid="job-raw-link-controller"
           icon="doc-code"
+        />
+
+        <gl-button
+          v-gl-tooltip.body
+          :title="$options.i18n.downloadLogButtonLabel"
+          :aria-label="$options.i18n.downloadLogButtonLabel"
+          data-testid="job-download-log-button"
+          icon="download"
+          @click="downloadJobLog"
         />
         <!-- eo links -->
 

@@ -1,1 +1,1 @@
-require Rails.root.join("lib/rouge/lexers/hcl.rb")
+require Rails.root.join("lib/rouge/lexers/hcl.rb").to_s

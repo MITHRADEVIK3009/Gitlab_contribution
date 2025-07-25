@@ -12,7 +12,7 @@ module GDK
       'config' => -> { GDK::Command::Config },
       'console' => -> { GDK::Command::Console },
       'bao' => -> { GDK::Command::Bao },
-      'debug-info' => -> { GDK::Command::DebugInfo },
+      'debug-info' => -> { GDK::Command::Removed.new('Use `gdk report` instead.') },
       'diff-config' => -> { GDK::Command::DiffConfig },
       'doctor' => -> { GDK::Command::Doctor },
       'env' => -> { GDK::Command::Env },

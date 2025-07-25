@@ -40,11 +40,6 @@ doctor:
   script:
     - run_timed_command "support/ci/verify-doctor"
 
-debug-info:
-  extends: .verify-base-job
-  script:
-    - run_timed_command "bin/gdk debug-info"
-
 reconfigure:
   extends: .verify-base-job
   script:

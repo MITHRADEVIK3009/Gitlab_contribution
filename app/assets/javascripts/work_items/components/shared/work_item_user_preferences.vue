@@ -56,7 +56,13 @@ export default {
     return {
       isDropdownVisible: false,
       isLoading: false,
-      isFieldPreferenceLoading: false,
+      fieldPreferenceLoading: {
+        activeKey: '',
+        delayTimer: null,
+        get loading() {
+          return Boolean(this.activeKey) || Boolean(this.delayTimer);
+        },
+      },
     };
   },
   computed: {
@@ -84,9 +90,8 @@ export default {
     hideDropdown() {
       this.isDropdownVisible = false;
     },
-
     async toggleMetadataDisplaySettings(metadataKey) {
-      if (this.isFieldPreferenceLoading) return;
+      if (this.fieldPreferenceLoading.loading) return;
 
       const wasHidden = this.hiddenMetadataKeys.includes(metadataKey);
       const newHiddenKeys = wasHidden
@@ -97,7 +102,10 @@ export default {
         hiddenMetadataKeys: newHiddenKeys,
       };
 
-      this.isFieldPreferenceLoading = true;
+      // Delay setting the loading state to avoid flickering on fast responses
+      this.fieldPreferenceLoading.delayTimer = setTimeout(() => {
+        this.fieldPreferenceLoading.activeKey = metadataKey;
+      }, 300);
 
       try {
         await this.$apollo.mutate({
@@ -142,10 +150,11 @@ export default {
           error,
         });
       } finally {
-        this.isFieldPreferenceLoading = false;
+        clearTimeout(this.fieldPreferenceLoading.delayTimer);
+        this.fieldPreferenceLoading.delayTimer = null;
+        this.fieldPreferenceLoading.activeKey = '';
       }
     },
-
     async toggleSidePanelPreference() {
       const isEnabled = this.shouldOpenItemsInSidePanel;
 
@@ -230,7 +239,8 @@ export default {
             <gl-toggle
               :value="!hiddenMetadataKeys.includes(metadata.key)"
               :label="metadata.label"
-              :is-loading="isFieldPreferenceLoading"
+              :is-loading="fieldPreferenceLoading.activeKey === metadata.key"
+              :disabled="!!fieldPreferenceLoading.activeKey"
               class="gl-w-full gl-justify-between"
               label-position="left"
             />

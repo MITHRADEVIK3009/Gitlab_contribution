@@ -5,6 +5,9 @@ FactoryBot.define do
     package { association(:cargo_package) }
     project { package.project }
 
+    normalized_name { package.name&.downcase&.tr('_', '-') }
+    normalized_version { package.version&.sub(/\+.*\z/, '') }
+
     index_content do
       {
         name: package.name,

@@ -228,9 +228,11 @@ module EE
         ::Gitlab::CurrentSettings.current_application_settings.allow_top_level_group_owners_to_create_service_accounts?
       end
 
+      # score needs to be higher than reporter / developer / maintainer_access
+      # so access_level condition is evaluated before any custom_role conditions
       MemberRole.all_customizable_group_permissions.each do |ability|
         desc "Custom role on group that enables #{ability.to_s.tr('_', ' ')}"
-        condition(:"custom_role_enables_#{ability}") do
+        condition(:"custom_role_enables_#{ability}", score: 65) do
           custom_role_ability(@user, @subject).allowed?(ability)
         end
       end
@@ -325,6 +327,10 @@ module EE
         ).allowed?
       end
 
+      condition(:ai_catalog_enabled, scope: :user) do
+        ::Feature.enabled?(:global_ai_catalog, @user)
+      end
+
       rule { user_banned_from_namespace }.prevent_all
 
       rule { public_group | logged_in_viewable }.policy do
@@ -351,7 +357,7 @@ module EE
         enable :admin_issue_board_list
         enable :view_productivity_analytics
         enable :download_wiki_code
-        enable :read_product_analytics
+        enable :read_customizable_dashboards
       end
 
       rule { maintainer }.policy do
@@ -362,6 +368,7 @@ module EE
         enable :read_runner_usage
         enable :admin_push_rules
         enable :admin_security_testing
+        enable :admin_ai_catalog_item_consumer
       end
 
       rule { (admin | maintainer) & group_analytics_dashboards_available & ~has_parent }.policy do
@@ -395,6 +402,8 @@ module EE
       end
 
       rule { can?(:owner_access) }.policy do
+        enable :admin_compliance_framework
+        enable :manage_deploy_tokens
         enable :set_epic_created_at
         enable :set_epic_updated_at
       end
@@ -440,10 +449,10 @@ module EE
         ::Feature.enabled?(:duo_usage_dashboard, @subject.root_ancestor) && @user.assigned_to_duo_add_ons?(@subject)
       end
 
-      rule { can?(:read_product_analytics) & (amazon_q_enabled | assigned_to_duo_pro) }.enable :read_pro_ai_analytics
-      rule { can?(:read_product_analytics) & (amazon_q_enabled | assigned_to_duo_enterprise) }.enable :read_enterprise_ai_analytics
+      rule { can?(:read_customizable_dashboards) & (amazon_q_enabled | assigned_to_duo_pro) }.enable :read_pro_ai_analytics
+      rule { can?(:read_customizable_dashboards) & (amazon_q_enabled | assigned_to_duo_enterprise) }.enable :read_enterprise_ai_analytics
 
-      rule { can?(:read_product_analytics) & duo_usage_analytics_enabled }.enable :read_duo_usage_analytics
+      rule { can?(:read_customizable_dashboards) & duo_usage_analytics_enabled }.enable :read_duo_usage_analytics
 
       rule { reporter & group_repository_analytics_available }
         .enable :read_group_repository_analytics
@@ -602,6 +611,7 @@ module EE
         enable :read_group_audit_events
         enable :read_vulnerability_statistics
         enable :read_security_inventory
+        enable :read_ai_catalog_item_consumer
       end
 
       rule { security_orchestration_policies_enabled & can?(:developer_access) }.policy do
@@ -866,6 +876,7 @@ module EE
 
       rule { owner & group_saml_enabled }.policy do
         enable :read_group_saml_identity
+        enable :read_group_scim_identity
       end
 
       rule { ~(admin | allow_to_manage_default_branch_protection) }.policy do
@@ -940,7 +951,6 @@ module EE
       end
 
       rule { can?(:owner_access) & group_membership_export_available }.enable :export_group_memberships
-      rule { can?(:owner_access) & compliance_framework_available }.enable :admin_compliance_framework
       rule { can?(:owner_access) & group_level_compliance_pipeline_available }.enable :admin_compliance_pipeline_configuration
       rule { can?(:owner_access) & external_audit_events_available }.policy do
         enable :admin_external_audit_events
@@ -957,7 +967,7 @@ module EE
       rule { guest }.enable :read_limit_alert
 
       rule { can?(:read_group) & chat_allowed_for_group & chat_available_for_user & duo_features_enabled }.enable :access_duo_chat
-      rule { can?(:read_group) & agentic_chat_allowed_for_group & agentic_chat_available_for_user & duo_features_enabled }.enable :access_duo_agentic_chat
+      rule { can?(:read_group) & agentic_chat_allowed_for_group & agentic_chat_available_for_user & duo_features_enabled & ~amazon_q_enabled }.enable :access_duo_agentic_chat
 
       rule { can?(:read_group) & duo_features_enabled }.enable :access_duo_features
 
@@ -1060,6 +1070,11 @@ module EE
         next false unless ::Feature.enabled?(:ai_model_switching, subject)
 
         subject.namespace_settings&.duo_features_enabled?
+      end
+
+      rule { ~ai_catalog_enabled }.policy do
+        prevent :admin_ai_catalog_item_consumer
+        prevent :read_ai_catalog_item_consumer
       end
 
       rule { can?(:admin_group) & group_model_selection_enabled }.enable :admin_group_model_selection

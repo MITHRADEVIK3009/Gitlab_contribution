@@ -34,6 +34,9 @@ query getWorkItemsFullEE(
   $firstPageSize: Int
   $lastPageSize: Int
   $customField: [WorkItemWidgetCustomFieldFilterInputType!]
+  $weight: String
+  $weightWildcardId: WeightWildcardId
+  $healthStatusFilter: HealthStatusFilter
 ) {
   namespace(fullPath: $fullPath) {
     id
@@ -70,6 +73,9 @@ query getWorkItemsFullEE(
       first: $firstPageSize
       last: $lastPageSize
       customField: $customField
+      weight: $weight
+      weightWildcardId: $weightWildcardId
+      healthStatusFilter: $healthStatusFilter
     ) {
       pageInfo {
         ...PageInfo

@@ -77,6 +77,21 @@ RSpec.describe Sbom::PathFinder, feature_category: :dependency_management do
       Sbom::BuildDependencyGraph.execute(project)
     end
 
+    context 'when there is a timestamp in cache', :freeze_time do
+      let(:timestamp) { DateTime.now }
+      let(:expected_cache_key) { Sbom::LatestGraphTimestampCacheKey.new(project: project).cache_key }
+
+      before do
+        Rails.cache.write(expected_cache_key, timestamp)
+      end
+
+      it 'attempts to reads timestamp from cache' do
+        expect(Rails.cache).to receive(:read).with(expected_cache_key).and_return(timestamp)
+
+        described_class.execute(grandgrandchild)
+      end
+    end
+
     context 'without pagination (unscoped mode)' do
       it "returns proper paths structure with pagination info" do
         result = described_class.execute(grandgrandchild)
@@ -308,6 +323,54 @@ RSpec.describe Sbom::PathFinder, feature_category: :dependency_management do
       end
     end
 
+    context 'with cycles' do
+      let_it_be(:cyclic_component_1) do
+        create(:sbom_occurrence, input_file_path: ancestor.input_file_path, project: project)
+      end
+
+      let_it_be(:cyclic_component_2) do
+        create(:sbom_occurrence,
+          ancestors: [{ name: cyclic_component_1.component_name, version: cyclic_component_1.version }],
+          input_file_path: ancestor.input_file_path, project: project)
+      end
+
+      let_it_be(:deep_component) do
+        create(:sbom_occurrence,
+          ancestors: [{ name: cyclic_component_2.component_name, version: cyclic_component_2.version }],
+          input_file_path: ancestor.input_file_path, project: project)
+      end
+
+      before do
+        cyclic_component_1.update!(
+          ancestors: [
+            { name: cyclic_component_2.component_name, version: cyclic_component_2.version },
+            { name: ancestor.component_name, version: ancestor.version }
+          ]
+        )
+
+        Sbom::BuildDependencyGraph.execute(project)
+      end
+
+      it 'detects cycles and includes them in results' do
+        result = described_class.execute(deep_component)
+
+        expect(result).to include(
+          paths: match_array([
+            {
+              path: [ancestor, cyclic_component_1, cyclic_component_2, deep_component],
+              is_cyclic: false
+            },
+            {
+              path: [cyclic_component_2, cyclic_component_1, cyclic_component_2, deep_component],
+              is_cyclic: true # Verify cycle detection
+            }
+          ]),
+          has_previous_page: false,
+          has_next_page: false
+        )
+      end
+    end
+
     context 'with deterministic ordering' do
       it 'returns paths in consistent order across multiple calls with multiple ingestions' do
         result1 = described_class.execute(deep_one)
@@ -436,7 +499,7 @@ RSpec.describe Sbom::PathFinder, feature_category: :dependency_management do
     describe "metric collection" do
       it 'records execution time metrics' do
         expect(Gitlab::Metrics).to receive(:measure)
-              .with(:build_dependency_paths)
+              .with(:find_dependency_paths)
               .and_call_original
 
         described_class.execute(deep_one)
@@ -445,7 +508,10 @@ RSpec.describe Sbom::PathFinder, feature_category: :dependency_management do
       it 'records metrics on paths' do
         counter_double = instance_double(Prometheus::Client::Counter)
         expect(Gitlab::Metrics).to receive(:counter)
-          .with(:dependency_paths_found, 'Count of Dependency Paths found')
+          .with(
+            :gitlab_dependency_paths_found_total,
+            'Counts the number of ancestor dependency paths found for a given dependency.'
+          )
           .and_return(counter_double)
 
         expect(counter_double).to receive(:increment)

@@ -145,7 +145,8 @@ module Types
 
     field :archived, GraphQL::Types::Boolean,
       null: true,
-      description: 'Indicates the archived status of the project.'
+      description: 'Indicates the archived status of the project.',
+      method: :self_or_ancestors_archived?
 
     field :marked_for_deletion, GraphQL::Types::Boolean,
       null: true,
@@ -294,6 +295,7 @@ module Types
     field :statistics_details_paths, Types::ProjectStatisticsRedirectType,
       null: true,
       description: 'Redirects for Statistics of the project.',
+      scopes: [:api, :read_api, :ai_workflows],
       calls_gitaly: true
 
     field :repository, Types::RepositoryType,

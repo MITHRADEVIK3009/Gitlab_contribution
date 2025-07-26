@@ -71,7 +71,15 @@ export default {
       return this.selectedExceptions?.access_tokens || [];
     },
     accounts() {
-      return this.selectedExceptions?.accounts || [];
+      return this.selectedExceptions?.service_accounts || [];
+    },
+    groups() {
+      return this.selectedExceptions?.groups || [];
+    },
+  },
+  watch: {
+    exceptions(newVal) {
+      this.selectedExceptions = newVal;
     },
   },
   methods: {
@@ -94,13 +102,19 @@ export default {
     setAccounts(accounts) {
       this.selectedExceptions = {
         ...this.selectedExceptions,
-        accounts,
+        service_accounts: accounts,
       };
     },
     setBranches(branches) {
       this.selectedExceptions = {
         ...this.selectedExceptions,
         branches,
+      };
+    },
+    setGroups(groups) {
+      this.selectedExceptions = {
+        ...this.selectedExceptions,
+        groups,
       };
     },
     setAccessTokens(accessTokens) {
@@ -142,7 +156,11 @@ export default {
       class="security-policies-exceptions-modal-height gl-border-t gl-flex gl-w-full gl-flex-col md:gl-flex-row"
     >
       <roles-selector v-if="tabSelected($options.ROLES)" />
-      <groups-selector v-if="tabSelected($options.GROUPS)" />
+      <groups-selector
+        v-if="tabSelected($options.GROUPS)"
+        :selected-groups="groups"
+        @set-groups="setGroups"
+      />
       <tokens-selector
         v-if="tabSelected($options.TOKENS)"
         :selected-tokens="accessTokens"

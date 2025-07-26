@@ -195,20 +195,10 @@ export default {
       }
     },
     downloadJobLog() {
-      const compactedLog = compactJobLog(this.jobLog);
-      const logContent = compactedLog
-        .map((line) => {
-          const text = line.content?.[0]?.text;
-          return text !== undefined ? text : '';
-        })
-        .join('\n');
-      const blob = new Blob([logContent], { type: 'text/plain' });
-      const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
-      link.href = url;
+      link.href = this.rawPath;
       link.download = `job-${this.jobId}-log.txt`;
       link.click();
-      URL.revokeObjectURL(url);
     },
   },
 };
@@ -269,6 +259,7 @@ export default {
         />
 
         <gl-button
+          v-if="rawPath"
           v-gl-tooltip.body
           :title="$options.i18n.downloadLogButtonLabel"
           :aria-label="$options.i18n.downloadLogButtonLabel"

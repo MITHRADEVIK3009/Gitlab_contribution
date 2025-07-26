@@ -1,0 +1,19 @@
+- return if Feature.disabled?(:omniauth_step_up_auth_for_namespace, current_user)
+
+%h5= s_('GroupSettings|Step-up Authentication')
+%p
+  = link_to s_('GroupSettings|Learn more about step-up authentication.'), help_page_path('administration/auth/oidc.md'), target: '_blank', rel: 'noopener noreferrer'
+
+.form-group
+  = f.select :step_up_auth_required_oauth_provider,
+      step_up_auth_provider_options_for_select,
+      { include_blank: s_('GroupSettings|Disabled') },
+      { class: 'form-control gl-form-select' }
+
+  .form-text.gl-text-subtle
+    = s_('GroupSettings|When enabled, users must complete step-up authentication to access this group and its resources.')
+
+  - if group.namespace_settings.step_up_auth_required_oauth_provider.present?
+    .form-text.gl-text-success.gl-mt-2
+      = sprite_icon('check-circle', css_class: 'gl-mr-2')
+      = s_('GroupSettings|Step-up authentication is currently enabled for this group.')

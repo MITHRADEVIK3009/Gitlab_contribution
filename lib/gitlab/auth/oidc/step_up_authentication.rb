@@ -11,6 +11,12 @@ module Gitlab
         SESSION_STORE_KEY = 'omniauth_step_up_auth'
 
         STEP_UP_AUTH_SCOPE_ADMIN_MODE = :admin_mode
+        STEP_UP_AUTH_SCOPE_NAMESPACE = :namespace
+
+        ALLOWED_SCOPES = [
+          STEP_UP_AUTH_SCOPE_ADMIN_MODE,
+          STEP_UP_AUTH_SCOPE_NAMESPACE
+        ].freeze
 
         class << self
           # Checks if step-up authentication is enabled for the step-up auth scope 'admin_mode'
@@ -30,6 +36,12 @@ module Gitlab
           def enabled_for_provider?(provider_name:, scope: STEP_UP_AUTH_SCOPE_ADMIN_MODE)
             has_required_claims?(provider_name, scope) ||
               has_included_claims?(provider_name, scope)
+          end
+
+          def enabled_providers(scope: STEP_UP_AUTH_SCOPE_ADMIN_MODE)
+            oauth_providers.select do |provider|
+              enabled_for_provider?(provider_name: provider, scope: scope)
+            end
           end
 
           # Verifies if step-up authentication has succeeded for any provider
@@ -73,6 +85,16 @@ module Gitlab
             end
 
             conditions.present? && conditions.all?
+          end
+
+          def step_up_auth_flows(session)
+            omniauth_step_up_auth_session_data(session)
+              &.to_h
+              &.flat_map do |provider, step_up_auth_object|
+                step_up_auth_object.map do |step_up_auth_scope, _|
+                  build_flow(provider: provider, session: session, scope: step_up_auth_scope)
+                end
+              end
           end
 
           def build_flow(provider:, session:, scope: STEP_UP_AUTH_SCOPE_ADMIN_MODE)

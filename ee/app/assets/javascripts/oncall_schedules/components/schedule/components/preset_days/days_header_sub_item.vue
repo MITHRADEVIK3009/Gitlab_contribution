@@ -7,7 +7,7 @@ export default {
   HOURS_IN_DAY,
   mixins: [CommonMixin],
   props: {
-     // eslint-disable-next-line vue/no-unused-properties -- used by CommonMixin
+    // eslint-disable-next-line vue/no-unused-properties -- used by CommonMixin
     timeframeItem: {
       type: Date,
       required: true,

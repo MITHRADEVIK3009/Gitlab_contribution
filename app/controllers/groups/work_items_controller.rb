@@ -4,6 +4,14 @@ module Groups
   class WorkItemsController < Groups::ApplicationController
     feature_category :team_planning
 
+    include SearchRateLimitable
+    include WorkItemCollections
+
+    before_action :check_search_rate_limit!, if: ->(c) {
+      c.action_name.to_sym == :calendar
+    }
+    prepend_before_action(only: [:calendar]) { authenticate_sessionless_user!(:ics) }
+
     helper_method :work_items_for_calendar
     before_action do
       push_frontend_feature_flag(:notifications_todos_buttons, current_user)
@@ -30,7 +38,19 @@ module Groups
         .execute.with_work_item_type.find_by_iid(show_params[:iid])
     end
 
+    def calendar
+      respond_to do |format|
+        format.ics do
+          response.headers['Content-Type'] = 'text/plain' if request.referer&.start_with?(::Settings.gitlab.base_url)
+        end
+      end
+    end
+
     private
+
+    def work_items_for_calendar
+      work_items_collection
+    end
 
     # The work_items/:iid route renders a Vue app that takes care of the show and new pages.
     def handle_new_work_item_path

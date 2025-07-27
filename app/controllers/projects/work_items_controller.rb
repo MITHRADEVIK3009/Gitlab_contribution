@@ -2,6 +2,7 @@
 
 class Projects::WorkItemsController < Projects::ApplicationController
   include WorkhorseAuthorization
+  include SearchRateLimitable
   extend Gitlab::Utils::Override
 
   EXTENSION_ALLOWLIST = %w[csv].map(&:downcase).freeze
@@ -17,6 +18,12 @@ class Projects::WorkItemsController < Projects::ApplicationController
     push_frontend_feature_flag(:work_item_status_feature_flag, project&.root_ancestor)
     push_frontend_feature_flag(:work_item_planning_view, project&.group)
   end
+
+  before_action :check_search_rate_limit!, if: ->(c) {
+    c.action_name.to_sym == :calendar
+  }
+
+  prepend_before_action(only: [:calendar]) { authenticate_sessionless_user!(:ics) }
 
   feature_category :team_planning
   urgency :high, [:authorize]

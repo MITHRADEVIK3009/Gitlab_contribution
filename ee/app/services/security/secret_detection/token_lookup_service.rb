@@ -77,7 +77,7 @@ module Security
         'gitlab_incoming_email_token' => INCOMING_EMAIL_TOKEN_CONFIG,
         'gitlab_feed_token_v2' => FEED_TOKEN_CONFIG,
         'gitlab_pipeline_trigger_token' => PIPELINE_TRIGGER_CONFIG,
-        'gitlab_oauth_access_token' => {
+        'gitlab_oauth_app_secret' => {
           model: Security::SecretDetection::OauthApplication,
           lookup_method: :with_token_digests,
           token_method: :secret

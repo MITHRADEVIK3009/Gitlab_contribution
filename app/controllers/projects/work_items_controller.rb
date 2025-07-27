@@ -3,6 +3,7 @@
 class Projects::WorkItemsController < Projects::ApplicationController
   include WorkhorseAuthorization
   include SearchRateLimitable
+  include WorkItemCollections
   extend Gitlab::Utils::Override
 
   EXTENSION_ALLOWLIST = %w[csv].map(&:downcase).freeze
@@ -63,11 +64,7 @@ class Projects::WorkItemsController < Projects::ApplicationController
   private
 
   def work_items_for_calendar
-    ::WorkItems::WorkItemsFinder.new(current_user, project_id: project.id)
-                   .execute
-                   .non_archived
-                   .with_due_date
-                   .limit(100)
+    work_items_collection
   end
 
   def import_params

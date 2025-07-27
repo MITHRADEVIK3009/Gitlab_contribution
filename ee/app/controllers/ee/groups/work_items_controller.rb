@@ -10,10 +10,6 @@ module EE
       prepended do
         before_action :authorize_read_work_item!, only: [:description_diff, :delete_description_version]
         before_action :set_application_context!, only: [:show]
-        before_action :check_search_rate_limit!, if: ->(c) {
-          c.action_name.to_sym == :calendar
-        }
-        prepend_before_action(only: [:calendar]) { authenticate_sessionless_user!(:ics) }
         include DescriptionDiffActions
       end
 
@@ -33,14 +29,6 @@ module EE
       end
 
       private
-
-      def work_items_for_calendar
-        ::WorkItems::WorkItemsFinder.new(current_user, group_id: group.id)
-                       .execute
-                       .non_archived
-                       .with_due_date
-                       .limit(100)
-      end
 
       def issuable
         ::WorkItem.find_by_namespace_and_iid!(group, params[:iid])

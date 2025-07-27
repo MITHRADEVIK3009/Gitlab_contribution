@@ -10,7 +10,10 @@ module EE
       prepended do
         before_action :authorize_read_work_item!, only: [:description_diff, :delete_description_version]
         before_action :set_application_context!, only: [:show]
-
+        before_action :check_search_rate_limit!, if: ->(c) {
+          c.action_name.to_sym == :calendar
+        }
+        prepend_before_action(only: [:calendar]) { authenticate_sessionless_user!(:ics) }
         include DescriptionDiffActions
       end
 

@@ -37322,8 +37322,6 @@ CREATE INDEX index_packages_build_infos_package_id_id ON packages_build_infos US
 
 CREATE INDEX index_packages_build_infos_package_id_pipeline_id_id ON packages_build_infos USING btree (package_id, pipeline_id, id);
 
-CREATE INDEX index_packages_cargo_metadata_on_project_id ON packages_cargo_metadata USING btree (project_id);
-
 CREATE UNIQUE INDEX index_packages_composer_metadata_on_package_id_and_target_sha ON packages_composer_metadata USING btree (package_id, target_sha);
 
 CREATE INDEX index_packages_composer_metadata_on_project_id ON packages_composer_metadata USING btree (project_id);

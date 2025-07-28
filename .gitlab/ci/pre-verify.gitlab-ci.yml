@@ -14,7 +14,6 @@ build-verify-image:
     matrix:
       - TOOL_VERSION_MANAGER:
         - "mise"
-        - "asdf"
 
 build-integration-image:
   stage: pre-verify

@@ -28,7 +28,6 @@
     matrix:
       - TOOL_VERSION_MANAGER:
         - "mise"
-        - "asdf"
 
 start:
   extends: .verify-base-job

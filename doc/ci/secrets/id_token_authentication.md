@@ -158,7 +158,7 @@ During the CI job, you have to fetch your own API endpoint, passing the `id_toke
 
 Example (non-official project):
 
-- [stouch/self-hosted-gitlab-ci-jobs-secrets-box](https://github.com/stouch/self-hosted-gitlab-ci-jobs-secrets-box)
+- [stouch/self-hosted-GitLab-ci-jobs-secrets-box](https://github.com/stouch/self-hosted-gitlab-ci-jobs-secrets-box)
 
 Using such self-hosted API, here is how it looks like in your `.gitlab-ci.yml` :
 

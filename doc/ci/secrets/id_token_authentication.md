@@ -146,7 +146,7 @@ You can use ID tokens for OIDC authentication with a third party service. For ex
 
 > ⚠️ Caution: 
 > Self-hosting is dangerous and can lead to a leak of your secrets, and must be considered carefully : 
-> In the below example, it's suggested to host secrets in a VPS instance, and to use an API to deliver them by validating the JWT's payload of gitlab jobs.
+> In the below example, it's suggested to host secrets in a VPS instance, and to use an API to deliver them by validating the JWT's payload of GitLab jobs.
 >
 > By choosing this approach, you will have to ensure that no one could reach the directories (through SSH or using low file permissions) that contain the secrets. 
 > 
@@ -157,9 +157,11 @@ You can deploy a self-hosted solution to store and deliver your secrets, based o
 During the CI job, you have to fetch your own API endpoint, passing the `id_token` variable. Then you ensure to verify the JWT's payload, and return the according project/branch secrets.
 
 Example (non-official project):
+
 - [stouch/self-hosted-gitlab-ci-jobs-secrets-box](https://github.com/stouch/self-hosted-gitlab-ci-jobs-secrets-box)
 
 Using such self-hosted API, here is how it looks like in your `.gitlab-ci.yml` :
+
 ```yaml
 some_job:
   image: your-image:latest
@@ -179,7 +181,7 @@ some_job:
     #.   which is not the bast practice because URLs often appear in server logs. 
     #.   In production environment, we recommend to use an header.
     - |
-      eval "$(curl -s -X POST \
+      eval "$(curl --silent --request POST \
         https://secrets.yourdomain.com/secrets?apitk=$SECRETS_API_TOKEN \
         -H "Content-Type: application/json" \
         -H "Accept: text/plain" \

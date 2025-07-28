@@ -47,7 +47,7 @@ echo 'eval "$(mise activate zsh)"' >> ~/.zshrc
 source ~/.zshrc
 ```
 
-If you are seeing warnings like `mise WARN missing: ruby@3.3.8`, run `mise install` to install the missing Ruby versions.
+If you are seeing warnings like `mise WARN missing: ruby@3.3.9`, run `mise install` to install the missing Ruby versions.
 
 If after that, the `gdk` command is still missing, run `gem install gitlab-development-kit` and optionally `mise reshim`
 to install the [GDK gem](https://rubygems.org/gems/gitlab-development-kit) that includes the command.

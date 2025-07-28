@@ -39,7 +39,7 @@ RSpec.describe Packages::Cargo::Metadatum, feature_category: :package_registry d
     end
 
     context 'when creating a new metadatum in different project' do
-      let(:other_project) { create(:project) }
+      let_it_be(:other_project) { create(:project) }
       let(:new_package) { create(:cargo_package, project: other_project, name: 'test-package', version: '1.0.0') }
       let(:new_metadatum) { build(:cargo_metadatum, package: new_package) }
 

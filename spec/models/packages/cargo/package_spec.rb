@@ -192,7 +192,7 @@ RSpec.describe Packages::Cargo::Package, feature_category: :package_registry do
   end
 
   describe '.cargo_package_already_taken?' do
-    let(:project) { create(:project) }
+    let_it_be(:project) { create(:project) }
     let(:package_name) { 'test-package' }
     let(:package_version) { '1.0.0+build123' }
 
@@ -233,7 +233,7 @@ RSpec.describe Packages::Cargo::Package, feature_category: :package_registry do
     end
 
     context 'when package exists in different project' do
-      let(:other_project) { create(:project) }
+      let_it_be(:other_project) { create(:project) }
       let!(:existing_package) do
         create(:cargo_package, project: other_project, name: 'test_package', version: '1.0.0+build456')
       end

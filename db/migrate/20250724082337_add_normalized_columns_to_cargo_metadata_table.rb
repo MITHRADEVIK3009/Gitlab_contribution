@@ -7,7 +7,7 @@ class AddNormalizedColumnsToCargoMetadataTable < Gitlab::Database::Migration[2.3
   milestone '18.3'
   disable_ddl_transaction!
 
-  def change
+  def up
     add_column :packages_cargo_metadata, :normalized_name, :text
     add_column :packages_cargo_metadata, :normalized_version, :text
 

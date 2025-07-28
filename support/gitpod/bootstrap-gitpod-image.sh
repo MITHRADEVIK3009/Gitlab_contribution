@@ -86,7 +86,7 @@ configure_telemetry() {
 
 install_gdk() {
   echo "# --- Install GDK ---"
-  gdk install
+  gdk install blobless_clone=true
   gdk stop || true
   GDK_KILL_CONFIRM=true gdk kill || true
   ps -ef || true

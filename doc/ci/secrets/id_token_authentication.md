@@ -144,25 +144,34 @@ You can use ID tokens for OIDC authentication with a third party service. For ex
 
 ## Self-hosted secrets solution with ID Token authentication
 
+> ⚠️ Caution: 
+> Self-hosting is dangerous and must be considered carefully : 
+> In the below example, it's suggested to host secrets in a VPS instance, and to use an API to deliver them by validating the JWT's payload of gitlab jobs.
+>
+> By choosing this approach, you will have to ensure that no one could reach the directories (through SSH or using low file permissions) that contain the secrets. 
+> 
+> Also, you will have to ensure allowing only specific ports (80/443), and to add a SSL layer on the domain you will request (in the below example, let's say your API domain is `https://secrets.yourdomain.com`).
+
 You can deploy a self-hosted solution to store and deliver your secrets, based on `id_token` verification. 
 
 During the CI job, you have to fetch your own API endpoint, passing the `id_token` variable. Then you ensure to verify the JWT's payload, and return the according project/branch secrets.
 
-Examples (non-official projects): 
-- [stouch/self-hosted-gitlab-ci-jobs-secrets-box](https://github.com/stouch/self-hosted-gitlab-ci-jobs-secrets-box) 
+Example (non-official project):
+- [stouch/self-hosted-gitlab-ci-jobs-secrets-box](https://github.com/stouch/self-hosted-gitlab-ci-jobs-secrets-box)
 
 Using such self-hosted API, here is how it looks like in your .gitlab-ci.yml :
-```yml
+```yaml
 some_job:
   image: your-image:latest
   id_tokens:
     JOB_ID_TOKEN:
-      aud: "https://git.yourdomain.com"  # Must match your .env `aud` configuration (see the above Github project to get more details)
+      aud: "https://git.yourdomain.com"  # The aud value should match the domain where your GitLab instance is hosted, and must match the `.env` variable in the API setup (see the above Github project to get more details)
   script:
     # Fetch and load secrets
     # - You pass the `id_token` (JOB_ID_TOKEN)
     # - You pass an additional security layer API token from your CI/CD variables (SECRETS_API_TOKEN)
     # - You project ID (and additionally the branch ref) so the API endpoint returns the specific secrets for your current repo and branch.
+    # - In that API example, the `/secrets` endpoint returns directly the env vars with the following format: `export SOME_VARIABLE="""..."""`, so we can just `eval` them.
     - |
       eval "$(curl -s -X POST \
         https://secrets.yourdomain.com/secrets?apitk=$SECRETS_API_TOKEN \

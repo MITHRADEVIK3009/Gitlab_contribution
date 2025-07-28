@@ -40,7 +40,6 @@ release-image:
     matrix:
       - TOOL_VERSION_MANAGER:
         - "mise"
-        - "asdf"
 
 build-gitpod-workspace-image:
   extends:

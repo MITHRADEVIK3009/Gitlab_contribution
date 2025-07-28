@@ -37,6 +37,7 @@
   - "{spec,support}/**/*"
   - ".ruby-version"
   - ".tool-versions"
+  - "mise.toml"
   - ".gdkrc"
   - "bin/gdk-shell"
   - ".gitlab-ci.yml"
@@ -71,6 +72,7 @@
   - "{spec,support}/**/*"
   - ".ruby-version"
   - ".tool-versions"
+  - "mise.toml"
   - ".gdkrc"
   - "bin/gdk-shell"
   - ".gitlab-ci.yml"
@@ -88,6 +90,7 @@
 
 .gitlab-remote-workspace-base-changes: &gitlab-remote-workspace-base-changes
   - ".tool-versions"
+  - "mise.toml"
   - "support/bootstrap"
   - "support/bootstrap-common.sh"
   - "support/gitlab-remote-development/Dockerfile.base"
@@ -105,6 +108,7 @@
 .ruby-version-changes: &ruby-version-changes
   - ".ruby-version"
   - ".tool-versions"
+  - "mise.toml"
 .gitlab-gdk-in-a-box-code-changes: &gitlab-gdk-in-a-box-code-changes
   - "support/gdk-in-a-box/container/**/*"
 

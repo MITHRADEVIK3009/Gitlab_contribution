@@ -1550,8 +1550,8 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
       end
 
       context 'when target is not an issue' do
-        let_it_be(:unlink_target) { create(:work_item, :epic, namespace: group) }
-        let_it_be(:unlink_source) { create(:work_item, :epic, namespace: group) }
+        let_it_be(:unlink_target) { create(:work_item, :epic_with_legacy_epic, namespace: group) }
+        let_it_be(:unlink_source) { create(:work_item, :epic_with_legacy_epic, namespace: group) }
         let_it_be(:related_epic_link) { create(:related_epic_link, source: unlink_target.sync_object, target: unlink_source.sync_object) }
         let(:content) { "/unlink #{unlink_target.sync_object.to_reference(unlink_source.sync_object)}" }
         let(:link) { WorkItems::RelatedWorkItemLink.for_source_and_target(unlink_source, unlink_target).first }

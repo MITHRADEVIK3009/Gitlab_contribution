@@ -2,7 +2,7 @@
 
 class AddUniqueConstraintToCargoMetadata < Gitlab::Database::Migration[2.3]
   disable_ddl_transaction!
-  milestone '18.2'
+  milestone '18.3'
 
   INDEX_NAME = 'index_cargo_metadata_on_project_normalized_name_version'
 

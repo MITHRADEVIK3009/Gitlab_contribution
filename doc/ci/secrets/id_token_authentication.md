@@ -142,6 +142,37 @@ You can use ID tokens for OIDC authentication with a third party service. For ex
 - [Google Cloud Secret Manager](gcp_secret_manager.md#configure-gitlab-cicd-to-use-gcp-secret-manager-secrets)
 - [Azure Key Vault](azure_key_vault.md#use-azure-key-vault-secrets-in-a-cicd-job)
 
+## Self-hosted secrets solution with ID Token authentication
+
+You can deploy a self-hosted solution to store and deliver your secrets, based on `id_token` verification. 
+
+During the CI job, you have to fetch your own API endpoint, passing the `id_token` variable. Then you ensure to verify the JWT's payload, and return the according project/branch secrets.
+
+Examples (non-official projects): 
+- [stouch/self-hosted-gitlab-ci-jobs-secrets-box](https://github.com/stouch/self-hosted-gitlab-ci-jobs-secrets-box) 
+
+Using such self-hosted API, here is how it looks like in your .gitlab-ci.yml :
+```yml
+some_job:
+  image: your-image:latest
+  id_tokens:
+    JOB_ID_TOKEN:
+      aud: "https://git.yourdomain.com"  # Must match your .env `aud` configuration (see the above Github project to get more details)
+  script:
+    # Fetch and load secrets
+    # - You pass the `id_token` (JOB_ID_TOKEN)
+    # - You pass an additional security layer API token from your CI/CD variables (SECRETS_API_TOKEN)
+    # - You project ID (and additionally the branch ref) so the API endpoint returns the specific secrets for your current repo and branch.
+    - |
+      eval "$(curl -s -X POST \
+        https://secrets.yourdomain.com/secrets?apitk=$SECRETS_API_TOKEN \
+        -H "Content-Type: application/json" \
+        -H "Accept: text/plain" \
+        -d "{\"id_token\": \"$JOB_ID_TOKEN\", \"project_id\": \"$CI_PROJECT_ID\", \"branch_ref\": \"$CI_COMMIT_REF_NAME\"}")"
+    # Your secrets are now available as environment variables
+    - echo "Database URL: $DATABASE_URL"
+```
+
 ## Troubleshooting
 
 ### `400: missing token` status code

@@ -11,23 +11,33 @@ install_common_deps() {
 
 install_macos_deps() {
   echo "Installing macOS dependencies..."
-  brew install libyaml
+  brew install icu4c libyaml mise
+
+  MISE_PREFIX=$(brew --prefix mise)
+  export PATH="$MISE_PREFIX/bin:$PATH"
+  eval "$(mise activate bash)"
+  mise settings add idiomatic_version_file_enable_tools "[]"
 }
 
 install_linux_deps() {
   echo "Installing Linux dependencies..."
+  apt-get update
+  apt-get install -y software-properties-common
+  add-apt-repository ppa:git-core/ppa -y
+  apt-get update
+  apt-get install -y git
+
+  export PATH="/usr/bin:$PATH"
+
+  echo "Verifying Git version..."
+  git --version
+  echo "Git location: $(which git)"
 }
 
 install_gitaly_deps() {
   echo "Installing Gitaly-specific dependencies..."
 
-  if [[ "$BUILD_OS" == "darwin" ]]; then
-    asdf plugin add nodejs https://github.com/asdf-vm/asdf-nodejs.git
-    asdf plugin add markdownlint-cli2 https://github.com/paulo-ferraz-oliveira/asdf-markdownlint-cli2.git
-    asdf plugin add meson https://github.com/asdf-community/asdf-meson.git
-    asdf plugin add ninja https://github.com/asdf-community/asdf-ninja.git
-    asdf plugin add vale https://github.com/pdemagny/asdf-vale.git
-  elif [[ "$BUILD_OS" == "linux" ]]; then
+  if [[ "$BUILD_OS" == "linux" ]]; then
     apt-get install -y libcurl4-openssl-dev libpcre2-dev libssl-dev libz-dev meson ninja-build
   fi
 }
@@ -67,15 +77,10 @@ setup_build_environment() {
   mkdir -p -- "$@"
 
   if [[ "$BUILD_OS" == "darwin" ]]; then
-    if [[ -f .tool-versions ]]; then
-      echo "Installing nodejs first if necessary (required by markdownlint-cli2)"
-      grep -E '^nodejs ' .tool-versions | awk '{ print $1 " " $2 }' | xargs -r -L 1 asdf install || true
-
-      echo "Running 'asdf plugin update ruby' for macOS..."
-      asdf plugin update ruby
-      echo "Running 'asdf install' for macOS..."
-      asdf install
-    fi
+    echo "Installing golang from .tool-versions..."
+    local golang_version
+    golang_version=$(awk '/^golang/ {print $2}' .tool-versions)
+    mise install "golang@${golang_version}" --silent
   fi
 }
 
@@ -123,9 +128,21 @@ compile_gitaly() {
   clone_repository "https://gitlab.com/gitlab-org/gitaly.git" "master" "gitaly" full
   setup_build_environment "build"
 
+  if [[ "$BUILD_OS" == "darwin" ]]; then
+    local meson_version ninja_version
+    meson_version=$(awk '/^meson/ {print $2}' .tool-versions)
+    ninja_version=$(awk '/^ninja/ {print $2}' .tool-versions)
+    mise install "meson@${meson_version}" --silent
+    mise install "ninja@${ninja_version}" --silent
+  fi
+
   echo "Building Gitaly..."
   git checkout "$PACKAGE_VERSION"
-  GOOS=$BUILD_OS GOARCH=$BUILD_ARCH make WITH_BUNDLED_GIT=YesPlease BUNDLE_FLAGS=--no-deployment USE_MESON=YesPlease
+  if command -v mise >/dev/null 2>&1; then
+    GOOS=$BUILD_OS GOARCH=$BUILD_ARCH mise exec -- make WITH_BUNDLED_GIT=YesPlease BUNDLE_FLAGS=--no-deployment USE_MESON=YesPlease
+  else
+    GOOS=$BUILD_OS GOARCH=$BUILD_ARCH make WITH_BUNDLED_GIT=YesPlease BUNDLE_FLAGS=--no-deployment USE_MESON=YesPlease
+  fi
 
   echo "Cleaning up unnecessary binaries..."
   rm _build/bin/gitaly-git*
@@ -147,7 +164,11 @@ compile_gitlab_shell() {
   setup_build_environment "build"
 
   echo "Building GitLab Shell..."
-  CGO_ENABLED=0 GOOS=$BUILD_OS GOARCH=$BUILD_ARCH make build
+  if command -v mise >/dev/null 2>&1; then
+    CGO_ENABLED=0 GOOS=$BUILD_OS GOARCH=$BUILD_ARCH mise exec -- make build
+  else
+    CGO_ENABLED=0 GOOS=$BUILD_OS GOARCH=$BUILD_ARCH make build
+  fi
 
   echo "Moving binaries to build directory..."
   mv bin/* build
@@ -166,7 +187,11 @@ compile_workhorse() {
 
   echo "Building GitLab Workhorse..."
   git checkout "$PACKAGE_VERSION"
-  GOOS=$BUILD_OS GOARCH=$BUILD_ARCH make
+  if command -v mise >/dev/null 2>&1; then
+    GOOS=$BUILD_OS GOARCH=$BUILD_ARCH mise exec -- make
+  else
+    GOOS=$BUILD_OS GOARCH=$BUILD_ARCH make
+  fi
 
   echo "Moving binaries to build directory..."
   mv gitlab-* build
@@ -191,7 +216,11 @@ compile_openbao() {
   git checkout "$PACKAGE_VERSION"
   git submodule init
   git submodule update
-  make clean build
+  if command -v mise >/dev/null 2>&1; then
+    mise exec -- make clean build
+  else
+    make clean build
+  fi
 
   generate_metadata bin
   generate_checksums bin

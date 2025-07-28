@@ -59,6 +59,8 @@ variables:
   variables:
     BUILD_OS: "darwin"
     BUILD_ARCH: "arm64"
+    MISE_HTTP_TIMEOUT: "60s"
+    MISE_FETCH_REMOTE_VERSIONS_TIMEOUT: "60s"
 
 compile:linux:gitlab-shell:
   extends:

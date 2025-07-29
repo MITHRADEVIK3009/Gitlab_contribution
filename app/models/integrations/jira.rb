@@ -471,7 +471,19 @@ module Integrations
     def jira_issue_match_regex
       jira_regex = jira_issue_regex.presence || Gitlab::Regex.jira_issue_key_regex.source
 
-      Gitlab::UntrustedRegexp.new("\\b#{jira_issue_prefix}(?P<issue>#{jira_regex})")
+      # Check if the pattern starts with a literal non-word character (like escaped brackets)
+      # Character classes like [A-Z] should still use word boundaries
+      # We look for escaped non-word characters at the start: \[ \( \{ etc.
+      pattern_starts_with_literal_non_word = jira_regex.match?(/\A\\[^\w\\]/)
+
+      if pattern_starts_with_literal_non_word
+        # For patterns starting with literal non-word characters (like \[),
+        # don't use word boundaries as they won't work correctly
+        Gitlab::UntrustedRegexp.new("#{jira_issue_prefix}(?P<issue>#{jira_regex})")
+      else
+        # For traditional patterns and character classes, use word boundary
+        Gitlab::UntrustedRegexp.new("\\b#{jira_issue_prefix}(?P<issue>#{jira_regex})")
+      end
     end
 
     def parse_project_from_issue_key(issue_key)

@@ -373,6 +373,50 @@ RSpec.describe Integrations::Jira, feature_category: :integrations do
       end
     end
 
+    context 'with regex containing brackets' do
+      before do
+        jira_integration.jira_issue_regex = '\\[ABCD-[0-9]+\\]'
+      end
+
+      where(:key, :result) do
+        '[ABCD-123]'               | '[ABCD-123]'
+        'text [ABCD-456] more'     | '[ABCD-456]'
+        '[ABCD-789] at start'      | '[ABCD-789]'
+        'end with [ABCD-999]'      | '[ABCD-999]'
+        'word[ABCD-111]attached'   | '[ABCD-111]'
+        'ABCD-123'                 | ''
+        '[ABCD-]'                  | ''
+        '[XYZ-123]'                | ''
+        'ABCD-123 without brackets' | ''
+      end
+
+      with_them do
+        specify do
+          expect(jira_integration.reference_pattern.match(key).to_s).to eq(result)
+        end
+      end
+    end
+
+    context 'with regex containing parentheses' do
+      before do
+        jira_integration.jira_issue_regex = '\\(PROJ-[0-9]+\\)'
+      end
+
+      where(:key, :result) do
+        '(PROJ-123)'               | '(PROJ-123)'
+        'text (PROJ-456) more'     | '(PROJ-456)'
+        'PROJ-123'                 | ''
+        '(PROJ-)'                  | ''
+        '(OTHER-123)'              | ''
+      end
+
+      with_them do
+        specify do
+          expect(jira_integration.reference_pattern.match(key).to_s).to eq(result)
+        end
+      end
+    end
+
     context 'with long running regex' do
       let(:key) { "JIRAaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1\nanother line\n" }
 

@@ -428,6 +428,54 @@ RSpec.describe Integrations::Jira, feature_category: :integrations do
         expect(jira_integration.reference_pattern.match(key).to_s).to eq('')
       end
     end
+
+    context 'with regex containing escaped word characters' do
+      before do
+        jira_integration.jira_issue_regex = '\\wABCD-[0-9]+'
+      end
+
+      where(:key, :result) do
+        'ABCD-123'                | ''
+        'wABCD-123'               | 'wABCD-123'
+        'text wABCD-456 more'     | 'wABCD-456'
+        'wABCD-789 at start'      | 'wABCD-789'
+        'end with wABCD-999'      | 'wABCD-999'
+        'wordwABCD-111attached'   | 'wABCD-111'
+        'ABCD-123'                | ''
+        'wABCD-'                  | ''
+        'xABCD-123'               | ''
+      end
+
+      with_them do
+        specify do
+          expect(jira_integration.reference_pattern.match(key).to_s).to eq(result)
+        end
+      end
+    end
+
+    context 'with regex containing escaped digit characters' do
+      before do
+        jira_integration.jira_issue_regex = '\\dABCD-[0-9]+'
+      end
+
+      where(:key, :result) do
+        'ABCD-123'                | ''
+        '1ABCD-123'               | '1ABCD-123'
+        'text 2ABCD-456 more'     | '2ABCD-456'
+        '3ABCD-789 at start'      | '3ABCD-789'
+        'end with 4ABCD-999'      | '4ABCD-999'
+        'word5ABCD-111attached'   | '5ABCD-111'
+        'ABCD-123'                | ''
+        '9ABCD-'                  | ''
+        'xABCD-123'               | ''
+      end
+
+      with_them do
+        specify do
+          expect(jira_integration.reference_pattern.match(key).to_s).to eq(result)
+        end
+      end
+    end
   end
 
   describe '.valid_jira_cloud_url?' do

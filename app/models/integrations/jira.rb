@@ -474,6 +474,7 @@ module Integrations
       # Check if the pattern starts with a literal non-word character (like escaped brackets)
       # Character classes like [A-Z] should still use word boundaries
       # We look for escaped non-word characters at the start: \[ \( \{ etc.
+      # Exclude escaped word characters like \w, \d, \s from the match
       pattern_starts_with_literal_non_word = jira_regex.match?(/\A\\[^\w\\]/)
 
       if pattern_starts_with_literal_non_word

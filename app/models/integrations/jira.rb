@@ -471,17 +471,32 @@ module Integrations
     def jira_issue_match_regex
       jira_regex = jira_issue_regex.presence || Gitlab::Regex.jira_issue_key_regex.source
 
-      # Check if the pattern starts with a literal non-word character (like escaped brackets)
-      # Character classes like [A-Z] should still use word boundaries
-      # We look for escaped non-word characters at the start: \[ \( \{ etc.
-      pattern_starts_with_literal_non_word = jira_regex.match?(/\A\\[^\w\\]/)
+      # Check if the pattern starts with a literal non-word character that should not use word boundaries
+      # We need to distinguish between:
+      # 1. Literal escaped characters: \[, \(, \{, \}, \], \), \., \+, \*, \?, \^, \$, \|
+      # 2. Regex metacharacters: \w (includes digits), \s, \n, \t, \r, \f, \v, etc.
+      # 3. Escaped backslashes: \\
+
+      # First, check if it starts with an escaped backslash (\\)
+      # If so, we need to look at what comes after the escaped backslash
+      if jira_regex.match?(/\A\\\\/)
+        # Pattern starts with \\, check what follows the escaped backslash
+        # If \\[ or \\( etc., these are literal characters and should not use word boundaries
+        # Use same character class as single backslash case for consistency
+        pattern_starts_with_literal_non_word = jira_regex.match?(/\A\\\\[^\w\s\\]/)
+      else
+        # Pattern starts with single \, check if it's followed by a literal character
+        # Exclude regex metacharacters: \w, \s, \n, \t, \r, \f, \v, \\
+        # Note: \b is not included in character class as it's a word boundary metacharacter
+        pattern_starts_with_literal_non_word = jira_regex.match?(/\A\\[^\w\s\\]/)
+      end
 
       if pattern_starts_with_literal_non_word
-        # For patterns starting with literal non-word characters (like \[),
+        # For patterns starting with literal non-word characters (like \[ or \\[),
         # don't use word boundaries as they won't work correctly
         Gitlab::UntrustedRegexp.new("#{jira_issue_prefix}(?P<issue>#{jira_regex})")
       else
-        # For traditional patterns and character classes, use word boundary
+        # For traditional patterns and regex metacharacters, use word boundary
         Gitlab::UntrustedRegexp.new("\\b#{jira_issue_prefix}(?P<issue>#{jira_regex})")
       end
     end

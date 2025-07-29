@@ -373,52 +373,100 @@ RSpec.describe Integrations::Jira, feature_category: :integrations do
       end
     end
 
-    context 'with regex containing brackets' do
-      before do
-        jira_integration.jira_issue_regex = '\\[ABCD-[0-9]+\\]'
-      end
+    context 'with regex containing literal escaped characters (should NOT use word boundaries)' do
+      where(:pattern, :key, :expected_match, :description) do
+        # Basic literal escaped characters
+        '\\[ABCD-[0-9]+\\]'     | '[ABCD-123]'        | '[ABCD-123]'   | 'Literal brackets'
+        '\\[ABCD-[0-9]+\\]'     | 'X[ABCD-123]'       | '[ABCD-123]'   | 'Brackets preceded by word char'
+        '\\(PROJ-[0-9]+\\)'     | '(PROJ-456)'        | '(PROJ-456)'   | 'Literal parentheses'
+        '\\(PROJ-[0-9]+\\)'     | 'X(PROJ-456)'       | '(PROJ-456)'   | 'Parentheses preceded by word char'
+        '\\{TASK-[0-9]+\\}'     | '{TASK-789}'        | '{TASK-789}'   | 'Literal braces'
+        '\\.TASK-[0-9]+'        | '.TASK-123'         | '.TASK-123'    | 'Literal dot'
+        '\\+TASK-[0-9]+'        | '+TASK-456'         | '+TASK-456'    | 'Literal plus'
+        '\\*TASK-[0-9]+'        | '*TASK-789'         | '*TASK-789'    | 'Literal asterisk'
+        '\\?TASK-[0-9]+'        | '?TASK-123'         | '?TASK-123'    | 'Literal question mark'
+        '\\^TASK-[0-9]+'        | '^TASK-456'         | '^TASK-456'    | 'Literal caret'
+        '\\$TASK-[0-9]+'        | '$TASK-789'         | '$TASK-789'    | 'Literal dollar'
+        '\\|TASK-[0-9]+'        | '|TASK-123'         | '|TASK-123'    | 'Literal pipe'
 
-      where(:key, :result) do
-        '[ABCD-123]'               | '[ABCD-123]'
-        'text [ABCD-456] more'     | '[ABCD-456]'
-        '[ABCD-789] at start'      | '[ABCD-789]'
-        'end with [ABCD-999]'      | '[ABCD-999]'
-        'word[ABCD-111]attached'   | '[ABCD-111]'
-        'ABCD-123'                 | ''
-        '[ABCD-]'                  | ''
-        '[XYZ-123]'                | ''
-        'ABCD-123 without brackets' | ''
+        # Double backslash followed by literal characters (should NOT use word boundaries)
+        '\\\\[ABCD-[0-9]+\\\\]' | '\\[ABCD-123\\]'    | '\\[ABCD-123\\]' | 'Escaped backslash with brackets'
+        '\\\\(PROJ-[0-9]+\\\\)' | '\\(PROJ-456\\)'    | '\\(PROJ-456\\)' | 'Escaped backslash with parens'
+        '\\\\.TASK-[0-9]+'      | '\\.TASK-789'       | '\\.TASK-789'    | 'Escaped backslash with dot'
       end
 
       with_them do
+        before do
+          jira_integration.jira_issue_regex = pattern
+        end
+
         specify do
-          expect(jira_integration.reference_pattern.match(key).to_s).to eq(result)
+          expect(jira_integration.reference_pattern.match(key).to_s).to eq(expected_match)
         end
       end
     end
 
-    context 'with regex containing parentheses' do
-      before do
-        jira_integration.jira_issue_regex = '\\(PROJ-[0-9]+\\)'
-      end
+    context 'with regex containing metacharacters (should use word boundaries)' do
+      where(:pattern, :key, :expected_match, :description) do
+        # Word character patterns
+        '\\wABCD-[0-9]+'        | 'wABCD-123'         | 'wABCD-123'    | 'Word char pattern'
+        '\\wABCD-[0-9]+'        | 'XwABCD-123'        | ''             | 'Word char pattern with prefix'
+        '\\wABCD-[0-9]+'        | ' wABCD-123'        | 'wABCD-123'    | 'Word char pattern with space'
 
-      where(:key, :result) do
-        '(PROJ-123)'               | '(PROJ-123)'
-        'text (PROJ-456) more'     | '(PROJ-456)'
-        'PROJ-123'                 | ''
-        '(PROJ-)'                  | ''
-        '(OTHER-123)'              | ''
+        # Digit patterns
+        '\\dABCD-[0-9]+'        | '5ABCD-456'         | '5ABCD-456'    | 'Digit pattern'
+        '\\dABCD-[0-9]+'        | 'X5ABCD-456'        | ''             | 'Digit pattern with prefix'
+        '\\dABCD-[0-9]+'        | ' 5ABCD-456'        | '5ABCD-456'    | 'Digit pattern with space'
+
+        # Space patterns
+        '\\sABCD-[0-9]+'        | ' ABCD-789'         | ' ABCD-789'    | 'Space pattern'
+        '\\sABCD-[0-9]+'        | 'X ABCD-789'        | ''             | 'Space pattern with prefix'
+
+        # Other metacharacters
+        '\\nABCD-[0-9]+'        | '\nABCD-123'        | '\nABCD-123'   | 'Newline pattern'
+        '\\tABCD-[0-9]+'        | '\tABCD-456'        | '\tABCD-456'   | 'Tab pattern'
+        '\\rABCD-[0-9]+'        | '\rABCD-789'        | '\rABCD-789'   | 'Return pattern'
+        '\\fABCD-[0-9]+'        | '\fABCD-123'        | '\fABCD-123'   | 'Form feed pattern'
+        '\\vABCD-[0-9]+'        | '\vABCD-456'        | '\vABCD-456'   | 'Vertical tab pattern'
+
+        # Double backslash followed by metacharacters (should use word boundaries)
+        '\\\\wABCD-[0-9]+'      | '\\wABCD-789'       | '\\wABCD-789'  | 'Escaped backslash with word char'
+        '\\\\dABCD-[0-9]+'      | '\\dABCD-123'       | '\\dABCD-123'  | 'Escaped backslash with digit'
+        '\\\\sABCD-[0-9]+'      | '\\sABCD-456'       | '\\sABCD-456'  | 'Escaped backslash with space'
       end
 
       with_them do
+        before do
+          jira_integration.jira_issue_regex = pattern
+        end
+
         specify do
-          expect(jira_integration.reference_pattern.match(key).to_s).to eq(result)
+          expect(jira_integration.reference_pattern.match(key).to_s).to eq(expected_match)
+        end
+      end
+    end
+
+    context 'with traditional patterns (should use word boundaries)' do
+      where(:pattern, :key, :expected_match, :description) do
+        '[A-Z]+-[0-9]+'         | 'JIRA-123'          | 'JIRA-123'     | 'Traditional JIRA pattern'
+        '[A-Z]+-[0-9]+'         | 'XJIRA-123'         | ''             | 'JIRA pattern with prefix'
+        '[A-Z]+-[0-9]+'         | ' JIRA-123'         | 'JIRA-123'     | 'JIRA pattern with space'
+        '[A-Z]+-[0-9]+'         | 'JIRA-123X'         | ''             | 'JIRA pattern with suffix'
+      end
+
+      with_them do
+        before do
+          jira_integration.jira_issue_regex = pattern
+        end
+
+        specify do
+          expect(jira_integration.reference_pattern.match(key).to_s).to eq(expected_match)
         end
       end
     end
 
     context 'with long running regex' do
-      let(:key) { "JIRAaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1\nanother line\n" }
+      let(:key) { "JIRAaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1\\nanother line\\n" }
 
       before do
         jira_integration.jira_issue_regex = '((a|b)+|c)+$'

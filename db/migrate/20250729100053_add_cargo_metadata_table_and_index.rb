@@ -11,7 +11,7 @@ class AddCargoMetadataTableAndIndex < Gitlab::Database::Migration[2.3]
       t.references :package, primary_key: true, index: false, default: nil,
         foreign_key: { to_table: :packages_packages, on_delete: :cascade }, type: :bigint
       t.jsonb :index_content
-      t.references :project, foreign_key: { on_delete: :cascade }, null: false
+      t.references :project, foreign_key: { on_delete: :cascade }, index: false, null: false
       t.text :normalized_name, limit: 64
       t.text :normalized_version, limit: 255
 

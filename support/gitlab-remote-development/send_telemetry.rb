@@ -2,6 +2,7 @@
 #
 # frozen_string_literal: true
 
+require 'timeout'
 require_relative '../../lib/gdk'
 
 class SendTelemetry
@@ -9,6 +10,7 @@ class SendTelemetry
   GDK_SETUP_FLAG_FILE = File.join(GDK_ROOT_DIR, '.cache', '.gdk_setup_complete').freeze
   GDK_TELEMETRY_FLAG_FILE = File.join(GDK_ROOT_DIR, '.cache', '.gdk_setup_telemetry_sent').freeze
   SETUP_TIMEOUT_SECONDS = ENV.fetch('SETUP_TIMEOUT_SECONDS', 30 * 60).to_i.freeze
+  POSTSTART_LOG_FILE = '/projects/workspace-logs/poststart-stdout.log'
 
   def run
     unless workspace_environment?
@@ -53,8 +55,23 @@ class SendTelemetry
   end
 
   def send_telemetry(success, duration)
-    GDK::Telemetry.send_telemetry(success, 'setup-workspace', duration: duration)
-    GDK::Telemetry.flush_events
+    extra_args = ["--extra=success:#{success}"]
+
+    if File.exist?(POSTSTART_LOG_FILE)
+      File.readlines(POSTSTART_LOG_FILE).each do |line|
+        # Match lines like "update_gdk: 479 seconds"
+        line.scan(/^(\w+):\s+(\d+)\s+seconds$/) do |function_name, duration|
+          extra_args << "--extra=#{function_name}:#{duration}"
+        end
+      end
+    end
+
+    Timeout.timeout(5) do
+      success = system('gdk', 'send-telemetry', 'workspace_setup_duration', duration.to_s, *extra_args)
+      GDK::Output.warn("Failed to send workspace setup duration via telemetry command.") unless success
+    end
+  rescue Timeout::Error
+    GDK::Output.warn("Telemetry command timed out.")
   end
 
   def allow_sending_telemetry?

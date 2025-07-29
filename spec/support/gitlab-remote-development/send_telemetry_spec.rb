@@ -8,6 +8,7 @@ RSpec.describe SendTelemetry do
   let(:success) { true }
   let(:duration) { 10 }
   let(:telemetry_enabled) { true }
+  let(:poststart_log_file) { '/projects/workspace-logs/poststart-stdout.log' }
 
   let(:send_telemetry) { described_class.new }
 
@@ -16,10 +17,10 @@ RSpec.describe SendTelemetry do
     stub_persisted_gdk_yaml({ 'telemetry' => { 'enabled' => telemetry_enabled } })
     stub_env('GL_WORKSPACE_DOMAIN_TEMPLATE', 'workspace.example.com')
 
-    allow(GDK::Telemetry).to receive(:send_telemetry)
-    allow(GDK::Telemetry).to receive(:flush_events)
+    allow(send_telemetry).to receive(:system).and_return(true)
     allow(FileUtils).to receive(:touch)
     allow(File).to receive(:exist?).and_call_original
+    allow(File).to receive(:exist?).with(poststart_log_file).and_return(false)
   end
 
   describe '#run', :hide_output do
@@ -34,8 +35,13 @@ RSpec.describe SendTelemetry do
       it 'sends telemetry with failure status' do
         send_telemetry.run
 
-        expect(GDK::Telemetry).to have_received(:send_telemetry).with(false, 'setup-workspace', duration: nil)
-        expect(GDK::Telemetry).to have_received(:flush_events)
+        expect(send_telemetry).to have_received(:system).with(
+          'gdk',
+          'send-telemetry',
+          'workspace_setup_duration',
+          '',
+          '--extra=success:false'
+        )
       end
 
       it 'creates the telemetry flag file' do
@@ -59,8 +65,13 @@ RSpec.describe SendTelemetry do
         it 'sends telemetry with failure and nil duration' do
           send_telemetry.run
 
-          expect(GDK::Telemetry).to have_received(:send_telemetry).with(false, 'setup-workspace', duration: nil)
-          expect(GDK::Telemetry).to have_received(:flush_events)
+          expect(send_telemetry).to have_received(:system).with(
+            'gdk',
+            'send-telemetry',
+            'workspace_setup_duration',
+            '',
+            '--extra=success:false'
+          )
         end
       end
 
@@ -70,11 +81,30 @@ RSpec.describe SendTelemetry do
         end
 
         context 'when telemetry is enabled' do
-          it 'sends telemetry with success and duration' do
-            send_telemetry.run
+          context 'with function durations in log file' do
+            before do
+              allow(File).to receive(:exist?).with(poststart_log_file).and_return(true)
+              allow(File).to receive(:readlines).with(poststart_log_file).and_return([
+                "migrate_db: 185 seconds\n",
+                "update_gdk: 479 seconds\n",
+                "restart_gdk: 9 seconds\n"
+              ])
+            end
 
-            expect(GDK::Telemetry).to have_received(:send_telemetry).with(true, 'setup-workspace', duration: duration)
-            expect(GDK::Telemetry).to have_received(:flush_events)
+            it 'sends telemetry with function durations' do
+              send_telemetry.run
+
+              expect(send_telemetry).to have_received(:system).with(
+                'gdk',
+                'send-telemetry',
+                'workspace_setup_duration',
+                duration.to_s,
+                '--extra=success:true',
+                '--extra=migrate_db:185',
+                '--extra=update_gdk:479',
+                '--extra=restart_gdk:9'
+              )
+            end
           end
 
           it 'creates the telemetry flag file' do
@@ -90,8 +120,7 @@ RSpec.describe SendTelemetry do
           it 'does not send telemetry' do
             send_telemetry.run
 
-            expect(GDK::Telemetry).not_to have_received(:send_telemetry)
-            expect(GDK::Telemetry).not_to have_received(:flush_events)
+            expect(send_telemetry).not_to have_received(:system)
           end
 
           it 'still creates the telemetry flag file' do
@@ -122,8 +151,7 @@ RSpec.describe SendTelemetry do
         it 'does not send telemetry again' do
           send_telemetry.run
 
-          expect(GDK::Telemetry).not_to have_received(:send_telemetry)
-          expect(GDK::Telemetry).not_to have_received(:flush_events)
+          expect(send_telemetry).not_to have_received(:system)
           expect(FileUtils).not_to have_received(:touch)
         end
       end
@@ -140,8 +168,13 @@ RSpec.describe SendTelemetry do
         it 'sends telemetry and updates the flag file' do
           send_telemetry.run
 
-          expect(GDK::Telemetry).to have_received(:send_telemetry).with(true, 'setup-workspace', duration: duration)
-          expect(GDK::Telemetry).to have_received(:flush_events)
+          expect(send_telemetry).to have_received(:system).with(
+            'gdk',
+            'send-telemetry',
+            'workspace_setup_duration',
+            duration.to_s,
+            '--extra=success:true'
+          )
           expect(FileUtils).to have_received(:touch).with(SendTelemetry::GDK_TELEMETRY_FLAG_FILE)
         end
       end

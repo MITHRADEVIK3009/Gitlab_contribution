@@ -661,6 +661,10 @@ sbom_sources:
   - table: organizations
     column: organization_id
     on_delete: async_delete
+security_attributes:
+  - table: namespaces
+    column: namespace_id
+    on_delete: async_delete
 security_categories:
   - table: namespaces
     column: namespace_id
@@ -845,6 +849,9 @@ vulnerability_occurrences:
 vulnerability_partial_scans:
   - table: projects
     column: project_id
+    on_delete: async_delete
+  - table: p_ci_pipelines
+    column: pipeline_id
     on_delete: async_delete
 vulnerability_reads:
   - table: cluster_agents

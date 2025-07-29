@@ -37,6 +37,8 @@ query getWorkItemsSlimEE(
   $customField: [WorkItemWidgetCustomFieldFilterInputType!]
   $weight: String
   $weightWildcardId: WeightWildcardId
+  $healthStatusFilter: HealthStatusFilter
+  $status: String
 ) {
   namespace(fullPath: $fullPath) {
     id
@@ -75,6 +77,8 @@ query getWorkItemsSlimEE(
       customField: $customField
       weight: $weight
       weightWildcardId: $weightWildcardId
+      healthStatusFilter: $healthStatusFilter
+      status: { name: $status }
     ) {
       pageInfo {
         ...PageInfo

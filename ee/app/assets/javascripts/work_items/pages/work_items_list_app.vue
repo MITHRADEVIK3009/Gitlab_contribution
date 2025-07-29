@@ -4,6 +4,7 @@ import { GlEmptyState } from '@gitlab/ui';
 import { createAlert } from '~/alert';
 import { s__ } from '~/locale';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
+import { findStatusWidget } from '~/work_items/utils';
 import EmptyStateWithAnyIssues from '~/issues/list/components/empty_state_with_any_issues.vue';
 import {
   WORK_ITEM_TYPE_NAME_EPIC,
@@ -14,13 +15,19 @@ import {
 import {
   TOKEN_TYPE_CUSTOM_FIELD,
   OPERATORS_IS,
+  TOKEN_TYPE_STATUS,
+  TOKEN_TITLE_STATUS,
 } from '~/vue_shared/components/filtered_search_bar/constants';
 import {
   TOKEN_TITLE_WEIGHT,
   TOKEN_TYPE_WEIGHT,
+  TOKEN_TYPE_HEALTH,
+  TOKEN_TITLE_HEALTH,
 } from 'ee/vue_shared/components/filtered_search_bar/constants';
 import WorkItemsListApp from '~/work_items/pages/work_items_list_app.vue';
 import CreateWorkItemModal from '~/work_items/components/create_work_item_modal.vue';
+import WorkItemStatusBadge from 'ee/work_items/components/shared/work_item_status_badge.vue';
+import WorkItemStatusToken from 'ee/vue_shared/components/filtered_search_bar/tokens/work_item_status_token.vue';
 
 import namespaceCustomFieldsQuery from 'ee/vue_shared/components/filtered_search_bar/queries/custom_field_names.query.graphql';
 
@@ -28,6 +35,8 @@ const CustomFieldToken = () =>
   import('ee/vue_shared/components/filtered_search_bar/tokens/custom_field_token.vue');
 const WeightToken = () =>
   import('ee/vue_shared/components/filtered_search_bar/tokens/weight_token.vue');
+const HealthToken = () =>
+  import('ee/vue_shared/components/filtered_search_bar/tokens/health_token.vue');
 
 export default {
   emptyStateSvg,
@@ -37,6 +46,7 @@ export default {
     EmptyStateWithAnyIssues,
     GlEmptyState,
     WorkItemsListApp,
+    WorkItemStatusBadge,
   },
   inject: [
     'hasEpicsFeature',
@@ -45,6 +55,8 @@ export default {
     'workItemType',
     'hasCustomFieldsFeature',
     'hasIssueWeightsFeature',
+    'hasIssuableHealthStatusFeature',
+    'hasStatusFeature',
   ],
   props: {
     withTabs: {
@@ -131,13 +143,43 @@ export default {
           unique: true,
         });
       }
+      if (this.showCustomStatusFeature) {
+        tokens.push({
+          type: TOKEN_TYPE_STATUS,
+          title: TOKEN_TITLE_STATUS,
+          icon: 'status',
+          token: WorkItemStatusToken,
+          fullPath: this.rootPageFullPath,
+          unique: true,
+          operators: OPERATORS_IS,
+        });
+      }
+
+      if (this.hasIssuableHealthStatusFeature) {
+        tokens.push({
+          type: TOKEN_TYPE_HEALTH,
+          title: TOKEN_TITLE_HEALTH,
+          icon: 'status-health',
+          token: HealthToken,
+          unique: true,
+        });
+      }
 
       return tokens;
+    },
+    showCustomStatusFeature() {
+      return this.hasStatusFeature && !this.isEpicsList;
     },
   },
   methods: {
     incrementUpdateCount() {
       this.workItemUpdateCount += 1;
+    },
+    hasStatus(issuable) {
+      return findStatusWidget(issuable);
+    },
+    issuableStatusItem(issuable) {
+      return findStatusWidget(issuable)?.status || {};
     },
   },
 };
@@ -189,6 +231,9 @@ export default {
           />
         </template>
       </gl-empty-state>
+    </template>
+    <template #custom-status="{ issuable = {} }">
+      <work-item-status-badge v-if="hasStatus(issuable)" :item="issuableStatusItem(issuable)" />
     </template>
   </work-items-list-app>
 </template>

@@ -47,9 +47,7 @@ export default () => {
     featureViolationsReportEnabled,
     featureProjectsReportEnabled,
     featureSecurityPoliciesEnabled,
-    adherenceV2Enabled,
     violationsV2Enabled,
-    groupDashboardEnabled,
     policyDisplayLimit,
     activeComplianceFrameworks,
   } = el.dataset;
@@ -58,7 +56,7 @@ export default () => {
   Vue.use(VueRouter);
 
   const routes = Object.entries({
-    [ROUTE_DASHBOARD]: parseBoolean(groupDashboardEnabled) && !projectId,
+    [ROUTE_DASHBOARD]: !projectId,
     [ROUTE_STANDARDS_ADHERENCE]: parseBoolean(featureAdherenceReportEnabled),
     [ROUTE_VIOLATIONS]: parseBoolean(featureViolationsReportEnabled),
     [ROUTE_FRAMEWORKS]: true,
@@ -111,7 +109,6 @@ export default () => {
       groupSecurityPoliciesPath,
       frameworkImportUrl,
       featureSecurityPoliciesEnabled: parseBoolean(featureSecurityPoliciesEnabled),
-      adherenceV2Enabled: parseBoolean(adherenceV2Enabled),
       violationsV2Enabled: parseBoolean(violationsV2Enabled),
       policyDisplayLimit: Number(policyDisplayLimit),
       activeComplianceFrameworks: parseBoolean(activeComplianceFrameworks),

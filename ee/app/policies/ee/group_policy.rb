@@ -9,6 +9,7 @@ module EE
       include ::Gitlab::Utils::StrongMemoize
       include RemoteDevelopment::GroupPolicy
       include Vulnerabilities::AdvancedVulnerabilityManagementPolicy
+      include WorkItems::LifecycleAndStatusPolicy
 
       condition(:ldap_synced, scope: :subject) { @subject.ldap_synced? }
       condition(:saml_group_links_exists, scope: :subject) do
@@ -19,7 +20,6 @@ module EE
       condition(:iterations_available, scope: :subject) { @subject.feature_available?(:iterations) }
       condition(:subepics_available, scope: :subject) { @subject.feature_available?(:subepics) }
       condition(:custom_fields_available, scope: :subject) { @subject.feature_available?(:custom_fields) }
-      condition(:work_item_statuses_available, scope: :subject) { @subject.feature_available?(:work_item_status) }
       condition(:external_audit_events_available, scope: :subject) do
         @subject.feature_available?(:external_audit_events)
       end
@@ -327,6 +327,10 @@ module EE
         ).allowed?
       end
 
+      condition(:ai_catalog_enabled, scope: :user) do
+        ::Feature.enabled?(:global_ai_catalog, @user)
+      end
+
       rule { user_banned_from_namespace }.prevent_all
 
       rule { public_group | logged_in_viewable }.policy do
@@ -364,6 +368,7 @@ module EE
         enable :read_runner_usage
         enable :admin_push_rules
         enable :admin_security_testing
+        enable :admin_ai_catalog_item_consumer
       end
 
       rule { (admin | maintainer) & group_analytics_dashboards_available & ~has_parent }.policy do
@@ -533,15 +538,6 @@ module EE
         enable :admin_custom_field
       end
 
-      rule { can?(:read_work_item) & work_item_statuses_available }.policy do
-        enable :read_work_item_lifecycle
-        enable :read_work_item_status
-      end
-
-      rule { maintainer & work_item_statuses_available }.policy do
-        enable :admin_work_item_lifecycle
-      end
-
       rule { ~can?(:read_cross_project) }.policy do
         prevent :read_group_contribution_analytics
         prevent :read_epic
@@ -606,6 +602,7 @@ module EE
         enable :read_group_audit_events
         enable :read_vulnerability_statistics
         enable :read_security_inventory
+        enable :read_ai_catalog_item_consumer
       end
 
       rule { security_orchestration_policies_enabled & can?(:developer_access) }.policy do
@@ -961,7 +958,7 @@ module EE
       rule { guest }.enable :read_limit_alert
 
       rule { can?(:read_group) & chat_allowed_for_group & chat_available_for_user & duo_features_enabled }.enable :access_duo_chat
-      rule { can?(:read_group) & agentic_chat_allowed_for_group & agentic_chat_available_for_user & duo_features_enabled }.enable :access_duo_agentic_chat
+      rule { can?(:read_group) & agentic_chat_allowed_for_group & agentic_chat_available_for_user & duo_features_enabled & ~amazon_q_enabled }.enable :access_duo_agentic_chat
 
       rule { can?(:read_group) & duo_features_enabled }.enable :access_duo_features
 
@@ -1064,6 +1061,11 @@ module EE
         next false unless ::Feature.enabled?(:ai_model_switching, subject)
 
         subject.namespace_settings&.duo_features_enabled?
+      end
+
+      rule { ~ai_catalog_enabled }.policy do
+        prevent :admin_ai_catalog_item_consumer
+        prevent :read_ai_catalog_item_consumer
       end
 
       rule { can?(:admin_group) & group_model_selection_enabled }.enable :admin_group_model_selection

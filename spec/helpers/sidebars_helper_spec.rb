@@ -131,6 +131,8 @@ RSpec.describe SidebarsHelper, feature_category: :navigation do
         allow(user).to receive(:review_requested_open_merge_requests_count).and_return(0)
         allow(user).to receive(:todos_pending_count).and_return(3)
         allow(user).to receive(:pinned_nav_items).and_return({ panel_type => %w[foo bar], 'another_panel' => %w[baz] })
+        allow(user).to receive(:review_requested_open_merge_requests_count_in_cache?).and_return(true)
+        allow(user).to receive(:assigned_open_merge_requests_count_in_cache?).and_return(true)
       end
     end
 
@@ -420,7 +422,7 @@ RSpec.describe SidebarsHelper, feature_category: :navigation do
                 id: "general_new_project"
               ),
               menu_item(
-                href: "/groups/new",
+                href: "/o/#{current_organization.path}/groups/new",
                 text: "New group",
                 id: "general_new_group"
               ),
@@ -508,7 +510,7 @@ RSpec.describe SidebarsHelper, feature_category: :navigation do
                 id: "new_project"
               ),
               menu_item(
-                href: "/groups/new#create-group-pane",
+                href: "/o/#{current_organization.path}/groups/new#create-group-pane",
                 text: "New subgroup",
                 id: "new_subgroup"
               ),
@@ -529,7 +531,7 @@ RSpec.describe SidebarsHelper, feature_category: :navigation do
                 id: "general_new_project"
               ),
               menu_item(
-                href: "/groups/new",
+                href: "/o/#{current_organization.path}/groups/new",
                 text: "New group",
                 id: "general_new_group"
               ),

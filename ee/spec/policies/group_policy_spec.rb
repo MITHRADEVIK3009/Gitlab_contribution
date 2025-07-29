@@ -219,41 +219,6 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
     it { is_expected.to be_disallowed(:read_custom_field, :admin_custom_field) }
   end
 
-  context 'when work item statuses are available' do
-    before do
-      stub_licensed_features(work_item_status: true)
-    end
-
-    context 'when user is a guest' do
-      let(:current_user) { guest }
-
-      it { is_expected.to be_allowed(:read_work_item_lifecycle, :read_work_item_status) }
-      it { is_expected.to be_disallowed(:admin_work_item_lifecycle) }
-    end
-
-    context 'when user is a maintainer' do
-      let(:current_user) { maintainer }
-
-      it { is_expected.to be_allowed(:read_work_item_lifecycle, :read_work_item_status, :admin_work_item_lifecycle) }
-    end
-
-    context 'when user is logged out' do
-      let(:current_user) { nil }
-
-      it { is_expected.to be_disallowed(:read_work_item_lifecycle, :read_work_item_status, :admin_work_item_lifecycle) }
-    end
-  end
-
-  context 'when work item statuses are not available' do
-    let(:current_user) { guest }
-
-    before do
-      stub_licensed_features(work_item_status: false)
-    end
-
-    it { is_expected.to be_disallowed(:read_work_item_lifecycle, :read_work_item_status, :admin_work_item_lifecycle) }
-  end
-
   context 'when cluster deployments is available' do
     let(:current_user) { maintainer }
 
@@ -919,8 +884,6 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       end
 
       context 'when the group is a subgroup' do
-        let_it_be(:subgroup) { create(:group, :private, parent: group) }
-
         before do
           stub_group_saml_config(true)
         end
@@ -1034,8 +997,6 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
           end
 
           context 'when the group is a subgroup' do
-            let_it_be(:subgroup) { create(:group, :private, parent: group) }
-
             let(:current_user) { owner }
 
             subject { described_class.new(current_user, subgroup) }
@@ -3744,8 +3705,6 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
           end
 
           context 'for subgroup' do
-            let_it_be(:subgroup) { create(:group, :private, parent: group) }
-
             subject { described_class.new(current_user, subgroup) }
 
             it { is_expected.to be_allowed(:admin_service_accounts) }
@@ -3756,8 +3715,6 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         end
 
         context 'for subgroup' do
-          let_it_be(:subgroup) { create(:group, :private, parent: group) }
-
           subject { described_class.new(current_user, subgroup) }
 
           it { is_expected.to be_allowed(:admin_service_accounts) }
@@ -3799,8 +3756,6 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
           end
 
           context 'for subgroup' do
-            let_it_be(:subgroup) { create(:group, :private, parent: group) }
-
             subject { described_class.new(current_user, subgroup) }
 
             it { is_expected.to be_allowed(:admin_service_accounts) }
@@ -3941,11 +3896,12 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       let(:policy) { :access_duo_agentic_chat }
 
       context 'when not on .org or .com' do
-        where(:enabled_for_user, :duo_features_enabled, :cs_matcher) do
-          true  | false | be_disallowed(policy)
-          true  | true  | be_allowed(policy)
-          false | false | be_disallowed(policy)
-          false | true  | be_disallowed(policy)
+        where(:enabled_for_user, :duo_features_enabled, :amazon_q_enabled, :cs_matcher) do
+          true  | false | false | be_disallowed(policy)
+          true  | true  | false | be_allowed(policy)
+          false | false | false | be_disallowed(policy)
+          false | true  | false | be_disallowed(policy)
+          true  | true  | true  | be_disallowed(policy)
         end
 
         with_them do
@@ -3954,6 +3910,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
             stub_ee_application_setting(duo_features_enabled: duo_features_enabled, lock_duo_features_enabled: true)
             allow(Ability).to receive(:allowed?).and_call_original
             allow(Ability).to receive(:allowed?).with(current_user, :access_duo_agentic_chat).and_return(enabled_for_user)
+            allow(::Ai::AmazonQ).to receive(:enabled?).and_return(amazon_q_enabled)
           end
 
           it { is_expected.to cs_matcher }
@@ -5178,6 +5135,38 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
 
         it { is_expected.to be_disallowed(:admin_security_attributes) }
       end
+    end
+  end
+
+  describe 'AI catalog abilities' do
+    let(:current_user) { maintainer }
+
+    context 'with global_ai_catalog feature flag enabled' do
+      context 'when maintainer' do
+        it { is_expected.to be_allowed(:admin_ai_catalog_item_consumer) }
+      end
+
+      context 'when developer' do
+        let(:current_user) { developer }
+
+        it { is_expected.to be_disallowed(:admin_ai_catalog_item_consumer) }
+        it { is_expected.to be_allowed(:read_ai_catalog_item_consumer) }
+      end
+
+      context 'when reporter' do
+        let(:current_user) { reporter }
+
+        it { is_expected.to be_disallowed(:read_ai_catalog_item_consumer) }
+      end
+    end
+
+    context 'when global_ai_catalog feature flag is disabled' do
+      before do
+        stub_feature_flags(global_ai_catalog: false)
+      end
+
+      it { is_expected.to be_disallowed(:admin_ai_catalog_item_consumer) }
+      it { is_expected.to be_disallowed(:read_ai_catalog_item_consumer) }
     end
   end
 end

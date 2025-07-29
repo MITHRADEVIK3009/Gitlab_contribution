@@ -23,7 +23,7 @@ module Mutations
             result = ::Ai::Catalog::Agents::DestroyService.new(
               project: agent.project,
               current_user: current_user,
-              params: { agent: agent }).execute
+              params: { item: agent }).execute
 
             {
               success: result.success?,

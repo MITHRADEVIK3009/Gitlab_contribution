@@ -1731,6 +1731,7 @@ export const workItemResponseFactory = ({
   errorTrackingWidgetPresent = true,
   hierarchyWidgetPresent = true,
   linkedItemsWidgetPresent = true,
+  linkedResourcesWidgetPresent = true,
   crmContactsWidgetPresent = true,
   emailParticipantsWidgetPresent = true,
   colorWidgetPresent = true,
@@ -2079,6 +2080,21 @@ export const workItemResponseFactory = ({
           : { type: 'MOCK TYPE' },
         linkedItemsWidgetPresent
           ? { ...linkedItems, blockingCount, blockedByCount }
+          : { type: 'MOCK TYPE' },
+        linkedResourcesWidgetPresent
+          ? {
+              type: 'LINKED_RESOURCES',
+              linkedResources: {
+                nodes: [
+                  {
+                    url: 'http://zoom.example.com/j/1234567890?pwd=abcdefghijklmnopqrstuvwxyz',
+                    __typename: 'WorkItemLinkedResource',
+                  },
+                ],
+                __typename: 'WorkItemLinkedResourceConnection',
+              },
+              __typename: 'WorkItemWidgetLinkedResources',
+            }
           : { type: 'MOCK TYPE' },
         colorWidgetPresent
           ? {
@@ -8915,6 +8931,27 @@ export const availableBulkEditWidgetsQueryResponse = {
         'VULNERABILITIES',
         'WEIGHT',
       ],
+    },
+  },
+};
+
+export const namespacePathsQueryResponse = {
+  data: {
+    namespace: {
+      id: 'gid://gitlab/Namespaces::ProjectNamespace/34',
+      markdownPaths: {
+        issues: '/flightjs/Flight/-/autocomplete_sources/issues?type=WorkItem',
+        members: '/flightjs/Flight/-/autocomplete_sources/members?type=WorkItem',
+        commands: '/flightjs/Flight/-/autocomplete_sources/commands?type=WorkItem',
+        labels: '/flightjs/Flight/-/autocomplete_sources/labels?type=WorkItem',
+        mergeRequests: '/flightjs/Flight/-/autocomplete_sources/merge_requests?type=WorkItem',
+        milestones: '/flightjs/Flight/-/autocomplete_sources/milestones?type=WorkItem',
+        wikis: '/flightjs/Flight/-/autocomplete_sources/wikis?type=WorkItem',
+        markdownPreviewPath: '/flightjs/Flight/-/preview_markdown?target_type=WorkItem',
+        uploadsPath: '/flightjs/Flight/uploads',
+        __typename: 'ProjectNamespaceMarkdownPaths',
+      },
+      __typename: 'Namespace',
     },
   },
 };

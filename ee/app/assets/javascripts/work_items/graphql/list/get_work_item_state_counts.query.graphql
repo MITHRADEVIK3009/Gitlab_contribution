@@ -30,6 +30,8 @@ query EEgetWorkItemStateCounts(
   $or: UnionedWorkItemFilterInput
   $weight: String
   $weightWildcardId: WeightWildcardId
+  $healthStatusFilter: HealthStatusFilter
+  $status: String
 ) {
   group(fullPath: $fullPath) @include(if: $isGroup) {
     id
@@ -61,6 +63,8 @@ query EEgetWorkItemStateCounts(
       in: $in
       not: $not
       or: $or
+      healthStatusFilter: $healthStatusFilter
+      status: { name: $status }
     ) {
       all
       closed
@@ -96,6 +100,8 @@ query EEgetWorkItemStateCounts(
       or: $or
       weight: $weight
       weightWildcardId: $weightWildcardId
+      healthStatusFilter: $healthStatusFilter
+      status: { name: $status }
     ) {
       all
       closed

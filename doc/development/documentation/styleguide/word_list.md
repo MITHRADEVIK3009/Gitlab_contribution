@@ -884,12 +884,11 @@ Do not use **easily**. If the user doesn't find the process to be easy, we lose 
 
 Use **edit** for UI documentation and user actions.
 
-Use **update** for API documentation and programmatic changes.
-
 For example:
 
 - To edit your profile settings, select **Edit**.
-- Use this endpoint to update user permissions.
+
+For API documentation and programmatic changes, use **[update](#update)**.
 
 ## e.g.
 
@@ -1905,6 +1904,22 @@ like deleting private projects, or adding users to them.
 
 - You can only create private projects.
 
+## optional
+
+If something is optional, such as a command argument, parameter value,
+or a file, use `Optional` followed by a period. For optional topics,
+append `(optional)` to the topic title.
+
+For example:
+
+```markdown
+### This is a topic (optional)
+
+- `value`: Optional. Use it to do something.
+```
+
+Follow the same guidance for [optional task steps](_index.md#optional-steps).
+
 ## override
 
 Use **override** to indicate temporary replacement.
@@ -2289,7 +2304,7 @@ Searching is different from [filtering](#filter).
 When referring to the subscription billing model:
 
 - For GitLab.com, use **seats**. Customers purchase seats. Users occupy seats when they are invited
-  to a group, with some [exceptions](../../../subscriptions/gitlab_com/_index.md#how-seat-usage-is-determined).
+  to a group, with some [exceptions](../../../subscriptions/manage_users_and_seats.md#gitlabcom-billing-and-usage).
 - For GitLab Self-Managed, use **users**. Customers purchase subscriptions for a specified number of **users**.
 
 ## section
@@ -2612,9 +2627,13 @@ For more information, see the
 
 ## update
 
-Use **update** for installing a newer **patch** version of the software only. For example:
+Use **update** for installing a newer **patch** version of the software,
+or for documenting API and programmatic changes.
+
+For example:
 
 - Update GitLab from 14.9 to 14.9.1.
+- Use this endpoint to update user permissions.
 
 Do not use **update** for any other case. Instead, use **[upgrade](#upgrade)** or **[edit](#edit)**.
 

@@ -27,6 +27,9 @@ RSpec.describe GDK::Command::Update do
     allow(FileUtils).to receive(:mkdir_p)
     allow(File).to receive(:exist?).and_return(false)
     allow(File).to receive(:write)
+
+    # Stub monotonic clock to return 0 for both start and end
+    allow(Process).to receive(:clock_gettime).with(Process::CLOCK_MONOTONIC).and_return(0, 0)
   end
 
   describe '#run', :hide_output do
@@ -38,7 +41,7 @@ RSpec.describe GDK::Command::Update do
         task = instance_double(Rake::Task, invoke: nil)
         expect(Rake::Task).to receive(:[]).with(:update).and_return(task)
         expect_any_instance_of(GDK::Announcements).to receive(:render_all)
-        expect(GDK::Output).to receive(:success).with('Successfully updated!')
+        expect(GDK::Output).to receive(:success).with('Successfully updated in 0ms!')
 
         subject.run
       end
@@ -76,7 +79,7 @@ RSpec.describe GDK::Command::Update do
         expect(Rake::Task).to receive(:[]).with(:update).and_return(task)
         expect(task).to receive(:invoke)
         expect_any_instance_of(GDK::Announcements).to receive(:render_all)
-        expect(GDK::Output).to receive(:success).with('Successfully updated!')
+        expect(GDK::Output).to receive(:success).with('Successfully updated in 0ms!')
 
         subject.run
       end
@@ -128,7 +131,7 @@ RSpec.describe GDK::Command::Update do
     it 'delegates to #update! and executes with success' do
       expect(subject).to receive(:update!).and_return('some content')
       expect(subject).to receive(:run_rake).with(:reconfigure).and_return(true)
-      expect(GDK::Output).to receive(:success).with('Successfully updated!')
+      expect(GDK::Output).to receive(:success).with('Successfully updated in 0ms!')
 
       expect(subject.run).to be(true)
     end
@@ -136,7 +139,7 @@ RSpec.describe GDK::Command::Update do
     it 'prints a duration summary' do
       task = instance_double(Rake::Task, invoke: nil)
       allow(Rake::Task).to receive(:[]).with(:update).and_return(task)
-      expect(GDK::Output).to receive(:success).with('Successfully updated!')
+      expect(GDK::Output).to receive(:success).with('Successfully updated in 0ms!')
 
       subject.run
     end
@@ -154,7 +157,7 @@ RSpec.describe GDK::Command::Update do
       it 'does not execute reconfigure command after update' do
         expect(subject).to receive(:update!).and_return('some content')
         expect(subject).not_to receive(:run_rake).with(:reconfigure)
-        expect(GDK::Output).to receive(:success).with('Successfully updated!')
+        expect(GDK::Output).to receive(:success).with('Successfully updated in 0ms!')
 
         subject.run
       end

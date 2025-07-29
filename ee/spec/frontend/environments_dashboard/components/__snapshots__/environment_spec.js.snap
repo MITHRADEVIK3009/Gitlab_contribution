@@ -70,6 +70,13 @@ exports[`Environment matchs the snapshot 1`] = `
           count="1"
         />
       </div>
+      <div
+        class="-gl-ml-1 col-12 gl-mt-4"
+      >
+        <deployment-status-badge-stub
+          href="/root/minimal-ruby-app/-/jobs/1097"
+        />
+      </div>
     </div>
   </div>
 </div>

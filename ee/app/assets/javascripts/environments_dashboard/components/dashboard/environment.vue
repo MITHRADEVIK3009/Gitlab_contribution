@@ -173,7 +173,7 @@ export default {
         <div v-if="lastDeployment" class="col-12 -gl-ml-1 gl-mt-4">
           <deployment-status-badge
             :status="lastDeployment.status"
-            :href="lastDeployment.deployable.build_path"
+            :href="lastDeployment.deployable && lastDeployment.deployable.build_path"
           />
         </div>
       </div>

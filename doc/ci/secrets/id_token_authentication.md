@@ -178,7 +178,7 @@ some_job:
     # - In that API example, the `/secrets` endpoint returns directly the env vars with the following format: `export SOME_VARIABLE="""..."""`, so we can just `eval` them.
     #
     # ⚠️ In the following example, the additional layer of security (SECRETS_API_TOKEN) is passed as a query url param,
-    # which is not the bast practice because URLs often appear in server logs. 
+    # which is not the best practice because URLs often appear in server logs.
     # In production environment, we recommend to use an header.
     - |
       eval "$(curl --silent --request POST \

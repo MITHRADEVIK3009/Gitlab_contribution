@@ -3224,8 +3224,18 @@ RSpec.describe Project, feature_category: :groups_and_projects do
   describe '#elastic_namespace_ancestry' do
     let_it_be(:project) { create(:project) }
 
-    it 'is a combination of the namespace and project id' do
-      expect(project.elastic_namespace_ancestry).to eq("#{project.namespace.id}-p#{project.id}-")
+    it 'returns ancestry with start-of-string anchor' do
+      # Remove the ^ from the namespace ancestry since we're concatenating
+      namespace_ancestry = project.namespace.elastic_namespace_ancestry.sub(/^\^/, '')
+      expected = "^#{namespace_ancestry}p#{project.id}-"
+      
+      expect(project.elastic_namespace_ancestry).to eq(expected)
+    end
+
+    it 'ensures the start-of-string anchor is only added once' do
+      ancestry = project.elastic_namespace_ancestry
+      expect(ancestry.count('^')).to eq(1)
+      expect(ancestry).to start_with('^')
     end
   end
 

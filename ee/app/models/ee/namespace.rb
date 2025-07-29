@@ -568,7 +568,7 @@ module EE
 
     def elastic_namespace_ancestry
       separator = '-'
-      self_and_ancestor_ids(hierarchy_order: :desc).join(separator) + separator
+      "^" + self_and_ancestor_ids(hierarchy_order: :desc).join(separator) + separator
     end
 
     def hashed_root_namespace_id

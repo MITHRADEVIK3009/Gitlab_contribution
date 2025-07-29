@@ -1172,7 +1172,9 @@ module EE
     end
 
     def elastic_namespace_ancestry
-      namespace.elastic_namespace_ancestry + "p#{id}-"
+      # Remove the ^ from the namespace ancestry since we're concatenating
+      namespace_ancestry = namespace.elastic_namespace_ancestry.sub(/^\^/, '')
+      "^" + namespace_ancestry + "p#{id}-"
     end
 
     def notify_project_import_complete?

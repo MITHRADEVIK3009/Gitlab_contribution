@@ -266,6 +266,14 @@ export GITLAB_LICENSE_MODE=test
 export CUSTOMER_PORTAL_URL=https://customers.staging.gitlab.com
 ```
 
+If you see an error like `An error occurred during activation` when trying to add a license to your local GDK in SaaS mode:
+
+1. In your GDK root directory, open your `env.runit` file and set `export GITLAB_SIMULATE_SAAS=0`.
+1. Restart GDK with `gdk restart`.
+1. Add a self-managed license to your GDK.
+1. Set your GDK back to `export GITLAB_SIMULATE_SAAS=1`.
+1. Restart GDK again to run your GDK in SaaS mode.
+
 ## Post-installation
 
 After successful installation, see:

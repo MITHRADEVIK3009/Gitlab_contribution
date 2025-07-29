@@ -16,6 +16,7 @@ The goal of this issue is to upgrade the Ruby version to `<RUBY_VERSION>`.
     - [ ] [custom-docker-build](https://gitlab.com/gitlab-org/gitlab-build-images/-/blob/master/scripts/lib/custom-docker-build)
     - [ ] [gitlab.images.yml](https://gitlab.com/gitlab-org/gitlab-build-images/-/blob/master/.gitlab/ci/gitlab.images.yml)
   - [ ] [omnibus-gitlab](https://gitlab.com/gitlab-org/omnibus-gitlab/-/blob/master/config/software/ruby.rb)
+  - [ ] [CNG](https://gitlab.com/gitlab-org/build/CNG/-/blob/master/ci_files/variables.yml)
 - [ ] Update the version of Ruby in the `.tool-versions` file for the following projects:
   - [ ] [gitaly](https://gitlab.com/gitlab-org/gitaly)
   - [ ] [gitlab](https://gitlab.com/gitlab-org/gitlab)

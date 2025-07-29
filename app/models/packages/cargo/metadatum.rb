@@ -15,7 +15,7 @@ module Packages
       validates :normalized_name,
         presence: true,
         length: { maximum: 64 },
-        format: { with: /\A[a-z0-9-]+\z/,
+        format: { with: Gitlab::Regex.cargo_package_normalized_name_regex,
                   message: 'must contain only lowercase letters, numbers, and hyphens' }
 
       validates :normalized_version,
@@ -28,7 +28,7 @@ module Packages
         message: 'already has a package with this normalized name and version'
       }
 
-      before_validation :set_normalized_values
+      before_validation :set_normalized_values, unless: -> { normalized_name? && normalized_version? }
 
       private
 
@@ -38,15 +38,11 @@ module Packages
       end
 
       def normalize_package_name
-        return unless package&.name
-
-        package.name.downcase.tr('_', '-')
+        Packages::Cargo::Package.normalize_name(package.name) if package&.name
       end
 
       def normalize_package_version
-        return unless package&.version
-
-        package.version.sub(/\+.*\z/, '')
+        Packages::Cargo::Package.normalize_version(package.version) if package&.version
       end
     end
   end

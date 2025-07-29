@@ -35,6 +35,14 @@ module Packages
         joins(:cargo_metadatum).where(packages_cargo_metadata: { normalized_version: normalized_version })
       end
 
+      def self.normalize_name(package_name)
+        package_name.downcase.tr('_', '-')
+      end
+
+      def self.normalize_version(package_version)
+        package_version.sub(/\+.*\z/, '')
+      end
+
       def self.cargo_package_already_taken?(project_id, package_name, package_version)
         normalized_name = package_name.downcase.tr('_', '-')
         normalized_version = package_version.sub(/\+.*\z/, '') if package_version

@@ -19,6 +19,10 @@ module Gitlab
         @cargo_package_name_regex ||= /\A[a-zA-Z][a-zA-Z0-9\-_]{0,63}\z/
       end
 
+      def cargo_package_normalized_name_regex
+        @cargo_package_normalized_name_regex ||= /\A[a-z0-9-]+\z/
+      end
+
       def conan_package_reference_regex
         @conan_package_reference_regex ||= %r{\A[A-Za-z0-9]+\z}
       end

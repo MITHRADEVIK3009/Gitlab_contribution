@@ -19568,10 +19568,10 @@ CREATE TABLE packages_cargo_metadata (
     package_id bigint NOT NULL,
     index_content jsonb,
     project_id bigint NOT NULL,
-    created_at timestamp with time zone NOT NULL,
-    updated_at timestamp with time zone NOT NULL,
     normalized_name text,
     normalized_version text,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
     CONSTRAINT check_245ce00e05 CHECK ((char_length(normalized_name) <= 64)),
     CONSTRAINT check_de6f67d97b CHECK ((char_length(normalized_version) <= 255))
 );
@@ -37553,6 +37553,8 @@ CREATE INDEX index_packages_build_infos_on_project_id ON packages_build_infos US
 CREATE INDEX index_packages_build_infos_package_id_id ON packages_build_infos USING btree (package_id, id);
 
 CREATE INDEX index_packages_build_infos_package_id_pipeline_id_id ON packages_build_infos USING btree (package_id, pipeline_id, id);
+
+CREATE INDEX index_packages_cargo_metadata_on_project_id ON packages_cargo_metadata USING btree (project_id);
 
 CREATE UNIQUE INDEX index_packages_composer_metadata_on_package_id_and_target_sha ON packages_composer_metadata USING btree (package_id, target_sha);
 

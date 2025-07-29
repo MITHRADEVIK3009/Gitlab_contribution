@@ -10,16 +10,20 @@ module GDK
       WEEK_IN_SECONDS = 7 * 24 * 60 * 60
 
       def run(_args = [])
+        started_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
         success = update!
 
         success = run_rake(:reconfigure) if success && config.gdk.auto_reconfigure?
 
+        duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started_at
+        formatted_duration = Utils.format_duration(duration)
+
         if success
           Announcements.new.render_all
-          GDK::Output.success('Successfully updated!')
+          GDK::Output.success("Successfully updated in #{formatted_duration}!")
           run_weekly_diagnostics
         else
-          GDK::Output.error('Failed to update.', report_error: false)
+          GDK::Output.error("Failed to update in #{formatted_duration}.", report_error: false)
           display_help_message
         end
 

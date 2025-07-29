@@ -95,9 +95,6 @@ export default {
       }
       return 'dropdown-contents-labels-view';
     },
-    dropdownTitle() {
-      return this.showDropdownContentsCreateView ? this.labelsCreateTitle : this.labelsListTitle;
-    },
     buttonText() {
       if (!this.localSelectedLabels.length) {
         return this.dropdownButtonText || __('Label');
@@ -180,9 +177,6 @@ export default {
     },
     hideDropdown() {
       this.$refs.dropdown.hide();
-    },
-    showDropdown() {
-      this.$refs.dropdown.show();
     },
     clearSearch() {
       if (!this.allowMultiselect || this.isStandalone) {

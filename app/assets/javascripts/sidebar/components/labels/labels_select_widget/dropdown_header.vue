@@ -40,6 +40,7 @@ export default {
     },
   },
   methods: {
+    // eslint-disable-next-line vue/no-unused-properties -- focusInput() is part of this component's public API.
     focusInput() {
       this.$refs.searchInput?.focusInput();
     },

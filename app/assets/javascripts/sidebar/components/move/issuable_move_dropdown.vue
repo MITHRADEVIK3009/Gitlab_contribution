@@ -28,6 +28,7 @@ export default {
       type: String,
       required: true,
     },
+    // eslint-disable-next-line vue/no-unused-properties -- dropdownHeaderTitle is part of the component's public API.
     dropdownHeaderTitle: {
       type: String,
       required: true,

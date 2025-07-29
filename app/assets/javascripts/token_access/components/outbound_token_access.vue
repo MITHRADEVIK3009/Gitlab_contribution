@@ -155,6 +155,8 @@ export default {
         createAlert({ message: error.message });
       }
     },
+
+    // eslint-disable-next-line vue/no-unused-properties -- addProject() is part of the component's public API.
     async addProject() {
       try {
         const {

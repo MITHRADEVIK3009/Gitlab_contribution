@@ -18,6 +18,7 @@ export default {
       type: Object,
       required: true,
     },
+    // eslint-disable-next-line vue/no-unused-properties -- internalNote is part of this component's public API.
     internalNote: {
       type: Boolean,
       required: false,

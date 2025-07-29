@@ -46,6 +46,7 @@ export default {
       allowPushToRepo: false,
       isUpdating: false,
       projectName: '',
+      // eslint-disable-next-line vue/no-unused-properties -- ciCdSettings is required to be initialized by apollo component.
       ciCdSettings: null,
     };
   },

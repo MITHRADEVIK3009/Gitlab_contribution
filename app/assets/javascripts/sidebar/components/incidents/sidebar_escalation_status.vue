@@ -27,6 +27,8 @@ export default {
       type: String,
       required: true,
     },
+
+    // eslint-disable-next-line vue/no-unused-properties -- issuableType is part of the component's public API.
     issuableType: {
       required: true,
       type: String,

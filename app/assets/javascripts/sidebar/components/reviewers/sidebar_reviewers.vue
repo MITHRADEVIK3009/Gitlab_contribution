@@ -122,9 +122,6 @@ export default {
     reviewers() {
       return this.issuable.reviewers?.nodes || [];
     },
-    graphqlFetching() {
-      return this.$apollo.queries.issuable.loading;
-    },
     isLoading() {
       return this.loading || this.$apollo.queries.issuable.loading;
     },

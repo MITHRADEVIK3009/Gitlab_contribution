@@ -149,7 +149,6 @@ export default {
       : getTitle(this.pageInfo, this.pageInfo.frontMatter);
     const path = window.location.href.includes('random_title=true') ? '' : this.pageInfo.slug;
     return {
-      editingMode: 'source',
       title,
       pageTitle: title.replace('templates/', ''),
       format: getFormat(this.pageInfo),
@@ -157,9 +156,7 @@ export default {
       frontMatter: this.pageInfo.frontMatter || {},
       content: getContent(this.pageInfo),
       commitMessage: getCommitMessage(this.pageInfo),
-      contentEditorEmpty: false,
       isContentEditorActive: false,
-      switchEditingControlDisabled: false,
       isFormDirty: getIsFormDirty(this.pageInfo),
       formFieldProps: {
         placeholder: this.$options.i18n.content.placeholder,
@@ -190,12 +187,6 @@ export default {
     formAction() {
       return getPagePath(this.pageInfo);
     },
-    helpPath() {
-      return setUrlFragment(
-        this.pageInfo.helpPath,
-        this.pageInfo.persisted ? 'move-a-wiki-page' : 'create-a-new-wiki-page',
-      );
-    },
     commitMessageI18n() {
       if (this.pageInfo.persisted) {
         if (this.isTemplate) return this.$options.i18n.commitMessage.value.existingTemplate;
@@ -219,20 +210,12 @@ export default {
 
       return buttonText;
     },
-    titleHelpText() {
-      return this.pageInfo.persisted
-        ? this.$options.i18n.title.helpText.existingPage
-        : this.$options.i18n.title.helpText.newPage;
-    },
     cancelFormPath() {
       if (this.pageInfo.persisted) return this.pageInfo.path;
       return this.pageInfo.wikiPath;
     },
     wikiSpecificMarkdownHelpPath() {
       return setUrlFragment(this.pageInfo.markdownHelpPath, 'wiki-specific-markdown');
-    },
-    contentEditorHelpPath() {
-      return setUrlFragment(this.pageInfo.helpPath, 'gitlab-flavored-markdown-support');
     },
     isMarkdownFormat() {
       return this.format === 'markdown';
@@ -326,11 +309,6 @@ export default {
       clearDraft(formatAutosaveKey(this.pageInfo));
       clearDraft(contentAutosaveKey(this.pageInfo));
       clearDraft(commitAutosaveKey(this.pageInfo));
-    },
-
-    handleContentEditorChange({ empty, markdown }) {
-      this.contentEditorEmpty = empty;
-      this.content = markdown;
     },
 
     onPageUnload() {

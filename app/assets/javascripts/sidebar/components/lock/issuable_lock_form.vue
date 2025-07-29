@@ -75,9 +75,6 @@ export default {
     isLocked() {
       return this.getNoteableData.discussion_locked;
     },
-    lockStatus() {
-      return this.isLocked ? this.$options.locked : this.$options.unlocked;
-    },
     lockToggleInProgressText() {
       return this.isLocked ? this.unlockingMergeRequestText : this.lockingMergeRequestText;
     },
@@ -156,6 +153,8 @@ export default {
           this.isLoading = false;
         });
     },
+
+    // eslint-disable-next-line vue/no-unused-properties -- closeForm() is part of the component's public API.
     closeForm() {
       this.isLockDialogOpen = false;
     },

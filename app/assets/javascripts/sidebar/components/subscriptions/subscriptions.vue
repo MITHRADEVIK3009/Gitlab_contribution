@@ -20,6 +20,7 @@ export default {
   },
   mixins: [Tracking.mixin({ label: 'right_sidebar' })],
   props: {
+    // eslint-disable-next-line vue/no-unused-properties -- loading is part of the component's public API.
     loading: {
       type: Boolean,
       required: false,
@@ -47,6 +48,7 @@ export default {
     },
   },
   computed: {
+    // eslint-disable-next-line vue/no-unused-properties -- tracking() is part of the component's public API.
     tracking() {
       return {
         // eslint-disable-next-line no-underscore-dangle

@@ -19,6 +19,7 @@ export default {
       type: Object,
       required: true,
     },
+    // eslint-disable-next-line vue/no-unused-properties -- rootPath is part of the component's public API.
     rootPath: {
       type: String,
       required: true,

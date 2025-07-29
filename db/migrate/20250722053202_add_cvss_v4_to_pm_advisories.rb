@@ -6,11 +6,16 @@ class AddCvssV4ToPmAdvisories < Gitlab::Database::Migration[2.3]
   disable_ddl_transaction!
 
   def up
-    add_column :pm_advisories, :cvss_v4, :text, null: true
+    with_lock_retries do
+      add_column :pm_advisories, :cvss_v4, :text, null: true
+    end
+
     add_text_limit :pm_advisories, :cvss_v4, 180, validate: false
   end
 
   def down
-    remove_column :pm_advisories, :cvss_v4
+    with_lock_retries do
+      remove_column :pm_advisories, :cvss_v4
+    end
   end
 end

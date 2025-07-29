@@ -95,7 +95,8 @@ module Projects
         merge_commit_template: @project.merge_commit_template,
         squash_commit_template: @project.squash_commit_template,
         import_data: { data: { fork_branch: branch } },
-        repository_storage: @project.repository_storage
+        repository_storage: @project.repository_storage,
+        repository_object_format: @project.repository_object_format
       }
 
       if @project.avatar.present? && @project.avatar.image?

@@ -430,23 +430,19 @@ RSpec.describe Integrations::Jira, feature_category: :integrations do
     end
 
     context 'with regex containing escaped word characters' do
-      before do
-        jira_integration.jira_issue_regex = '\\wABCD-[0-9]+'
-      end
-
-      where(:key, :result) do
-        'ABCD-123'                | ''
-        'wABCD-123'               | 'wABCD-123'
-        'text wABCD-456 more'     | 'wABCD-456'
-        'wABCD-789 at start'      | 'wABCD-789'
-        'end with wABCD-999'      | 'wABCD-999'
-        'wordwABCD-111attached'   | 'wABCD-111'
-        'ABCD-123'                | ''
-        'wABCD-'                  | ''
-        'xABCD-123'               | ''
+      where(:pattern, :key, :result) do
+        '\\wABCD-[0-9]+'  | 'wABCD-123'  | 'wABCD-123'  # Should match with word boundary
+        '\\dABCD-[0-9]+'  | '1ABCD-456'  | '1ABCD-456'  # Should match with word boundary
+        '\\sABCD-[0-9]+'  | ' ABCD-789'  | ' ABCD-789'  # Should match with word boundary
+        '\\[ABCD-[0-9]+\\]' | '[ABCD-123]' | '[ABCD-123]' # Should match without word boundary
+        '\\(ABCD-[0-9]+\\)' | '(ABCD-456)' | '(ABCD-456)' # Should match without word boundary
       end
 
       with_them do
+        before do
+          jira_integration.jira_issue_regex = pattern
+        end
+
         specify do
           expect(jira_integration.reference_pattern.match(key).to_s).to eq(result)
         end

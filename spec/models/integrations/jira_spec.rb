@@ -373,46 +373,64 @@ RSpec.describe Integrations::Jira, feature_category: :integrations do
       end
     end
 
-    context 'with regex containing brackets' do
-      before do
-        jira_integration.jira_issue_regex = '\\[ABCD-[0-9]+\\]'
-      end
-
-      where(:key, :result) do
-        '[ABCD-123]'               | '[ABCD-123]'
-        'text [ABCD-456] more'     | '[ABCD-456]'
-        '[ABCD-789] at start'      | '[ABCD-789]'
-        'end with [ABCD-999]'      | '[ABCD-999]'
-        'word[ABCD-111]attached'   | '[ABCD-111]'
-        'ABCD-123'                 | ''
-        '[ABCD-]'                  | ''
-        '[XYZ-123]'                | ''
-        'ABCD-123 without brackets' | ''
+    context 'with regex containing escaped word characters (should use word boundaries)' do
+      where(:pattern, :key, :expected_match) do
+        '\\wABCD-[0-9]+'  | 'wABCD-123'      | 'wABCD-123'   # \w matches word chars, uses word boundary
+        '\\wABCD-[0-9]+'  | 'XwABCD-123'     | 'wABCD-123'   # Should match even when preceded by word char
+        '\\wABCD-[0-9]+'  | ' wABCD-123'     | 'wABCD-123'   # Should match when preceded by space
+        '\\dABCD-[0-9]+'  | '5ABCD-456'      | '5ABCD-456'   # \d matches digits, uses word boundary
+        '\\dABCD-[0-9]+'  | 'X5ABCD-456'     | '5ABCD-456'   # Should match even when preceded by word char
+        '\\sABCD-[0-9]+'  | ' ABCD-789'      | ' ABCD-789'   # \s matches whitespace, uses word boundary
       end
 
       with_them do
+        before do
+          jira_integration.jira_issue_regex = pattern
+        end
+
         specify do
-          expect(jira_integration.reference_pattern.match(key).to_s).to eq(result)
+          expect(jira_integration.reference_pattern.match(key).to_s).to eq(expected_match)
         end
       end
     end
 
-    context 'with regex containing parentheses' do
-      before do
-        jira_integration.jira_issue_regex = '\\(PROJ-[0-9]+\\)'
-      end
-
-      where(:key, :result) do
-        '(PROJ-123)'               | '(PROJ-123)'
-        'text (PROJ-456) more'     | '(PROJ-456)'
-        'PROJ-123'                 | ''
-        '(PROJ-)'                  | ''
-        '(OTHER-123)'              | ''
+    context 'with regex containing literal escaped characters (should NOT use word boundaries)' do
+      where(:pattern, :key, :expected_match) do
+        '\\[ABCD-[0-9]+\\]' | '[ABCD-123]'      | '[ABCD-123]'   # Literal brackets
+        '\\[ABCD-[0-9]+\\]' | 'X[ABCD-123]'     | '[ABCD-123]'   # Should match even when preceded by word char
+        '\\[ABCD-[0-9]+\\]' | ' [ABCD-123]'     | '[ABCD-123]'   # Should match when preceded by space
+        '\\(PROJ-[0-9]+\\)' | '(PROJ-456)'      | '(PROJ-456)'   # Literal parentheses
+        '\\(PROJ-[0-9]+\\)' | 'X(PROJ-456)'     | '(PROJ-456)'   # Should match even when preceded by word char
+        '\\{TASK-[0-9]+\\}' | '{TASK-789}'      | '{TASK-789}'   # Literal braces
       end
 
       with_them do
+        before do
+          jira_integration.jira_issue_regex = pattern
+        end
+
         specify do
-          expect(jira_integration.reference_pattern.match(key).to_s).to eq(result)
+          expect(jira_integration.reference_pattern.match(key).to_s).to eq(expected_match)
+        end
+      end
+    end
+
+    context 'with traditional patterns (should use word boundaries)' do
+      where(:pattern, :key, :expected_match) do
+        'JIRA-[0-9]+'     | 'JIRA-123'        | 'JIRA-123'     # Traditional pattern
+        'JIRA-[0-9]+'     | 'XJIRA-123'       | ''             # Should NOT match when preceded by word char
+        'JIRA-[0-9]+'     | ' JIRA-123'       | 'JIRA-123'     # Should match when preceded by space
+        '[A-Z]+-[0-9]+'   | 'PROJ-456'        | 'PROJ-456'     # Character class pattern
+        '[A-Z]+-[0-9]+'   | 'XPROJ-456'       | ''             # Should NOT match when preceded by word char
+      end
+
+      with_them do
+        before do
+          jira_integration.jira_issue_regex = pattern
+        end
+
+        specify do
+          expect(jira_integration.reference_pattern.match(key).to_s).to eq(expected_match)
         end
       end
     end

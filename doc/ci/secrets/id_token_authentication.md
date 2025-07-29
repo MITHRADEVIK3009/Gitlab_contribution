@@ -144,17 +144,17 @@ You can use ID tokens for OIDC authentication with a third party service. For ex
 
 ## Self-hosted secrets solution with ID Token authentication
 
-> ⚠️ Caution: 
-> Self-hosting is dangerous and can lead to a leak of your secrets, and must be considered carefully : 
-> In the below example, it's suggested to host secrets in a VPS instance, and to use an API to deliver them by validating the JWT's payload of GitLab jobs.
+> ⚠️ Caution:
+> Self-hosting is dangerous and can lead to a leak of your secrets, and must be considered carefully :
+> In the below example, it's suggested to host secrets in a VPS instance, and to use an API to deliver them by validating the JWT payload of GitLab jobs.
 >
-> By choosing this approach, you will have to ensure that no one could reach the directories (through SSH or using low file permissions) that contain the secrets. 
-> 
-> Also, you will have to ensure allowing only specific ports (80/443), and to add a SSL layer on the domain you will request (in the below example, let's say your API domain is `https://secrets.yourdomain.com`).
+> By choosing this approach, you have to ensure that no one could reach the directories (through SSH or using low file permissions) that contain the secrets.
+>
+> Also, you have to ensure allowing only specific ports (80/443), and to add a SSL layer on the domain you request (in the below example, let's say your API domain is `https://secrets.yourdomain.com`).
 
-You can deploy a self-hosted solution to store and deliver your secrets, based on `id_token` verification. 
+You can deploy a self-hosted solution to store and deliver your secrets, based on `id_token` verification.
 
-During the CI job, you have to fetch your own API endpoint, passing the `id_token` variable. Then you ensure to verify the JWT's payload, and return the according project/branch secrets.
+During the CI job, you have to fetch your own API endpoint, passing the `id_token` variable. Then you ensure to verify the JWT payload, and return the according project/branch secrets.
 
 Example (non-official project):
 
@@ -178,15 +178,14 @@ some_job:
     # - In that API example, the `/secrets` endpoint returns directly the env vars with the following format: `export SOME_VARIABLE="""..."""`, so we can just `eval` them.
     #
     # ⚠️ In the following example, the additional layer of security (SECRETS_API_TOKEN) is passed as a query url param,
-    #.   which is not the bast practice because URLs often appear in server logs. 
-    #.   In production environment, we recommend to use an header.
+    # which is not the bast practice because URLs often appear in server logs. 
+    # In production environment, we recommend to use an header.
     - |
       eval "$(curl --silent --request POST \
         https://secrets.yourdomain.com/secrets?apitk=$SECRETS_API_TOKEN \
         -H "Content-Type: application/json" \
         -H "Accept: text/plain" \
         -d "{\"id_token\": \"$JOB_ID_TOKEN\", \"project_id\": \"$CI_PROJECT_ID\", \"branch_ref\": \"$CI_COMMIT_REF_NAME\"}")"
-    
     # Your secrets are now available as environment variables
     - echo "Database URL: $DATABASE_URL"
 ```

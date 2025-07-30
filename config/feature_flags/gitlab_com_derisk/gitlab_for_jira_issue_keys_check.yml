@@ -1,0 +1,10 @@
+---
+name: gitlab_for_jira_issue_keys_check
+description:
+feature_issue_url: https://gitlab.com/gitlab-org/gitlab/-/issues/551822
+introduced_by_url:
+rollout_issue_url:
+milestone: '18.3'
+group: group::import
+type: gitlab_com_derisk
+default_enabled: false

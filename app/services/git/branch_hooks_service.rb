@@ -146,7 +146,11 @@ module Git
     def enqueue_jira_connect_sync_messages
       return unless project.jira_subscription_exists?
 
-      branch_to_sync = branch_name
+      if Feature.disabled?(:gitlab_for_jira_issue_keys_check, project)
+        branch_to_sync = branch_name if Atlassian::JiraIssueKeyExtractors::Branch.has_keys?(project, branch_name)
+      else
+        branch_to_sync = branch_name
+      end
       commits_to_sync = filtered_commit_shas
 
       return if branch_to_sync.nil? && commits_to_sync.empty?
@@ -174,6 +178,10 @@ module Git
     def enqueue_jira_connect_remove_branches
       return unless project.jira_subscription_exists?
 
+      if Feature.disabled?(:gitlab_for_jira_issue_keys_check, project)
+        return unless Atlassian::JiraIssueKeyExtractors::Branch.has_keys?(project, branch_name)
+      end
+
       Integrations::JiraConnect::RemoveBranchWorker.perform_async(
         project.id,
         {
@@ -183,7 +191,11 @@ module Git
     end
 
     def filtered_commit_shas
-      limited_commits.map(&:sha)
+      if Feature.disabled?(:gitlab_for_jira_issue_keys_check, project)
+        limited_commits.select { |commit| Atlassian::JiraIssueKeyExtractor.has_keys?(commit.safe_message) }.map(&:sha)
+      else
+        limited_commits.map(&:sha)
+      end
     end
 
     def signature_types

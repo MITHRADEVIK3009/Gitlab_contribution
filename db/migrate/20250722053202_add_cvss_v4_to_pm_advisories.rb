@@ -7,7 +7,7 @@ class AddCvssV4ToPmAdvisories < Gitlab::Database::Migration[2.3]
 
   def up
     with_lock_retries do
-      add_column :pm_advisories, :cvss_v4, :text, null: true
+      add_column :pm_advisories, :cvss_v4, :text, null: true, if_not_exists: true
     end
 
     add_text_limit :pm_advisories, :cvss_v4, 180, validate: false
@@ -15,7 +15,7 @@ class AddCvssV4ToPmAdvisories < Gitlab::Database::Migration[2.3]
 
   def down
     with_lock_retries do
-      remove_column :pm_advisories, :cvss_v4
+      remove_column :pm_advisories, :cvss_v4, if_exists: true
     end
   end
 end

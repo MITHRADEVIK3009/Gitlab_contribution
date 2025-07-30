@@ -1,52 +1,53 @@
+import {
+  CATEGORY_EDITABLE,
+  CATEGORY_PARTIALLY_EDITABLE,
+  CATEGORY_LOCKED,
+} from '../components/security_attributes/constants';
+
 /* eslint-disable @gitlab/require-i18n-strings */
-export const mockSecurityLabelCategories = [
+export const mockSecurityAttributeCategories = [
   {
     id: 11,
     name: 'Application',
     description: 'Categorize projects by application type and technology stack.',
     multipleSelection: true,
-    canEditCategory: false,
-    canEditLabels: true,
-    labelCount: 8,
+    editableState: CATEGORY_PARTIALLY_EDITABLE,
+    attributeCount: 8,
   },
   {
     id: 12,
     name: 'Business Impact',
     description: 'Classify projects by their importance to business operations.',
     multipleSelection: false,
-    canEditCategory: false,
-    canEditLabels: false,
-    labelCount: 5,
+    editableState: CATEGORY_LOCKED,
+    attributeCount: 5,
   },
   {
     id: 13,
     name: 'Business Unit',
     description: 'Organize projects by owning teams and departments.',
     multipleSelection: true,
-    canEditCategory: false,
-    canEditLabels: true,
-    labelCount: 4,
+    editableState: CATEGORY_PARTIALLY_EDITABLE,
+    attributeCount: 4,
   },
   {
     id: 14,
     name: 'Exposure level',
     description: 'Tag systems based on network accessibility and exposure risk.',
     multipleSelection: false,
-    canEditCategory: false,
-    canEditLabels: true,
-    labelCount: 4,
+    editableState: CATEGORY_PARTIALLY_EDITABLE,
+    attributeCount: 4,
   },
   {
     id: 15,
     name: 'Location',
     description: 'Track system hosting locations and geographic deployment.',
     multipleSelection: false,
-    canEditCategory: true,
-    canEditLabels: true,
-    labelCount: 7,
+    editableState: CATEGORY_EDITABLE,
+    attributeCount: 7,
   },
 ];
-export const mockSecurityLabels = [
+export const mockSecurityAttributes = [
   {
     id: 1,
     categoryId: 11,
@@ -220,14 +221,14 @@ export const mockSecurityLabels = [
 
 export default {
   Group: {
-    securityLabelCategories() {
+    securityAttributeCategories() {
       return {
-        nodes: mockSecurityLabelCategories,
+        nodes: mockSecurityAttributeCategories,
       };
     },
-    securityLabels(_, { categoryId }) {
+    securityAttributes(_, { categoryId }) {
       return {
-        nodes: mockSecurityLabels.filter(
+        nodes: mockSecurityAttributes.filter(
           (node) => categoryId === undefined || node.categoryId === categoryId,
         ),
       };

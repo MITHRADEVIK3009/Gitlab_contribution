@@ -286,15 +286,31 @@ RSpec.describe UpdateOrchestrationPolicyConfiguration, feature_category: :securi
           end
         end
 
-        context 'when the collect policy yaml invalidated audit event feature is disabled' do
-          before do
-            stub_feature_flags(collect_policy_yaml_invalidated_audit_event: false)
+        context 'when policy project is linked to multiple projects' do
+          let_it_be(:policy_project) { create(:project) }
+          let_it_be(:policy_configuration) do
+            create(:security_orchestration_policy_configuration,
+              created_at: 5.minutes.ago,
+              security_policy_management_project: policy_project)
           end
 
-          it 'does not audit the invalid policy yaml' do
-            expect(
-              Security::SecurityOrchestrationPolicies::CollectPolicyYamlInvalidatedAuditEventService
-            ).not_to receive(:new)
+          let_it_be(:another_policy_configuration) do
+            create(:security_orchestration_policy_configuration,
+              created_at: 10.minutes.ago,
+              security_policy_management_project: policy_project)
+          end
+
+          subject(:execute) do
+            worker.update_policy_configuration(policy_configuration)
+            worker.update_policy_configuration(another_policy_configuration)
+          end
+
+          it 'collects invalid policy yaml event for the first policy configuration only' do
+            expect(Security::SecurityOrchestrationPolicies::CollectPolicyYamlInvalidatedAuditEventService)
+              .to receive(:new).once.with(another_policy_configuration)
+
+            expect(Security::SecurityOrchestrationPolicies::CollectPolicyYamlInvalidatedAuditEventService)
+              .not_to receive(:new).with(policy_configuration)
 
             execute
           end

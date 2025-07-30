@@ -1,7 +1,7 @@
 <script>
 // eslint-disable-next-line no-restricted-imports
 import { mapActions, mapState } from 'vuex';
-import { AgenticDuoChat, AgenticToolApprovalFlow } from '@gitlab/duo-ui';
+import { AgenticDuoChat } from '@gitlab/duo-ui';
 import { GlToggle } from '@gitlab/ui';
 import { renderGFM } from '~/behaviors/markdown/render_gfm';
 import { getCookie } from '~/lib/utils/common_utils';
@@ -31,7 +31,6 @@ export default {
   name: 'DuoAgenticChatApp',
   components: {
     AgenticDuoChat,
-    AgenticToolApprovalFlow,
     GlToggle,
   },
   provide() {
@@ -41,6 +40,11 @@ export default {
   },
   props: {
     projectId: {
+      type: String,
+      required: false,
+      default: null,
+    },
+    namespaceId: {
       type: String,
       required: false,
       default: null,
@@ -94,7 +98,7 @@ export default {
       socketManager: null,
       workflowId: null,
       workflowStatus: null,
-      pendingToolCall: null,
+      isProcessingToolApproval: false,
     };
   },
   computed: {
@@ -130,9 +134,6 @@ export default {
         },
       ];
     },
-    showToolApprovalModal() {
-      return this.workflowStatus === DUO_WORKFLOW_STATUS_TOOL_CALL_APPROVAL_REQUIRED;
-    },
     duoAgenticModePreference: {
       get() {
         return getCookie(DUO_AGENTIC_MODE_COOKIE) === 'true';
@@ -151,6 +152,14 @@ export default {
           this.onNewChat();
         }
       },
+    },
+    workflowStatus(newStatus, oldStatus) {
+      if (
+        oldStatus === DUO_WORKFLOW_STATUS_TOOL_CALL_APPROVAL_REQUIRED &&
+        newStatus !== DUO_WORKFLOW_STATUS_TOOL_CALL_APPROVAL_REQUIRED
+      ) {
+        this.isProcessingToolApproval = false;
+      }
     },
   },
   mounted() {
@@ -179,7 +188,6 @@ export default {
         this.workflowId = null;
       }
       this.workflowStatus = null;
-      this.pendingToolCall = null;
     },
 
     setDimensions() {
@@ -241,6 +249,7 @@ export default {
           // Only set loading to false if we're not waiting for tool approval
           // and we don't have a pending workflow that will create a new connection
           if (this.workflowStatus !== DUO_WORKFLOW_STATUS_TOOL_CALL_APPROVAL_REQUIRED) {
+            this.isProcessingToolApproval = false;
             this.setLoading(false);
           }
         },
@@ -270,7 +279,6 @@ export default {
             ...msg,
             requestId,
             role,
-            message_type: role,
           };
         });
 
@@ -278,19 +286,6 @@ export default {
 
         // Update workflow status and pending tool call
         this.workflowStatus = action.newCheckpoint.status;
-
-        // Check if we need to show tool approval modal
-        if (this.workflowStatus === DUO_WORKFLOW_STATUS_TOOL_CALL_APPROVAL_REQUIRED) {
-          const lastMessage = messages[messages.length - 1];
-          if (lastMessage && lastMessage.tool_info) {
-            this.pendingToolCall = {
-              name: lastMessage.tool_info.name,
-              parameters: lastMessage.tool_info.args || {},
-            };
-          }
-        } else {
-          this.pendingToolCall = null;
-        }
 
         if (this.workflowStatus === DUO_WORKFLOW_STATUS_INPUT_REQUIRED) {
           this.setLoading(false);
@@ -316,11 +311,12 @@ export default {
             await this.$apollo.mutate({
               mutation: duoWorkflowMutation,
               variables: {
-                projectId: this.projectId,
                 goal: question,
                 workflowDefinition: DUO_WORKFLOW_CHAT_DEFINITION,
                 agentPrivileges: DUO_WORKFLOW_AGENT_PRIVILEGES,
                 preApprovedAgentPrivileges: DUO_WORKFLOW_PRE_APPROVED_AGENT_PRIVILEGES,
+                ...(this.projectId && { projectId: this.projectId }),
+                ...(this.namespaceId && { namespaceId: this.namespaceId }),
               },
               context: {
                 headers: {
@@ -337,6 +333,7 @@ export default {
       }
 
       const requestId = `${this.workflowId}-${this.messages?.length || 0}`;
+
       const userMessage = { content: question, role: 'user', requestId };
 
       this.startWorkflow(question, {}, this.additionalContext);
@@ -349,9 +346,12 @@ export default {
       this.addDuoChatMessage({ errors: [err.toString()] });
     },
     handleApproveToolCall() {
+      this.isProcessingToolApproval = true;
       this.startWorkflow('', { approval: {} }, this.additionalContext);
     },
-    handleDenyToolCall(message) {
+    handleDenyToolCall(event) {
+      this.isProcessingToolApproval = true;
+      const message = event?.message || event;
       this.startWorkflow(
         '',
         {
@@ -380,11 +380,14 @@ export default {
         :show-header="true"
         badge-type="beta"
         :dimensions="dimensions"
+        :is-tool-approval-processing="isProcessingToolApproval"
         @new-chat="onNewChat"
         @send-chat-prompt="onSendChatPrompt"
         @chat-cancel="onChatCancel"
         @chat-hidden="onChatClose"
         @chat-resize="onChatResize"
+        @approve-tool="handleApproveToolCall"
+        @deny-tool="handleDenyToolCall"
         ><template #footer-controls>
           <div class="gl-flex gl-px-4 gl-pb-2 gl-pt-5">
             <gl-toggle
@@ -395,13 +398,6 @@ export default {
           </div>
         </template>
       </agentic-duo-chat>
-
-      <agentic-tool-approval-flow
-        :visible="showToolApprovalModal"
-        :tool-details="pendingToolCall"
-        @approve="handleApproveToolCall"
-        @deny="handleDenyToolCall"
-      />
     </div>
   </div>
 </template>

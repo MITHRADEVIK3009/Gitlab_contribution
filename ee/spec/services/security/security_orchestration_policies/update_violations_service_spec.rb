@@ -98,16 +98,6 @@ RSpec.describe Security::SecurityOrchestrationPolicies::UpdateViolationsService,
           .to publish_event(::MergeRequests::ViolationsUpdatedEvent)
           .with(merge_request_id: merge_request.id)
       end
-
-      context 'when policy_mergability_check is off' do
-        before do
-          stub_feature_flags(policy_mergability_check: false)
-        end
-
-        it 'does not publish MergeRequests::ViolationsUpdatedEvent' do
-          expect { service.execute }.not_to publish_event(MergeRequests::ViolationsUpdatedEvent)
-        end
-      end
     end
 
     context 'with pre-existing violations' do
@@ -174,16 +164,6 @@ RSpec.describe Security::SecurityOrchestrationPolicies::UpdateViolationsService,
           .to publish_event(::MergeRequests::ViolationsUpdatedEvent)
           .with(merge_request_id: merge_request.id)
       end
-
-      context 'when policy_mergability_check is off' do
-        before do
-          stub_feature_flags(policy_mergability_check: false)
-        end
-
-        it 'does not publish MergeRequests::ViolationsUpdatedEvent' do
-          expect { service.execute }.not_to publish_event(MergeRequests::ViolationsUpdatedEvent)
-        end
-      end
     end
 
     context 'without violations' do
@@ -198,7 +178,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::UpdateViolationsService,
       end
     end
 
-    describe 'policy_violations_detected audit event' do
+    describe 'security_policy_violations_detected audit event' do
       shared_examples 'not enqueuing the PolicyViolationsDetectedAuditEventWorker' do
         it 'does not enqueue MergeRequests::PolicyViolationsDetectedAuditEventWorker' do
           expect(::MergeRequests::PolicyViolationsDetectedAuditEventWorker).not_to receive(:perform_async)
@@ -249,7 +229,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::UpdateViolationsService,
       end
     end
 
-    describe 'policy_violations_resolved audit event' do
+    describe 'security_policy_violations_resolved audit event' do
       shared_examples 'not enqueuing the PolicyViolationsResolvedAuditEventWorker' do
         it 'does not enqueue MergeRequests::PolicyViolationsResolvedAuditEventWorker' do
           expect(::MergeRequests::PolicyViolationsResolvedAuditEventWorker).not_to receive(:perform_async)

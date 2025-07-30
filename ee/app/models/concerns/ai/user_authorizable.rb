@@ -14,7 +14,7 @@ module Ai
     # refers to add-ons listed in GitlabSubscriptions::AddOn::DUO_ADD_ONS
     DUO_ADD_ONS_CACHE_KEY = 'user-%{user_id}-duo-add-ons-cache'
     AMAZON_Q_FEATURES = [:duo_chat, :code_suggestions, :troubleshoot_job, :explain_vulnerability,
-      :resolve_vulnerability, :summarize_comments].freeze
+      :resolve_vulnerability, :summarize_comments, :review_merge_request].freeze
 
     Response = Struct.new(:allowed?, :namespace_ids, :enablement_type, :authorized_by_duo_core, keyword_init: true)
 
@@ -51,7 +51,7 @@ module Ai
           ['users', id, BILLABLE_DUO_PRO_ROOT_GROUP_IDS_CACHE_KEY],
           expires_in: BILLABLE_DUO_PRO_ROOT_GROUP_IDS_CACHE_PERIOD
         ) do
-          group_ids_from_project_authorizaton = Project.where(id: project_authorizations.non_guests.select(:project_id))
+          group_ids_from_project_authorizaton = Project.id_in(project_authorizations.non_guests.select(:project_id))
             .pluck(:namespace_id)
           group_ids_from_memberships = GroupMember.with_user(self).active.non_guests.pluck(:source_id)
           group_ids_from_linked_groups = GroupGroupLink.non_guests
@@ -107,12 +107,16 @@ module Ai
 
         # If the user doesn't have access through Duo add-ons
         # and the service isn't free, they don't have access
-        return denied_response unless service.free_access?
+        return denied_response unless service_free_access?(service)
 
         check_free_access(feature_data, licensed_feature)
       end
 
       private
+
+      def service_free_access?(service)
+        service.cut_off_date.nil? || service.cut_off_date&.future?
+      end
 
       def check_add_on_purchases(service)
         # NOTE: We are passing `nil` as the resource to avoid filtering by namespace.
@@ -135,7 +139,7 @@ module Ai
         return unless active? && !bot?
         return unless service.add_on_names.include?("duo_core") && duo_core_add_on?
 
-        if saas? && Feature.enabled?(:duo_core_saas, self)
+        if saas?
           groups = groups_with_duo_core_enabled
           return unless groups.any?
 
@@ -145,7 +149,7 @@ module Ai
             enablement_type: duo_core_add_on_purchase.normalized_add_on_name,
             authorized_by_duo_core: true
           )
-        elsif !saas? && ::Ai::Setting.instance.duo_core_features_enabled?
+        elsif ::Ai::Setting.instance.duo_core_features_enabled?
           Response.new(
             allowed?: true,
             namespace_ids: [],
@@ -183,7 +187,7 @@ module Ai
       end
 
       def groups_with_duo_core_enabled
-        Namespace.where(id: billable_gitlab_duo_pro_root_group_ids)
+        Namespace.id_in(billable_gitlab_duo_pro_root_group_ids)
           .namespace_settings_with_duo_core_features_enabled
       end
 

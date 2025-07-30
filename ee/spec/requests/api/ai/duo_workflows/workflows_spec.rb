@@ -15,6 +15,7 @@ RSpec.describe API::Ai::DuoWorkflows::Workflows, :with_current_organization, fea
   let(:pre_approved_agent_privileges) { [::Ai::DuoWorkflows::Workflow::AgentPrivileges::READ_WRITE_FILES] }
   let(:workflow_definition) { 'software_development' }
   let(:allow_agent_to_request_user) { false }
+  let_it_be(:service_account) { create(:user, :service_account, composite_identity_enforced: true) }
 
   before_all do
     group.add_developer(user)
@@ -24,7 +25,20 @@ RSpec.describe API::Ai::DuoWorkflows::Workflows, :with_current_organization, fea
     allow(::Gitlab::Llm::StageCheck).to receive(:available?).with(project, :duo_workflow).and_return(true)
     # rubocop:disable RSpec/AnyInstanceOf -- not the next instance
     allow_any_instance_of(User).to receive(:allowed_to_use?).and_return(true)
+    allow_next_instance_of(::Ai::DuoWorkflows::CreateCompositeOauthAccessTokenService) do |service|
+      allow(service).to receive(:execute).and_return({
+        status: :success,
+        oauth_access_token: instance_double('Doorkeeper::AccessToken',
+          plaintext_token: 'oauth_token')
+      })
+    end
     # rubocop:enable RSpec/AnyInstanceOf
+
+    ::Ai::Setting.instance.update!(
+      duo_workflow_service_account_user_id: service_account.id
+    )
+    project.update!(allow_composite_identities_to_run_pipelines: true)
+    project.reload
   end
 
   describe 'POST /ai/duo_workflows/workflows' do
@@ -350,29 +364,15 @@ oauth_access_token: instance_double('Doorkeeper::AccessToken', plaintext_token: 
         end
       end
 
-      context 'when use_service_account is set to true' do
-        let(:params) do
-          {
-            project_id: project.id,
-            start_workflow: true,
-            goal: 'Print hello world',
-            use_service_account: true
-          }
-        end
+      context 'when duo_workflow_use_composite_identity feature flag is disabled' do
+        it 'uses regular OAuth token' do
+          stub_feature_flags(duo_workflow_use_composite_identity: false)
+          expect(::Ai::DuoWorkflows::CreateCompositeOauthAccessTokenService).not_to receive(:new)
+          expect(::Ai::DuoWorkflows::CreateOauthAccessTokenService).to receive(:new)
 
-        let_it_be(:service_account) { create(:user, :service_account, composite_identity_enforced: true) }
+          post api(path, user), params: params
 
-        before do
-          allow_next_instance_of(::Ai::DuoWorkflows::CreateCompositeOauthAccessTokenService) do |service|
-            allow(service).to receive(:execute).and_return({
-              status: :success,
-              oauth_access_token: instance_double('Doorkeeper::AccessToken', plaintext_token: 'oauth_token')
-            })
-          end
-          ::Ai::Setting.instance.update!(
-            duo_workflow_service_account_user_id: service_account.id
-          )
-          project.update!(allow_composite_identities_to_run_pipelines: true)
+          expect(response).to have_gitlab_http_status(:created)
         end
 
         it_behaves_like 'starts duo workflow execution in CI'
@@ -649,6 +649,143 @@ expires_at: duo_workflow_service_token_expires_at })
 
         expect(json_response['DuoWorkflow']['ServiceURI']).to eq('duo-workflow-service.example.com:50052')
         expect(json_response['DuoWorkflow']['Secure']).to eq(true)
+      end
+
+      context 'when agent_platform_model_selection feature flag is enabled' do
+        let(:duo_agent_platform_setting) do
+          instance_double('Ai::FeatureSetting').tap do |setting|
+            allow(setting).to receive(:model_metadata_params).and_return({
+              provider: 'gitlab',
+              name: 'claude-3-sonnet',
+              identifier: 'claude-3-7-sonnet-20250219'
+            })
+          end
+        end
+
+        before do
+          stub_feature_flags(agent_platform_model_selection: true)
+          allow(::Ai::FeatureSetting).to receive(:find_or_initialize_by_feature)
+            .with(:duo_agent_platform)
+            .and_return(duo_agent_platform_setting)
+        end
+
+        it 'includes model metadata headers in the response' do
+          get api(path, user), headers: workhorse_headers
+
+          expect(response).to have_gitlab_http_status(:ok)
+
+          headers = json_response['DuoWorkflow']['Headers']
+          expect(headers).to include(
+            'x-gitlab-oauth-token' => 'oauth_token',
+            'x-gitlab-unidirectional-streaming' => 'enabled',
+            'x-gitlab-self-hosted-models-metadata' => be_a(String)
+          )
+
+          # Verify the JSON content of the metadata header
+          metadata = ::Gitlab::Json.parse(headers['x-gitlab-self-hosted-models-metadata'])
+          expect(metadata).to include(
+            'provider' => 'gitlab',
+            'name' => 'claude-3-sonnet',
+            'identifier' => 'claude-3-7-sonnet-20250219'
+          )
+        end
+
+        it 'creates ModelMetadata with the correct feature setting' do
+          expect(::Ai::FeatureSetting).to receive(:find_or_initialize_by_feature)
+            .with(:duo_agent_platform)
+            .and_return(duo_agent_platform_setting)
+
+          expect(::Gitlab::Llm::AiGateway::AgentPlatform::ModelMetadata).to receive(:new)
+            .with(feature_setting: duo_agent_platform_setting)
+            .and_call_original
+
+          get api(path, user), headers: workhorse_headers
+        end
+
+        context 'when ModelMetadata returns nil' do
+          let(:duo_agent_platform_setting) do
+            instance_double('Ai::FeatureSetting').tap do |setting|
+              allow(setting).to receive(:model_metadata_params).and_return(nil)
+            end
+          end
+
+          it 'does not include model metadata headers' do
+            get api(path, user), headers: workhorse_headers
+
+            expect(response).to have_gitlab_http_status(:ok)
+
+            headers = json_response['DuoWorkflow']['Headers']
+            expect(headers).to include(
+              'x-gitlab-oauth-token' => 'oauth_token',
+              'x-gitlab-unidirectional-streaming' => 'enabled'
+            )
+            expect(headers).not_to have_key('x-gitlab-self-hosted-models-metadata')
+          end
+        end
+
+        context 'when ModelMetadata returns empty hash' do
+          let(:duo_agent_platform_setting) do
+            instance_double('Ai::FeatureSetting').tap do |setting|
+              allow(setting).to receive(:model_metadata_params).and_return({})
+            end
+          end
+
+          it 'merges empty hash without adding extra headers' do
+            get api(path, user), headers: workhorse_headers
+
+            expect(response).to have_gitlab_http_status(:ok)
+
+            headers = json_response['DuoWorkflow']['Headers']
+            expect(headers).to include(
+              'x-gitlab-oauth-token' => 'oauth_token',
+              'x-gitlab-unidirectional-streaming' => 'enabled'
+            )
+            expect(headers).not_to have_key('x-gitlab-self-hosted-models-metadata')
+          end
+        end
+      end
+
+      context 'when agent_platform_model_selection feature flag is disabled' do
+        before do
+          stub_feature_flags(agent_platform_model_selection: false)
+        end
+
+        it 'does not include model metadata headers' do
+          expect(::Ai::FeatureSetting).not_to receive(:find_or_initialize_by_feature)
+          expect(::Gitlab::Llm::AiGateway::AgentPlatform::ModelMetadata).not_to receive(:new)
+
+          get api(path, user), headers: workhorse_headers
+
+          expect(response).to have_gitlab_http_status(:ok)
+
+          headers = json_response['DuoWorkflow']['Headers']
+          expect(headers).to include(
+            'x-gitlab-oauth-token' => 'oauth_token',
+            'x-gitlab-unidirectional-streaming' => 'enabled'
+          )
+          expect(headers).not_to have_key('x-gitlab-self-hosted-models-metadata')
+        end
+
+        it 'returns the standard websocket configuration' do
+          get api(path, user), headers: workhorse_headers
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(response.media_type).to eq(Gitlab::Workhorse::INTERNAL_API_CONTENT_TYPE)
+
+          expect(json_response['DuoWorkflow']['Headers']).to include(
+            'x-gitlab-base-url' => Gitlab.config.gitlab.url,
+            'x-gitlab-oauth-token' => 'oauth_token',
+            'authorization' => 'Bearer token',
+            'x-gitlab-authentication-type' => 'oidc',
+            'x-gitlab-enabled-feature-flags' => anything,
+            'x-gitlab-instance-id' => anything,
+            'x-gitlab-version' => Gitlab.version_info.to_s,
+            'x-gitlab-unidirectional-streaming' => 'enabled'
+          )
+
+          expect(json_response['DuoWorkflow']['ServiceURI']).to eq('duo-workflow-service.example.com:50052')
+          expect(json_response['DuoWorkflow']['Secure']).to eq(true)
+        end
       end
 
       context 'when duo_workflow_workhorse feature flag is disabled' do

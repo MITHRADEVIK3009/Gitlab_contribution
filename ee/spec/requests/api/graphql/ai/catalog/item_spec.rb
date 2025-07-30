@@ -6,7 +6,7 @@ RSpec.describe 'getting an AI catalog item', feature_category: :workflow_catalog
   include GraphqlHelpers
 
   let_it_be(:project) { create(:project) }
-  let_it_be(:catalog_item) { create(:ai_catalog_item, :with_version, project: project, public: true) }
+  let_it_be_with_reload(:catalog_item) { create(:ai_catalog_item, :with_version, project: project, public: true) }
 
   let(:latest_version) { catalog_item.latest_version }
   let(:data) { graphql_data_at(:ai_catalog_item) }
@@ -23,6 +23,11 @@ RSpec.describe 'getting an AI catalog item', feature_category: :workflow_catalog
         versionName
         ... on AiCatalogAgentVersion {
           systemPrompt
+          tools {
+            nodes {
+              id
+            }
+          }
           userPrompt
         }
       }
@@ -69,6 +74,13 @@ RSpec.describe 'getting an AI catalog item', feature_category: :workflow_catalog
                 'id' => latest_version.to_global_id.to_s,
                 'systemPrompt' => latest_version.definition['system_prompt'],
                 'userPrompt' => latest_version.definition['user_prompt'],
+                'tools' => {
+                  'nodes' => match_array(
+                    latest_version.definition['tools'].map do |id|
+                      a_graphql_entity_for(Ai::Catalog::BuiltInTool.find(id))
+                    end
+                  )
+                },
                 'updatedAt' => latest_version.updated_at.iso8601,
                 'publishedAt' => latest_version.release_date&.iso8601,
                 'versionName' => latest_version.human_version,

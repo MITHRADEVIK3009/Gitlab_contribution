@@ -48,6 +48,7 @@ module Members
 
       activate_memberships
       update_user_project_access
+      update_user_group_member_roles
       log_audit_event
       log_event
 
@@ -61,7 +62,7 @@ module Members
     def activate_memberships
       @affected_members = memberships.to_a
 
-      ::Member.where(id: memberships).update_all(state: ::Member::STATE_ACTIVE, updated_at: Time.current) # rubocop: disable CodeReuse/ActiveRecord
+      ::Member.id_in(memberships).update_all(state: ::Member::STATE_ACTIVE, updated_at: Time.current)
     end
 
     def allowed?
@@ -97,6 +98,10 @@ module Members
           message: 'Changed the membership state to active'
         )
       end
+    end
+
+    def update_user_group_member_roles
+      affected_members.each(&:update_user_group_member_roles)
     end
   end
 end

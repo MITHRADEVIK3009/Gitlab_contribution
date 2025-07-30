@@ -19,6 +19,12 @@ module EE
             required: false,
             description: 'Input for iteration widget.',
             experiment: { milestone: '18.2' }
+
+          argument :status_widget,
+            ::Types::WorkItems::Widgets::StatusInputType,
+            required: false,
+            description: 'Input for status widget.',
+            experiment: { milestone: '18.3' }
         end
 
         private
@@ -38,8 +44,8 @@ module EE
         end
 
         override :find_parent_by_full_path
-        def find_parent_by_full_path(full_path)
-          namespace = ::Gitlab::Graphql::Loaders::FullPathModelLoader.new(::Namespace, full_path).find.sync
+        def find_parent_by_full_path(full_path, model = ::Namespace)
+          namespace = super
 
           case namespace
           when ::Namespaces::UserNamespace

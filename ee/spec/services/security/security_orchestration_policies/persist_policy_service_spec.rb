@@ -170,8 +170,8 @@ RSpec.describe Security::SecurityOrchestrationPolicies::PersistPolicyService, '#
                   description: scan_finding_policy[:description],
                   checksum: Security::Policy.checksum(scan_finding_policy),
                   enabled: true,
-                  content: scan_finding_policy.slice(:actions, :approval_settings,
-                    :fallback_behavior, :policy_tuning).deep_stringify_keys,
+                  content: scan_finding_policy
+                    .slice(*Security::Policy::POLICY_CONTENT_FIELDS[:approval_policy]).deep_stringify_keys,
                   scope: scan_finding_policy[:policy_scope].deep_stringify_keys
                 },
                 {
@@ -182,8 +182,8 @@ RSpec.describe Security::SecurityOrchestrationPolicies::PersistPolicyService, '#
                   description: license_finding_policy[:description],
                   checksum: Security::Policy.checksum(license_finding_policy),
                   enabled: true,
-                  content: license_finding_policy.slice(:actions, :approval_settings,
-                    :fallback_behavior, :policy_tuning).deep_stringify_keys,
+                  content: license_finding_policy
+                    .slice(*Security::Policy::POLICY_CONTENT_FIELDS[:approval_policy]).deep_stringify_keys,
                   scope: {}
                 },
                 {
@@ -194,8 +194,8 @@ RSpec.describe Security::SecurityOrchestrationPolicies::PersistPolicyService, '#
                   description: any_merge_request_policy[:description],
                   checksum: Security::Policy.checksum(any_merge_request_policy),
                   enabled: true,
-                  content: any_merge_request_policy.slice(:actions, :approval_settings,
-                    :fallback_behavior, :policy_tuning).deep_stringify_keys,
+                  content: any_merge_request_policy
+                    .slice(*Security::Policy::POLICY_CONTENT_FIELDS[:approval_policy]).deep_stringify_keys,
                   scope: any_merge_request_policy[:policy_scope].deep_stringify_keys
                 }
               ]
@@ -792,21 +792,6 @@ RSpec.describe Security::SecurityOrchestrationPolicies::PersistPolicyService, '#
   end
 
   describe "collect policy audit events" do
-    context "when feature is disabled" do
-      let(:policies) { [build(:approval_policy)] }
-      let(:policy_type) { :approval_policy }
-
-      before do
-        stub_feature_flags(collect_security_policy_manage_audit_events: false)
-      end
-
-      it 'does not call CollectPoliciesAuditService' do
-        expect(Security::SecurityOrchestrationPolicies::CollectPoliciesAuditEvents).not_to receive(:new)
-
-        persist!(policies)
-      end
-    end
-
     context "when policy project is linked to multiple projects" do
       let_it_be(:another_policy_configuration) do
         create(:security_orchestration_policy_configuration, security_policy_management_project: policy_project)

@@ -8,8 +8,6 @@ module Vulnerabilities
     include ::VulnerabilityFindingHelpers
     include EachBatch
 
-    ignore_column :project_fingerprint, remove_with: '18.0', remove_after: '2025-04-21'
-
     # https://gitlab.com/groups/gitlab-org/-/epics/3148
     # https://gitlab.com/gitlab-org/gitlab/-/issues/214563#note_370782508 is why the table names are not renamed
     self.table_name = 'vulnerability_occurrences'
@@ -349,6 +347,10 @@ module Vulnerabilities
       return unless metadata['identifiers']
 
       metadata['identifiers'].find { |hash| hash['type'] == 'gitleaks_rule_id' }&.dig('value')
+    end
+
+    def token_value
+      metadata['raw_source_code_extract']
     end
 
     def cve_enrichment

@@ -20,9 +20,11 @@ module Search
         def by_search_level_and_membership(query_hash:, options:)
           raise ArgumentError, 'search_level is required' unless options.key?(:search_level)
 
-          unless ALLOWED_SEARCH_LEVELS.include?(options[:search_level].to_sym)
-            raise ArgumentError, 'search_level invalid'
-          end
+          user = options[:current_user]
+          search_level = options[:search_level].to_sym
+          raise ArgumentError, 'search_level invalid' unless ALLOWED_SEARCH_LEVELS.include?(search_level)
+
+          return match_none_filter(query_hash) if cross_project_search_restricted_for_user?(user:, search_level:)
 
           query_hash = search_level_filter(query_hash: query_hash, options: options)
 
@@ -187,6 +189,80 @@ module Search
           query_hash
         end
 
+        def by_milestone_state(query_hash:, options:)
+          # Unified milestone state filters holding an array of the following symbols
+          # :upcoming, :started, :not_upcoming, :not_started
+          milestone_state_filters = options[:milestone_state_filters]
+
+          return query_hash unless milestone_state_filters
+
+          context.name(:filters) do
+            milestone_state_filters.each do |filter_type|
+              base_query = {
+                bool: {
+                  _name: context.name("milestone_state_#{filter_type}"),
+                  must: [
+                    { term: { milestone_state: "active" } }
+                  ]
+                }
+              }
+
+              if filter_type == :upcoming || filter_type == :not_started
+                # Both follow the same patterns: active milestones with start_date > now
+                base_query[:bool][:must] << {
+                  range: { milestone_start_date: { gt: "now/d" } }
+                }
+              end
+
+              if filter_type == :started
+                # Active milestones that have started but not finished
+                # or that have started but have no due date
+                # or that have no start date but due date is in the future
+                base_query[:bool][:must].concat([
+                  {
+                    bool: {
+                      should: [
+                        { range: { milestone_start_date: { lte: "now/d" } } },
+                        { bool: { must_not: { exists: { field: "milestone_start_date" } } } }
+                      ]
+                    }
+                  },
+                  {
+                    bool: {
+                      should: [
+                        { range: { milestone_due_date: { gte: "now/d" } } },
+                        { bool: { must_not: { exists: { field: "milestone_due_date" } } } }
+                      ]
+                    }
+                  }
+                ])
+
+                base_query[:bool][:must_not] = {
+                  bool: {
+                    must: [
+                      { bool: { must_not: { exists: { field: "milestone_start_date" } } } },
+                      { bool: { must_not: { exists: { field: "milestone_due_date" } } } }
+                    ]
+                  }
+                }
+              end
+
+              if filter_type == :not_upcoming
+                # Active milestones that have already started (start_date <= now)
+                base_query[:bool][:must] << {
+                  range: { milestone_start_date: { lte: "now/d" } }
+                }
+              end
+
+              add_filter(query_hash, :query, :bool, :filter) do
+                base_query
+              end
+            end
+          end
+
+          query_hash
+        end
+
         def by_assignees(query_hash:, options:)
           assignee_ids = options[:assignee_ids]
           not_assignee_ids = options[:not_assignee_ids]
@@ -272,6 +348,71 @@ module Search
           query_hash
         end
 
+        def by_weight(query_hash:, options:)
+          weight = options[:weight]
+          not_weight = options[:not_weight]
+          none_weight = options[:none_weight]
+          any_weight = options[:any_weight]
+
+          return query_hash unless weight || not_weight || none_weight || any_weight
+
+          context.name(:filters) do
+            if weight
+              add_filter(query_hash, :query, :bool, :filter) do
+                {
+                  term: {
+                    weight: {
+                      _name: context.name(:weight),
+                      value: weight
+                    }
+                  }
+                }
+              end
+            end
+
+            if not_weight
+              add_filter(query_hash, :query, :bool, :filter) do
+                {
+                  bool: {
+                    must_not: {
+                      term: {
+                        weight: {
+                          _name: context.name(:not_weight),
+                          value: not_weight
+                        }
+                      }
+                    }
+                  }
+                }
+              end
+            end
+
+            if none_weight
+              add_filter(query_hash, :query, :bool, :filter) do
+                {
+                  bool: {
+                    _name: context.name(:none_weight),
+                    must_not: { exists: { field: 'weight' } }
+                  }
+                }
+              end
+            end
+
+            if any_weight
+              add_filter(query_hash, :query, :bool, :filter) do
+                {
+                  bool: {
+                    _name: context.name(:any_weight),
+                    must: { exists: { field: 'weight' } }
+                  }
+                }
+              end
+            end
+          end
+
+          query_hash
+        end
+
         def by_work_item_type_ids(query_hash:, options:)
           work_item_type_ids = options[:work_item_type_ids]
           not_work_item_type_ids = options[:not_work_item_type_ids]
@@ -321,6 +462,71 @@ module Search
               { term: { hidden: { _name: context.name(:not_hidden), value: false } } }
             end
           end
+        end
+
+        def by_health_status(query_hash:, options:)
+          health_status = options[:health_status]
+          not_health_status = options[:not_health_status]
+          none_health_status = options[:none_health_status]
+          any_health_status = options[:any_health_status]
+
+          return query_hash unless health_status || not_health_status || none_health_status || any_health_status
+
+          context.name(:filters) do
+            if health_status
+              add_filter(query_hash, :query, :bool, :filter) do
+                {
+                  bool: {
+                    must: {
+                      terms: {
+                        _name: context.name(:health_status),
+                        health_status: health_status
+                      }
+                    }
+                  }
+                }
+              end
+            end
+
+            if not_health_status
+              add_filter(query_hash, :query, :bool, :filter) do
+                {
+                  bool: {
+                    must_not: {
+                      terms: {
+                        _name: context.name(:not_health_status),
+                        health_status: not_health_status
+                      }
+                    }
+                  }
+                }
+              end
+            end
+
+            if none_health_status
+              add_filter(query_hash, :query, :bool, :filter) do
+                {
+                  bool: {
+                    _name: context.name(:none_health_status),
+                    must_not: { exists: { field: 'health_status' } }
+                  }
+                }
+              end
+            end
+
+            if any_health_status
+              add_filter(query_hash, :query, :bool, :filter) do
+                {
+                  bool: {
+                    _name: context.name(:any_health_status),
+                    must: { exists: { field: 'health_status' } }
+                  }
+                }
+              end
+            end
+          end
+
+          query_hash
         end
 
         def by_state(query_hash:, options:)
@@ -465,10 +671,12 @@ module Search
         def by_search_level_and_group_membership(query_hash:, options:)
           raise ArgumentError, 'search_level is required' unless options.key?(:search_level)
 
+          user = options[:current_user]
           search_level = options[:search_level].to_sym
           raise ArgumentError, 'search_level invalid' unless ALLOWED_SEARCH_LEVELS.include?(search_level)
 
-          user = options[:current_user]
+          return match_none_filter(query_hash) if cross_project_search_restricted_for_user?(user:, search_level:)
+
           query_hash = search_level_filter(query_hash: query_hash, options: options)
           return query_hash if user&.can_read_all_resources?
 
@@ -600,6 +808,18 @@ module Search
         end
 
         private
+
+        # users without read_cross_project permission may not perform global and group searches
+        # https://docs.gitlab.com/administration/settings/external_authorization/
+        def cross_project_search_restricted_for_user?(user:, search_level:)
+          [:global, :group].include?(search_level) && !Ability.allowed?(user, :read_cross_project)
+        end
+
+        def match_none_filter(query_hash)
+          add_filter(query_hash, :query, :bool, :filter) do
+            { match_none: {} }
+          end
+        end
 
         def group_ids_user_has_min_access_as(access_level:, user:, group_ids:)
           finder_params = { min_access_level: access_level }
@@ -997,7 +1217,7 @@ module Search
             context.name(:filters, :level, search_level) do
               case search_level
               when :global
-                nil # no-op
+                nil
               when :group
                 raise ArgumentError, 'No group_ids provided for group level search' if namespace_ids.empty?
 
@@ -1356,7 +1576,7 @@ module Search
 
           required_feature_access_levels = build_required_feature_access_levels(features)
           project_ids_by_access_level = required_feature_access_levels.index_with do |level|
-            projects.public_or_visible_to_user(user, level).pluck_primary_key
+            projects.where_exists(user.authorizations_for_projects(min_access_level: level)).pluck_primary_key
           end
 
           features.each do |feature|

@@ -3,36 +3,14 @@
 module Ai
   module Catalog
     module Agents
-      class DestroyService < Ai::Catalog::BaseService
-        def initialize(project:, current_user:, params:)
-          @agent = params[:agent]
-          super
-        end
-
-        def execute
-          return error_no_permissions unless allowed?
-          return error_no_agent unless valid_agent?
-
-          agent.destroy ? success : error_response
-        end
-
+      class DestroyService < Ai::Catalog::Items::BaseDestroyService
         private
 
-        attr_reader :agent
-
-        def valid_agent?
-          agent && agent.agent?
+        def valid?
+          super && item.agent?
         end
 
-        def success
-          ServiceResponse.success
-        end
-
-        def error_response
-          error(agent.errors.full_messages)
-        end
-
-        def error_no_agent
+        def error_no_item
           error('Agent not found')
         end
       end

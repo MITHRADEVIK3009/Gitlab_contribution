@@ -216,7 +216,7 @@ module QA
               delete_response = delete_resource(resource['api_path'])
             end
 
-            if success?(delete_response&.code)
+            if success?(delete_response&.code) || delete_response&.code == HTTP_STATUS_NOT_FOUND
               logger.info("Deleting #{resource_info}... \e[32mSUCCESS\e[0m")
             else
               logger.info("Deleting #{resource_info}... \e[31mFAILED - #{delete_response}\e[0m")
@@ -262,12 +262,15 @@ module QA
       end
 
       def get_full_path(resource, type)
-        # We need to get the full path of the project again since marking it for deletion changes the name
-        if type == 'project'
+        # Get the full path of the project or group again since marking it for deletion changes the name
+        if type == 'project' || type == 'group'
           response = get_resource(resource['api_path'])
-          if success?(response&.code)
+          if success?(response&.code) && type == 'project'
             project = parse_body(response)
             project[:path_with_namespace]
+          elsif success?(response&.code) && type == 'group'
+            group = parse_body(response)
+            group[:full_path]
           end
         else
           resource['info'].split("'").last
@@ -297,7 +300,7 @@ module QA
       end
 
       def group_or_project_resource?(key)
-        key == 'QA::Resource::Group' || key == 'QA::Resource::Project'
+        key == 'QA::Resource::Group' || key == 'QA::Resource::Project' || key == 'QA::Resource::Sandbox'
       end
 
       # Path to GCS service account json key file

@@ -39,8 +39,14 @@ module Search
           query_hash = ::Search::Elastic::Filters.by_milestone(query_hash: query_hash, options: options)
         end
 
+        if ::Elastic::DataMigrationService.migration_has_finished?(:backfill_milestone_state_work_items_index)
+          query_hash = ::Search::Elastic::Filters.by_milestone_state(query_hash: query_hash, options: options)
+        end
+
         if ::Elastic::DataMigrationService.migration_has_finished?(:add_extra_fields_to_work_items)
           query_hash = ::Search::Elastic::Filters.by_label_names(query_hash: query_hash, options: options)
+          query_hash = ::Search::Elastic::Filters.by_weight(query_hash: query_hash, options: options)
+          query_hash = ::Search::Elastic::Filters.by_health_status(query_hash: query_hash, options: options)
         end
 
         if hybrid_work_item_search?
@@ -114,13 +120,8 @@ module Search
 
       override :extra_options
       def extra_options
-        if ::Elastic::DataMigrationService.migration_has_finished?(:backfill_work_items_embeddings1)
-          embedding_field = :embedding_1
-          model = Search::Elastic::References::Embedding::MODEL_VERSIONS[1]
-        else
-          embedding_field = :embedding_0
-          model = Search::Elastic::References::Embedding::MODEL_VERSIONS[0]
-        end
+        embedding_field = :embedding_1
+        model = Search::Elastic::References::Embedding::MODEL_VERSIONS[1]
 
         {
           authorization_use_traversal_ids: true,

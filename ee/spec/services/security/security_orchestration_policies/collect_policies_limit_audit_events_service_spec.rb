@@ -64,7 +64,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::CollectPoliciesLimitAudi
     context 'when policy limits are exceeded' do
       let(:audit_context) do
         {
-          name: 'policies_limit_exceeded',
+          name: 'security_policy_limit_exceeded',
           message: "Policies limit exceeded for '#{type_name}' type. " \
             "Only the first #{mock_policy_limit} enabled policies will be applied",
           scope: policy_management_project,
@@ -78,7 +78,6 @@ RSpec.describe Security::SecurityOrchestrationPolicies::CollectPoliciesLimitAudi
             active_policies_names: policies.first(mock_policy_limit).pluck(:name),
             active_skipped_policies_names: policies.drop(mock_policy_limit).pluck(:name),
             security_policy_project_commit_sha: latest_commit.sha,
-            security_policy_management_project_id: policy_management_project.id,
             security_orchestration_policy_configuration_id: policy_configuration.id,
             security_policy_configured_at: policy_configuration.configured_at
           }

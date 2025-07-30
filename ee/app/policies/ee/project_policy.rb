@@ -9,6 +9,7 @@ module EE
       include ReadonlyAbilities
       include ::Gitlab::Utils::StrongMemoize
       include Vulnerabilities::AdvancedVulnerabilityManagementPolicy
+      include WorkItems::LifecycleAndStatusPolicy
 
       desc "User is a security policy bot on the project"
       condition(:security_policy_bot) { user&.security_policy_bot? && team_member? }
@@ -53,16 +54,6 @@ module EE
       with_scope :global
       condition(:ai_available) do
         ::Feature.enabled?(:ai_global_switch, type: :ops)
-      end
-
-      with_scope :subject
-      condition(:generate_cube_query_enabled) do
-        ::Feature.enabled?(:generate_cube_query, @subject) &&
-          ::Gitlab::Llm::FeatureAuthorizer.new(
-            container: subject,
-            feature_name: :generate_cube_query,
-            user: @user
-          ).allowed?
       end
 
       with_scope :global
@@ -427,7 +418,7 @@ module EE
 
       rule { can?(:reporter_access) }.policy do
         enable :admin_issue_board
-        enable :read_product_analytics
+        enable :read_customizable_dashboards
       end
 
       rule { monitor_disabled }.policy do
@@ -886,10 +877,10 @@ module EE
         ::Ai::AmazonQ.enabled?
       end
 
-      rule { can?(:read_product_analytics) & (amazon_q_enabled | assigned_to_duo_pro) }.enable :read_pro_ai_analytics
-      rule { can?(:read_product_analytics) & (amazon_q_enabled | assigned_to_duo_enterprise) }.enable :read_enterprise_ai_analytics
+      rule { can?(:read_customizable_dashboards) & (amazon_q_enabled | assigned_to_duo_pro) }.enable :read_pro_ai_analytics
+      rule { can?(:read_customizable_dashboards) & (amazon_q_enabled | assigned_to_duo_enterprise) }.enable :read_enterprise_ai_analytics
 
-      rule { can?(:read_product_analytics) & duo_usage_analytics_enabled }.enable :read_duo_usage_analytics
+      rule { can?(:read_customizable_dashboards) & duo_usage_analytics_enabled }.enable :read_duo_usage_analytics
 
       rule { combined_project_analytics_dashboards_enabled }.enable :read_combined_project_analytics_dashboards
 
@@ -1083,16 +1074,6 @@ module EE
         enable :build_download_code
       end
 
-      desc "SPP project access to read policy config for pipeline execution policy"
-      condition(:spp_repository_access_allowed) do
-        Security::OrchestrationPolicyConfiguration.policy_management_project?(project) &&
-          project.project_setting.spp_repository_pipeline_access
-      end
-
-      rule { spp_repository_access_allowed & project_allowed_for_job_token_by_scope }.policy do
-        enable :download_code_spp_repository
-      end
-
       rule do
         summarize_new_merge_request_enabled & can?(:create_merge_request_in)
       end.enable :access_summarize_new_merge_request
@@ -1136,8 +1117,6 @@ module EE
       end
 
       rule { guest | admin }.enable :read_limit_alert
-
-      rule { ai_available & generate_cube_query_enabled }.enable :generate_cube_query
 
       rule { guest & agent_registry_enabled }.policy do
         enable :read_ai_agents

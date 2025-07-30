@@ -9,7 +9,7 @@ module WorkItems
         has_many :own_label_links, class_name: 'LabelLink', as: :target, inverse_of: :target
         has_many :own_labels, through: :own_label_links
 
-        has_many :label_links, as: :target do
+        has_many :label_links, as: :target, inverse_of: :target, dependent: :delete_all do # rubocop:disable Cop/ActiveRecordDependent -- Polymorphic association, so no FK
           def load_target
             return super unless proxy_association.owner.unified_associations?
 
@@ -68,7 +68,7 @@ module WorkItems
               ]
             ).where(label_id: to_be_removed)
 
-            LabelLink.where(id: links_scope.select(:id)).delete_all unless to_be_removed.blank?
+            LabelLink.id_in(links_scope.select(:id)).delete_all unless to_be_removed.blank?
 
             proxy_association.target -= to_be_removed
             proxy_association.concat(to_be_added)

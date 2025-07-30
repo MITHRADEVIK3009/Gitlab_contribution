@@ -249,6 +249,124 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
     end
   end
 
+  describe '.by_milestone_state' do
+    subject(:by_milestone_state) { described_class.by_milestone_state(query_hash: query_hash, options: options) }
+
+    # milestone_state_filters holds [:upcoming, :started, :not_upcoming, :not_started]
+    context 'when milestone_state_filters options are empty' do
+      let(:options) { {} }
+
+      it_behaves_like 'does not modify the query_hash'
+    end
+
+    context 'when options[:milestone_state_filters] contains :upcoming' do
+      let(:options) { { milestone_state_filters: [:upcoming] } }
+
+      it 'adds the upcoming milestone filter to query_hash' do
+        expected_filter = [{
+          bool: {
+            _name: "filters:milestone_state_upcoming",
+            must: [
+              { term: { milestone_state: "active" } },
+              { range: { milestone_start_date: { gt: "now/d" } } }
+            ]
+          }
+        }]
+
+        expect(by_milestone_state.dig(:query, :bool, :filter)).to eq(expected_filter)
+        expect(by_milestone_state.dig(:query, :bool, :must)).to be_empty
+        expect(by_milestone_state.dig(:query, :bool, :must_not)).to be_empty
+        expect(by_milestone_state.dig(:query, :bool, :should)).to be_empty
+      end
+    end
+
+    context 'when options[:milestone_state_filters] contains :not_started' do
+      let(:options) { { milestone_state_filters: [:not_started] } }
+
+      it 'adds the not_started milestone filter to query_hash' do
+        expected_filter = [{
+          bool: {
+            _name: "filters:milestone_state_not_started",
+            must: [
+              { term: { milestone_state: "active" } },
+              { range: { milestone_start_date: { gt: "now/d" } } }
+            ]
+          }
+        }]
+
+        expect(by_milestone_state.dig(:query, :bool, :filter)).to eq(expected_filter)
+        expect(by_milestone_state.dig(:query, :bool, :must)).to be_empty
+        expect(by_milestone_state.dig(:query, :bool, :must_not)).to be_empty
+        expect(by_milestone_state.dig(:query, :bool, :should)).to be_empty
+      end
+    end
+
+    context 'when options[:milestone_state_filters] contains :not_upcoming' do
+      let(:options) { { milestone_state_filters: [:not_upcoming] } }
+
+      it 'adds the not_upcoming milestone filter to query_hash' do
+        expected_filter = [{
+          bool: {
+            _name: "filters:milestone_state_not_upcoming",
+            must: [
+              { term: { milestone_state: "active" } },
+              { range: { milestone_start_date: { lte: "now/d" } } }
+            ]
+          }
+        }]
+
+        expect(by_milestone_state.dig(:query, :bool, :filter)).to eq(expected_filter)
+        expect(by_milestone_state.dig(:query, :bool, :must)).to be_empty
+        expect(by_milestone_state.dig(:query, :bool, :must_not)).to be_empty
+        expect(by_milestone_state.dig(:query, :bool, :should)).to be_empty
+      end
+    end
+
+    context 'when options[:milestone_state_filters] contains :started' do
+      let(:options) { { milestone_state_filters: [:started] } }
+
+      it 'adds the started milestone filter to query_hash' do
+        expected_filter = [{
+          bool: {
+            _name: "filters:milestone_state_started",
+            must: [
+              { term: { milestone_state: "active" } },
+              {
+                bool: {
+                  should: [
+                    { range: { milestone_start_date: { lte: "now/d" } } },
+                    { bool: { must_not: { exists: { field: "milestone_start_date" } } } }
+                  ]
+                }
+              },
+              {
+                bool: {
+                  should: [
+                    { range: { milestone_due_date: { gte: "now/d" } } },
+                    { bool: { must_not: { exists: { field: "milestone_due_date" } } } }
+                  ]
+                }
+              }
+            ],
+            must_not: {
+              bool: {
+                must: [
+                  { bool: { must_not: { exists: { field: "milestone_start_date" } } } },
+                  { bool: { must_not: { exists: { field: "milestone_due_date" } } } }
+                ]
+              }
+            }
+          }
+        }]
+
+        expect(by_milestone_state.dig(:query, :bool, :filter)).to eq(expected_filter)
+        expect(by_milestone_state.dig(:query, :bool, :must)).to be_empty
+        expect(by_milestone_state.dig(:query, :bool, :must_not)).to be_empty
+        expect(by_milestone_state.dig(:query, :bool, :should)).to be_empty
+      end
+    end
+  end
+
   describe '.by_author' do
     let_it_be(:included_user) { user }
     let_it_be(:excluded_user) { create(:user) }
@@ -914,6 +1032,42 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
 
       it 'raises an error' do
         expect { by_search_level_and_group_membership }.to raise_error(ArgumentError)
+      end
+    end
+
+    context 'when read_cross_project is not allowed for user' do
+      let(:fixtures_path) { 'ee/spec/fixtures/search/elastic/filters/by_search_level_and_group_membership' }
+      let(:expected_query) do
+        json = File.read(Rails.root.join(fixtures_path, fixture_file))
+        # the traversal_id for the group the user has access to
+        json.gsub!('NAMESPACE_ANCESTRY', namespace_ancestry) if defined?(namespace_ancestry)
+        # the project for the project the user has access to
+        json.gsub!('PROJECT_ID', project_id) if defined?(project_id)
+        # group search: the traversal_id for the searched group
+        json.gsub!('SEARCHED_GROUP', searched_group) if defined?(searched_group)
+        # project search: the project_id for the searched project
+        json.gsub!('SEARCHED_PROJECT', searched_project) if defined?(searched_project)
+        ::Gitlab::Json.parse(json).deep_symbolize_keys
+      end
+
+      let_it_be(:user) { create(:user) }
+      let(:fixture_file) { 'global_search_user_no_read_cross_project.json' }
+
+      before do
+        allow(Ability).to receive(:allowed?).and_call_original
+        allow(Ability).to receive(:allowed?).with(user, :read_cross_project).and_return(false)
+      end
+
+      it { is_expected.to eq(expected_query) }
+
+      context 'when search_refactor_membership_filter feature flag is false' do
+        let(:fixture_file) { 'global_search_user_no_read_cross_project.json' }
+
+        before do
+          stub_feature_flags(search_refactor_membership_filter: false)
+        end
+
+        it { is_expected.to eq(expected_query) }
       end
     end
 
@@ -2960,6 +3114,28 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
         it { is_expected.to eq(expected_query) }
       end
 
+      context 'when read_cross_project is not allowed for user' do
+        let_it_be(:user) { create(:user) }
+        let(:fixture_file) { 'global_search_user_no_read_cross_project.json' }
+
+        before do
+          allow(Ability).to receive(:allowed?).and_call_original
+          allow(Ability).to receive(:allowed?).with(user, :read_cross_project).and_return(false)
+        end
+
+        it { is_expected.to eq(expected_query) }
+
+        context 'when search_refactor_membership_filter feature flag is false' do
+          let(:fixture_file) { 'global_search_user_no_read_cross_project.json' }
+
+          before do
+            stub_feature_flags(search_refactor_membership_filter: false)
+          end
+
+          it { is_expected.to eq(expected_query) }
+        end
+      end
+
       context 'when user has access' do
         context 'in group' do
           context 'with reporter role' do
@@ -3764,6 +3940,154 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
               { term: { label_names: '*workflow' } },
               { term: { label_names: '::workflow' } }
             ]
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+  end
+
+  describe '.by_weight' do
+    subject(:by_weight) { described_class.by_weight(query_hash: query_hash, options: options) }
+
+    context 'when all weight options are empty' do
+      let(:options) { {} }
+
+      it_behaves_like 'does not modify the query_hash'
+    end
+
+    context 'when options[:weight] is provided' do
+      let(:options) { { weight: 3 } }
+      let(:expected_filter) do
+        [{
+          term: {
+            weight: {
+              _name: 'filters:weight',
+              value: 3
+            }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when options[:not_weight] is provided' do
+      let(:options) { { not_weight: 2 } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            must_not: {
+              term: {
+                weight: {
+                  _name: 'filters:not_weight',
+                  value: 2
+                }
+              }
+            }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when options[:any_weight] is provided' do
+      let(:options) { { any_weight: true } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:any_weight',
+            must: { exists: { field: 'weight' } }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when options[:none_weight] is provided' do
+      let(:options) { { none_weight: true } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:none_weight',
+            must_not: { exists: { field: 'weight' } }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+  end
+
+  describe '.by_health_status' do
+    subject(:by_health_status) { described_class.by_health_status(query_hash: query_hash, options: options) }
+
+    context 'when all health_status options are empty' do
+      let(:options) { {} }
+
+      it_behaves_like 'does not modify the query_hash'
+    end
+
+    context 'when options[:health_status] is provided' do
+      let(:options) { { health_status: [1] } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            must: {
+              terms: {
+                _name: 'filters:health_status',
+                health_status: [1]
+              }
+            }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when options[:not_health_status] is provided' do
+      let(:options) { { not_health_status: [2] } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            must_not: {
+              terms: {
+                _name: 'filters:not_health_status',
+                health_status: [2]
+              }
+            }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when options[:any_health_status] is provided' do
+      let(:options) { { any_health_status: true } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:any_health_status',
+            must: { exists: { field: 'health_status' } }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when options[:none_health_status] is provided' do
+      let(:options) { { none_health_status: true } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:none_health_status',
+            must_not: { exists: { field: 'health_status' } }
           }
         }]
       end

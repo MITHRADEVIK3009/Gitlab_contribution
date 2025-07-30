@@ -60,6 +60,8 @@ module EE
 
       after_create :create_security_setting, unless: :security_setting
 
+      after_commit :update_security_inventory_filters, if: :saved_change_to_name?
+
       belongs_to :mirror_user, class_name: 'User'
 
       has_one :wiki_repository, class_name: 'Projects::WikiRepository', inverse_of: :project
@@ -460,6 +462,24 @@ module EE
         joins(:ready_active_context_code_repository)
           .where(p_ai_active_context_code_repositories: { project_id: project_ids })
       }
+
+      scope :order_by_id_list, ->(ids) do
+        ids = Array(ids).compact
+        next all if ids.blank?
+
+        case_statements = ids.map.with_index do |id, index|
+          "WHEN #{id.to_i} THEN #{index}"
+        end
+
+        order_sql = <<~SQL.squish
+          CASE projects.id
+            #{case_statements.join(' ')}
+            ELSE #{ids.size}
+          END
+        SQL
+
+        order(Arel.sql(order_sql))
+      end
 
       delegate :shared_runners_seconds, to: :statistics, allow_nil: true
 
@@ -1380,7 +1400,7 @@ module EE
       if group
         group.predefined_push_rule
       else
-        PushRule.global
+        PushRuleFinder.new.execute
       end
     end
 
@@ -1645,6 +1665,10 @@ module EE
           errors.add(:url, _("must be inside the fork network"))
         end
       end
+    end
+
+    def update_security_inventory_filters
+      Security::InventoryFilter.by_project_id(self.id).update(project_name: self.name)
     end
   end
 end

@@ -34,6 +34,10 @@ query getWorkItemsFullEE(
   $firstPageSize: Int
   $lastPageSize: Int
   $customField: [WorkItemWidgetCustomFieldFilterInputType!]
+  $weight: String
+  $weightWildcardId: WeightWildcardId
+  $healthStatusFilter: HealthStatusFilter
+  $status: String
 ) {
   namespace(fullPath: $fullPath) {
     id
@@ -70,6 +74,10 @@ query getWorkItemsFullEE(
       first: $firstPageSize
       last: $lastPageSize
       customField: $customField
+      weight: $weight
+      weightWildcardId: $weightWildcardId
+      healthStatusFilter: $healthStatusFilter
+      status: { name: $status }
     ) {
       pageInfo {
         ...PageInfo
@@ -101,6 +109,7 @@ query getWorkItemsFullEE(
         webUrl
         widgets(
           onlyTypes: [
+            STATUS
             ASSIGNEES
             AWARD_EMOJI
             MILESTONE
@@ -111,6 +120,7 @@ query getWorkItemsFullEE(
             LINKED_ITEMS
             ITERATION
             DEVELOPMENT
+            STATUS
           ]
         ) {
           type

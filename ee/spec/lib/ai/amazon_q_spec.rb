@@ -41,11 +41,9 @@ RSpec.describe Ai::AmazonQ, feature_category: :ai_abstraction_layer do
 
     with_them do
       before do
-        create(:cloud_connector_access, data: {
-          available_services: [
-            { name: "amazon_q_integration", serviceStartTime: cut_off_date }
-          ]
-        })
+        allow(Gitlab::CloudConnector::DataModel::UnitPrimitive).to receive(:find_by_name).and_return(
+          build(:cloud_connector_unit_primitive, name: 'amazon_q_integration', cut_off_date: cut_off_date)
+        )
 
         stub_licensed_features(amazon_q: amazon_q_license_available)
 
@@ -54,6 +52,17 @@ RSpec.describe Ai::AmazonQ, feature_category: :ai_abstraction_layer do
 
       it 'returns the expected result' do
         expect(described_class.feature_available?).to eq(result)
+      end
+    end
+
+    context 'when :amazon_q_integration UP is missing even if licenced feature is available' do
+      before do
+        allow(Gitlab::CloudConnector::DataModel::UnitPrimitive).to receive(:find_by_name).and_return(nil)
+        stub_licensed_features(amazon_q: true)
+      end
+
+      it 'returns false' do
+        expect(described_class.feature_available?).to be(false)
       end
     end
   end

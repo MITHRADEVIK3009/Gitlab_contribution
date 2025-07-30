@@ -25,6 +25,13 @@ class Groups::OmniauthCallbacksController < OmniauthCallbacksController
 
   private
 
+  override :allowed_new_user?
+  def allowed_new_user?(auth_user)
+    # Group SAML users should always be allowed to sign up regardless of country restrictions,
+    # so we only check if they are new users
+    auth_user.new?
+  end
+
   override :link_identity
   def link_identity(identity_linker)
     super.tap do
@@ -116,6 +123,15 @@ class Groups::OmniauthCallbacksController < OmniauthCallbacksController
 
     error_message = email_blank?(user) ? email_blank_error_message : user.errors.full_messages.to_sentence
     redirect_to_group_sso(alert: error_message)
+  end
+
+  # we can delete this override once feature flag is deleted and have a single method in the base class
+  override :session_not_on_or_after_attribute
+  def session_not_on_or_after_attribute
+    return unless ::Feature.enabled?(:saml_timeout_supplied_by_idp_override_group_saml, @unauthenticated_group)
+    return unless saml_response.present? # response object can be nil in case authentication fails
+
+    saml_response.session_expires_at
   end
 
   def redirect_to_login_or_register

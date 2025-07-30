@@ -49,7 +49,7 @@ module EE
             request.env.fetch('omniauth.params', {}).deep_symbolize_keys,
             session['user_return_to'],
             user,
-            onboarding_first_step_path
+            onboarding_first_step_path(user)
           ).execute
         clear_memoization(:onboarding_status_presenter) # clear since registration_type is now set
 

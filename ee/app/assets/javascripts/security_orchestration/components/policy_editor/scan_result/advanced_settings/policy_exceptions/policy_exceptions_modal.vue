@@ -6,12 +6,14 @@ import {
   ROLES,
   GROUPS,
   TOKENS,
+  USERS,
   SOURCE_BRANCH_PATTERNS,
   EXCEPTIONS_FULL_OPTIONS_MAP,
 } from 'ee/security_orchestration/components/policy_editor/scan_result/advanced_settings/constants';
 import RolesSelector from './roles_selector.vue';
 import GroupsSelector from './groups_selector.vue';
 import TokensSelector from './tokens_selector.vue';
+import UsersSelector from './users_selector.vue';
 import BranchPatternSelector from './branch_pattern_selector.vue';
 import PolicyExceptionsSelector from './policy_exceptions_selector.vue';
 import ServiceAccountsSelector from './service_accounts_selector.vue';
@@ -20,6 +22,7 @@ export default {
   ROLES,
   GROUPS,
   ACCOUNTS,
+  USERS,
   SOURCE_BRANCH_PATTERNS,
   EXCEPTIONS_FULL_OPTIONS_MAP,
   TOKENS,
@@ -39,6 +42,7 @@ export default {
     RolesSelector,
     PolicyExceptionsSelector,
     ServiceAccountsSelector,
+    UsersSelector,
   },
   props: {
     exceptions: {
@@ -71,7 +75,18 @@ export default {
       return this.selectedExceptions?.access_tokens || [];
     },
     accounts() {
-      return this.selectedExceptions?.accounts || [];
+      return this.selectedExceptions?.service_accounts || [];
+    },
+    groups() {
+      return this.selectedExceptions?.groups || [];
+    },
+    users() {
+      return this.selectedExceptions?.users || [];
+    },
+  },
+  watch: {
+    exceptions(newVal) {
+      this.selectedExceptions = newVal;
     },
   },
   methods: {
@@ -94,13 +109,25 @@ export default {
     setAccounts(accounts) {
       this.selectedExceptions = {
         ...this.selectedExceptions,
-        accounts,
+        service_accounts: accounts,
       };
     },
     setBranches(branches) {
       this.selectedExceptions = {
         ...this.selectedExceptions,
         branches,
+      };
+    },
+    setGroups(groups) {
+      this.selectedExceptions = {
+        ...this.selectedExceptions,
+        groups,
+      };
+    },
+    setUsers(users) {
+      this.selectedExceptions = {
+        ...this.selectedExceptions,
+        users,
       };
     },
     setAccessTokens(accessTokens) {
@@ -142,7 +169,16 @@ export default {
       class="security-policies-exceptions-modal-height gl-border-t gl-flex gl-w-full gl-flex-col md:gl-flex-row"
     >
       <roles-selector v-if="tabSelected($options.ROLES)" />
-      <groups-selector v-if="tabSelected($options.GROUPS)" />
+      <users-selector
+        v-if="tabSelected($options.USERS)"
+        :selected-users="users"
+        @set-users="setUsers"
+      />
+      <groups-selector
+        v-if="tabSelected($options.GROUPS)"
+        :selected-groups="groups"
+        @set-groups="setGroups"
+      />
       <tokens-selector
         v-if="tabSelected($options.TOKENS)"
         :selected-tokens="accessTokens"

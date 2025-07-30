@@ -116,16 +116,27 @@ RSpec.describe PreferencesHelper, feature_category: :shared do
 
     subject { helper.user_duo_namespace_assignment_options }
 
-    before do
-      allow(user.user_preference).to receive(:eligible_duo_add_on_assignments)
-         .and_return([user_assignments.first, user_assignments.second])
+    context 'when user cannot assign default duo group' do
+      before do
+        allow(Ability).to receive(:allowed?).with(user, :assign_default_duo_group, user).and_return(false)
+      end
+
+      it { is_expected.to be_empty }
     end
 
-    it 'returns an array of namespace name and user assignment id tuples' do
-      is_expected.to match_array([
-        ['Group 1', user_assignments.first.id],
-        ['Group 2', user_assignments.second.id]
-      ])
+    context 'when user can assign default duo group' do
+      before do
+        allow(Ability).to receive(:allowed?).with(user, :assign_default_duo_group, user).and_return(true)
+        allow(user.user_preference).to receive(:eligible_duo_add_on_assignments)
+           .and_return([user_assignments.first, user_assignments.second])
+      end
+
+      it 'returns an array of namespace name and user assignment id tuples' do
+        is_expected.to match_array([
+          ['Group 1', user_assignments.first.id],
+          ['Group 2', user_assignments.second.id]
+        ])
+      end
     end
   end
 

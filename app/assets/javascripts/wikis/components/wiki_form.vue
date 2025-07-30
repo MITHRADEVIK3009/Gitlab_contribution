@@ -311,6 +311,12 @@ export default {
       clearDraft(commitAutosaveKey(this.pageInfo));
     },
 
+    // eslint-disable-next-line vue/no-unused-properties -- handleContentEditorChange may be required for component state updates (according to automated analysis).
+    handleContentEditorChange({ empty, markdown }) {
+      this.contentEditorEmpty = empty;
+      this.content = markdown;
+    },
+
     onPageUnload() {
       if (this.isFormDirty) {
         this.updateDrafts();

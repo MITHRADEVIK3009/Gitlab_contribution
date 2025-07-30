@@ -84,11 +84,13 @@ RSpec.describe SendTelemetry do
           context 'with function durations in log file' do
             before do
               allow(File).to receive(:exist?).with(poststart_log_file).and_return(true)
-              allow(File).to receive(:readlines).with(poststart_log_file).and_return([
-                "migrate_db: 185 seconds\n",
-                "update_gdk: 479 seconds\n",
-                "restart_gdk: 9 seconds\n"
-              ])
+              allow(File).to receive(:read).with(poststart_log_file).and_return(<<~LOG)
+                Some other log content
+                Execution times for each function:
+                migrate_db: 185 seconds
+                update_gdk: 479 seconds
+                restart_gdk: 9 seconds
+              LOG
             end
 
             it 'sends telemetry with function durations' do

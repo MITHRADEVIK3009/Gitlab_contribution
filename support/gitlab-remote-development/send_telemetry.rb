@@ -58,10 +58,16 @@ class SendTelemetry
     extra_args = ["--extra=success:#{success}"]
 
     if File.exist?(POSTSTART_LOG_FILE)
-      File.readlines(POSTSTART_LOG_FILE).each do |line|
-        # Match lines like "update_gdk: 479 seconds"
-        line.scan(/^(\w+):\s+(\d+)\s+seconds$/) do |function_name, duration|
-          extra_args << "--extra=#{function_name}:#{duration}"
+      content = File.read(POSTSTART_LOG_FILE)
+
+      match = content.match(/Execution times for each function:\s*\n(.*)/m)
+      if match
+        data = match[1]
+        data.each_line do |line|
+          # Match lines like "update_gdk: 479 seconds"
+          line.scan(/^(\w+):\s+(\d+)\s+seconds$/) do |function_name, duration|
+            extra_args << "--extra=#{function_name}:#{duration}"
+          end
         end
       end
     end

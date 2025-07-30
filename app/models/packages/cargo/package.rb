@@ -26,26 +26,18 @@ module Packages
       validate :cargo_package_version_already_taken
 
       scope :with_normalized_cargo_name, ->(name) do
-        normalized_name = name.downcase.tr('_', '-')
+        normalized_name = Packages::Cargo.normalize_name(name)
         joins(:cargo_metadatum).where(packages_cargo_metadata: { normalized_name: normalized_name })
       end
 
       scope :with_normalized_cargo_version, ->(version) do
-        normalized_version = version.sub(/\+.*\z/, '') if version
+        normalized_version = Packages::Cargo.normalize_version(version) if version
         joins(:cargo_metadatum).where(packages_cargo_metadata: { normalized_version: normalized_version })
       end
 
-      def self.normalize_name(package_name)
-        package_name.downcase.tr('_', '-')
-      end
-
-      def self.normalize_version(package_version)
-        package_version.sub(/\+.*\z/, '')
-      end
-
       def self.cargo_package_already_taken?(project_id, package_name, package_version)
-        normalized_name = package_name.downcase.tr('_', '-')
-        normalized_version = package_version.sub(/\+.*\z/, '') if package_version
+        normalized_name = Packages::Cargo.normalize_name(package_name)
+        normalized_version = Packages::Cargo.normalize_version(package_version) if package_version
 
         Packages::Cargo::Package
           .joins(:cargo_metadatum)

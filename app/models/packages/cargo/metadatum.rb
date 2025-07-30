@@ -38,11 +38,11 @@ module Packages
       end
 
       def normalize_package_name
-        Packages::Cargo::Package.normalize_name(package.name) if package&.name
+        Packages::Cargo.normalize_name(package.name) if package&.name
       end
 
       def normalize_package_version
-        Packages::Cargo::Package.normalize_version(package.version) if package&.version
+        Packages::Cargo.normalize_version(package.version) if package&.version
       end
     end
   end

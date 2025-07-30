@@ -8,7 +8,7 @@ class AddCargoMetadataTableAndIndex < Gitlab::Database::Migration[2.3]
 
   def up
     create_table :packages_cargo_metadata, id: false do |t|
-      t.references :package, primary_key: true, index: false, default: nil,
+      t.references :package, primary_key: true, index: true, default: nil,
         foreign_key: { to_table: :packages_packages, on_delete: :cascade }, type: :bigint
       t.jsonb :index_content
       t.references :project, foreign_key: { on_delete: :cascade }, index: false, null: false

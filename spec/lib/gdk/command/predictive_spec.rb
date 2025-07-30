@@ -79,7 +79,7 @@ RSpec.describe GDK::Command::Predictive do
         expect(GDK::Output).to receive(:error).with("RSpec test execution failed: #{error_message}", runtime_error, report_error: true)
         expect(predictive_jest).to receive(:execute).and_return(true)
 
-        expect(subject).to be(true)
+        expect(subject).to be(false)
       end
     end
 
@@ -95,7 +95,7 @@ RSpec.describe GDK::Command::Predictive do
         expect(predictive_rspec).to receive(:execute).with(force: false).and_return(true)
         expect(GDK::Output).to receive(:error).with("Jest test execution failed: #{error_message}", runtime_error, report_error: true)
 
-        expect(subject).to be(true)
+        expect(subject).to be(false)
       end
     end
   end

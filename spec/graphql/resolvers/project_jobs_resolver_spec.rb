@@ -160,6 +160,41 @@ RSpec.describe Resolvers::ProjectJobsResolver, feature_category: :continuous_int
 
       it { is_expected.to be_nil }
     end
+
+    context 'when filtering by ref_name' do
+      let_it_be(:current_user) { create(:user, developer_of: project) }
+
+      let_it_be(:branch_pipeline) { create(:ci_pipeline, project: project, ref: 'feature-branch') }
+      let_it_be(:tag_pipeline) { create(:ci_pipeline, project: project, ref: 'v1.0.0') }
+      let_it_be(:branch_build) { create(:ci_build, pipeline: branch_pipeline, name: 'Branch Build') }
+      let_it_be(:tag_build) { create(:ci_build, pipeline: tag_pipeline, name: 'Tag Build') }
+
+      subject(:resolved_jobs) { resolve_jobs(args) }
+
+      context 'with an existing branch ref' do
+        let(:args) { { ref_name: 'feature-branch' } }
+
+        it 'returns only jobs for the specified branch' do
+          expect(resolved_jobs).to contain_exactly(branch_build)
+        end
+      end
+
+      context 'with an existing tag ref' do
+        let(:args) { { ref_name: 'v1.0.0' } }
+
+        it 'returns only jobs for the specified tag' do
+          expect(resolved_jobs).to contain_exactly(tag_build)
+        end
+      end
+
+      context 'with a non-existent ref name' do
+        let(:args) { { ref_name: 'non-existent-ref' } }
+
+        it 'returns no jobs' do
+          expect(resolved_jobs).to be_empty
+        end
+      end
+    end
   end
 
   private

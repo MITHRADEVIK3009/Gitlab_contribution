@@ -32,6 +32,10 @@ module Resolvers
       required: false,
       description: 'Filter jobs by kind.'
 
+    argument :ref_name, GraphQL::Types::String,
+      required: false,
+      description: 'Filter jobs by ref name (branch name).'
+
     alias_method :project, :object
 
     def resolve_with_lookahead(**args)
@@ -44,7 +48,7 @@ module Resolvers
       jobs = ::Ci::JobsFinder.new(
         current_user: current_user, project: project, params: {
           scope: args[:statuses], with_artifacts: args[:with_artifacts],
-          skip_ordering: filter_by_sources
+          skip_ordering: filter_by_sources, ref_name: args[:ref_name]
         }, type: args[:kind] || ::Ci::Build
       ).execute
 

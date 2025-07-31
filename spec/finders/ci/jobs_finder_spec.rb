@@ -464,4 +464,23 @@ RSpec.describe Ci::JobsFinder, '#execute', feature_category: :continuous_integra
       end
     end
   end
+
+  context 'when filtering by ref_name' do
+    let(:user) { create(:user) }
+    let(:params) { { ref_name: 'main' } }
+
+    let_it_be(:job_on_main) { create(:ci_build, :success, ref: 'main', project: project) }
+    let_it_be(:job_on_dev)  { create(:ci_build, :success, ref: 'dev', project: project) }
+
+    subject { described_class.new(current_user: user, project: project, params: params).execute }
+
+    before do
+      project.add_developer(user)
+    end
+
+    it 'returns only jobs with the specified ref name' do
+      expect(subject).to match_array([job_on_main])
+      expect(subject).not_to include(job_on_dev)
+    end
+  end
 end

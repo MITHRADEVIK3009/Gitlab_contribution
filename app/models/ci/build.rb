@@ -201,6 +201,7 @@ module Ci
     scope :with_coverage_regex, -> { where.not(coverage_regex: nil) }
     scope :id_before, ->(id) { where(arel_table[:id].lt(id)) }
     scope :id_after, ->(id) { where(arel_table[:id].gt(id)) }
+    scope :with_ref_name, ->(ref_name) { where(ref: ref_name) }
 
     scope :in_merge_request, ->(merge_request_id) do
       joins(:pipeline).where(Ci::Pipeline.arel_table[:merge_request_id].eq(merge_request_id))

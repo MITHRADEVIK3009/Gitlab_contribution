@@ -6128,4 +6128,28 @@ RSpec.describe Ci::Build, feature_category: :continuous_integration, factory_def
       it { is_expected.to eq(expected_token) }
     end
   end
+
+  describe '.with_ref_name' do
+    let!(:project) { create(:project) }
+    let!(:build_alpha) { create(:ci_build, ref: 'alpha-branch', project: project) }
+    let!(:build_beta) { create(:ci_build, ref: 'beta-branch', project: project) }
+    let!(:another_build_alpha) { create(:ci_build, ref: 'alpha-branch', project: project) }
+
+    it 'returns builds matching the given ref name' do
+      result = described_class.with_ref_name('alpha-branch')
+
+      expect(result).to contain_exactly(build_alpha, another_build_alpha)
+    end
+
+    it 'does not return builds with a different ref name' do
+      result = described_class.with_ref_name('beta-branch')
+
+      expect(result).to contain_exactly(build_beta)
+      expect(result).not_to include(build_alpha, another_build_alpha)
+    end
+
+    it 'returns an empty result for an unmatched ref name' do
+      expect(described_class.with_ref_name('non-existent-branch')).to be_empty
+    end
+  end
 end

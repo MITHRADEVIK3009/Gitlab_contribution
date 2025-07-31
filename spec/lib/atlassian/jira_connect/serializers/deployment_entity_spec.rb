@@ -23,8 +23,8 @@ RSpec.describe Atlassian::JiraConnect::Serializers::DeploymentEntity, feature_ca
         expect(subject.to_json).to be_valid_json
       end
 
-      it 'is invalid, since it has no issue keys' do
-        expect(subject.to_json).not_to match_schema(Atlassian::Schemata.deployment_info)
+      it 'is valid and matches schema' do
+        expect(subject.to_json).to match_schema(Atlassian::Schemata.deployment_info)
       end
     end
 
@@ -386,7 +386,8 @@ RSpec.describe Atlassian::JiraConnect::Serializers::DeploymentEntity, feature_ca
       expect(entity.associations).to eq([
         { associationType: :issueKeys, values: ['JIRA-1'] },
         { associationType: :commit, values: [{ commitHash: 'abc123', repositoryId: '1' }] },
-        { associationType: 'pull-request', values: [{ pullRequestId: 42, repositoryId: '1' }] }
+        { associationType: 'pull-request', values: [{ pullRequestId: 42, repositoryId: '1' }] },
+        { associationType: 'repository', values: [{ repositoryId: '1' }] }
       ])
     end
   end

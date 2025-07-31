@@ -236,7 +236,7 @@ module Atlassian
           'properties' => {
             'associationType' => {
               'type' => 'string',
-              'pattern' => '(issueKeys|issueIdOrKeys|serviceIdOrKeys|commit|pull-request)'
+              'pattern' => '(issueKeys|issueIdOrKeys|serviceIdOrKeys|commit|pull-request|repository)'
             },
             'values' => issue_keys_type
           }
@@ -275,6 +275,13 @@ module Atlassian
                 'required' => %w[commitHash repositoryId],
                 'properties' => {
                   'commitHash' => { 'type' => 'string' },
+                  'repositoryId' => { 'type' => 'string' }
+                }
+              },
+              {
+                'type' => 'object',
+                'required' => %w[repositoryId],
+                'properties' => {
                   'repositoryId' => { 'type' => 'string' }
                 }
               }

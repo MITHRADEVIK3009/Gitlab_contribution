@@ -35,9 +35,8 @@ install_linux_deps() {
 }
 
 install_gitaly_deps() {
-  echo "Installing Gitaly-specific dependencies..."
-
   if [[ "$BUILD_OS" == "linux" ]]; then
+    echo "Installing Gitaly-specific dependencies..."
     apt-get install -y libcurl4-openssl-dev libpcre2-dev libssl-dev libz-dev meson ninja-build
   fi
 }

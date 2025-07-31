@@ -2,7 +2,10 @@
 
 $LOAD_PATH.unshift("#{__dir__}/lib")
 
+# Ruby Standard Library dependencies
 require 'fileutils'
+
+# Project Dependencies
 require 'rake/clean'
 require 'gdk'
 require 'git/configure'

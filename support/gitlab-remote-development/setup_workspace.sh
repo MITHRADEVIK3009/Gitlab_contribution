@@ -113,8 +113,8 @@ reconfigure() {
 }
 
 migrate_db(){
-    bundle exec rake gitlab-db-migrate
-    gdk stop
+  gdk rake gitlab-db-migrate
+  gdk stop
 }
 
 update_gdk() {
@@ -141,9 +141,9 @@ configure_license(){
 }
 
 fix_mise_config(){
-    # This will be fixed in https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2803
-    mise trust "${GDK_ROOT_DIR}"/mise.toml
-    mise use -g yq
+  # This will be fixed in https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2803
+  mise trust "${GDK_ROOT_DIR}"/mise.toml
+  mise use -g yq
 }
 
 configure_gdk_env() {
@@ -155,18 +155,18 @@ configure_gdk_env() {
 }
 
 setup() {
-    measure_time check_inotify
-    measure_time fix_mise_config
-    measure_time clone_gitlab
-    measure_time copy_items_from_bootstrap
-    measure_time configure_gdk_env
-    measure_time install_gems
-    measure_time reconfigure
-    measure_time configure_license
-    measure_time migrate_db
-    measure_time update_gdk
-    measure_time restart_gdk
-    print_timings
+  measure_time check_inotify
+  measure_time fix_mise_config
+  measure_time clone_gitlab
+  measure_time copy_items_from_bootstrap
+  measure_time configure_gdk_env
+  measure_time install_gems
+  measure_time reconfigure
+  measure_time configure_license
+  measure_time migrate_db
+  measure_time update_gdk
+  measure_time restart_gdk
+  print_timings
 }
 
 if [[ ! -f "${GDK_SETUP_FLAG_FILE}" ]]; then

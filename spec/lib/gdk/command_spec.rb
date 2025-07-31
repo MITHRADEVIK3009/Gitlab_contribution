@@ -160,6 +160,17 @@ RSpec.describe GDK::Command do
           run
         end
       end
+
+      context 'when running config command' do
+        let(:argv) { ['config'] }
+
+        it 'does not warn about setup in progress' do
+          expect(GDK::Output).not_to receive(:warn).with('GDK setup in progress...')
+          expect(GDK::Output).not_to receive(:puts).with('Run `tail -f /projects/workspace-logs/poststart-stdout.log` to watch the progress.')
+
+          run
+        end
+      end
     end
   end
 

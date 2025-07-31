@@ -88,7 +88,7 @@ module GDK
           e.print!
           exit 1
         ensure
-          check_workspace_setup_complete
+          check_workspace_setup_complete(name)
         end
 
         exit result
@@ -131,11 +131,14 @@ module GDK
       GDK::Output.puts
     end
 
-    def self.check_workspace_setup_complete
+    def self.check_workspace_setup_complete(command_name = nil)
       # Set by Workspaces
       return unless ENV['GL_WORKSPACE_DOMAIN_TEMPLATE']
-
       return if GDK.config.__cache_dir.join('.gdk_setup_complete').exist?
+
+      # Skip warnings for config commands as they break scripts that use
+      # command substitution like $(gdk config get ...)
+      return if command_name == 'config'
 
       GDK::Output.puts
       GDK::Output.warn('GDK setup in progress...')

@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require 'pathname'
-
 module GDK
   class Backup
     SourceFileOutsideOfGdk = Class.new(StandardError)

@@ -60,6 +60,7 @@ import {
 import IssuableList from '~/vue_shared/issuable/list/components/issuable_list_root.vue';
 import CreateWorkItemModal from '~/work_items/components/create_work_item_modal.vue';
 import WorkItemUserPreferences from '~/work_items/components/shared/work_item_user_preferences.vue';
+import WorkItemListActions from '~/work_items/components/work_item_list_actions.vue';
 import WorkItemsListApp from '~/work_items/pages/work_items_list_app.vue';
 import getWorkItemStateCountsQuery from 'ee_else_ce/work_items/graphql/list/get_work_item_state_counts.query.graphql';
 import getWorkItemsFullQuery from 'ee_else_ce/work_items/graphql/list/get_work_items_full.query.graphql';
@@ -192,6 +193,9 @@ describeSkipVue3(skipReason, () => {
         hasStatusFeature: true,
         releasesPath: RELEASES_ENDPOINT,
         metadataLoading: false,
+        email: '',
+        hasAnyWorkItems: false,
+        projectImportJiraPath: '/project/import/jira',
         ...provide,
       },
       propsData: {
@@ -1591,6 +1595,67 @@ describeSkipVue3(skipReason, () => {
       await nextTick();
 
       expect(showToast).toHaveBeenCalledWith('hello!');
+    });
+  });
+
+  describe('import/export functionality', () => {
+    const findImportExportButtons = () => wrapper.findComponent(WorkItemListActions);
+
+    it('shows import/export buttons when user is signed in and not in group', async () => {
+      mountComponent({
+        provide: {
+          isSignedIn: true,
+          isGroup: false,
+          hasAnyWorkItems: true,
+          email: 'test@example.com',
+        },
+      });
+      await waitForPromises();
+
+      expect(findImportExportButtons().exists()).toBe(true);
+    });
+
+    it('hides import/export buttons when user is not signed in', async () => {
+      mountComponent({
+        provide: {
+          isSignedIn: false,
+          isGroup: false,
+          hasAnyWorkItems: true,
+        },
+      });
+      await waitForPromises();
+
+      expect(findImportExportButtons().exists()).toBe(false);
+    });
+
+    it('hides import/export buttons when in group context', async () => {
+      mountComponent({
+        provide: {
+          isSignedIn: true,
+          isGroup: true,
+          hasAnyWorkItems: true,
+        },
+      });
+      await waitForPromises();
+
+      expect(findImportExportButtons().exists()).toBe(false);
+    });
+
+    it('passes correct props to import/export buttons component', async () => {
+      mountComponent({
+        provide: {
+          isSignedIn: true,
+          isGroup: false,
+          hasAnyWorkItems: true,
+        },
+      });
+
+      await waitForPromises();
+
+      const csvButtons = findImportExportButtons();
+      expect(csvButtons.exists()).toBe(true);
+      expect(csvButtons.props('workItemCount')).toBeDefined();
+      expect(csvButtons.props('queryVariables')).toBeDefined();
     });
   });
 

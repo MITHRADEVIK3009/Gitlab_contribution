@@ -8,6 +8,7 @@
 $LOAD_PATH.unshift(__dir__)
 
 require 'pathname'
+require 'fileutils'
 require 'securerandom'
 require 'zeitwerk'
 require 'bundler'

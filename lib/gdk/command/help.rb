@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require 'fileutils'
-
 module GDK
   module Command
     class Help < BaseCommand

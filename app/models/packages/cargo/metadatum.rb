@@ -33,16 +33,8 @@ module Packages
       private
 
       def set_normalized_values
-        self.normalized_name = normalize_package_name if package&.name
-        self.normalized_version = normalize_package_version if package&.version
-      end
-
-      def normalize_package_name
-        Packages::Cargo.normalize_name(package.name) if package&.name
-      end
-
-      def normalize_package_version
-        Packages::Cargo.normalize_version(package.version) if package&.version
+        self.normalized_name = Packages::Cargo.normalize_name(package.name) if package&.name
+        self.normalized_version = Packages::Cargo.normalize_version(package.version) if package&.version
       end
     end
   end

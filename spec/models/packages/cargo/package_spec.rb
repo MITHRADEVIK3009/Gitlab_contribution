@@ -111,7 +111,7 @@ RSpec.describe Packages::Cargo::Package, feature_category: :package_registry do
 
         it 'is invalid because build metadata is ignored in uniqueness' do
           expect(new_package).not_to be_valid
-          expect(new_package.errors.to_a).to include("Package already exists")
+          expect(new_package.errors.to_a).to include('Package already exists')
         end
       end
 
@@ -129,7 +129,7 @@ RSpec.describe Packages::Cargo::Package, feature_category: :package_registry do
 
         it 'is invalid because build metadata is ignored in uniqueness' do
           expect(new_package).not_to be_valid
-          expect(new_package.errors.to_a).to include("Package already exists")
+          expect(new_package.errors.to_a).to include('Package already exists')
         end
       end
 
@@ -147,7 +147,7 @@ RSpec.describe Packages::Cargo::Package, feature_category: :package_registry do
 
         it 'is invalid because build metadata is ignored in uniqueness' do
           expect(new_package).not_to be_valid
-          expect(new_package.errors.to_a).to include("Package already exists")
+          expect(new_package.errors.to_a).to include('Package already exists')
         end
       end
 
@@ -168,7 +168,7 @@ RSpec.describe Packages::Cargo::Package, feature_category: :package_registry do
 
         it 'is invalid' do
           expect(new_package).not_to be_valid
-          expect(new_package.errors.to_a).to include("Package already exists")
+          expect(new_package.errors.to_a).to include('Package already exists')
         end
       end
 

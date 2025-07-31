@@ -64,48 +64,6 @@ RSpec.describe Packages::Cargo::Metadatum, feature_category: :package_registry d
     end
   end
 
-  describe 'normalization methods' do
-    let(:package) { build(:cargo_package, name: 'Test_Package', version: '1.0.0+build123') }
-    let(:metadatum) { build(:cargo_metadatum, package: package) }
-
-    describe '#normalize_package_name' do
-      it 'converts to lowercase and replaces underscores with hyphens' do
-        expect(metadatum.send(:normalize_package_name)).to eq('test-package')
-      end
-
-      it 'handles names with numbers' do
-        package.name = 'Test_Package_123'
-        expect(metadatum.send(:normalize_package_name)).to eq('test-package-123')
-      end
-
-      it 'returns nil when package name is nil' do
-        package.name = nil
-        expect(metadatum.send(:normalize_package_name)).to be_nil
-      end
-    end
-
-    describe '#normalize_package_version' do
-      it 'removes build metadata' do
-        expect(metadatum.send(:normalize_package_version)).to eq('1.0.0')
-      end
-
-      it 'handles versions without build metadata' do
-        package.version = '1.0.0'
-        expect(metadatum.send(:normalize_package_version)).to eq('1.0.0')
-      end
-
-      it 'handles complex build metadata' do
-        package.version = '1.0.0+git.abc123.build456'
-        expect(metadatum.send(:normalize_package_version)).to eq('1.0.0')
-      end
-
-      it 'returns nil when package version is nil' do
-        package.version = nil
-        expect(metadatum.send(:normalize_package_version)).to be_nil
-      end
-    end
-  end
-
   describe 'index_json', :aggregate_failures do
     let(:valid_json) do
       { 'name' => 'foo', 'vers' => '0.1.0', 'deps' => [],

@@ -91,12 +91,12 @@
 .gitlab-remote-workspace-base-changes: &gitlab-remote-workspace-base-changes
   - ".tool-versions"
   - "mise.toml"
+  - "packages_debian.txt"
   - "support/bootstrap"
   - "support/bootstrap-common.sh"
   - "support/gitlab-remote-development/Dockerfile.base"
 
 .gitlab-remote-code-changes: &gitlab-remote-code-changes
-  - "packages_debian.txt"
   - "support/gitlab-remote-development/**/*"
 
 .gitpod-code-changes: &gitpod-code-changes
@@ -199,7 +199,7 @@
   rules:
     - <<: *if-default-branch-schedule-nightly
     - <<: *if-merge-request-expedited
-      when: never
+      # when: never
     - <<: *if-default-branch-refs
       changes: *gitlab-remote-workspace-base-changes
     - <<: *if-merge-request
@@ -209,7 +209,7 @@
   rules:
     - <<: *if-release-image
     - <<: *if-merge-request-expedited
-      when: never
+      # when: never
     - <<: *if-merge-request
       changes: *gitlab-remote-code-changes
 

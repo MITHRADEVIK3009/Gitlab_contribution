@@ -151,6 +151,7 @@ module Git
       else
         branch_to_sync = branch_name
       end
+
       commits_to_sync = filtered_commit_shas
 
       return if branch_to_sync.nil? && commits_to_sync.empty?
@@ -178,8 +179,9 @@ module Git
     def enqueue_jira_connect_remove_branches
       return unless project.jira_subscription_exists?
 
-      if Feature.disabled?(:gitlab_for_jira_issue_keys_check, project)
-        return unless Atlassian::JiraIssueKeyExtractors::Branch.has_keys?(project, branch_name)
+      if Feature.disabled?(:gitlab_for_jira_issue_keys_check,
+        project) && !Atlassian::JiraIssueKeyExtractors::Branch.has_keys?(project, branch_name)
+        return
       end
 
       Integrations::JiraConnect::RemoveBranchWorker.perform_async(

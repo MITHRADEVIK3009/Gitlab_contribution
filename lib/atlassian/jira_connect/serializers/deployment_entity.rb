@@ -55,6 +55,12 @@ module Atlassian
             combined_associations << { associationType: 'pull-request', values: mr_objects }
           end
 
+          # Add repository association
+          combined_associations << {
+            associationType: 'repository',
+            values: [{ repositoryId: repository_id }]
+          }
+
           combined_associations.presence
         end
         strong_memoize_attr :associations

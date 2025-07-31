@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require 'tempfile'
-
 namespace :geo do
   desc 'Backup primary database into secondary postgresql database and enable standby server'
   task :replication_backup do

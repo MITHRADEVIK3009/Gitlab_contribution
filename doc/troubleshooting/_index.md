@@ -622,10 +622,19 @@ We won't ask you for this information again. It will never be used for marketing
 
 This is often caused by having `GITLAB_SIMULATE_SAAS=1` in your `env.runit` file. You can set it to `0` if it's not needed and then restart your GDK. But if you do need it to be set, such as for running the GitLab AI Gateway, you can try this from the Rails console:
 
+**Option 1: Create validation records**
+
 ```ruby
-  root = User.first
-  Users::CreditCardValidation.create!(user: root, credit_card_validated_at: Time.zone.now)
-  Users::PhoneNumberValidation.create!(user: root, validated_at: Time.zone.now, country: "US", phone_number: "7665554269", international_dial_code: "+1")
+root = User.first
+Users::CreditCardValidation.create!(user: root, credit_card_validated_at: Time.zone.now)
+Users::PhoneNumberValidation.create!(user: root, validated_at: Time.zone.now, country: "US", phone_number: "7665554269", international_dial_code: "+1")
+```
+
+**Option 2: Add identity verification exemption**
+
+```ruby
+root = User.first
+root.add_identity_verification_exemption("I'm local")
 ```
 
 ## Orphaned `workerd` processes

@@ -138,7 +138,6 @@ export-database:
   tags:
     - saas-linux-large-amd64
   variables:
-    TOOL_VERSION_MANAGER: mise
     GIT_STRATEGY: none
   script:
     - cd /home/gdk/gdk

@@ -10,10 +10,6 @@ build-verify-image:
     - release-image
   script:
     - ./support/docker ci-build-verify-image
-  parallel:
-    matrix:
-      - TOOL_VERSION_MANAGER:
-        - "mise"
 
 build-integration-image:
   stage: pre-verify
@@ -22,7 +18,5 @@ build-integration-image:
     - .build-job
     - .rules:build-integration-image
   needs: []
-  variables:
-    TOOL_VERSION_MANAGER: "mise"
   script:
     - ./support/docker ci-build-integration-image

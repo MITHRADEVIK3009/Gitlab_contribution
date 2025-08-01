@@ -14,19 +14,12 @@
     - gitlab-org-docker
   variables:
     GIT_STRATEGY: none
-    TOOL_VERSION_MANAGER: "mise"
   before_script:
     - cd /home/gdk/gdk
     - !reference [.default-before_script, before_script]
-    - |
-      echo "Using ${TOOL_VERSION_MANAGER} for tool version manager"
-      if [ "${TOOL_VERSION_MANAGER}" == "mise" ]; then
-        gdk config set asdf.opt_out true
-        gdk config set mise.enabled true
-      else
-        gdk config set asdf.opt_out false
-        gdk config set mise.enabled false
-      fi
+    # Configure mise as the default tool version manager (asdf support removed)
+    - gdk config set asdf.opt_out true
+    - gdk config set mise.enabled true
   after_script:
     - !reference [.default-after_script, after_script]
   artifacts:
@@ -128,10 +121,6 @@ integration:postgres-upgrade:
     - run_timed_command "GDK_SELF_UPDATE=0 gdk update"
     - run_timed_command "gdk start"
     - run_timed_command "test_url"
-  parallel:
-    matrix:
-      - TOOL_VERSION_MANAGER:
-          - "mise"
 
 integration:cells:
   extends: .integration-base-job
@@ -171,7 +160,3 @@ integration:performance:
     - rm ${HYPERFINE_PACKAGE_NAME}
   script:
     - support/ci/performance
-  parallel:
-    matrix:
-      - TOOL_VERSION_MANAGER:
-          - "mise"

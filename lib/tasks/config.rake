@@ -1,9 +1,5 @@
 # frozen_string_literal: true
 
-require_relative '../gdk'
-require_relative '../gdk/task_helpers'
-require 'rake/clean'
-
 desc 'Dump the configured settings'
 task 'dump_config' do
   puts GDK.config.dump_as_yaml

@@ -1,6 +1,5 @@
 # frozen_string_literal: true
 
-require 'pathname'
 require_relative 'gdk_src'
 require_relative 'utils'
 

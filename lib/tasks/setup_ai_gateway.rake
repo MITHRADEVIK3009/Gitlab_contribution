@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require_relative '../gdk'
-
 AI_GATEWAY_ENV_FILE = File.join(GDK.root, 'gitlab-ai-gateway', '.env')
 ENV_RUNIT_FILE = File.join(GDK.root, 'env.runit')
 LOG_FILE = File.join(GDK.root, 'log/gitlab-ai-gateway/gateway_debug.log')

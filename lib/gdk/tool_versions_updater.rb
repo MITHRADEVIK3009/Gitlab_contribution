@@ -3,6 +3,7 @@
 module GDK
   class ToolVersionsUpdater
     COMBINED_TOOL_VERSIONS_FILE = '.combined-tool-versions'
+    EXPECTED_MISE_VERSION = '2025.8.4'
     RUBY_PATCHES = {
       '3.2.8' => 'https://gitlab.com/gitlab-org/gitlab-build-images/-/raw/d95e4efae87d5e3696f22d12a6c4e377a22f3c95/patches/ruby/3.2/thread-memory-allocations.patch',
       '3.3.9' => 'https://gitlab.com/gitlab-org/gitlab-build-images/-/raw/e1be2ad5ff2a0bf0b27f86ef75b73824790b4b26/patches/ruby/3.3/thread-memory-allocations.patch',
@@ -40,6 +41,13 @@ module GDK
     end
 
     def update_mise!
+      current_version = GDK::Shellout.new(%w[mise --version]).execute.read_stdout
+
+      if current_version.include?(EXPECTED_MISE_VERSION)
+        GDK::Output.info("mise is already at expected version #{EXPECTED_MISE_VERSION}, skipping update")
+        return
+      end
+
       sh = GDK::Shellout.new(%w[mise self-update -y]).execute(display_error: false)
 
       GDK::Output.info('mise self-update failed but this is expected') if !sh.success? && sh.read_stderr.include?('installed via a package manager')

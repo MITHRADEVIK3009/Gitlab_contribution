@@ -32,7 +32,6 @@ RSpec.describe GDK::ToolVersionsUpdater do
 
       allow(updater).to receive(:git_fetch_version_files)
       allow(updater).to receive(:install_tools)
-      allow(updater).to receive(:update_mise!)
       allow(updater).to receive(:cleanup)
 
       allow(updater).to receive(:http_get).with(gitlab_url).and_return("nodejs 22.12.0\nruby 3.3.7 3.2.4\nrust 1.73.0")
@@ -53,6 +52,7 @@ RSpec.describe GDK::ToolVersionsUpdater do
       before do
         allow(GDK).to receive_message_chain(:config, :mise, :enabled?).and_return(true)
         allow(GDK).to receive_message_chain(:config, :asdf, :opt_out?).and_return(true)
+        allow(GDK::Dependencies).to receive(:mise_available?).and_return(true)
       end
 
       it 'writes correct tool versions to combined file and sets mise env vars' do
@@ -72,6 +72,34 @@ RSpec.describe GDK::ToolVersionsUpdater do
         expect(ENV.fetch('MISE_OVERRIDE_TOOL_VERSIONS_FILENAMES')).to eq(described_class::COMBINED_TOOL_VERSIONS_FILE)
         expect(ENV.fetch('MISE_RUST_VERSION')).to eq('1.73.0')
         expect(ENV.fetch('RUST_WITHOUT')).to eq('rust-docs')
+      end
+
+      context 'when mise is at expected version' do
+        before do
+          stub_mise_version("2025.8.4 macos-arm64 (2025-07-24)")
+        end
+
+        it 'skips mise update' do
+          expect(GDK::Shellout).not_to receive(:new).with(%w[mise self-update -y])
+
+          updater.run
+        end
+      end
+
+      context 'when mise needs update' do
+        before do
+          stub_mise_version("2025.6.5 macos-arm64 (2025-06-16)")
+        end
+
+        it 'updates mise' do
+          update_shellout = instance_double(GDK::Shellout)
+          allow(update_shellout).to receive(:execute).with(display_error: false).and_return(update_shellout)
+          allow(update_shellout).to receive(:success?).and_return(true)
+
+          expect(GDK::Shellout).to receive(:new).with(%w[mise self-update -y]).and_return(update_shellout)
+
+          updater.run
+        end
       end
     end
 
@@ -104,5 +132,11 @@ RSpec.describe GDK::ToolVersionsUpdater do
         updater.run
       end
     end
+  end
+
+  def stub_mise_version(version_output)
+    shellout_double = instance_double(GDK::Shellout)
+    allow(GDK::Shellout).to receive(:new).with(%w[mise --version]).and_return(shellout_double)
+    allow(shellout_double).to receive_messages(execute: shellout_double, read_stdout: version_output)
   end
 end

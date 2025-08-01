@@ -117,6 +117,7 @@ mise_install() {
       make bootstrap"
   elif ! [[ -x "$MISE_INSTALL_PATH" ]]; then
     header_print "Installing mise..."
+    export MISE_VERSION=v2025.8.4
     curl -fsSL https://mise.run | bash
   fi
 

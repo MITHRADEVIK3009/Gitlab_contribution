@@ -63785,6 +63785,9 @@ msgstr ""
 msgid "There are no packages yet"
 msgstr ""
 
+msgid "There are no search to show."
+msgstr ""
+
 msgid "There are no secure files yet."
 msgstr ""
 
@@ -63897,6 +63900,9 @@ msgid "There was a problem fetching recent groups."
 msgstr ""
 
 msgid "There was a problem fetching recent projects."
+msgstr ""
+
+msgid "There was a problem fetching ref names."
 msgstr ""
 
 msgid "There was a problem fetching releases."

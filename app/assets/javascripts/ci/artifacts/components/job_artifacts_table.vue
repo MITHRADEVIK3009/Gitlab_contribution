@@ -12,6 +12,7 @@ import {
   GlFormCheckbox,
   GlTooltipDirective,
   GlAnimatedChevronRightDownIcon,
+  GlAlert,
 } from '@gitlab/ui';
 import CiIcon from '~/vue_shared/components/ci_icon/ci_icon.vue';
 import { s__, sprintf } from '~/locale';
@@ -52,6 +53,7 @@ import JobCheckbox from './job_checkbox.vue';
 import ArtifactsBulkDelete from './artifacts_bulk_delete.vue';
 import BulkDeleteModal from './bulk_delete_modal.vue';
 import ArtifactsTableRowDetails from './artifacts_table_row_details.vue';
+import JobArtifactFilteredSearchBar from './job_artifacts_filtered_search_bar.vue';
 
 const INITIAL_PAGINATION_STATE = {
   currentPage: INITIAL_CURRENT_PAGE,
@@ -74,6 +76,7 @@ export default {
     GlPagination,
     GlPopover,
     GlFormCheckbox,
+    GlAlert,
     GlAnimatedChevronRightDownIcon,
     TimeAgo,
     CiIcon,
@@ -81,6 +84,7 @@ export default {
     ArtifactsBulkDelete,
     BulkDeleteModal,
     ArtifactsTableRowDetails,
+    JobArtifactFilteredSearchBar,
   },
   directives: {
     GlTooltip: GlTooltipDirective,
@@ -131,6 +135,8 @@ export default {
       jobArtifactsToDelete: [],
       isBulkDeleting: false,
       page: INITIAL_CURRENT_PAGE,
+      filters: {},
+      issearchtriggered: false,
     };
   },
   computed: {
@@ -212,6 +218,30 @@ export default {
     window.removeEventListener('popstate', this.updateQueryParamsFromUrl);
   },
   methods: {
+    handleSearchUpdate(filters) {
+      this.issearchtriggered = true;
+      this.filters = filters;
+
+      const params = {
+        refName: filters.refName || undefined,
+      };
+
+      updateHistory({
+        url: setUrlParams(params),
+      });
+
+      this.$apollo.queries.jobArtifacts.refetch({
+        ...this.queryVariables,
+        refName: this.filters.refName,
+      });
+    },
+    handleClear(value) {
+      this.issearchtriggered = value;
+      this.filters = {};
+    },
+    hideAlert() {
+      this.issearchtriggered = false;
+    },
     updateQueryParamsFromUrl() {
       this.page = Number(getParameterByName('page')) || INITIAL_CURRENT_PAGE;
     },
@@ -457,6 +487,16 @@ export default {
       @primary="onConfirmBulkDelete"
       @hidden="handleBulkDeleteModalHidden"
     />
+
+    <job-artifact-filtered-search-bar @update="handleSearchUpdate" @clear="handleClear" />
+    <gl-alert
+      v-if="issearchtriggered && jobArtifacts.length === 0 && !$apollo.queries.jobArtifacts.loading"
+      class="gl-mb-4 gl-mt-4"
+      :show-icon="false"
+      :dismissible="true"
+      @dismiss="hideAlert"
+      >{{ __('There are no search to show.') }}</gl-alert
+    >
     <gl-table
       :items="jobArtifacts"
       :fields="fields"

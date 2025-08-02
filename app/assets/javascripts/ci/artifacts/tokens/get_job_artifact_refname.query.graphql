@@ -1,0 +1,11 @@
+query getJobArtifactRefName($projectPath: ID!) {
+  project(fullPath: $projectPath) {
+    id
+    jobs {
+      nodes {
+        id
+        refName
+      }
+    }
+  }
+}

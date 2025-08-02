@@ -36,6 +36,7 @@ import {
 } from '~/ci/artifacts/constants';
 import { totalArtifactsSizeForJob } from '~/ci/artifacts/utils';
 import { createAlert } from '~/alert';
+import JobArtifactsFilteredSearchBar from '~/ci/artifacts/components/job_artifacts_filtered_search_bar.vue';
 import { jobArtifactsResponseWithSecurityFiles } from './constants';
 
 const jobArtifactsCountLimit = 100;
@@ -1041,6 +1042,78 @@ describe('JobArtifactsTable component', () => {
       it('displays security badge first in the list', () => {
         expect(findVisibleFileTypeBadge().text()).toBe('sast');
       });
+    });
+  });
+
+  describe('search bar functionality', () => {
+    beforeEach(async () => {
+      createComponent();
+      await waitForPromises();
+    });
+
+    afterEach(() => {
+      wrapper.unmount();
+    });
+
+    it('updates filters and triggers Apollo refetch when search bar emits update', async () => {
+      const searchBar = wrapper.findComponent(JobArtifactsFilteredSearchBar);
+      const refetchSpy = jest.spyOn(wrapper.vm.$apollo.queries.jobArtifacts, 'refetch');
+
+      // Emit update event with filters
+      await searchBar.vm.$emit('update', { refName: 'feature-branch' });
+
+      // Wait for reactivity to update
+      await nextTick();
+
+      expect(wrapper.vm.filters.refName).toBe('feature-branch');
+      expect(wrapper.vm.issearchtriggered).toBe(true);
+
+      expect(refetchSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          refName: 'feature-branch',
+        }),
+      );
+
+      refetchSpy.mockRestore();
+    });
+
+    it('clears filters and hides alert when search bar emits clear', async () => {
+      const searchBar = wrapper.findComponent(JobArtifactsFilteredSearchBar);
+
+      // Instead of setData, simulate update event to set filters
+      await searchBar.vm.$emit('update', { refName: 'main' });
+
+      // Directly set internal flag if needed
+      wrapper.vm.issearchtriggered = true;
+      await nextTick();
+
+      // Emit clear event from search bar
+      await searchBar.vm.$emit('clear', false);
+      await nextTick();
+
+      expect(wrapper.vm.filters).toEqual({});
+      expect(wrapper.vm.issearchtriggered).toBe(false);
+    });
+
+    it('shows alert when search is triggered and no job artifacts are found', async () => {
+      // Instead of setData, set props or directly assign and nextTick
+      wrapper.vm.issearchtriggered = true;
+      wrapper.vm.jobArtifacts = [];
+      await nextTick();
+
+      const alert = wrapper.findComponent({ name: 'GlAlert' });
+      expect(alert.exists()).toBe(true);
+      expect(alert.text()).toContain('There are no search to show.');
+    });
+
+    it('hides alert when hideAlert method is called', async () => {
+      wrapper.vm.issearchtriggered = true;
+      await nextTick();
+
+      wrapper.vm.hideAlert();
+      await nextTick();
+
+      expect(wrapper.vm.issearchtriggered).toBe(false);
     });
   });
 });

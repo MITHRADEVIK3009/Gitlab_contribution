@@ -922,7 +922,7 @@ from the rest of the configuration with `---`.
 
 #### `spec:inputs`
 
-You can use `spec:inputs` to define [inputs](inputs.md) for the CI/CD configuration.
+You can use `spec:inputs` to define [inputs](../inputs/_index.md) for the CI/CD configuration.
 
 Use the interpolation format `$[[ inputs.input-id ]]` to reference the values outside of the header section.
 Inputs are evaluated and interpolated when the configuration is fetched during pipeline creation.
@@ -6107,7 +6107,7 @@ In this example, the script:
 {{< /history >}}
 
 Use `manual_confirmation` with [`when: manual`](#when) to define a custom confirmation message for manual jobs.
-If there is no manual job defined with `when: manual`, this keyword has no effect.
+If no manual job is defined with `when: manual`, this keyword has no effect.
 
 Manual confirmation works with all manual jobs, including environment stop jobs that use
 [`environment:action: stop`](#environmentaction).

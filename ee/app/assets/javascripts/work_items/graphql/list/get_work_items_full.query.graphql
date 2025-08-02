@@ -26,6 +26,7 @@ query getWorkItemsFullEE(
   $types: [IssueType!]
   $updatedAfter: Time
   $updatedBefore: Time
+  $crmOrganizationId: String
   $in: [IssuableSearchableField!]
   $not: NegatedWorkItemFilterInput
   $or: UnionedWorkItemFilterInput
@@ -37,7 +38,7 @@ query getWorkItemsFullEE(
   $weight: String
   $weightWildcardId: WeightWildcardId
   $healthStatusFilter: HealthStatusFilter
-  $status: String
+  $status: WorkItemWidgetStatusFilterInput
 ) {
   namespace(fullPath: $fullPath) {
     id
@@ -66,6 +67,7 @@ query getWorkItemsFullEE(
       types: $types
       updatedAfter: $updatedAfter
       updatedBefore: $updatedBefore
+      crmOrganizationId: $crmOrganizationId
       in: $in
       not: $not
       or: $or
@@ -77,7 +79,7 @@ query getWorkItemsFullEE(
       weight: $weight
       weightWildcardId: $weightWildcardId
       healthStatusFilter: $healthStatusFilter
-      status: { name: $status }
+      status: $status
     ) {
       pageInfo {
         ...PageInfo

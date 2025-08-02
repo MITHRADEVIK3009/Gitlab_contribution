@@ -2,7 +2,6 @@
 Gitlab/BoundedContexts:
   Exclude:
     - 'app/events/groups/group_deleted_event.rb'
-    - 'app/events/groups/group_path_changed_event.rb'
     - 'app/events/groups/group_transfered_event.rb'
     - 'app/events/package_metadata/ingested_advisory_event.rb'
     - 'app/events/project_authorizations/authorizations_added_event.rb'
@@ -2084,7 +2083,6 @@ Gitlab/BoundedContexts:
     - 'app/workers/web_hook_worker.rb'
     - 'app/workers/x509_certificate_revoke_worker.rb'
     - 'app/workers/x509_issuer_crl_check_worker.rb'
-    - 'ee/app/events/epics/epic_updated_event.rb'
     - 'ee/app/events/namespace_settings/ai_related_settings_changed_event.rb'
     - 'ee/app/finders/app_sec/fuzzing/coverage/corpuses_finder.rb'
     - 'ee/app/finders/approval_rules/group_finder.rb'
@@ -3827,6 +3825,7 @@ Gitlab/BoundedContexts:
     - 'lib/feature/actor_wrapper.rb'
     - 'lib/feature/definition.rb'
     - 'lib/feature/gitaly.rb'
+    - 'lib/feature/kas.rb'
     - 'lib/feature/logger.rb'
     - 'lib/feature/shared.rb'
     - 'lib/file_size_validator.rb'

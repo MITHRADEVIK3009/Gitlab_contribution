@@ -1390,10 +1390,10 @@
     core-js "^3.29.1"
     mitt "^3.0.1"
 
-"@gitlab/duo-ui@^10.10.0":
-  version "10.10.0"
-  resolved "https://registry.yarnpkg.com/@gitlab/duo-ui/-/duo-ui-10.10.0.tgz#a38fffee481976bee94564591407e8243a72d7fd"
-  integrity sha512-77+/bHgHHAsrv93tm4z1ubDv0S76LLZV4skaGRK20umtmRCGjWPL3V3m0smVDSZ/1chFojlbekyF0zJEcqpYeA==
+"@gitlab/duo-ui@^10.13.0":
+  version "10.13.0"
+  resolved "https://registry.yarnpkg.com/@gitlab/duo-ui/-/duo-ui-10.13.0.tgz#97526713cbc7d5e335f4ca00692d1953cefd06f9"
+  integrity sha512-wptTex9Jx/zJIAgMGVbHCZoWTE+SHP9wSWNpWcXfm28sFMrocSBqHN5vXKjxv0pRLlPPRFWTFaEMasHD3ZAeoQ==
   dependencies:
     "@floating-ui/dom" "1.7.2"
     echarts "^5.3.2"
@@ -1457,10 +1457,10 @@
   resolved "https://registry.yarnpkg.com/@gitlab/svgs/-/svgs-3.143.0.tgz#8cd8d8a1ece3c397ce612d164871b110b3f2be9f"
   integrity sha512-7bEUgcGGYfQ4caulLPJeTiDBkzqLy1TCMZqqhN+P1Tw5Fz/Rl8YngJN3mqDbpPLUJVlR+bIoX/wRkmI9roIHLw==
 
-"@gitlab/ui@115.9.0":
-  version "115.9.0"
-  resolved "https://registry.yarnpkg.com/@gitlab/ui/-/ui-115.9.0.tgz#777903e1d6da7a5ca2991db9f7663ab97dc56dee"
-  integrity sha512-lqEkVoR6tOPkEtCTKJ0tqxJhiuJCWrpqUwKshxGHE7XkcidLvrxf/cIDwwsg7Uaawc6kPw98ajIv3BxC6bIJNQ==
+"@gitlab/ui@115.9.2":
+  version "115.9.2"
+  resolved "https://registry.yarnpkg.com/@gitlab/ui/-/ui-115.9.2.tgz#61266880a3079f4c4bccf213fb6421ed36ba4857"
+  integrity sha512-p4Emv0g+lbAwZddKCc0Q8Jse4TstYMt6WDf4UGqJN2+35/HocWbNCgdtZgmROtBJx0fyD7HnAPIyu2jotSWSug==
   dependencies:
     "@floating-ui/dom" "1.7.2"
     echarts "^5.6.0"
@@ -8720,6 +8720,11 @@ highlightjs-glimmer@^2.2.2:
   version "2.2.2"
   resolved "https://registry.yarnpkg.com/highlightjs-glimmer/-/highlightjs-glimmer-2.2.2.tgz#b0219da39312e557c6e218d43434f7667f8b243c"
   integrity sha512-4Mx/BSXeXidvurvGDxA80npLlDPuznbFMKeVzgVNFhmMOWCr7JUw55dMDGarb0OS4ma6dZL+TdpxqD2zhh5vZQ==
+
+highlightjs-veryl@^0.16.3:
+  version "0.16.3"
+  resolved "https://registry.yarnpkg.com/highlightjs-veryl/-/highlightjs-veryl-0.16.3.tgz#3e4e372bb6222c057824160bcc94f1bcac79e045"
+  integrity sha512-ik9G+d/gtN/tZECx6O1MOM7x733ma+0n9vLIuRluWNVBJ9/RBk8bZtmF32AoLyA2I9tYgmIXqGCVWfr0JItgjw==
 
 hmac-drbg@^1.0.1:
   version "1.0.1"

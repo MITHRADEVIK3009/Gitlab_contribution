@@ -24,6 +24,7 @@ query EEgetWorkItemStateCounts(
   $types: [IssueType!]
   $updatedAfter: Time
   $updatedBefore: Time
+  $crmOrganizationId: String
   $customField: [WorkItemWidgetCustomFieldFilterInputType!]
   $in: [IssuableSearchableField!]
   $not: NegatedWorkItemFilterInput
@@ -31,7 +32,7 @@ query EEgetWorkItemStateCounts(
   $weight: String
   $weightWildcardId: WeightWildcardId
   $healthStatusFilter: HealthStatusFilter
-  $status: String
+  $status: WorkItemWidgetStatusFilterInput
 ) {
   group(fullPath: $fullPath) @include(if: $isGroup) {
     id
@@ -59,12 +60,13 @@ query EEgetWorkItemStateCounts(
       types: $types
       updatedAfter: $updatedAfter
       updatedBefore: $updatedBefore
+      crmOrganizationId: $crmOrganizationId
       customField: $customField
       in: $in
       not: $not
       or: $or
       healthStatusFilter: $healthStatusFilter
-      status: { name: $status }
+      status: $status
     ) {
       all
       closed
@@ -95,13 +97,14 @@ query EEgetWorkItemStateCounts(
       types: $types
       updatedAfter: $updatedAfter
       updatedBefore: $updatedBefore
+      crmOrganizationId: $crmOrganizationId
       in: $in
       not: $not
       or: $or
       weight: $weight
       weightWildcardId: $weightWildcardId
       healthStatusFilter: $healthStatusFilter
-      status: { name: $status }
+      status: $status
     ) {
       all
       closed

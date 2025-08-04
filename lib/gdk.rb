@@ -117,6 +117,9 @@ module GDK
     ENV['CPPFLAGS'] = [ENV.fetch('CPPFLAGS', nil), "-I#{icu4c_prefix}/include"].compact.join(' ')
     ENV['BUNDLE_BUILD__PG_QUERY'] = [ENV.fetch('BUNDLE_BUILD__PG_QUERY', nil), "--with-cflags=-DHAVE_STRCHRNUL"].compact.join(' ') if is_atleast_15_3
     ENV['MACOSX_DEPLOYMENT_TARGET'] = macos_version
+    openssl_bin_path = "#{openssl_prefix}/bin"
+    path = ENV.fetch('PATH', nil)
+    ENV['PATH'] = [openssl_bin_path, path].compact.join(':') unless path.include?(openssl_bin_path)
   end
 
   # Speeds up telemetry by memoizing team_member? async at GDK startup

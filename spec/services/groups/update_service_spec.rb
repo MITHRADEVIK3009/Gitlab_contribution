@@ -620,6 +620,19 @@ RSpec.describe Groups::UpdateService, feature_category: :groups_and_projects do
         expect(result).to be_truthy
         expect(group.reload.namespace_settings.step_up_auth_required_oauth_provider).to eq('openid_connect')
       end
+
+      context 'when feature flag is disabled' do
+        before do
+          stub_feature_flags(omniauth_step_up_auth_for_namespace: false)
+        end
+
+        it 'successfully updates the setting' do
+          result = update_group(group, user, { step_up_auth_required_oauth_provider: 'openid_connect' })
+
+          expect(result).to be_truthy
+          expect(group.reload.namespace_settings.step_up_auth_required_oauth_provider).to be_nil
+        end
+      end
     end
 
     context 'when updating to disabled (nil)' do

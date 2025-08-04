@@ -146,12 +146,22 @@ fix_mise_config(){
     mise use -g yq
 }
 
+configure_telemetry() {
+  if [[ "$(git config user.email)" == *"gitlab.com" ]]; then
+    echo "Configuring telemetry"
+    gdk config set telemetry.enabled true
+    gdk config set telemetry.username "$(git config user.email | sha256sum | cut -c1-32)"
+  else
+    echo "No GitLab team member detected, skipping telemetry configuration."
+  fi
+}
+
 configure_gdk_env() {
   echo "$GDK_CONFIG" | yq eval '.' -P | yq eval-all '. as $item ireduce ({}; . * $item)' -i gdk.yml -
+  configure_telemetry
   gdk config set gitlab.rails.hostname "${GDK_URL}"
   gdk config set gitlab.rails.allowed_hosts "$(hostname)"
   gdk config set listen_address "${MY_IP}"
-  [[ "$(git config user.email)" == *"gitlab.com" ]] && echo "y" | gdk telemetry
 }
 
 setup() {

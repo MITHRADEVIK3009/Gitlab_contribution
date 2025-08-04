@@ -73,6 +73,48 @@ RSpec.describe 'Group Level Work Items', feature_category: :team_planning do
     end
   end
 
+  describe 'GET /groups/:group/-/work_items.ics' do
+    let(:work_items_path) { group_work_items_url(group, format: :ics) }
+
+    it_behaves_like 'authenticates sessionless user for the request spec', 'calendar ics', public_resource: false do
+      let(:url) { work_items_path }
+
+      before_all do
+        group.add_maintainer(user)
+      end
+    end
+
+    context 'when the user can read the group' do
+      let(:current_user) { developer }
+
+      before do
+        sign_in(current_user)
+      end
+
+      it 'renders calendar' do
+        get work_items_path
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(response.headers['Content-Type']).to have_content('text/calendar')
+        expect(response.body).to have_text('BEGIN:VCALENDAR')
+      end
+    end
+
+    context 'when the user cannot read the group' do
+      let(:current_user) { create(:user) }
+
+      before do
+        sign_in(current_user)
+      end
+
+      it 'returns not found' do
+        get work_items_path
+
+        expect(response).to have_gitlab_http_status(:not_found)
+      end
+    end
+  end
+
   describe 'GET /groups/:group/-/work_items/:iid' do
     let(:iid) { work_item.iid }
     let(:current_user) { developer }

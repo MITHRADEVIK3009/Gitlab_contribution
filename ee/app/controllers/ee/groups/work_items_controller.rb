@@ -20,14 +20,6 @@ module EE
         super
       end
 
-      def calendar
-        respond_to do |format|
-          format.ics do
-            response.headers['Content-Type'] = 'text/plain' if request.referer&.start_with?(::Settings.gitlab.base_url)
-          end
-        end
-      end
-
       private
 
       def issuable

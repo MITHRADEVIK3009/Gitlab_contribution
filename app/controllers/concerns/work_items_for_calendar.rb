@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-module WorkItemCollections
+module WorkItemsForCalendar
   extend ActiveSupport::Concern
   include SearchRateLimitable
   include SortingHelper
@@ -13,8 +13,14 @@ module WorkItemCollections
 
   private
 
-  def work_items_collection
-    finder.execute
+  def work_items_for_calendar
+    finder
+      .execute
+      .preload_namespace_routables
+      .preload_routables
+      .non_archived
+      .with_due_date
+      .limit(100)
   end
 
   # rubocop:disable Gitlab/ModuleWithInstanceVariables -- we need to use params in the finder
@@ -68,5 +74,3 @@ module WorkItemCollections
     @finder ||= WorkItems::WorkItemsFinder.new(current_user, finder_options)
   end
 end
-
-WorkItemCollections.prepend_mod_with('WorkItemCollections')

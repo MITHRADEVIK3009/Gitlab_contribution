@@ -3,4 +3,4 @@
 lychee = "0.18.1"
 
 [settings]
-disable_backends = ['npm']
+disable_backends = ["npm"]

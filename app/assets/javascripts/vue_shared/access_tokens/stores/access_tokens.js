@@ -87,9 +87,10 @@ export const useAccessTokens = defineStore('accessTokens', {
         const responseData = error?.response?.data;
         const message =
           responseData?.error ??
+          responseData?.errors.join('<br/>') ??
           responseData?.message ??
           s__('AccessTokens|An error occurred while creating the token.');
-        this.alert = createAlert({ message });
+        this.alert = createAlert({ message, renderMessageHTML: true });
       } finally {
         smoothScrollTop();
         this.busy = false;

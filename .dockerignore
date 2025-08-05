@@ -3,7 +3,7 @@
 /*
 !/.gitlab-ci-cache
 !/.tool-versions
-!/.mise.toml
+!/mise.toml
 !/bin
 !/gem
 !/packages*.txt

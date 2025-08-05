@@ -2,8 +2,6 @@
 # For linting GDK documentation. See also .tool-versions
 lychee = "0.18.1"
 
-[settings]
-disable_backends = ["npm"]
-
 [alias]
 vale = "asdf:vale"
+yarn = "asdf:yarn"

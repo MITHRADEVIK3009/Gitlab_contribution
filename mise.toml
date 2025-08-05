@@ -4,3 +4,4 @@ lychee = "0.18.1"
 
 [alias]
 vale = "asdf:vale"
+yarn = "asdf:yarn"

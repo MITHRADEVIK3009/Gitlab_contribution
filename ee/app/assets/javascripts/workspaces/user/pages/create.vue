@@ -20,9 +20,11 @@ import HelpIcon from '~/vue_shared/components/help_icon/help_icon.vue';
 import { logError } from '~/lib/logger';
 import { helpPagePath } from '~/helpers/help_page_helper';
 import RefSelector from '~/ref/components/ref_selector.vue';
+import blobContentQuery from '~/ci/pipeline_editor/graphql/queries/blob_content.query.graphql';
 import GetProjectDetailsQuery from '../../common/components/get_project_details_query.vue';
 import WorkspaceVariables from '../components/workspace_variables.vue';
 import SearchProjectsListbox from '../components/search_projects_listbox.vue';
+import devfileValidateMutation from '../graphql/mutations/devfile_validate.mutation.graphql';
 import workspaceCreateMutation from '../graphql/mutations/workspace_create.mutation.graphql';
 import DevfileListbox from '../components/devfile_listbox.vue';
 import DevfileHelpDrawer from '../components/devfile_help_drawer.vue';
@@ -69,6 +71,9 @@ export const i18n = {
     noDevFileContent: s__(
       'Workspaces|To create a workspace, add a devfile to this project. A devfile is a configuration file for your workspace.',
     ),
+    invalidDevfileErrorMessage: s__('Workspaces|Error processing the Devfile.'),
+    invalidDevfileErrorInformation: s__('Workspaces|More Information.'),
+    invalidDevfileMultipleErrorMessage: s__('Workspaces|Errors processing the Devfile.'),
   },
   submitButton: {
     create: s__('Workspaces|Create workspace'),
@@ -120,6 +125,8 @@ export default {
       projectDetailsLoaded: false,
       error: '',
       selectedDevfilePath: null,
+      devfileValidationResult: null,
+      devfileValidationError: '',
     };
   },
   computed: {
@@ -130,7 +137,10 @@ export default {
       return this.projectDetailsLoaded && this.emptyAgents;
     },
     saveWorkspaceEnabled() {
-      return this.selectedProject && this.selectedAgent && this.selectedDevfilePath;
+      const isValidDevfile = !this.devfileValidationResult || this.devfileValidationResult.valid;
+      return (
+        this.selectedProject && this.selectedAgent && this.selectedDevfilePath && isValidDevfile
+      );
     },
     selectedProjectFullPath() {
       return this.selectedProject?.fullPath || this.$router.currentRoute.query?.project;
@@ -143,6 +153,21 @@ export default {
         return '';
       }
       return String(getIdFromGraphQLId(this.projectId));
+    },
+    invalidDevfile() {
+      return this.devfileValidationResult && !this.devfileValidationResult.valid;
+    },
+    devfileErrors() {
+      if (this.invalidDevfile) {
+        return this.devfileValidationResult.errors;
+      }
+      return [];
+    },
+    devfilePopoverErrorTitle() {
+      if (this.devfileErrors.length === 1) {
+        return this.$options.i18n.invalidProjectAlert.invalidDevfileErrorMessage;
+      }
+      return `${this.devfileErrors.length} ${this.$options.i18n.invalidProjectAlert.invalidDevfileMultipleErrorMessage}`;
     },
   },
   watch: {
@@ -198,6 +223,45 @@ export default {
       return this.workspaceVariables.every((variable) => {
         return variable.valid === true;
       });
+    },
+    async onDevfileSelected(newPath) {
+      this.devfileValidationResult = null;
+      this.devfileValidationError = '';
+
+      try {
+        const yaml = await this.fetchBlobContent(
+          this.selectedProjectFullPath,
+          newPath,
+          this.devfileRef,
+        );
+        const result = await this.$apollo.mutate({
+          mutation: devfileValidateMutation,
+          variables: {
+            input: {
+              devfileYaml: yaml,
+            },
+          },
+        });
+
+        this.devfileValidationResult = {
+          valid: result.data.devfileValidate.valid,
+          errors: result.data.devfileValidate.errors,
+        };
+      } catch (e) {
+        this.devfileValidationError = i18n.validateDevfileFailedMessage;
+      }
+    },
+    async fetchBlobContent(projectPath, devfilePath, devfileRef) {
+      const { data } = await this.$apollo.query({
+        query: blobContentQuery,
+        variables: {
+          projectPath,
+          path: devfilePath,
+          ref: devfileRef,
+        },
+      });
+      const devfileYaml = data?.project?.repository?.blobs?.nodes?.[0]?.rawBlob || null;
+      return devfileYaml;
     },
     async createWorkspace() {
       if (!this.validateWorkspaceVariables()) {
@@ -358,7 +422,49 @@ export default {
               :project-path="selectedProject.fullPath"
               :devfile-ref="devfileRef"
               toggle-aria-labelled-by="devfile-selector-label"
+              :icon="invalidDevfile ? 'warning' : ''"
+              :variant="invalidDevfile ? 'danger' : 'default'"
+              :category="invalidDevfile ? 'secondary' : 'default'"
+              @input="onDevfileSelected"
             />
+
+            <div v-if="invalidDevfile" class="gl-text-red-500">
+              {{ $options.i18n.invalidProjectAlert.invalidDevfileErrorMessage }}
+            </div>
+
+            <gl-link
+              v-if="invalidDevfile"
+              id="devfile-error-link"
+              class="gl-display-block gl-mt-2 gl-text-blue-500"
+              href="#"
+              @click.prevent
+            >
+              {{ $options.i18n.invalidProjectAlert.invalidDevfileErrorInformation }}
+            </gl-link>
+
+            <gl-popover
+              v-if="invalidDevfile"
+              triggers="click"
+              :title="devfilePopoverErrorTitle"
+              placement="bottom"
+              target="devfile-error-link"
+              show-close-button="true"
+            >
+              <div class="gl-flex gl-flex-col">
+                <template v-if="devfileErrors.length === 1">
+                  <p class="gl-mb-2">
+                    {{ devfileErrors[0] }}
+                  </p>
+                </template>
+                <template v-else>
+                  <ul class="gl-mb-2">
+                    <li v-for="err in devfileErrors" :key="err" class="gl-mb-1">
+                      {{ err }}
+                    </li>
+                  </ul>
+                </template>
+              </div>
+            </gl-popover>
             <devfile-help-drawer v-if="selectedDevfilePath === $options.DEFAULT_DEVFILE_OPTION" />
             <gl-popover
               triggers="hover focus"

@@ -74847,6 +74847,12 @@ msgstr ""
 msgid "Workspaces|Error"
 msgstr ""
 
+msgid "Workspaces|Error processing the Devfile."
+msgstr ""
+
+msgid "Workspaces|Errors processing the Devfile."
+msgstr ""
+
 msgid "Workspaces|Failed"
 msgstr ""
 
@@ -74890,6 +74896,9 @@ msgid "Workspaces|Learn more about agents."
 msgstr ""
 
 msgid "Workspaces|Learn more."
+msgstr ""
+
+msgid "Workspaces|More Information."
 msgstr ""
 
 msgid "Workspaces|Name"

@@ -24,11 +24,11 @@ case "$1" in
         docker logout "${CI_REGISTRY}"
         ;;
 
-    # We want to rebuild the image, if the Dockerfile, .tool-versions or packages_ubuntu.txt change.
+    # We want to rebuild the image, if the Dockerfile, .tool-versions, mise.toml, or packages_ubuntu.txt change.
     # We create a shasum of all these files and use it the image tag, so that other MRs that don't touch these files can benefit from this cache image.
     ci-build-if-necessary)
         image_prefix="${TOOL_VERSION_MANAGER}-bootstrapped-verify"
-        dependency_sha=$(cat support/bootstrap support/bootstrap-common.sh Dockerfile packages_ubuntu.txt .tool-versions | sha256sum | cut -d ' ' -f 1)
+        dependency_sha=$(cat support/bootstrap support/bootstrap-common.sh Dockerfile packages_ubuntu.txt .tool-versions mise.toml | sha256sum | cut -d ' ' -f 1)
         cache_image="${DEFAULT_IMAGE_WITHOUT_TAG}:${dependency_sha}"
         default_destinations="--tag ${cache_image} --tag ${DEFAULT_BRANCH_IMAGE}"
         bootstrapped_image="${CI_REGISTRY_IMAGE}/${image_prefix}"

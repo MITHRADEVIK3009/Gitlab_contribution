@@ -42,7 +42,7 @@ RSpec.describe GDK::Predictive::Rspec do
 
       context 'when static mapping contains tests' do
         let(:static_test_mapping) { 'spec/models/user_spec.rb' }
-        let(:knapsack_report) { { 'spec/models/user_spec.rb' => 0.05 } }
+        let(:knapsack_report) { { 'spec/models/user_spec.rb' => 30.05 } }
         let(:tests_finished_message) { 'Tests run successfully!' }
 
         before do
@@ -55,8 +55,9 @@ RSpec.describe GDK::Predictive::Rspec do
         context 'with confirmation' do
           it 'prompts for confirmation before running the tests' do
             expect_output(:puts, message: "Testing against\n#{static_test_mapping}\nbased on the changes detected in the following files:\n#{changed_files}")
-            expect_output(:puts, message: 'The estimated runtime of the tests is: 50ms.')
+            expect_output(:puts, message: 'The estimated runtime of the tests is: 30s.')
             expect_output(:warn, message: 'Warning: If you are running tests for the first time, the setup might take a while.')
+            expect_output(:prompt, message: 'Are you sure you want to continue? [y/N]')
             stub_prompt('y', "Are you sure you want to continue? [y/N]")
             expect_output(:puts, message: 'Running predicted tests ...')
             expect_output(:puts, message: tests_finished_message)
@@ -70,10 +71,24 @@ RSpec.describe GDK::Predictive::Rspec do
 
           it 'skips the confirmation before running the tests' do
             expect_output(:puts, message: "Testing against\n#{static_test_mapping}\nbased on the changes detected in the following files:\n#{changed_files}")
+            expect_output(:puts, message: 'The estimated runtime of the tests is: 30s.')
+            expect_output(:warn, message: 'Warning: If you are running tests for the first time, the setup might take a while.')
+            expect_output(:puts, message: 'Running predicted tests ...')
+            expect_output(:puts, message: tests_finished_message)
+
+            expect(subject).to be(true)
+          end
+        end
+
+        context 'when expected runtime is under the threshold' do
+          let(:knapsack_report) { { 'spec/models/user_spec.rb' => 0.05 } }
+
+          it 'skips the confirmation before running the tests' do
+            expect_output(:puts, message: "Testing against\n#{static_test_mapping}\nbased on the changes detected in the following files:\n#{changed_files}")
             expect_output(:puts, message: 'The estimated runtime of the tests is: 50ms.')
             expect_output(:warn, message: 'Warning: If you are running tests for the first time, the setup might take a while.')
             expect_output(:puts, message: 'Running predicted tests ...')
-            expect_output(:puts, message: 'Tests run successfully!')
+            expect_output(:puts, message: tests_finished_message)
 
             expect(subject).to be(true)
           end

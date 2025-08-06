@@ -24,17 +24,10 @@ module RuboCop
       #     end
       #   end
       #
-      #   # good - Finder used in a controller or a service
+      #   # good - Finder used outside of another Finder or Model
       #   class SomeController
       #     def some_method
       #       SomeFinder.new.execute
-      #     end
-      #   end
-      #
-      #   # good - Model class method without Finder
-      #   class SomeModel < ApplicationRecord
-      #     def self.active_records
-      #       where(active: true)
       #     end
       #   end
       #

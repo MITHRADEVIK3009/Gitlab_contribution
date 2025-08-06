@@ -14,28 +14,42 @@ module RuboCop
       #   # bad - Presenter used in a Service class
       #   class SomeService
       #     def some_method
-      #       SomePresenter.new(data).name
+      #       SomePresenter.new(@data).name
       #     end
       #   end
       #
       #   # bad - Presenter used in a Finder
       #   class SomeFinder
       #     def some_method
-      #       SomePresenter.new(data)
+      #       SomePresenter.new(@data)
       #     end
       #   end
       #
       #   # bad - Presenter used in another Presenter
       #   class SomePresenter
       #     def some_method
-      #       FooPresenter.new(data)
+      #       FooPresenter.new(@data)
       #     end
       #   end
       #
       #   # bad - Presenter used in a model
       #   class SomeModel < ApplicationRecord
       #     def some_method
-      #       SomePresenter.new(data)
+      #       SomePresenter.new(@data)
+      #     end
+      #   end
+      #
+      #   # bad - Presenter used in a Serializer
+      #   class SomeSerializer
+      #     def some_method
+      #       SomePresenter.new(@data)
+      #     end
+      #   end
+      #
+      #   # bad - Presenter used in a worker
+      #   class SomeWorker
+      #     def some_method
+      #       SomePresenter.new(@data)
       #     end
       #   end
       #
@@ -43,13 +57,6 @@ module RuboCop
       #   class SomeController
       #     def some_method
       #       SomePresenter.new(@data)
-      #     end
-      #   end
-      #
-      #   # good - Presenter used in a view helper
-      #   module SomeHelper
-      #     def some_method(data)
-      #       SomePresenter.new(data)
       #     end
       #   end
       #

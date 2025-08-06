@@ -27,11 +27,15 @@ RSpec.describe GDK::Predictive::Rspec do
       let(:changed_files) { all_changed_files.uniq.join("\n") }
 
       before do
-        allow(predictive_rspec).to receive(:retrieve_static_test_mapping).and_return(static_test_mapping)
+        allow(predictive_rspec).to receive_messages(
+          retrieve_static_test_mapping: static_test_mapping,
+          retrieve_crystalball_described_class_mapping: crystalball_described_class_mapping
+        )
       end
 
-      context 'when static mapping is empty' do
+      context 'when test mappings are empty' do
         let(:static_test_mapping) { '' }
+        let(:crystalball_described_class_mapping) { '' }
 
         it 'warns about not finding related tests' do
           expect_output(:warn, message: "No tests related to the following changes were found:\n#{changed_files}")
@@ -40,9 +44,11 @@ RSpec.describe GDK::Predictive::Rspec do
         end
       end
 
-      context 'when static mapping contains tests' do
+      context 'when test mappings contain tests' do
         let(:static_test_mapping) { 'spec/models/user_spec.rb' }
-        let(:knapsack_report) { { 'spec/models/user_spec.rb' => 30.05 } }
+        let(:crystalball_described_class_mapping) { 'spec/models/every_model_spec.rb spec/models/user_spec.rb' }
+        let(:test_mapping) { ([static_test_mapping] | crystalball_described_class_mapping.split).join("\n") }
+        let(:knapsack_report) { { 'spec/models/user_spec.rb' => 0.05, 'spec/models/every_model_spec.rb' => 0.1 } }
         let(:tests_finished_message) { 'Tests run successfully!' }
 
         before do
@@ -54,10 +60,9 @@ RSpec.describe GDK::Predictive::Rspec do
 
         context 'with confirmation' do
           it 'prompts for confirmation before running the tests' do
-            expect_output(:puts, message: "Testing against\n#{static_test_mapping}\nbased on the changes detected in the following files:\n#{changed_files}")
-            expect_output(:puts, message: 'The estimated runtime of the tests is: 30s.')
-            expect_output(:warn, message: 'Warning: If you are running tests for the first time, the setup might take a while.')
-            expect_output(:prompt, message: 'Are you sure you want to continue? [y/N]')
+            expect_output(:puts, message: "Testing against\n#{test_mapping}\nbased on the changes detected in the following files:\n#{changed_files}")
+            expect_output(:puts, message: 'The estimated runtime of the tests is: 150ms.')
+            expect_output(:warn, message: 'If you are running tests for the first time, the setup might take a while.')
             stub_prompt('y', "Are you sure you want to continue? [y/N]")
             expect_output(:puts, message: 'Running predicted tests ...')
             expect_output(:puts, message: tests_finished_message)
@@ -70,9 +75,9 @@ RSpec.describe GDK::Predictive::Rspec do
           let(:force) { true }
 
           it 'skips the confirmation before running the tests' do
-            expect_output(:puts, message: "Testing against\n#{static_test_mapping}\nbased on the changes detected in the following files:\n#{changed_files}")
-            expect_output(:puts, message: 'The estimated runtime of the tests is: 30s.')
-            expect_output(:warn, message: 'Warning: If you are running tests for the first time, the setup might take a while.')
+            expect_output(:puts, message: "Testing against\n#{test_mapping}\nbased on the changes detected in the following files:\n#{changed_files}")
+            expect_output(:puts, message: 'The estimated runtime of the tests is: 150ms.')
+            expect_output(:warn, message: 'If you are running tests for the first time, the setup might take a while.')
             expect_output(:puts, message: 'Running predicted tests ...')
             expect_output(:puts, message: tests_finished_message)
 
@@ -84,9 +89,9 @@ RSpec.describe GDK::Predictive::Rspec do
           let(:knapsack_report) { { 'spec/models/user_spec.rb' => 0.05 } }
 
           it 'skips the confirmation before running the tests' do
-            expect_output(:puts, message: "Testing against\n#{static_test_mapping}\nbased on the changes detected in the following files:\n#{changed_files}")
+            expect_output(:puts, message: "Testing against\n#{test_mapping}\nbased on the changes detected in the following files:\n#{changed_files}")
             expect_output(:puts, message: 'The estimated runtime of the tests is: 50ms.')
-            expect_output(:warn, message: 'Warning: If you are running tests for the first time, the setup might take a while.')
+            expect_output(:warn, message: 'If you are running tests for the first time, the setup might take a while.')
             expect_output(:puts, message: 'Running predicted tests ...')
             expect_output(:puts, message: tests_finished_message)
 

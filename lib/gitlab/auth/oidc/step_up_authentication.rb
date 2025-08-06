@@ -36,7 +36,7 @@ module Gitlab
           # with the step-up auth scope 'admin_mode'
           #
           # @param session [Hash] the session hash containing authentication state
-          # @return [Boolean] true if step-up authentication is authenticated
+          # @return [Boolean] true if step-up authentication is authenticated and not expired
           def succeeded?(session, scope: STEP_UP_AUTH_SCOPE_ADMIN_MODE)
             step_up_auth_flows =
               omniauth_step_up_auth_session_data(session)
@@ -46,12 +46,13 @@ module Gitlab
                             build_flow(provider: provider, session: session, scope: step_up_auth_scope)
                           end
                         end
-            step_up_auth_flows
-              .select do |step_up_auth_flow|
-                step_up_auth_flow.scope.to_s == scope.to_s
-              end
-              .select(&:enabled_by_config?)
-              .any?(&:succeeded?)
+            matching_flows = step_up_auth_flows.select do |step_up_auth_flow|
+              step_up_auth_flow.scope.to_s == scope.to_s
+            end
+
+            enabled_flows = matching_flows.select(&:enabled_by_config?)
+
+            enabled_flows.any? { |flow| flow.succeeded? && !step_up_session_expired?(session, flow.provider, scope) }
           end
 
           # Validates if all step-up authentication conditions are met
@@ -103,6 +104,35 @@ module Gitlab
                       &.each_value do |step_up_auth_object|
                         step_up_auth_object.delete(scope.to_s)
                       end
+          end
+
+          # Checks if step-up authentication session has expired
+          #
+          # @param session [Hash] the session hash containing authentication state
+          # @param provider [String] the provider name to check expiration for
+          # @param scope [Symbol] the scope to check expiration for (default: :admin_mode)
+          # @return [Boolean] true if the session has expired, false otherwise
+          def step_up_session_expired?(session, provider = nil, scope = STEP_UP_AUTH_SCOPE_ADMIN_MODE)
+            session_data = omniauth_step_up_auth_session_data(session)
+            return false unless session_data&.to_h
+
+            if provider
+              provider_data = session_data[provider.to_s]
+              return false unless provider_data
+
+              scope_data = provider_data[scope.to_s]
+              return false unless scope_data
+
+              return StepUpSessionExpiryValidator.session_expired?(scope_data)
+            end
+
+            # Check if any provider for the scope has expired
+            session_data.to_h.any? do |_provider_name, provider_data|
+              scope_data = provider_data[scope.to_s]
+              next false unless scope_data
+
+              StepUpSessionExpiryValidator.session_expired?(scope_data)
+            end
           end
 
           private

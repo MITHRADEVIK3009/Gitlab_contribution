@@ -223,4 +223,153 @@ RSpec.describe Gitlab::Auth::Oidc::StepUpAuthentication, feature_category: :syst
       end
     end
   end
+
+  describe '.step_up_session_expired?' do
+    include ActiveSupport::Testing::TimeHelpers
+
+    let(:current_time) { Time.current }
+    let(:exp_timestamp) { current_time.to_i + 30.minutes.to_i }
+    let(:expired_timestamp) { current_time.to_i - 1.hour.to_i }
+
+    let(:session_with_valid_expiration) do
+      {
+        'omniauth_step_up_auth' => {
+          'openid_connect' => {
+            'admin_mode' => {
+              'state' => 'succeeded',
+              'exp_timestamp' => exp_timestamp,
+              'session_expires_at' => Time.at(exp_timestamp).iso8601
+            }
+          }
+        }
+      }
+    end
+
+    let(:session_with_expired_auth) do
+      {
+        'omniauth_step_up_auth' => {
+          'openid_connect' => {
+            'admin_mode' => {
+              'state' => 'succeeded',
+              'exp_timestamp' => expired_timestamp,
+              'session_expires_at' => Time.at(expired_timestamp).iso8601
+            }
+          }
+        }
+      }
+    end
+
+    around do |example|
+      travel_to(current_time) { example.run }
+    end
+
+    context 'when checking specific provider and scope' do
+      it 'returns false for valid session' do
+        result = described_class.step_up_session_expired?(session_with_valid_expiration, 'openid_connect', :admin_mode)
+        expect(result).to be false
+      end
+
+      it 'returns true for expired session' do
+        result = described_class.step_up_session_expired?(session_with_expired_auth, 'openid_connect', :admin_mode)
+        expect(result).to be true
+      end
+
+      it 'returns false for non-existent provider' do
+        result = described_class.step_up_session_expired?(session_with_valid_expiration, 'nonexistent', :admin_mode)
+        expect(result).to be false
+      end
+
+      it 'returns false for non-existent scope' do
+        result = described_class.step_up_session_expired?(session_with_valid_expiration, 'openid_connect', :nonexistent)
+        expect(result).to be false
+      end
+    end
+
+    context 'when checking any provider for scope' do
+      it 'returns false when no providers are expired' do
+        result = described_class.step_up_session_expired?(session_with_valid_expiration, nil, :admin_mode)
+        expect(result).to be false
+      end
+
+      it 'returns true when any provider is expired' do
+        result = described_class.step_up_session_expired?(session_with_expired_auth, nil, :admin_mode)
+        expect(result).to be true
+      end
+    end
+
+    context 'with empty or invalid session data' do
+      it 'returns false for empty session' do
+        result = described_class.step_up_session_expired?({})
+        expect(result).to be false
+      end
+
+      it 'returns false for nil session' do
+        result = described_class.step_up_session_expired?(nil)
+        expect(result).to be false
+      end
+
+      it 'returns false for session without step-up auth data' do
+        result = described_class.step_up_session_expired?({ 'other_data' => 'value' })
+        expect(result).to be false
+      end
+    end
+  end
+
+  describe '.succeeded? with expiration' do
+    include ActiveSupport::Testing::TimeHelpers
+
+    let(:current_time) { Time.current }
+    let(:valid_timestamp) { current_time.to_i + 30.minutes.to_i }
+    let(:expired_timestamp) { current_time.to_i - 1.hour.to_i }
+
+    let(:session_with_expired_step_up_auth) do
+      {
+        'omniauth_step_up_auth' => {
+          'openid_connect' => {
+            'admin_mode' => {
+              'state' => 'succeeded',
+              'exp_timestamp' => expired_timestamp,
+              'session_expires_at' => Time.at(expired_timestamp).iso8601
+            }
+          }
+        }
+      }
+    end
+
+    let(:session_with_valid_step_up_auth) do
+      {
+        'omniauth_step_up_auth' => {
+          'openid_connect' => {
+            'admin_mode' => {
+              'state' => 'succeeded',
+              'exp_timestamp' => valid_timestamp,
+              'session_expires_at' => Time.at(valid_timestamp).iso8601
+            }
+          }
+        }
+      }
+    end
+
+    around do |example|
+      travel_to(current_time) { example.run }
+    end
+
+    before do
+      stub_omniauth_provider('openid_connect', ommiauth_provider_config)
+    end
+
+    context 'with required claims configuration' do
+      let(:required_id_token_claims) { { 'acr' => 'https://refeds.org/profile/mfa' } }
+
+      it 'returns false for expired sessions even if they were successful' do
+        result = described_class.succeeded?(session_with_expired_step_up_auth)
+        expect(result).to be false
+      end
+
+      it 'returns true for valid non-expired sessions' do
+        result = described_class.succeeded?(session_with_valid_step_up_auth)
+        expect(result).to be true
+      end
+    end
+  end
 end

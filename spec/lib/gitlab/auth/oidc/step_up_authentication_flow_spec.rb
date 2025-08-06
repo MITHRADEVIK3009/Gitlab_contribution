@@ -3,6 +3,8 @@
 require 'spec_helper'
 
 RSpec.describe Gitlab::Auth::Oidc::StepUpAuthenticationFlow, feature_category: :system_access do
+  include ActiveSupport::Testing::TimeHelpers
+
   let(:session) { { 'omniauth_step_up_auth' => { provider => { scope => { 'state' => 'requested' } } } } }
   let(:provider) { 'openid_connect' }
   let(:scope) { 'admin_mode' }
@@ -96,6 +98,48 @@ RSpec.describe Gitlab::Auth::Oidc::StepUpAuthenticationFlow, feature_category: :
   end
 
   describe '#succeed!' do
+    let(:current_time) { Time.current }
+    let(:exp_timestamp) { current_time.to_i + 30.minutes.to_i }
+
+    around do |example|
+      travel_to(current_time) { example.run }
+    end
+
+    context 'when oauth_extra_metadata contains exp claim' do
+      before do
+        # Set up @oauth_extra_metadata with exp claim
+        flow.instance_variable_set(
+          :@oauth_extra_metadata,
+          { raw_info: { 'exp' => exp_timestamp } }
+        )
+      end
+
+      it 'sets the state to authenticated and includes expiration data' do
+        expect { flow.succeed! }.to change { flow.succeeded? }.from(false).to(true)
+
+        session_data = session.dig('omniauth_step_up_auth', provider, scope)
+        expect(session_data['exp_timestamp']).to eq(exp_timestamp)
+        expect(session_data['session_expires_at']).to eq(Time.at(exp_timestamp).iso8601)
+        expect(session_data['clock_skew_allowance']).to eq(5.minutes.to_i)
+      end
+    end
+
+    context 'when oauth_extra_metadata does not contain exp claim' do
+      before do
+        flow.instance_variable_set(
+          :@oauth_extra_metadata,
+          { raw_info: { 'other_claim' => 'value' } }
+        )
+      end
+
+      it 'sets the state to authenticated without expiration data' do
+        expect { flow.succeed! }.to change { flow.succeeded? }.from(false).to(true)
+
+        session_data = session.dig('omniauth_step_up_auth', provider, scope)
+        expect(session_data.keys).not_to include('exp_timestamp', 'session_expires_at', 'clock_skew_allowance')
+      end
+    end
+
     it 'sets the state to authenticated' do
       expect { flow.succeed! }.to change { flow.succeeded? }.from(false).to(true)
     end

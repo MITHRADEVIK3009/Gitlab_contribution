@@ -40,6 +40,8 @@ module Gitlab
               scope: scope
             )
 
+          @oauth_extra_metadata = { raw_info: oidc_id_token_claims }
+
           if conditions_fulfilled?(oidc_id_token_claims)
             succeed!
           else
@@ -73,6 +75,29 @@ module Gitlab
           omniauth_step_up_auth_session_data[provider.to_s] ||= {}
           omniauth_step_up_auth_session_data[provider.to_s][scope.to_s] ||= {}
           omniauth_step_up_auth_session_data[provider.to_s][scope.to_s]['state'] = new_state.to_s
+
+          # Include expiration data when succeeding
+          return unless new_state.to_s == STATE_SUCCEEDED.to_s && @oauth_extra_metadata
+
+          expiration_data = extract_expiration_data(@oauth_extra_metadata)
+          omniauth_step_up_auth_session_data[provider.to_s][scope.to_s].merge!(expiration_data)
+        end
+
+        # Extracts expiration data from OAuth extra metadata
+        #
+        # @param oauth_extra_metadata [Hash] OAuth response metadata containing ID token
+        # @return [Hash] expiration data including exp timestamp and calculated values
+        def extract_expiration_data(oauth_extra_metadata)
+          id_token_payload = oauth_extra_metadata[:raw_info] || {}
+          exp_timestamp = id_token_payload['exp']
+
+          return {} unless exp_timestamp.present? && exp_timestamp.is_a?(Numeric)
+
+          {
+            'exp_timestamp' => exp_timestamp,
+            'session_expires_at' => Time.at(exp_timestamp).iso8601,
+            'clock_skew_allowance' => ::Gitlab::Auth::Oidc::StepUpSessionExpiryValidator::DEFAULT_CLOCK_SKEW_ALLOWANCE
+          }
         end
 
         def omniauth_step_up_auth_session_data

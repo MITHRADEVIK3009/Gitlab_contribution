@@ -2,6 +2,8 @@ FROM ubuntu:22.04
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV TOOL_VERSION_MANAGER=mise
+ENV MISE_QUIET=true
+ENV MISE_VERSION=v2025.8.4
 
 ARG workspace_user=gitlab-workspaces
 ENV WORKSPACE_USER ${workspace_user}
@@ -20,15 +22,15 @@ ENV VITE_RUBY_SKIP_PROXY=false
 
 # Install prerequisites
 RUN apt-get update && \
-    apt-get upgrade -y && \
-    apt-get install -y bash-completion curl git locales make openssh-server software-properties-common sudo && \
+    apt-get upgrade -yqq && \
+    apt-get install -yqq bash-completion build-essential curl git locales make openssh-server software-properties-common sudo && \
     sed -i "s|# en_US.UTF-8 UTF-8|en_US.UTF-8 UTF-8|" /etc/locale.gen && \
     sed -i "s|# C.UTF-8 UTF-8|C.UTF-8 UTF-8|" /etc/locale.gen && \
     locale-gen C.UTF-8 en_US.UTF-8
 
 # Install runner
 RUN curl -L https://packages.gitlab.com/install/repositories/runner/gitlab-runner/script.deb.sh | bash && \
-    apt-get install -y gitlab-runner
+    apt-get install -yqq gitlab-runner
 
 RUN useradd -l -u 5001 -G sudo -m -d "/home/${WORKSPACE_USER}" -s /bin/bash "${WORKSPACE_USER}" && \
     passwd -d "${WORKSPACE_USER}" && \
@@ -53,7 +55,7 @@ RUN sed -i 's/nullok_secure/nullok/' /etc/pam.d/common-auth && \
     chmod 775 /etc/shadow
 
 # Set up Docker
-RUN apt-get install -y ca-certificates && \
+RUN apt-get install -yqq ca-certificates && \
     install -m 0755 -d /etc/apt/keyrings && \
     curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc && \
     chmod a+r /etc/apt/keyrings/docker.asc && \
@@ -61,7 +63,7 @@ RUN apt-get install -y ca-certificates && \
         $(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}") stable" | \
         tee /etc/apt/sources.list.d/docker.list > /dev/null && \
     apt-get update && \
-    apt-get install -y --no-install-suggests --no-install-recommends docker-ce docker-ce-cli containerd.io && \
+    apt-get install -yqq --no-install-recommends --no-install-suggests docker-ce docker-ce-cli containerd.io && \
     usermod -aG docker ${WORKSPACE_USER}
 
 USER ${WORKSPACE_USER}
@@ -69,18 +71,21 @@ WORKDIR ${WORKSPACE_DIR_NAME}
 
 COPY gdk.yml /tmp/gdk.yml
 
+RUN curl -fsSL https://mise.run | bash && \
+    eval "$(~/.local/bin/mise activate bash --shims)" && \
+    mise settings add idiomatic_version_file_enable_tools "[]"
+
 RUN git clone --depth 1 https://gitlab.com/gitlab-org/gitlab-development-kit.git && \
     cd gitlab-development-kit && \
-    support/bootstrap && \
-    eval "$(~/.local/bin/mise activate bash --shims)" && \
-    mise settings add idiomatic_version_file_enable_tools "[]" && \
     cp /tmp/gdk.yml gdk.yml && \
+    support/bootstrap && \
     git clone --filter=blob:none --sparse --depth 1 https://gitlab.com/gitlab-org/gitlab.git && \
     cd gitlab && \
     git sparse-checkout set '*_VERSION' '.tool-versions' 'workhorse/.tool-versions' && \
     cd .. && \
-    gdk rake update:tool-versions && \
+    gdk rake update:tool-versions || true && \
     mise list && \
+    mise doctor || true && \
     cd ${WORKSPACE_DIR_NAME} && \
     rm -rf gitlab-development-kit && \
     rm -rf ${HOME}/.cache/* && \

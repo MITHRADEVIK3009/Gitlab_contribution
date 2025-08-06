@@ -75,12 +75,12 @@ else
   yellow "  1. $BASE_IMAGE:main (main branch)"
 fi
 
-if [[ -n $CI_REGISTRY_IMAGE ]]; then
-  TAGS="--tag $IMAGE"
-  if [[ -n "$DEPENDENCY_HASH" ]]; then
-    TAGS="$TAGS --tag $CACHE_IMAGE"
-  fi
+TAGS="--tag $IMAGE"
+if [[ -n "$DEPENDENCY_HASH" ]]; then
+  TAGS="$TAGS --tag $CACHE_IMAGE"
+fi
 
+if [[ -n $CI_REGISTRY_IMAGE ]]; then
   # shellcheck disable=SC2086
   docker buildx build \
     --progress=plain \

@@ -94,9 +94,11 @@
   - "packages_debian.txt"
   - "support/bootstrap"
   - "support/bootstrap-common.sh"
+  - "support/docker-build"
   - "support/gitlab-remote-development/Dockerfile.base"
 
 .gitlab-remote-code-changes: &gitlab-remote-code-changes
+  - "support/docker-build"
   - "support/gitlab-remote-development/**/*"
 
 .gitpod-code-changes: &gitpod-code-changes

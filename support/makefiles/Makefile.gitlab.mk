@@ -96,6 +96,10 @@ endif
 	@echo "${DIVIDER}"
 	@echo "Installing gitlab-org/gitlab Node.js packages"
 	@echo "${DIVIDER}"
+ifeq ($(vite_enabled),true)
+	$(Q)echo "Deleting Vite cache"
+	$(Q)rm -rf gitlab/tmp/cache/vite || echo "Warning: Failed to delete Vite cache directory"
+endif
 	$(Q)support/asdf-exec gitlab yarn install --pure-lockfile
 	$(Q)touch $@
 

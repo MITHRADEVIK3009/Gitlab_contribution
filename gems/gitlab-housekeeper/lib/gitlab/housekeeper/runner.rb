@@ -141,11 +141,11 @@ module Gitlab
                        "Squash commits enabled."
         base_message << " CI skipped." if change.push_options.ci_skip
 
-        @logger.puts base_message.yellowish
-        @logger.puts "=> #{change.identifiers.join(': ')}".purple
+        @logger.puts AmazingPrint::Colors.yellowish(base_message)
+        @logger.puts AmazingPrint::Colors.purple("=> #{change.identifiers.join(': ')}")
 
-        @logger.puts '=> Title:'.purple
-        @logger.puts change.title.purple
+        @logger.puts AmazingPrint::Colors.purple('=> Title:')
+        @logger.puts AmazingPrint::Colors.purple(change.title)
         @logger.puts
 
         @logger.puts '=> Description:'

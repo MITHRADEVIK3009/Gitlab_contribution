@@ -50,15 +50,7 @@ module Gitlab
           # @param session [Hash] the session hash containing authentication state
           # @return [Boolean] true if step-up authentication is authenticated
           def succeeded?(session, scope: STEP_UP_AUTH_SCOPE_ADMIN_MODE)
-            step_up_auth_flows =
-              omniauth_step_up_auth_session_data(session)
-                        &.to_h
-                        &.flat_map do |provider, step_up_auth_object|
-                          step_up_auth_object.map do |step_up_auth_scope, _|
-                            build_flow(provider: provider, session: session, scope: step_up_auth_scope)
-                          end
-                        end
-            step_up_auth_flows
+            step_up_auth_flows(session)
               .select do |step_up_auth_flow|
                 step_up_auth_flow.scope.to_s == scope.to_s
               end
@@ -85,16 +77,6 @@ module Gitlab
             end
 
             conditions.present? && conditions.all?
-          end
-
-          def step_up_auth_flows(session)
-            omniauth_step_up_auth_session_data(session)
-              &.to_h
-              &.flat_map do |provider, step_up_auth_object|
-                step_up_auth_object.map do |step_up_auth_scope, _|
-                  build_flow(provider: provider, session: session, scope: step_up_auth_scope)
-                end
-              end
           end
 
           def build_flow(provider:, session:, scope: STEP_UP_AUTH_SCOPE_ADMIN_MODE)
@@ -183,6 +165,16 @@ module Gitlab
 
           def subset?(hash, subset_hash)
             hash.with_indifferent_access >= subset_hash.with_indifferent_access
+          end
+
+          def step_up_auth_flows(session)
+            omniauth_step_up_auth_session_data(session)
+              &.to_h
+              &.flat_map do |provider, step_up_auth_object|
+                step_up_auth_object.map do |step_up_auth_scope, _|
+                  build_flow(provider: provider, session: session, scope: step_up_auth_scope)
+                end
+              end
           end
         end
       end

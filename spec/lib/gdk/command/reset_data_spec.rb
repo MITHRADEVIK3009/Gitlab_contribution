@@ -7,8 +7,6 @@ RSpec.describe GDK::Command::ResetData do
   let!(:backup_base_dir) { root.join('.backups') }
 
   context 'prompt behavior' do
-    let(:prompt_response) { nil }
-
     before do
       allow(GDK::Output).to receive(:warn).with("We're about to remove _all_ (GitLab and praefect) PostgreSQL data, Rails uploads and git repository data.")
       allow(GDK::Output).to receive(:warn).with("Backups will be made in '#{backup_base_dir}', just in case!")

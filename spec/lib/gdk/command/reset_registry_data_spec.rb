@@ -32,9 +32,4 @@ RSpec.describe GDK::Command::ResetRegistryData do
       subject.run
     end
   end
-
-  def expect_shellout_stream(command, output: '', success: true)
-    double = gdk_shellout_double(stream: output, success?: success)
-    expect_gdk_shellout_command(command, chdir: gdk_root).and_return(double)
-  end
 end

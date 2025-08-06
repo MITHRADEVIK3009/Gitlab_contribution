@@ -4,7 +4,6 @@ RSpec.describe GDK::Command::ResetPraefectData do
   include ShelloutHelper
 
   let(:gdk_root) { Pathname.new('/home/git/gdk') }
-  let(:prompt_response) { nil }
 
   before do
     stub_pg_bindir

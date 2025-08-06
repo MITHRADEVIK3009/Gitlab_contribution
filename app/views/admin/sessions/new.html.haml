@@ -13,6 +13,9 @@
       - if !allow_admin_mode_password_authentication_for_web? && !ldap_sign_in_enabled? && !omniauth_enabled?
         .gl-mt-3.center
           = _('No authentication methods configured.')
+          %p.gl-text-subtle.gl-mt-2
+            = s_('AdminMode|Need help configuring authentication?')
+            = link_to s_('AdminMode|Learn more about authentication methods'), help_page_path('administration/auth/oidc.md'), target: '_blank', rel: 'noopener noreferrer', class: 'gl-link'
 
       - if omniauth_enabled? && button_based_providers_enabled?
         = render 'devise/shared/omniauth_box', render_remember_me: false, step_up_auth_scope: 'admin_mode'

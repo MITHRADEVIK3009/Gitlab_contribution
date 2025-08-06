@@ -4546,6 +4546,12 @@ msgstr ""
 msgid "AdminLabels|They can be used to categorize issues and merge requests."
 msgstr ""
 
+msgid "AdminMode|Learn more about authentication methods"
+msgstr ""
+
+msgid "AdminMode|Need help configuring authentication?"
+msgstr ""
+
 msgid "AdminSelfHostedModels|A unique and descriptive name for your deployment."
 msgstr ""
 
@@ -61690,6 +61696,9 @@ msgid "Step 4."
 msgstr ""
 
 msgid "Step-up auth not successful"
+msgstr ""
+
+msgid "Step-up authentication session has expired. Please authenticate again."
 msgstr ""
 
 msgid "Still loading…"

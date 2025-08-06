@@ -8,6 +8,7 @@ module GDK
     class Rspec < Base
       TEST_MAPPING_FILE = 'tests.yml'
       KNAPSACK_REPORT_URL = 'https://gitlab-org.gitlab.io/gitlab/knapsack/report-master.json'
+      CONFIRMATION_THRESHOLD = 30 # seconds
 
       def execute(force: false)
         if changed_files.empty?
@@ -26,7 +27,8 @@ module GDK
         out.warn 'Warning: If you are running tests for the first time, the setup might take a while.'
 
         knapsack_report_output
-        return true unless force || confirm?
+
+        return true if estimated_runtime > CONFIRMATION_THRESHOLD && !(force || confirm?)
 
         out.puts 'Running predicted tests ...'
         out.puts run_predicted_tests
@@ -64,7 +66,7 @@ module GDK
       end
 
       def estimated_runtime
-        retrieve_static_test_mapping.split("\n").sum do |spec_path|
+        @estimated_runtime ||= retrieve_static_test_mapping.split("\n").sum do |spec_path|
           # Missing specs default to 0.0 runtime for estimation
           knapsack_report[spec_path].to_f
         end

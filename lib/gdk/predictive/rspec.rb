@@ -16,15 +16,13 @@ module GDK
           return true
         end
 
-        static_test_mapping = retrieve_static_test_mapping
-
-        if static_test_mapping.empty?
+        if test_mapping.empty?
           out.warn "No tests related to the following changes were found:\n#{changed_files}"
           return true
         end
 
-        out.puts "Testing against\n#{static_test_mapping}\nbased on the changes detected in the following files:\n#{changed_files}"
-        out.warn 'Warning: If you are running tests for the first time, the setup might take a while.'
+        out.puts "Testing against\n#{test_mapping}\nbased on the changes detected in the following files:\n#{changed_files}"
+        out.warn 'If you are running tests for the first time, the setup might take a while.'
 
         knapsack_report_output
 
@@ -43,7 +41,17 @@ module GDK
       end
 
       def retrieve_static_test_mapping
-        @static_test_mapping ||= shellout("bundle exec tff -f #{TEST_MAPPING_FILE} #{changed_files.split("\n").join(' ')}", chdir: gitlab_dir)
+        shellout("bundle exec tff -f #{TEST_MAPPING_FILE} #{changed_files.split("\n").join(' ')}", chdir: gitlab_dir)
+      end
+
+      def retrieve_crystalball_described_class_mapping
+        cmd = %w[./tooling/bin/predictive_tests --with-crystalball-mappings --with-frontend-fixture-mappings --mapping-type described_class]
+
+        shellout(cmd, chdir: gitlab_dir)
+      end
+
+      def test_mapping
+        @test_mapping ||= (retrieve_static_test_mapping.split("\n") | retrieve_crystalball_described_class_mapping.split).join("\n")
       end
 
       def confirm?
@@ -60,13 +68,13 @@ module GDK
 
       def run_predicted_tests
         Shellout.new(
-          "bundle exec rspec #{retrieve_static_test_mapping.split("\n").join(' ')}",
+          "bundle exec rspec #{test_mapping.split("\n").join(' ')}",
           chdir: gitlab_dir
         ).stream
       end
 
       def estimated_runtime
-        @estimated_runtime ||= retrieve_static_test_mapping.split("\n").sum do |spec_path|
+        @estimated_runtime ||= test_mapping.split("\n").sum do |spec_path|
           # Missing specs default to 0.0 runtime for estimation
           knapsack_report[spec_path].to_f
         end

@@ -117,7 +117,7 @@ module Gitlab
                                "Housekeeper created #{mr_count_string}."
                              end
 
-        @logger.puts completion_message.yellowish
+        @logger.puts AmazingPrint::Colors.yellowish(completion_message)
         @logger.puts
       end
 

@@ -1,5 +1,4 @@
 <!-- vale off -->
-# test-changes
 # GitLab Development Kit (GDK)
 
 [![build status](https://gitlab.com/gitlab-org/gitlab-development-kit/badges/main/pipeline.svg)](https://gitlab.com/gitlab-org/gitlab-development-kit/pipelines)

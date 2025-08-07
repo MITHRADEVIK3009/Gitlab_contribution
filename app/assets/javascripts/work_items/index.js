@@ -44,6 +44,7 @@ export const initWorkItemsRoot = ({ workItemType, workspaceType, withTabs } = {}
     hasSubepicsFeature,
     hasIssuableHealthStatusFeature,
     hasCustomFieldsFeature,
+    newTrialPath,
     reportAbusePath,
     defaultBranch,
     initialSort,
@@ -67,6 +68,7 @@ export const initWorkItemsRoot = ({ workItemType, workspaceType, withTabs } = {}
     workItemPlanningViewEnabled,
     canReadCrmOrganization,
     canReadCrmContact,
+    releasesPath,
   } = el.dataset;
 
   const isGroup = workspaceType === WORKSPACE_GROUP;
@@ -119,6 +121,7 @@ export const initWorkItemsRoot = ({ workItemType, workspaceType, withTabs } = {}
       hasIterationsFeature: parseBoolean(hasIterationsFeature),
       hasIssuableHealthStatusFeature: parseBoolean(hasIssuableHealthStatusFeature),
       hasCustomFieldsFeature: parseBoolean(hasCustomFieldsFeature),
+      newTrialPath,
       reportAbusePath,
       groupPath,
       groupId,
@@ -144,6 +147,7 @@ export const initWorkItemsRoot = ({ workItemType, workspaceType, withTabs } = {}
       workItemPlanningViewEnabled: parseBoolean(workItemPlanningViewEnabled),
       canReadCrmOrganization: parseBoolean(canReadCrmOrganization),
       canReadCrmContact: parseBoolean(canReadCrmContact),
+      releasesPath,
     },
     mounted() {
       performanceMarkAndMeasure({

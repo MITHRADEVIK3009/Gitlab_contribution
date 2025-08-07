@@ -7,7 +7,6 @@ import groupRolesQuery from 'ee/roles_and_permissions/graphql/group_roles.query.
 import RolesCrud from 'ee/roles_and_permissions/components/roles_crud/roles_crud.vue';
 import SaasGroupRolesCrud from 'ee/roles_and_permissions/components/roles_crud/saas_group_roles_crud.vue';
 import { showRolesFetchError } from 'ee/roles_and_permissions/components/roles_crud/utils';
-import { stubComponent } from 'helpers/stub_component';
 import { groupRolesResponse, newCustomRoleOption } from '../../mock_data';
 
 Vue.use(VueApollo);
@@ -26,13 +25,11 @@ describe('SaasGroupRolesCrud component', () => {
     rolesQueryHandler = defaultRolesQueryHandler,
     newRolePath = 'new/role/path',
     groupFullPath = 'group/path',
+    customRoles = true,
   } = {}) => {
     wrapper = shallowMountExtended(SaasGroupRolesCrud, {
       apolloProvider: createMockApollo([[groupRolesQuery, rolesQueryHandler]]),
-      provide: { newRolePath, groupFullPath },
-      stubs: {
-        RolesCrud: stubComponent(RolesCrud, { props: ['roles', 'loading', 'newRoleOptions'] }),
-      },
+      provide: { newRolePath, groupFullPath, glFeatures: { customRoles } },
     });
 
     return waitForPromises();
@@ -47,13 +44,24 @@ describe('SaasGroupRolesCrud component', () => {
 
     it('fetches group roles', () => {
       expect(defaultRolesQueryHandler).toHaveBeenCalledTimes(1);
-      expect(defaultRolesQueryHandler).toHaveBeenCalledWith({ fullPath: 'group/path' });
     });
 
     it('shows roles crud component', () => {
       expect(findRolesCrud().props()).toMatchObject({ roles: {}, loading: true });
     });
   });
+
+  it.each([true, false])(
+    'calls roles query with expected data when customRoles is $customRoles',
+    (customRoles) => {
+      createComponent({ customRoles });
+
+      expect(defaultRolesQueryHandler).toHaveBeenCalledWith({
+        fullPath: 'group/path',
+        includeCustomRoles: customRoles,
+      });
+    },
+  );
 
   it.each`
     newRolePath        | expectedOptions
@@ -77,6 +85,12 @@ describe('SaasGroupRolesCrud component', () => {
 
     it('shows roles crud component as not loading', () => {
       expect(findRolesCrud().props('loading')).toBe(false);
+    });
+
+    it('refetches query when role is deleted', () => {
+      findRolesCrud().vm.$emit('deleted');
+
+      expect(defaultRolesQueryHandler).toHaveBeenCalledTimes(2);
     });
   });
 

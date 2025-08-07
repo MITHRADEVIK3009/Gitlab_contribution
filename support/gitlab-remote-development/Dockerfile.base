@@ -20,6 +20,9 @@ ENV MISE_FETCH_REMOTE_VERSIONS_TIMEOUT $mise_fetch_remote_versions_timeout
 # See https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2611
 ENV VITE_RUBY_SKIP_PROXY=false
 
+ARG DEPENDENCY_HASH
+RUN echo "Dependency hash: $DEPENDENCY_HASH"
+
 # Install prerequisites
 RUN apt-get update && \
     apt-get upgrade -yqq && \

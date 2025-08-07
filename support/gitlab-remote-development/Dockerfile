@@ -1,7 +1,10 @@
 ARG from_image
 FROM ${from_image} AS base
 
-ARG CACHE_BUSTER=false
+ENV MISE_QUIET=true
+
+ARG DEPENDENCY_HASH
+RUN echo "Dependency hash: $DEPENDENCY_HASH"
 
 ARG git_checkout_branch
 ENV GIT_CHECKOUT_BRANCH $git_checkout_branch
@@ -25,9 +28,7 @@ RUN git clone https://gitlab.com/gitlab-org/gitlab-development-kit.git && \
 
 FROM base AS install
 
-ARG CACHE_BUSTER
-RUN echo "Installing GDK (cache buster: ${CACHE_BUSTER})" && \
-    cd gitlab-development-kit && \
+RUN cd gitlab-development-kit && \
     gdk install shallow_clone=true && \
     gdk stop || true && \
     GDK_KILL_CONFIRM=true gdk kill || true && \

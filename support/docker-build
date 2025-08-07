@@ -54,17 +54,31 @@ BASE_IMAGE="${IMAGE%:*}"
 CACHE_FROM_ARGS="--cache-from=$BASE_IMAGE:main"
 yellow "Cache strategy:"
 
-if [[ "$CI_COMMIT_REF_SLUG" != "main" ]]; then
-  CACHE_FROM_ARGS="--cache-from=$BASE_IMAGE:$CI_COMMIT_REF_SLUG $CACHE_FROM_ARGS"
-  yellow "  1. $BASE_IMAGE:$CI_COMMIT_REF_SLUG"
-  yellow "  2. $BASE_IMAGE:main"
-else
-  yellow "  1. $BASE_IMAGE:main"
+DEPENDENCY_HASH="${DEPENDENCY_HASH:-}"
+CACHE_IMAGE=""
+if [[ -n "$DEPENDENCY_HASH" ]]; then
+  yellow "Dependency hash: $DEPENDENCY_HASH"
+  CACHE_IMAGE="$BASE_IMAGE:$DEPENDENCY_HASH"
+
+  # Check if image with the dependency hash already exists
+  if docker manifest inspect "$CACHE_IMAGE" >/dev/null 2>&1; then
+    yellow "Image with dependency hash already exists, skipping rebuild"
+    exit 0
+  fi
 fi
 
-# This value changes every build. Any Dockerfile stage using this arg will always rebuild.
-CACHE_BUSTER="$(date +%s)-${CI_COMMIT_SHA:0:8}"
-yellow "Cache buster for install: $CACHE_BUSTER"
+if [[ "$CI_COMMIT_REF_SLUG" != "main" ]]; then
+  CACHE_FROM_ARGS="--cache-from=$BASE_IMAGE:$CI_COMMIT_REF_SLUG $CACHE_FROM_ARGS"
+  yellow "  1. $BASE_IMAGE:$CI_COMMIT_REF_SLUG (current branch)"
+  yellow "  2. $BASE_IMAGE:main (main branch)"
+else
+  yellow "  1. $BASE_IMAGE:main (main branch)"
+fi
+
+TAGS="--tag $IMAGE"
+if [[ -n "$DEPENDENCY_HASH" ]]; then
+  TAGS="$TAGS --tag $CACHE_IMAGE"
+fi
 
 if [[ -n $CI_REGISTRY_IMAGE ]]; then
   # shellcheck disable=SC2086
@@ -75,9 +89,9 @@ if [[ -n $CI_REGISTRY_IMAGE ]]; then
     --build-arg CI="$CI" \
     --build-arg git_remote_origin_url="$REPO_URL" \
     --build-arg git_checkout_branch="$COMMIT" \
-    --build-arg CACHE_BUSTER="$CACHE_BUSTER" \
+    --build-arg DEPENDENCY_HASH="$DEPENDENCY_HASH" \
     --file "$DOCKERFILE" \
-    --tag "$IMAGE" \
+    $TAGS \
     "${@:3}" \
     --push \
     .
@@ -90,9 +104,9 @@ else
     --build-arg CI="$CI" \
     --build-arg git_remote_origin_url="$REPO_URL" \
     --build-arg git_checkout_branch="$COMMIT" \
-    --build-arg CACHE_BUSTER="$CACHE_BUSTER" \
+    --build-arg DEPENDENCY_HASH="$DEPENDENCY_HASH" \
     --file "$DOCKERFILE" \
-    --tag "$IMAGE" \
+    $TAGS \
     "${@:3}" \
     --load \
     .

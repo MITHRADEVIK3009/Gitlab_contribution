@@ -20808,15 +20808,14 @@ CREATE TABLE pm_advisories (
     description text,
     cvss_v2 text,
     cvss_v3 text,
-    cvss_v4 text,
     urls text[] DEFAULT '{}'::text[],
     identifiers jsonb NOT NULL,
     cve text,
+    cvss_v4 text,
     CONSTRAINT check_152def3868 CHECK ((char_length(cvss_v2) <= 128)),
     CONSTRAINT check_19cbd06439 CHECK ((char_length(advisory_xid) <= 36)),
     CONSTRAINT check_b1c980b212 CHECK ((char_length(cve) <= 24)),
     CONSTRAINT check_bed97fa77a CHECK ((char_length(cvss_v3) <= 128)),
-    CONSTRAINT check_cf099c8319 CHECK ((char_length(cvss_v4) <= 180)),
     CONSTRAINT check_e4bfd3ffbf CHECK ((char_length(title) <= 256)),
     CONSTRAINT check_fee880f7aa CHECK ((char_length(description) <= 8192)),
     CONSTRAINT chk_rails_e73af9de76 CHECK ((cardinality(urls) <= 20))
@@ -30195,6 +30194,9 @@ ALTER TABLE ONLY chat_names
 
 ALTER TABLE ONLY chat_teams
     ADD CONSTRAINT chat_teams_pkey PRIMARY KEY (id);
+
+ALTER TABLE pm_advisories
+    ADD CONSTRAINT check_011cca490f CHECK ((char_length(cvss_v4) <= 180)) NOT VALID;
 
 ALTER TABLE workspaces
     ADD CONSTRAINT check_2a89035b04 CHECK ((personal_access_token_id IS NOT NULL)) NOT VALID;

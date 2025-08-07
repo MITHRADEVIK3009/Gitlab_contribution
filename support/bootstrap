@@ -105,6 +105,17 @@ generic_install_tools() {
   # Install Node.js first for later installation of Node.js-based dependencies (for example, markdownlint-cli2)
   bash -c "MAKELEVEL=0 ${arch_opts:+$arch_opts }${install_command} nodejs"
 
+  if [[ "${CI:-}" == "true" ]] && [[ "${OSTYPE}" == "darwin"* ]] && [[ "${install_command}" == mise* ]]; then
+    # resolve gpg verification error
+    if [ -d ~/.gnupg ]; then
+      mv ~/.gnupg ~/.gnupg-backup
+    fi
+    mkdir ~/.gnupg
+    chmod 700 ~/.gnupg
+
+    # install tools one by one
+    bash ./support/install-missing-tools.sh
+  fi
   bash -c "MAKELEVEL=0 ${arch_opts:+$arch_opts }${install_command}"
 
   return $?

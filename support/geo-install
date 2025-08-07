@@ -146,6 +146,14 @@ EOF
   rm license_creation.rb
 }
 
+make_vite_default() {
+  local install_prefix="$1"
+  $install_prefix gdk config set webpack.enabled false
+  $install_prefix gdk config set vite.enabled true
+  $install_prefix gdk reconfigure
+  $install_prefix gdk restart vite
+}
+
 echo
 echo "INFO: This is the GDK + Geo one line installation. For more information, please visit:"
 echo "INFO: https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/doc/howto/geo.md#easy-installation"
@@ -264,6 +272,12 @@ cd "${GDK_SECONDARY_INSTALL_DIR}" || error "Clone of GDK should have created ${G
 setup_tool_version_manager
 cd "../${GDK_PRIMARY_INSTALL_DIR}" || error "Sanity check for ${GDK_PRIMARY_INSTALL_DIR} directory failed."
 $INSTALL_PREFIX ./support/geo-add-secondary --secondary_port 3001 --primary . "../${GDK_SECONDARY_INSTALL_DIR}"
+
+# Setup vite on the primary
+make_vite_default "$INSTALL_PREFIX"
+# CD into the secondary GDK directory and setup vite
+cd "../${GDK_SECONDARY_INSTALL_DIR}"
+make_vite_default "$INSTALL_PREFIX"
 
 echo
 if [[ ${TOOL_VERSION_MANAGER} == "asdf" ]]; then

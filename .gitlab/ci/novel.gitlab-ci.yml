@@ -15,3 +15,27 @@ novel linux-amd64:
         - arch
         - ubuntu
         # asdf is no longer supported
+
+novel macos-m1:
+  stage: novel
+  tags:
+    - saas-macos-medium-m1
+  image: macos-15-xcode-16
+  needs: []
+  when: manual
+  variables:
+    MISE_HTTP_TIMEOUT: "60s"
+    MISE_FETCH_REMOTE_VERSIONS_TIMEOUT: "60s"
+    TOOL_VERSION_MANAGER: "mise"
+  script:
+    # install prerequisites
+    - brew install make moreutils
+    # install the GDK
+    - echo "installing GDK from https://gitlab.com/gitlab-org/gitlab-development-kit/-/raw/${CI_COMMIT_REF_NAME}/support/install"
+    - curl --fail "https://gitlab.com/gitlab-org/gitlab-development-kit/-/raw/${CI_COMMIT_REF_NAME}/support/install" | bash -s - gdk "${CI_COMMIT_REF_NAME}" "${TOOL_VERSION_MANAGER}" "true" | ts -s -m > gdk-install.log 2>&1
+  after_script:
+    - tail -100 gdk-install.log
+  artifacts:
+    paths:
+      - gdk-install.log
+    when: always

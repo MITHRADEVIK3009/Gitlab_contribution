@@ -1,5 +1,8 @@
 .build-job:
   stage: build
+  variables:
+    MISE_HTTP_TIMEOUT: "60s"
+    MISE_FETCH_REMOTE_VERSIONS_TIMEOUT: "60s"
   extends:
     - .docker:build-docker-in-docker
   tags:

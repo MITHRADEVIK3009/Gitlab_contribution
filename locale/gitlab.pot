@@ -61692,6 +61692,9 @@ msgstr ""
 msgid "Step-up auth not successful"
 msgstr ""
 
+msgid "Step-up authentication session has expired. Please authenticate again."
+msgstr ""
+
 msgid "Still loading…"
 msgstr ""
 

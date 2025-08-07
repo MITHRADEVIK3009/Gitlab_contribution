@@ -36,7 +36,7 @@ module Gitlab
           # with the step-up auth scope 'admin_mode'
           #
           # @param session [Hash] the session hash containing authentication state
-          # @return [Boolean] true if step-up authentication is authenticated
+          # @return [Boolean] true if step-up authentication is authenticated and not expired
           def succeeded?(session, scope: STEP_UP_AUTH_SCOPE_ADMIN_MODE)
             step_up_auth_flows =
               omniauth_step_up_auth_session_data(session)
@@ -46,12 +46,13 @@ module Gitlab
                             build_flow(provider: provider, session: session, scope: step_up_auth_scope)
                           end
                         end
-            step_up_auth_flows
-              .select do |step_up_auth_flow|
-                step_up_auth_flow.scope.to_s == scope.to_s
-              end
-              .select(&:enabled_by_config?)
-              .any?(&:succeeded?)
+            matching_flows = step_up_auth_flows.select do |step_up_auth_flow|
+              step_up_auth_flow.scope.to_s == scope.to_s
+            end
+
+            enabled_flows = matching_flows.select(&:enabled_by_config?)
+
+            enabled_flows.any?(&:succeeded?)
           end
 
           # Validates if all step-up authentication conditions are met
@@ -90,7 +91,7 @@ module Gitlab
               *get_id_token_claims_required_conditions(provider, scope)&.keys,
               *get_id_token_claims_included_conditions(provider, scope)&.keys
             ]
-            oauth_raw_info.slice(*relevant_id_token_claims)
+            oauth_raw_info.slice(*relevant_id_token_claims, 'exp')
           end
 
           def omniauth_step_up_auth_session_data(session)
@@ -103,6 +104,25 @@ module Gitlab
                       &.each_value do |step_up_auth_object|
                         step_up_auth_object.delete(scope.to_s)
                       end
+          end
+
+          def step_up_session_expired?(session, scope: STEP_UP_AUTH_SCOPE_ADMIN_MODE)
+            step_up_auth_flows =
+              omniauth_step_up_auth_session_data(session)
+                        &.to_h
+                        &.flat_map do |provider, step_up_auth_object|
+                          step_up_auth_object.map do |step_up_auth_scope, _|
+                            build_flow(provider: provider, session: session, scope: step_up_auth_scope)
+                          end
+                        end
+
+            matching_flows = step_up_auth_flows.select do |step_up_auth_flow|
+              step_up_auth_flow.scope.to_s == scope.to_s
+            end
+
+            enabled_flows = matching_flows.select(&:enabled_by_config?)
+
+            enabled_flows.any?(&:expired?)
           end
 
           private

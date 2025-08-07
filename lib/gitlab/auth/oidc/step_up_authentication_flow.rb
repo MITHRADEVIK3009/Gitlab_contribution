@@ -32,6 +32,12 @@ module Gitlab
         end
 
         def expired?
+          # Return true if already marked as expired
+          return true if state.to_s == STATE_EXPIRED.to_s
+
+          # Only check expiration for succeeded state
+          return false unless state.to_s == STATE_SUCCEEDED.to_s
+
           check_and_save_if_step_up_auth_expired!
 
           state.to_s == STATE_EXPIRED.to_s
@@ -78,7 +84,8 @@ module Gitlab
         #
         # @return [Boolean] true if the session has expired, false otherwise
         def check_and_save_if_step_up_auth_expired!
-          return unless provider_scope_session_data
+          return false unless provider_scope_session_data
+          return false unless state.to_s == STATE_SUCCEEDED.to_s
 
           ::Gitlab::Auth::Oidc::StepUpSessionExpiryValidator
             .session_expired?(provider_scope_session_data)
@@ -126,7 +133,8 @@ module Gitlab
 
           {
             'exp_timestamp' => exp_timestamp,
-            'session_expires_at' => Time.at(exp_timestamp).iso8601
+            'session_expires_at' => Time.at(exp_timestamp).iso8601,
+            'clock_skew_allowance' => ::Gitlab::Auth::Oidc::StepUpSessionExpiryValidator::DEFAULT_CLOCK_SKEW_ALLOWANCE
           }
         end
 

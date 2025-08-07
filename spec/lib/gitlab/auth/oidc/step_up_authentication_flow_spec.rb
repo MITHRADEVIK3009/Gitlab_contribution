@@ -126,6 +126,7 @@ RSpec.describe Gitlab::Auth::Oidc::StepUpAuthenticationFlow, feature_category: :
         session_data = session.dig('omniauth_step_up_auth', provider, scope)
         expect(session_data['exp_timestamp']).to eq(exp_timestamp)
         expect(session_data['session_expires_at']).to eq(Time.at(exp_timestamp).iso8601)
+        expect(session_data['clock_skew_allowance']).to eq(5.minutes.to_i)
       end
     end
 
@@ -136,7 +137,7 @@ RSpec.describe Gitlab::Auth::Oidc::StepUpAuthenticationFlow, feature_category: :
         expect { flow.succeed!(oidc_id_token_claims_without_exp) }.to change { flow.succeeded? }.from(false).to(true)
 
         session_data = session.dig('omniauth_step_up_auth', provider, scope)
-        expect(session_data.keys).not_to include('exp_timestamp', 'session_expires_at')
+        expect(session_data.keys).not_to include('exp_timestamp', 'session_expires_at', 'clock_skew_allowance')
       end
     end
 

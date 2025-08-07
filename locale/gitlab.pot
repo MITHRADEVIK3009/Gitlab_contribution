@@ -63065,6 +63065,9 @@ msgstr ""
 msgid "Step 4."
 msgstr ""
 
+msgid "Step-up authentication session has expired. Please authenticate again."
+msgstr ""
+
 msgid "Still loading…"
 msgstr ""
 

@@ -40,8 +40,9 @@ export default function initReadMore(triggerSelector = '.js-read-more-trigger') 
       // and scroll to element
       if (window.location.hash) {
         const targetId = window.location.href.split('#')[1];
+        const targetId = window.location.href.split('#')[1];
+        if (!targetId) return;
         const hashTargetEl = readMoreContent.querySelector(`#user-content-${CSS.escape(targetId)}`);
-
         if (hashTargetEl) {
           targetEl.classList.add('is-expanded');
           triggerEl.remove();

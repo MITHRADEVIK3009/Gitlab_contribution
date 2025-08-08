@@ -132,4 +132,209 @@ RSpec.describe EnforcesStepUpAuthentication, feature_category: :system_access do
       it_behaves_like params[:expected_examples]
     end
   end
+
+  describe '#handle_failed_authentication' do
+    let(:controller_instance) { controller }
+
+    before do
+      allow(controller_instance).to receive(:redirect_to)
+      allow(controller_instance).to receive_messages(
+        current_user_mode: instance_double(Gitlab::Auth::CurrentUserMode, admin_mode?: true,
+          disable_admin_mode!: true), new_admin_session_path: '/admin/session/new')
+    end
+
+    context 'with step-up auth enabled providers' do
+      before do
+        allow(Gitlab::Auth::OAuth::Provider).to receive(:providers).and_return(%w[openid_connect saml])
+        allow(::Gitlab::Auth::Oidc::StepUpAuthentication).to receive(:enabled_for_provider?)
+          .with(provider_name: 'openid_connect', scope: 'admin_mode').and_return(true)
+        allow(::Gitlab::Auth::Oidc::StepUpAuthentication).to receive(:enabled_for_provider?)
+          .with(provider_name: 'saml', scope: 'admin_mode').and_return(false)
+      end
+
+      it 'shows documentation links for all step-up auth enabled providers' do
+        allow(::Gitlab::Auth::Oidc::StepUpAuthentication)
+          .to receive(:documentation_link_for_provider)
+          .with('openid_connect', 'admin_mode')
+          .and_return('https://company.internal/oidc-help')
+        allow(::Gitlab::Auth::Oidc::StepUpAuthentication)
+          .to receive(:valid_documentation_url?)
+          .with('https://company.internal/oidc-help')
+          .and_return(true)
+        allow(::Gitlab::Auth::OAuth::Provider)
+          .to receive(:label_for)
+          .with('openid_connect')
+          .and_return('OpenID Connect')
+
+        expect(controller_instance).to receive(:redirect_to).with(
+          '/admin/session/new',
+          hash_including(:notice)
+        ) do |_, options|
+          notice_content = options[:notice].to_s
+          expect(notice_content).to include('Learn more about OpenID Connect authentication requirements')
+          expect(notice_content).to include('https://company.internal/oidc-help')
+          expect(notice_content).to include('target="_blank"')
+          expect(notice_content).to include('rel="noopener noreferrer"')
+          expect(notice_content).to include('class="gl-link"')
+        end
+
+        controller_instance.send(:handle_failed_authentication)
+      end
+
+      it 'handles case when no providers have documentation links' do
+        allow(::Gitlab::Auth::Oidc::StepUpAuthentication)
+          .to receive(:documentation_link_for_provider)
+          .with('openid_connect', 'admin_mode')
+          .and_return(nil)
+
+        expect(controller_instance).to receive(:redirect_to).with(
+          '/admin/session/new',
+          notice: s_('AdminMode|Step-up authentication not successful')
+        )
+
+        controller_instance.send(:handle_failed_authentication)
+      end
+
+      it 'handles case when documentation link exists but is invalid' do
+        allow(::Gitlab::Auth::Oidc::StepUpAuthentication)
+          .to receive(:documentation_link_for_provider)
+          .with('openid_connect', 'admin_mode')
+          .and_return('javascript:alert(1)')
+        allow(::Gitlab::Auth::Oidc::StepUpAuthentication)
+          .to receive(:valid_documentation_url?)
+          .with('javascript:alert(1)')
+          .and_return(false)
+
+        expect(controller_instance).to receive(:redirect_to).with(
+          '/admin/session/new',
+          notice: s_('AdminMode|Step-up authentication not successful')
+        )
+
+        controller_instance.send(:handle_failed_authentication)
+      end
+    end
+
+    context 'with multiple providers having documentation links' do
+      before do
+        allow(Gitlab::Auth::OAuth::Provider).to receive(:providers).and_return(%w[openid_connect saml])
+        allow(::Gitlab::Auth::Oidc::StepUpAuthentication).to receive(:enabled_for_provider?)
+          .and_return(true)
+        allow(::Gitlab::Auth::OAuth::Provider)
+          .to receive(:label_for)
+          .with('openid_connect')
+          .and_return('OpenID Connect')
+        allow(::Gitlab::Auth::OAuth::Provider)
+          .to receive(:label_for)
+          .with('saml')
+          .and_return('SAML')
+      end
+
+      it 'displays links in list format when multiple providers have documentation links' do
+        allow(::Gitlab::Auth::Oidc::StepUpAuthentication)
+          .to receive(:documentation_link_for_provider)
+          .with('openid_connect', 'admin_mode')
+          .and_return('https://company.internal/oidc-help')
+        allow(::Gitlab::Auth::Oidc::StepUpAuthentication)
+          .to receive(:documentation_link_for_provider)
+          .with('saml', 'admin_mode')
+          .and_return('https://company.internal/saml-help')
+        allow(::Gitlab::Auth::Oidc::StepUpAuthentication)
+          .to receive(:valid_documentation_url?)
+          .and_return(true)
+
+        expect(controller_instance).to receive(:redirect_to).with(
+          '/admin/session/new',
+          hash_including(:notice)
+        ) do |_, options|
+          notice_content = options[:notice].to_s
+          expect(notice_content).to include('Learn more about authentication requirements: ')
+          # Links should be inline with "and" separator
+          expect(notice_content).to include('OpenID Connect')
+          expect(notice_content).to include(' and ')
+          expect(notice_content).to include('SAML')
+          expect(notice_content).to include('https://company.internal/oidc-help')
+          expect(notice_content).to include('https://company.internal/saml-help')
+        end
+
+        controller_instance.send(:handle_failed_authentication)
+      end
+    end
+
+    context 'with documentation link security' do
+      before do
+        allow(Gitlab::Auth::OAuth::Provider).to receive(:providers).and_return(['openid_connect'])
+        allow(::Gitlab::Auth::Oidc::StepUpAuthentication).to receive(:enabled_for_provider?)
+          .and_return(true)
+        allow(::Gitlab::Auth::OAuth::Provider).to receive(:label_for).and_return('OpenID Connect')
+      end
+
+      it 'validates documentation URLs before including in notice' do
+        allow(::Gitlab::Auth::Oidc::StepUpAuthentication)
+          .to receive(:documentation_link_for_provider)
+          .with('openid_connect', 'admin_mode')
+          .and_return('javascript:alert(1)')
+        allow(::Gitlab::Auth::Oidc::StepUpAuthentication)
+          .to receive(:valid_documentation_url?)
+          .with('javascript:alert(1)')
+          .and_return(false)
+
+        expect(controller_instance).to receive(:redirect_to).with(
+          '/admin/session/new',
+          hash_including(:notice)
+        ) do |_, options|
+          notice_content = options[:notice].to_s
+          expect(notice_content).not_to include('javascript:')
+          expect(notice_content).to eq(s_('AdminMode|Step-up authentication not successful'))
+        end
+
+        controller_instance.send(:handle_failed_authentication)
+      end
+
+      it 'uses safe HTML generation for documentation links' do
+        allow(::Gitlab::Auth::Oidc::StepUpAuthentication)
+          .to receive(:documentation_link_for_provider)
+          .with('openid_connect', 'admin_mode')
+          .and_return('https://safe.example.com/help')
+        allow(::Gitlab::Auth::Oidc::StepUpAuthentication)
+          .to receive(:valid_documentation_url?)
+          .with('https://safe.example.com/help')
+          .and_return(true)
+
+        # Test that the notice content includes HTML with security attributes
+        expect(controller_instance).to receive(:redirect_to).with(
+          '/admin/session/new',
+          hash_including(:notice)
+        ) do |_, options|
+          notice_content = options[:notice].to_s
+          expect(notice_content).to include('https://safe.example.com/help')
+          expect(notice_content).to include('target="_blank"')
+          expect(notice_content).to include('rel="noopener noreferrer"')
+          expect(notice_content).to include('class="gl-link"')
+        end
+
+        controller_instance.send(:handle_failed_authentication)
+      end
+    end
+
+    context 'with backward compatibility' do
+      it 'preserves existing behavior when step-up auth is disabled' do
+        stub_feature_flags(omniauth_step_up_auth_for_admin_mode: false)
+
+        expect(controller_instance).to receive(:redirect_to).with(
+          '/admin/session/new',
+          notice: s_('AdminMode|Step-up authentication not successful')
+        )
+
+        controller_instance.send(:handle_failed_authentication)
+      end
+
+      it 'preserves admin mode disable functionality' do
+        allow(Gitlab::Auth::OAuth::Provider).to receive(:providers).and_return([])
+
+        expect(controller_instance.current_user_mode).to receive(:disable_admin_mode!)
+
+        controller_instance.send(:handle_failed_authentication)
+      end
+    end
+  end
 end

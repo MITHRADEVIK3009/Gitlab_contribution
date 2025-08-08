@@ -29,7 +29,7 @@ module GDK
         return true if estimated_runtime > CONFIRMATION_THRESHOLD && !(force || confirm?)
 
         out.puts 'Running predicted tests ...'
-        out.puts run_predicted_tests
+        run_predicted_tests
 
         true
       end
@@ -67,10 +67,21 @@ module GDK
       end
 
       def run_predicted_tests
-        Shellout.new(
-          "bundle exec rspec #{test_mapping.split("\n").join(' ')}",
-          chdir: gitlab_dir
-        ).stream
+        spec_files_by_spec_helper.each_value do |specs|
+          Shellout.new("bundle exec rspec #{specs.join(' ')}", chdir: gitlab_dir).stream
+        end
+      end
+
+      def spec_files_by_spec_helper
+        test_mapping.split("\n").group_by do |path|
+          use_fast_spec_helper?(path) ? :fast_spec_helper : :spec_helper
+        end
+      end
+
+      def use_fast_spec_helper?(specfile_path)
+        File.foreach(gitlab_dir.join(specfile_path)).grep(/require 'fast_spec_helper'/).any?
+      rescue Errno::ENOENT
+        false
       end
 
       def estimated_runtime

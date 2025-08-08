@@ -33,13 +33,17 @@ module GDK
       end
 
       def ready_message
-        debug_info = GDK::Command::DebugInfo.new
-
         <<~MESSAGE
           GitLab available at #{uri}.
-            - Ruby: #{debug_info.ruby_version}.
-            - Node.js: #{debug_info.node_version}.
+            - Ruby: #{version_for('ruby')}.
+            - Node.js: #{version_for('node')}.
         MESSAGE
+      end
+
+      def version_for(bin)
+        GDK::Shellout.new(%W[#{bin} --version]).run
+      rescue StandardError => e
+        "Unknown (#{e.message})"
       end
 
       private

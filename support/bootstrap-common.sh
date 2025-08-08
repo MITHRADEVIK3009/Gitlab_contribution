@@ -66,9 +66,6 @@ ensure_line_in_file() {
 }
 
 ensure_gdk_in_default_gems() {
-  if ( ! asdf_enabled ) && ( ! mise_enabled ); then
-    return 0
-  fi
   local default_gems_path="${HOME}/.default-gems"
 
   gems=(gitlab-development-kit bundler)
@@ -81,66 +78,6 @@ ensure_gdk_in_default_gems() {
   done
 
   return 0
-}
-
-asdf_install_update_plugins() {
-  header_print "Installing/updating asdf plugins..."
-  plugins=$(cut -d ' ' -f 1 .tool-versions | grep -Ev "^#|^$")
-  if ! echo "$plugins" | grep -q "^golang$"; then
-    plugins="$plugins"$'\n'"golang"
-  fi
-
-  installed_plugins=$(asdf plugin list)
-
-  echo "$plugins" | while IFS= read -r plugin; do
-    if ! grep -q "^$plugin$" <<< "$installed_plugins"; then
-        asdf plugin add "$plugin"
-    fi
-  done
-
-  # We may have added plugins from other projects, so update them all here.
-  asdf plugin update --all
-
-  # Install Node.js' OpenPGP key
-  if [[ ! -f "${HOME}/.gnupg/asdf-nodejs.gpg" ]]; then
-    local current_asdf_data_dir="${ASDF_DATA_DIR:-${HOME}/.asdf}"
-    bash -c "${current_asdf_data_dir}/plugins/nodejs/bin/import-release-team-keyring" > /dev/null 2>&1
-  fi
-
-  return 0
-}
-
-asdf_is_available() {
-  asdf version > /dev/null 2>&1
-}
-
-asdf_opt_out() {
-  # TOOL_VERSION_MANAGER is used when building Docker images because gdk.yml isn't available
-  # at the time the support/bootstrap script runs.
-  if [[ "${TOOL_VERSION_MANAGER:-}" == "mise" ]]; then
-    echo "INFO: TOOL_VERSION_MANAGER is set to mise. Opting out of asdf."
-    return 0
-  fi
-
-  if ! gdk_command_enabled; then
-    opt_out=$(awk '/asdf/{ getline; print $2 }' "${ROOT_PATH}/gdk.yml" 2> /dev/null)
-  else
-    opt_out=$(gdk config get asdf.opt_out 2> /dev/null)
-  fi
-
-  [[ "${opt_out}" == "true" ]]
-}
-
-asdf_enabled() {
-  ! asdf_opt_out && asdf_is_available
-}
-
-asdf_tool_installed() {
-  if ! asdf_enabled; then
-    return 1
-  fi
-
-  asdf which "$1" > /dev/null 2>&1
 }
 
 # ------------------
@@ -190,28 +127,11 @@ prefix_with_tool_if_available() {
 
   command="${*}"
 
-  if asdf_tool_installed "$1"; then
-    eval "asdf exec ${command}"
-  elif mise_tool_installed "$1"; then
+  if mise_tool_installed "$1"; then
     eval "mise exec ruby -- ${command}"
   else
     eval "${command}"
   fi
-}
-
-asdf_check_rvm_rbenv() {
-  if ! asdf_enabled; then
-    return 0
-  fi
-
-  # RVM and rbenv can conflict with asdf
-  if type rvm > /dev/null 2>&1; then
-    return 1
-  elif type rbenv > /dev/null 2>&1; then
-    return 1
-  fi
-
-  return 0
 }
 
 gdk_command_enabled() {
@@ -307,10 +227,7 @@ update_rubygems_gem_for() {
   local command=$2
 
   echo "INFO: Updating RubyGems for Ruby ${version}.."
-  if asdf_enabled; then
-    # shellcheck disable=SC2086
-    ASDF_RUBY_VERSION=${version} ${command}
-  elif mise_enabled; then
+  if mise_enabled; then
     # shellcheck disable=SC2086
     mise exec "ruby@${version}" -- ${command}
   else
@@ -331,11 +248,7 @@ configure_ruby_bundler_for_gitlab() {
 
     bundle config --local set without 'production'
 
-    if asdf_tool_installed "pg_config"; then
-      current_pg_config_location=$(asdf which pg_config)
-    else
-      current_pg_config_location=$(command -v "$(gdk config get postgresql.bin_dir)/pg_config")
-    fi
+    current_pg_config_location=$(command -v "$(gdk config get postgresql.bin_dir)/pg_config")
 
     bundle config build.ffi "--disable-system-libffi"
     bundle config build.pg "--with-pg-config=${current_pg_config_location}"
@@ -441,13 +354,6 @@ common_preflight_checks() {
 
   if ! ensure_sudo_available; then
     echo "sudo is required, please install." >&2
-    return 1
-  fi
-
-  if ! asdf_check_rvm_rbenv; then
-    echo "ERROR: RVM or rbenv detected, which can cause issues with asdf." >&2
-    echo "INFO: We recommend you uninstall RVM or rbenv, or remove RVM or rbenv from your PATH variable." >&2
-    echo "INFO: For more information, see https://gitlab.com/gitlab-org/gitlab-development-kit/-/blob/main/doc/migrate_to_asdf.md." >&2
     return 1
   fi
 }
@@ -671,11 +577,3 @@ setup_platform_darwin() {
     return 1
   fi
 }
-
-# Set some asdf environment variables
-# TODO: We should double-check if this change to $PATH is still needed
-if ! asdf_opt_out ; then
-  CURRENT_ASDF_DIR="${ASDF_DIR:-${HOME}/.asdf}"
-  CURRENT_ASDF_DATA_DIR="${ASDF_DATA_DIR:-${HOME}/.asdf}"
-  export PATH="${CURRENT_ASDF_DIR}/bin:${CURRENT_ASDF_DATA_DIR}/shims:${PATH}"
-fi

@@ -35,11 +35,6 @@ DEFAULT_GDK_SECONDARY_INSTALL_DIR="gdk2"
 DEFAULT_GDK_REPO_URL="https://gitlab.com/gitlab-org/gitlab-development-kit.git"
 DEFAULT_GITLAB_REPO_URL="https://gitlab.com/gitlab-org/gitlab.git"
 DEFAULT_TOOL_VERSION_MANAGER="mise"
-CURRENT_ASDF_DIR="${ASDF_DIR:-${HOME}/.asdf}"
-ASDF_SH_PATH="${CURRENT_ASDF_DIR}/asdf.sh"
-ASDF_FISH_PATH="${CURRENT_ASDF_DIR}/asdf.fish"
-ASDF_ELVISH_PATH="${CURRENT_ASDF_DIR}/asdf.elv"
-ASDF_NUSHELL_PATH="${CURRENT_ASDF_DIR}/asdf.nu"
 
 REQUIRED_COMMANDS=(git make)
 REQUIRED_ENV_VARS=(GITLAB_LICENSE_KEY)
@@ -110,11 +105,8 @@ mise:
   enabled: true
 EOF
   else
-    cat << EOF > "${gdk_yml}"
----
-asdf:
-  opt_out: false
-EOF
+    echo "Error: asdf is no longer supported. Please use TOOL_VERSION_MANAGER=mise instead."
+    exit 1
   fi
 
   local full_path
@@ -176,17 +168,6 @@ if [ $# -eq 1 ]; then
   echo "If you'd prefer to use your own repository, please ensure that its visibility is set to public."
   read -r GITLAB_REPO_URL </dev/tty
   echo
-  echo "Which tool version manager would you like to use?"
-  echo "1) mise (default)"
-  echo "2) asdf"
-  echo "Enter your choice [1]: "
-  read -r choice </dev/tty
-  case "$choice" in
-    1|"") TOOL_VERSION_MANAGER="mise" ;;
-    2)    TOOL_VERSION_MANAGER="asdf" ;;
-    *)    echo "Invalid choice. Defaulting to ${DEFAULT_TOOL_VERSION_MANAGER}."; TOOL_VERSION_MANAGER=${DEFAULT_TOOL_VERSION_MANAGER} ;;
-  esac
-  echo
   echo "To improve GDK, GitLab would like to collect basic error and usage, including your platform and architecture."
   echo
   echo "Would you like to send telemetry anonymously to GitLab? [y/N]:"
@@ -225,11 +206,8 @@ INSTALL_PREFIX=""
 if [[ "$TOOL_VERSION_MANAGER" == "mise" ]]; then
   echo "Using mise for command execution..."
   INSTALL_PREFIX="mise exec --"
-elif [[ "$TOOL_VERSION_MANAGER" == "asdf" ]]; then
-  echo "Using asdf for command execution..."
-  INSTALL_PREFIX="asdf exec"
 else
-  echo "Running without mise or asdf..."
+  echo "Running without mise..."
 fi
 
 # Collapsible section for geo-install CI job. See https://docs.gitlab.com/ee/ci/jobs/index.html#custom-collapsible-sections
@@ -241,24 +219,6 @@ setup_tool_version_manager
 bootstrap
 gdk_install "$INSTALL_PREFIX"
 add_license "$INSTALL_PREFIX"
-
-echo
-if [[ ${TOOL_VERSION_MANAGER} == "asdf" ]]; then
-  echo "INFO: To make sure GDK commands are available in this shell, please run the command corresponding to your shell."
-  echo
-  echo "sh / bash / zsh:"
-  echo "source \"${ASDF_SH_PATH}\""
-  echo
-  echo "fish:"
-  echo "source \"${ASDF_FISH_PATH}\""
-  echo
-  echo "elvish:"
-  echo "source \"${ASDF_ELVISH_PATH}\""
-  echo
-  echo "nushell:"
-  echo "source \"${ASDF_NUSHELL_PATH}\""
-  echo
-fi
 
 echo "then:"
 echo "cd ${GDK_PRIMARY_INSTALL_DIR}"
@@ -279,25 +239,8 @@ make_vite_default "$INSTALL_PREFIX"
 cd "../${GDK_SECONDARY_INSTALL_DIR}"
 make_vite_default "$INSTALL_PREFIX"
 
+echo "INFO: To ensure you're in the newly installed secondary GDK directory, please run:"
 echo
-if [[ ${TOOL_VERSION_MANAGER} == "asdf" ]]; then
-  echo "INFO: To make sure GDK commands are available in this shell, please run the command corresponding to your shell."
-  echo
-  echo "sh / bash / zsh:"
-  echo "source \"${ASDF_SH_PATH}\""
-  echo
-  echo "fish:"
-  echo "source \"${ASDF_FISH_PATH}\""
-  echo
-  echo "elvish:"
-  echo "source \"${ASDF_ELVISH_PATH}\""
-  echo
-  echo "nushell:"
-  echo "source \"${ASDF_NUSHELL_PATH}\""
-  echo
-fi
-
-echo "then:"
 echo "cd ${GDK_SECONDARY_INSTALL_DIR}"
 echo
 echo -e "\e[0Ksection_end:$(date +%s):set_up_secondary_gdk\r\e[0K"

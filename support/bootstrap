@@ -7,25 +7,7 @@ parent_path=$(dirname "$0")
 # shellcheck source=support/bootstrap-common.sh
 source "${parent_path}"/bootstrap-common.sh
 
-ASDF_VERSION_TO_INSTALL="v0.15.0"
-
 GDK_BOOTSTRAPPED_FILE="${GDK_CACHE_DIR}/.gdk_bootstrapped"
-
-asdf_install() {
-  if [[ ! -d "${CURRENT_ASDF_DIR}" ]]; then
-    git clone https://github.com/asdf-vm/asdf.git "${CURRENT_ASDF_DIR}" --branch ${ASDF_VERSION_TO_INSTALL}
-
-    add_tool_initializer "${HOME}/.bashrc" "asdf.sh"
-    add_tool_initializer "${HOME}/.zshrc" "asdf.sh"
-    add_tool_initializer "${HOME}/.config/fish/config.fish" "asdf.fish"
-    add_tool_initializer "${HOME}/.config/elvish/rc.elv" "asdf.elv"
-    add_tool_initializer "${HOME}/.config/nushell/config.nu" "asdf.nu"
-
-    return 0
-  fi
-
-  return 0
-}
 
 add_tool_initializer() {
   local shell_file="$1"
@@ -44,25 +26,6 @@ add_tool_initializer() {
   return 0
 }
 
-asdf_install_tools() {
-  header_print "Installing asdf tools..."
-  # Install all tools specified in .tool-versions
-  local asdf_arch_opts
-
-  asdf_arch_opts=""
-
-  if [[ "${OSTYPE}" == "darwin"* ]]; then
-    if [[ "${CPU_TYPE}" == "arm64" && "${GDK_MACOS_ARM64_NATIVE}" == "false" ]]; then
-      # Support running brew under Rosetta 2 on Apple Silicon machines
-      asdf_arch_opts="arch -x86_64"
-    fi
-  fi
-
-  generic_install_tools "asdf install" "${asdf_arch_opts}"
-
-  return $?
-}
-
 generic_install_tools() {
   install_command=$1
   arch_opts=${2:-}
@@ -74,12 +37,9 @@ generic_install_tools() {
   rust_version=$(grep -E '^rust' .tool-versions | awk '{ print $2 }')
 
   # Ruby attempts to find a rustc in the PATH, but the version has to be
-  # set for asdf or mise to use it. Setting the version in the
+  # set for mise to use it. Setting the version in the
   # environment avoids the need to set this in ~/.tool-versions.
-  if [[ "${install_command}" == asdf* ]]; then
-      echo "INFO: Setting ASDF_RUST_VERSION to ${rust_version}"
-      export ASDF_RUST_VERSION=${rust_version}
-  elif [[ "${install_command}" == mise* ]]; then
+  if [[ "${install_command}" == mise* ]]; then
       echo "INFO: Setting MISE_RUST_VERSION to ${rust_version}"
       export MISE_RUST_VERSION=${rust_version}
   fi
@@ -213,22 +173,6 @@ if mise_config_enabled; then
 
   if ! mise_install_tools; then
     error "Failed to install some mise tools." >&2
-  fi
-else
-  if ! asdf_install; then
-    error "Failed to install asdf." >&2
-  fi
-
-  if ! ensure_gdk_in_default_gems; then
-    error "Failed to ensure gdk is in default gems." >&2
-  fi
-
-  if ! asdf_install_update_plugins; then
-    error "Failed to install some asdf plugins." >&2
-  fi
-
-  if ! asdf_install_tools; then
-    error "Failed to install some asdf tools." >&2
   fi
 fi
 

@@ -5,7 +5,7 @@ require 'spec_helper'
 RSpec.describe Geo::SystemCheck::GeoDatabaseConfiguredCheck, :silence_stdout, feature_category: :geo_replication do
   include ::EE::GeoHelpers
 
-  subject(:geo_database_configured_check) { described_class.new }
+  let(:geo_database_configured_check) { described_class.new }
 
   after do
     unstub_geo_database_configured

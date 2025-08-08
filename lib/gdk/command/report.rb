@@ -33,6 +33,10 @@ module GDK
         update-graphql
         update-make-gitlab-shell-update
       ].freeze
+      ENV_VARS = %w[
+        PATH LANG LANGUAGE LC_ALL LDFLAGS CPPFLAGS PKG_CONFIG_PATH
+        LIBPCREDIR RUBY_CONFIGURE_OPTS
+      ].freeze
 
       REPOSITORY_NAMES = %w[gdk gitaly gitlab].freeze
       NEW_ISSUE_URL = 'https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/new?issue[label]=~Category:GDK'
@@ -49,10 +53,6 @@ module GDK
         'xdg-open' # Linux
       ].freeze
 
-      def initialize
-        @debug_info = GDK::Command::DebugInfo.new
-      end
-
       def run(_ = [])
         @report_id = SecureRandom.uuid
         template_path = GDK.root.join(REPORT_TEMPLATE_PATH)
@@ -61,10 +61,10 @@ module GDK
         # Create variables for the template
         report_json = {
           report_id: report_id,
-          os_name: debug_info.os_name,
-          arch: debug_info.arch,
-          ruby_version: debug_info.ruby_version,
-          gdk_version: debug_info.gdk_version,
+          os_name: os_name,
+          arch: arch,
+          ruby_version: ruby_version,
+          gdk_version: gdk_version,
           package_manager: package_manager,
           env_variables: env_variables,
           gdk_config: gdk_config,
@@ -102,15 +102,20 @@ module GDK
       end
 
       def env_variables
-        debug_info.env_vars.map do |var, content|
-          "#{var}=#{content}"
+        ENV_VARS.map do |variable|
+          value = ENV.fetch(variable, nil)&.gsub(Dir.home, '$HOME')
+          "#{variable}=#{value}"
         end.join("\n")
       end
 
-      def gdk_config
-        return 'No GDK configuration found.' unless debug_info.gdk_yml_exists?
+      def gdk_yml_exists?
+        File.exist?(GDK::Config::FILE)
+      end
 
-        debug_info.gdk_yml
+      def gdk_config
+        return 'No GDK configuration found.' unless gdk_yml_exists?
+
+        ConfigRedactor.redact(config.dump!(user_only: true)).to_yaml
       end
 
       def gdk_doctor
@@ -178,7 +183,9 @@ module GDK
       end
 
       def shellout(cmd, **args)
-        debug_info.shellout(cmd, **args)
+        GDK::Shellout.new(cmd, **args).run
+      rescue StandardError => e
+        "Failed to execute shell command: #{e.message}"
       end
 
       def redact_home(message)
@@ -227,7 +234,23 @@ module GDK
 
       private
 
-      attr_reader :report_id, :debug_info
+      def os_name
+        shellout('uname -moprsv')
+      end
+
+      def arch
+        shellout('arch')
+      end
+
+      def ruby_version
+        shellout('ruby --version')
+      end
+
+      def gdk_version
+        shellout('git rev-parse --short HEAD')
+      end
+
+      attr_reader :report_id
     end
   end
 end

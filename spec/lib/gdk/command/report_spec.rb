@@ -9,7 +9,6 @@ RSpec.describe GDK::Command::Report, :gdk_root do
   let(:report_template_file) { GDK.root.join(described_class::REPORT_TEMPLATE_PATH) }
   let(:args) { [] }
   let(:shellout) { double(run: true) } # rubocop:todo RSpec/VerifiedDoubles
-  let(:debug_info) { GDK::Command::DebugInfo.new }
 
   let(:report_id) { SecureRandom.uuid }
   let(:package_manager) { 'mise-en-place' }
@@ -25,13 +24,18 @@ RSpec.describe GDK::Command::Report, :gdk_root do
   let(:git_repositories) { { 'repo1' => { git_status: git_status, git_head: git_head } } }
   let(:date_time) { Time.now.strftime('%d/%m/%Y %H:%M:%S %Z') }
 
+  let(:os_name) { 'Darwin 24.5.0' }
+  let(:arch) { 'arm64' }
+  let(:ruby_version) { 'ruby 3.3.8' }
+  let(:gdk_version) { 'd0gf00d' }
+
   let(:report_json) do
     {
       report_id: report_id,
-      os_name: debug_info.os_name,
-      arch: debug_info.arch,
-      ruby_version: debug_info.ruby_version,
-      gdk_version: debug_info.gdk_version,
+      os_name: os_name,
+      arch: arch,
+      ruby_version: ruby_version,
+      gdk_version: gdk_version,
       package_manager: package_manager,
       env_variables: env_variables,
       gdk_config: gdk_config,
@@ -75,6 +79,11 @@ RSpec.describe GDK::Command::Report, :gdk_root do
 
       allow(gdk_report).to receive(:open_browser)
       allow(gdk_report).to receive(:copy_clipboard)
+
+      allow_shellout_run('uname -moprsv', os_name)
+      allow_shellout_run('arch', arch)
+      allow_shellout_run('ruby --version', ruby_version)
+      allow_shellout_run('git rev-parse --short HEAD', gdk_version)
     end
 
     it 'displays the generated report and returns true' do
@@ -96,5 +105,10 @@ RSpec.describe GDK::Command::Report, :gdk_root do
 
   def expect_output_to_include(message)
     expect(GDK::Output).to receive(:puts).with(include(message))
+  end
+
+  def allow_shellout_run(command, result)
+    sh = gdk_shellout_double(run: result)
+    allow_gdk_shellout_command(command).and_return(sh)
   end
 end

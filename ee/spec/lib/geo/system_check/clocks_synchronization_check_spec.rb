@@ -125,15 +125,15 @@ RSpec.describe Geo::SystemCheck::ClocksSynchronizationCheck, :silence_stdout, fe
   end
 
   def expect_failure(reason)
-    expect(subject).to receive(:print_failure).with(reason).and_call_original
+    expect(clocks_synchronization_check).to receive(:print_failure).with(reason).and_call_original
   end
 
   def expect_warning(reason)
-    expect(subject).to receive(:print_warning).with(reason).and_call_original
+    expect(clocks_synchronization_check).to receive(:print_warning).with(reason).and_call_original
   end
 
   def expect_pass
-    expect(subject).to receive(:print_pass).and_call_original
+    expect(clocks_synchronization_check).to receive(:print_pass).and_call_original
   end
 
   def stub_ntp_response(offset: 0.0)

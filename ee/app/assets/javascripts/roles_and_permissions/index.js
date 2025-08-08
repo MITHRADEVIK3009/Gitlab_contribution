@@ -28,6 +28,7 @@ export const initCustomRolesApp = () => {
     ldapUsersPath,
     isSaas,
     ldapServers = null,
+    adminModeSettingPath,
   } = el.dataset;
 
   return new Vue({
@@ -42,13 +43,14 @@ export const initCustomRolesApp = () => {
       newRolePath,
       ldapUsersPath,
       ldapServers: JSON.parse(ldapServers),
-      isSaas: parseBoolean(isSaas),
     },
     mounted() {
       this.trackEvent('view_admin_application_settings_roles_and_permissions_pageload');
     },
     render(createElement) {
-      return createElement(RoleTabs);
+      return createElement(RoleTabs, {
+        props: { adminModeSettingPath, isSaas: parseBoolean(isSaas) },
+      });
     },
   });
 };

@@ -361,7 +361,8 @@ module EE
         field :duo_context_exclusion_settings, ::Types::Projects::DuoContextExclusionSettingsType,
           null: true,
           description: 'Settings for excluding files from Duo context.',
-          experiment: { milestone: '18.2' }
+          experiment: { milestone: '18.2' },
+          scopes: [:api, :read_api, :ai_workflows]
 
         field :duo_workflow_status_check, ::Types::Ai::DuoWorkflows::EnablementType,
           null: true,
@@ -652,6 +653,21 @@ module EE
           resolver: ::Resolvers::Ai::ProjectAgenticChatAccessResolver,
           experiment: { milestone: '18.1' },
           description: 'User access to Duo agentic Chat feature.'
+
+        field :security_metrics,
+          ::Types::Security::SecurityMetricsType,
+          null: true,
+          description: 'Security metrics.' \
+          'This feature is currently under development and not yet available for general use.',
+          resolver: ::Resolvers::Security::SecurityMetricsResolver,
+          experiment: { milestone: '18.3' }
+
+        field :ai_flow_triggers,
+          type: ::Types::Ai::FlowTriggerType.connection_type,
+          null: true,
+          description: 'AI flow triggers of the project. This field can only be resolved for one project per request.',
+          resolver: ::Resolvers::Ai::FlowTriggersResolver,
+          experiment: { milestone: '18.3' }
       end
 
       def tracking_key

@@ -4,6 +4,7 @@ import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import ExtendedDashboardPanel from '~/vue_shared/components/customizable_dashboard/extended_dashboard_panel.vue';
 import VulnerabilitiesOverTimeChart from 'ee/security_dashboard/components/shared/charts/open_vulnerabilities_over_time.vue';
 import GroupVulnerabilitiesOverTimePanel from 'ee/security_dashboard/components/shared/group_vulnerabilities_over_time_panel.vue';
+import OverTimeGroupBy from 'ee/security_dashboard/components/shared/over_time_group_by.vue';
 import getVulnerabilitiesOverTime from 'ee/security_dashboard/graphql/queries/get_group_vulnerabilities_over_time.query.graphql';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
@@ -13,8 +14,8 @@ Vue.use(VueApollo);
 jest.mock('~/alert');
 
 describe('GroupVulnerabilitiesOverTimePanel', () => {
-  const todayInIsoFormat = '2020-07-06';
-  const ninetyDaysAgoInIsoFormat = '2020-04-07';
+  const todayInIsoFormat = '2022-07-06';
+  const ninetyDaysAgoInIsoFormat = '2022-04-07';
   useFakeDate(todayInIsoFormat);
 
   let wrapper;
@@ -37,6 +38,11 @@ describe('GroupVulnerabilitiesOverTimePanel', () => {
                   { severity: 'MEDIUM', count: 15 },
                   { severity: 'LOW', count: 8 },
                 ],
+                byReportType: [
+                  { reportType: 'SAST', count: 8 },
+                  { reportType: 'DEPENDENCY_SCANNING', count: 12 },
+                  { reportType: 'CONTAINER_SCANNING', count: 10 },
+                ],
               },
               {
                 date: '2025-06-02',
@@ -45,6 +51,11 @@ describe('GroupVulnerabilitiesOverTimePanel', () => {
                   { severity: 'HIGH', count: 9 },
                   { severity: 'MEDIUM', count: 14 },
                   { severity: 'LOW', count: 7 },
+                ],
+                byReportType: [
+                  { reportType: 'DAST', count: 5 },
+                  { reportType: 'API_FUZZING', count: 3 },
+                  { reportType: 'SAST', count: 6 },
                 ],
               },
             ],
@@ -71,6 +82,7 @@ describe('GroupVulnerabilitiesOverTimePanel', () => {
       },
       provide: {
         groupFullPath: mockGroupFullPath,
+        securityVulnerabilitiesPath: '/group/security/vulnerabilities',
       },
     });
 
@@ -80,6 +92,8 @@ describe('GroupVulnerabilitiesOverTimePanel', () => {
   const findExtendedDashboardPanel = () => wrapper.findComponent(ExtendedDashboardPanel);
   const findVulnerabilitiesOverTimeChart = () =>
     wrapper.findComponent(VulnerabilitiesOverTimeChart);
+  const findOverTimeGroupBy = () => wrapper.findComponent(OverTimeGroupBy);
+  const findEmptyState = () => wrapper.findByTestId('vulnerabilities-over-time-empty-state');
 
   beforeEach(() => {
     createComponent();
@@ -90,8 +104,38 @@ describe('GroupVulnerabilitiesOverTimePanel', () => {
       expect(findExtendedDashboardPanel().props('title')).toBe('Vulnerabilities over time');
     });
 
-    it('renders the vulnerabilities over time chart', () => {
+    it('renders the vulnerabilities over time chart when data is available', async () => {
+      await waitForPromises();
       expect(findVulnerabilitiesOverTimeChart().exists()).toBe(true);
+    });
+
+    it('passes severity value to OverTimeGroupBy by default', () => {
+      expect(findOverTimeGroupBy().props('value')).toBe('severity');
+    });
+  });
+
+  describe('group by functionality', () => {
+    it('switches to report type grouping when report type button is clicked', async () => {
+      await waitForPromises();
+      const overTimeGroupBy = findOverTimeGroupBy();
+
+      await overTimeGroupBy.vm.$emit('input', 'reportType');
+      await nextTick();
+
+      expect(overTimeGroupBy.props('value')).toBe('reportType');
+    });
+
+    it('switches back to severity grouping when severity button is clicked', async () => {
+      await waitForPromises();
+      const overTimeGroupBy = findOverTimeGroupBy();
+
+      await overTimeGroupBy.vm.$emit('input', 'reportType');
+      await nextTick();
+
+      await overTimeGroupBy.vm.$emit('input', 'severity');
+      await nextTick();
+
+      expect(overTimeGroupBy.props('value')).toBe('severity');
     });
   });
 
@@ -104,48 +148,76 @@ describe('GroupVulnerabilitiesOverTimePanel', () => {
         projectId: mockFilters.projectId,
         startDate: ninetyDaysAgoInIsoFormat,
         endDate: todayInIsoFormat,
+        includeBySeverity: true,
+        includeByReportType: false,
       });
     });
 
-    it('passes filters to the GraphQL query', () => {
+    it.each(['projectId', 'reportType'])(
+      'passes filters to the GraphQL query',
+      (availableFilterType) => {
+        const { vulnerabilitiesOverTimeHandler } = createComponent({
+          props: {
+            filters: { [availableFilterType]: ['filterValue'] },
+          },
+        });
+
+        expect(vulnerabilitiesOverTimeHandler).toHaveBeenCalledWith({
+          fullPath: mockGroupFullPath,
+          startDate: ninetyDaysAgoInIsoFormat,
+          endDate: todayInIsoFormat,
+          [availableFilterType]: ['filterValue'],
+          includeBySeverity: true,
+          includeByReportType: false,
+        });
+      },
+    );
+
+    it.each`
+      condition                | filters
+      ${'empty filters'}       | ${{}}
+      ${'unsupported filters'} | ${{ unsupportedFilter: ['filterValue'] }}
+    `('does not add filters to the GraphQL query when given $condition', ({ filters }) => {
       const { vulnerabilitiesOverTimeHandler } = createComponent({
         props: {
-          filters: { projectId: 'gid://gitlab/Project/456' },
+          filters,
         },
       });
 
       expect(vulnerabilitiesOverTimeHandler).toHaveBeenCalledWith({
         fullPath: mockGroupFullPath,
-        projectId: 'gid://gitlab/Project/456',
         startDate: ninetyDaysAgoInIsoFormat,
         endDate: todayInIsoFormat,
+        includeBySeverity: true,
+        includeByReportType: false,
       });
     });
 
-    it('does not include projectId when filters are empty', () => {
-      const { vulnerabilitiesOverTimeHandler } = createComponent({
-        props: {
-          filters: {},
-        },
-      });
+    it('updates query variables when switching to report type grouping', async () => {
+      const { vulnerabilitiesOverTimeHandler } = createComponent();
+
+      await findOverTimeGroupBy().vm.$emit('input', 'reportType');
+      await waitForPromises();
 
       expect(vulnerabilitiesOverTimeHandler).toHaveBeenCalledWith({
         fullPath: mockGroupFullPath,
+        projectId: mockFilters.projectId,
         startDate: ninetyDaysAgoInIsoFormat,
         endDate: todayInIsoFormat,
+        includeBySeverity: false,
+        includeByReportType: true,
       });
     });
   });
 
   describe('chart data formatting', () => {
-    it('correctly formats chart data from the API response', async () => {
-      createComponent();
+    it('correctly formats chart data from the API response for severity grouping', async () => {
       await waitForPromises();
-      await nextTick();
 
       const expectedChartData = [
         {
           name: 'Critical',
+          id: 'CRITICAL',
           data: [
             ['2025-06-01', 5],
             ['2025-06-02', 6],
@@ -153,6 +225,7 @@ describe('GroupVulnerabilitiesOverTimePanel', () => {
         },
         {
           name: 'High',
+          id: 'HIGH',
           data: [
             ['2025-06-01', 10],
             ['2025-06-02', 9],
@@ -160,6 +233,7 @@ describe('GroupVulnerabilitiesOverTimePanel', () => {
         },
         {
           name: 'Medium',
+          id: 'MEDIUM',
           data: [
             ['2025-06-01', 15],
             ['2025-06-02', 14],
@@ -167,10 +241,62 @@ describe('GroupVulnerabilitiesOverTimePanel', () => {
         },
         {
           name: 'Low',
+          id: 'LOW',
           data: [
             ['2025-06-01', 8],
             ['2025-06-02', 7],
           ],
+        },
+      ];
+
+      expect(findVulnerabilitiesOverTimeChart().props('chartSeries')).toEqual(expectedChartData);
+    });
+
+    it('passes the correct grouped-by prop for severity grouping', async () => {
+      await waitForPromises();
+
+      expect(findVulnerabilitiesOverTimeChart().props('groupedBy')).toBe('severity');
+    });
+
+    it('passes the correct grouped-by prop for report type grouping', async () => {
+      await findOverTimeGroupBy().vm.$emit('input', 'reportType');
+      await waitForPromises();
+
+      expect(findVulnerabilitiesOverTimeChart().props('groupedBy')).toBe('reportType');
+    });
+
+    it('correctly formats chart data from the API response for report type grouping', async () => {
+      await findOverTimeGroupBy().vm.$emit('input', 'reportType');
+      await waitForPromises();
+
+      const expectedChartData = [
+        {
+          name: 'SAST',
+          id: 'SAST',
+          data: [
+            ['2025-06-01', 8],
+            ['2025-06-02', 6],
+          ],
+        },
+        {
+          name: 'Dependency Scanning',
+          id: 'DEPENDENCY_SCANNING',
+          data: [['2025-06-01', 12]],
+        },
+        {
+          name: 'Container Scanning',
+          id: 'CONTAINER_SCANNING',
+          data: [['2025-06-01', 10]],
+        },
+        {
+          name: 'DAST',
+          id: 'DAST',
+          data: [['2025-06-02', 5]],
+        },
+        {
+          name: 'API Fuzzing',
+          id: 'API_FUZZING',
+          data: [['2025-06-02', 3]],
         },
       ];
 
@@ -196,14 +322,13 @@ describe('GroupVulnerabilitiesOverTimePanel', () => {
       });
       await waitForPromises();
 
-      expect(findVulnerabilitiesOverTimeChart().props('chartSeries')).toEqual([]);
+      expect(findVulnerabilitiesOverTimeChart().exists()).toBe(false);
+      expect(findEmptyState().text()).toBe('No data available.');
     });
   });
 
   describe('loading state', () => {
     it('passes loading state to panels base', async () => {
-      createComponent();
-
       expect(findExtendedDashboardPanel().props('loading')).toBe(true);
 
       await waitForPromises();
@@ -235,7 +360,7 @@ describe('GroupVulnerabilitiesOverTimePanel', () => {
       });
 
       it('renders the correct error message', () => {
-        expect(wrapper.text()).toBe('Something went wrong. Please try again.');
+        expect(findEmptyState().text()).toBe('Something went wrong. Please try again.');
       });
     });
   });

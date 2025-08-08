@@ -32,6 +32,10 @@ export default {
       type: String,
       required: true,
     },
+    activityPath: {
+      type: String,
+      required: true,
+    },
   },
 };
 </script>
@@ -39,9 +43,9 @@ export default {
 <template>
   <div>
     <greeting-header />
-    <div class="gl-grid gl-grid-cols-1 gl-gap-6 md:gl-grid-cols-3">
-      <div class="gl-flex gl-flex-col gl-gap-6 md:gl-col-span-2">
-        <div class="gl-grid gl-grid-cols-1 gl-gap-5 lg:gl-grid-cols-2">
+    <div class="gl-grid gl-grid-cols-1 gl-gap-6 @md/main:gl-grid-cols-3">
+      <div class="gl-flex gl-flex-col gl-gap-6 @md/main:gl-col-span-2">
+        <div class="gl-grid gl-grid-cols-1 gl-gap-5 @lg/main:gl-grid-cols-2">
           <merge-requests-widget
             :review-requested-path="reviewRequestedPath"
             :assigned-to-you-path="assignedMergeRequestsPath"
@@ -52,7 +56,7 @@ export default {
           />
         </div>
         <todos-widget />
-        <activity-widget />
+        <activity-widget :activity-path="activityPath" />
       </div>
       <div>
         <recently-viewed-widget />

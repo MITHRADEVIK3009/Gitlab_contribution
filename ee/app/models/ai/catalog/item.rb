@@ -3,6 +3,9 @@
 module Ai
   module Catalog
     class Item < ApplicationRecord
+      include ActiveRecord::Sanitization::ClassMethods
+      include Gitlab::SQL::Pattern
+
       self.table_name = "ai_catalog_items"
 
       validates :organization, :item_type, :description, :name, presence: true
@@ -21,7 +24,10 @@ module Ai
         foreign_key: :ai_catalog_item_id, inverse_of: :item
       has_many :consumers, class_name: 'Ai::Catalog::ItemConsumer', foreign_key: :ai_catalog_item_id, inverse_of: :item
 
+      scope :for_organization, ->(organization) { where(organization: organization) }
       scope :not_deleted, -> { where(deleted_at: nil) }
+      scope :search, ->(query) { fuzzy_search(query, [:name, :description]) }
+      scope :with_ids, ->(ids) { where(id: ids) }
       scope :with_item_type, ->(item_type) { where(item_type: item_type) }
 
       before_destroy :prevent_deletion_if_consumers_exist
@@ -40,6 +46,32 @@ module Ai
 
       def soft_delete
         update(deleted_at: Time.zone.now)
+      end
+
+      def definition(pinned_version_prefix = nil, pinned_version_id = nil)
+        version = pinned_version_id ? ItemVersion.find(pinned_version_id) : resolve_version(pinned_version_prefix)
+
+        case item_type.to_sym
+        when AGENT_TYPE
+          AgentDefinition.new(self, version)
+        when FLOW_TYPE
+          raise ArgumentError, "pinned_version_id is not supported for flows" if pinned_version_id
+
+          FlowDefinition.new(self, version)
+        end
+      end
+
+      def resolve_version(pinned_version_prefix = nil)
+        # TODO: filter only released versions once possible!
+        if pinned_version_prefix.nil?
+          latest_version
+        elsif pinned_version_prefix.to_s.count('.') == 2
+          versions.find_by(version: pinned_version_prefix)
+        else
+          sanitized_prefix = sanitize_sql_like(pinned_version_prefix)
+          # TODO: switch to VersionSorter https://gitlab.com/gitlab-org/gitlab/-/merge_requests/200213#note_2668488811
+          versions.where('version LIKE ?', "#{sanitized_prefix}.%").order(id: :desc).first
+        end
       end
 
       private

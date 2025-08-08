@@ -101,7 +101,7 @@ describe('EE WorkItemDetail component', () => {
 
   describe('Duo Workflow Action', () => {
     beforeEach(async () => {
-      createComponent({ glFeatures: { aiDuoAgentIssueToMr: true } });
+      createComponent({ glFeatures: { duoWorkflowInCi: true } });
       await waitForPromises();
     });
 
@@ -119,7 +119,7 @@ describe('EE WorkItemDetail component', () => {
         hoverMessage: 'Generate merge request with Duo',
         goal: workItem.webUrl,
         workflowDefinition: 'issue_to_merge_request',
-        agentPrivileges: [1, 2, 5],
+        agentPrivileges: [1, 2, 3, 4, 5],
         duoWorkflowInvokePath: '/api/v4/ai/duo_workflows/workflows',
         size: 'medium',
       });
@@ -135,9 +135,9 @@ describe('EE WorkItemDetail component', () => {
       expect(buildApiUrl).toHaveBeenCalledWith('/api/:version/ai/duo_workflows/workflows');
     });
 
-    describe('when aiDuoAgentIssueToMr feature flag is disabled', () => {
+    describe('when duoWorkflowInCi feature flag is disabled', () => {
       beforeEach(async () => {
-        createComponent({ glFeatures: { aiDuoAgentIssueToMr: false } });
+        createComponent({ glFeatures: { duoWorkflowInCi: false } });
         await waitForPromises();
       });
 

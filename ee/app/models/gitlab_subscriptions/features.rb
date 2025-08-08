@@ -41,7 +41,6 @@ module GitlabSubscriptions
       seat_usage_quotas
       pipelines_usage_quotas
       transfer_usage_quotas
-      product_analytics_usage_quotas
       zoekt_code_search
       disable_private_profiles
       observability_alerts
@@ -75,7 +74,6 @@ module GitlabSubscriptions
       seat_usage_quotas
       pipelines_usage_quotas
       transfer_usage_quotas
-      product_analytics_usage_quotas
       wip_limits
       zoekt_code_search
       seat_control
@@ -295,6 +293,7 @@ module GitlabSubscriptions
       security_scans_api
       observability_alerts
       measure_comment_temperature
+      license_information_source
     ].freeze
 
     STARTER_FEATURES_WITH_USAGE_PING = %i[
@@ -373,6 +372,16 @@ module GitlabSubscriptions
       'GitLab_FileLocks' => :file_locks,
       'GitLab_Geo' => :geo
     }.freeze
+
+    # These features require configuration at the group level
+    # and should not be available for personal namespaces.
+    GROUP_ONLY_LICENSED_FEATURES = [
+      :custom_fields,
+      :iterations,
+      :board_iteration_lists,
+      :work_item_status,
+      :board_status_lists
+    ].freeze
 
     class << self
       def features(plan:, add_ons:)

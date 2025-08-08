@@ -28,7 +28,7 @@ secondary Geo site, you can:
 
 ### Resync and reverify individual components
 
-On the secondary site, visit **Admin** > **Geo** > **Replication** to force a resync or reverify of individual items. 
+On the secondary site, visit **Admin** > **Geo** > **Replication** to force a resync or reverify of individual items.
 
 However, if this doesn't work, you can perform the same action using the Rails console. The
 following sections describe how to use internal application commands in the
@@ -738,6 +738,8 @@ gitaly['configuration'] = {
   },
 }
 ```
+
+A comprehensive list of `fsck` errors can be found in the [Git documentation](https://git-scm.com/docs/git-fsck#_fsck_messages).
 
 GitLab 16.1 and later [include an enhancement](https://gitlab.com/gitlab-org/gitaly/-/merge_requests/5879) that might resolve some of these issues.
 

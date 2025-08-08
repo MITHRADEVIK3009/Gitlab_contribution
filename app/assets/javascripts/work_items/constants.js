@@ -1,7 +1,7 @@
 import { __, s__, sprintf } from '~/locale';
 import { capitalizeFirstCharacter } from '~/lib/utils/text_utility';
 
-export const BULK_UPDATE_UNASSIGNED = 'unassigned';
+export const BULK_EDIT_NO_VALUE = 'no-value';
 
 export const STATE_OPEN = 'OPEN';
 export const STATE_CLOSED = 'CLOSED';
@@ -373,6 +373,7 @@ export const newWorkItemOptimisticUserPermissions = {
 };
 
 export const METADATA_KEYS = {
+  STATUS: 'status',
   ASSIGNEE: 'assignee',
   LABELS: 'labels',
   WEIGHT: 'weight',
@@ -386,6 +387,12 @@ export const METADATA_KEYS = {
 };
 
 export const WORK_ITEM_LIST_PREFERENCES_METADATA_FIELDS = [
+  {
+    key: 'status',
+    label: __('Status'),
+    icon: 'status',
+    isPresentInGroup: true,
+  },
   {
     key: 'assignee',
     label: __('Assignee'),

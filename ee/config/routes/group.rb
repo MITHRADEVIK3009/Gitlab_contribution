@@ -157,8 +157,6 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
         post :toggle_subscription
       end
 
-      resources :epic_issues, only: [:index, :create, :destroy, :update], as: 'issues', path: 'issues'
-
       scope module: :epics do
         resources :notes, only: [:index, :create, :destroy, :update], concerns: :awardable, constraints: { id: /\d+/ }
       end
@@ -208,6 +206,7 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
 
         namespace :exports do
           get :compliance_status_report, constraints: { format: :csv }
+          get :violations_report, constraints: { format: :csv }
         end
       end
       resource :compliance_dashboard, path: 'compliance_dashboard(/*vueroute)', only: [:show]

@@ -596,6 +596,7 @@ module Ci
       Gitlab::Ci::Variables::Collection.new.tap do |variables|
         break variables unless persisted? && persisted_environment.present?
 
+        variables.append(key: 'CI_ENVIRONMENT_ID', value: persisted_environment.id.to_s)
         variables.append(key: 'CI_ENVIRONMENT_SLUG', value: environment_slug)
 
         # Here we're passing unexpanded environment_url for runner to expand,
@@ -751,14 +752,6 @@ module Ci
 
     def ensure_trace_metadata!
       Ci::BuildTraceMetadata.find_or_upsert_for!(id, partition_id, project_id)
-    end
-
-    def artifacts_expose_as
-      options.dig(:artifacts, :expose_as)
-    end
-
-    def artifacts_paths
-      options.dig(:artifacts, :paths)
     end
 
     def needs_touch?
@@ -964,7 +957,7 @@ module Ci
     end
 
     def publishes_artifacts_reports?
-      options&.dig(:artifacts, :reports)&.any?
+      reports_definitions&.any?
     end
 
     def supports_artifacts_exclude?
@@ -1211,6 +1204,11 @@ module Ci
     end
 
     private
+
+    def reports_definitions
+      options.dig(:artifacts, :reports)
+    end
+    strong_memoize_attr :reports_definitions
 
     def use_jwt_for_ci_cd_job_token?
       namespace&.root_ancestor&.namespace_settings&.jwt_ci_cd_job_token_enabled?

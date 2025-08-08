@@ -1,27 +1,22 @@
 import VueApollo from 'vue-apollo';
-import Vue, { nextTick } from 'vue';
+import Vue from 'vue';
 
-import { updateHistory, removeParams } from '~/lib/utils/url_utility';
 import createMockApollo from 'helpers/mock_apollo_helper';
-import setWindowLocation from 'helpers/set_window_location_helper';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 
 import AiCatalogFlows from 'ee/ai/catalog/pages/ai_catalog_flows.vue';
 import AiCatalogList from 'ee/ai/catalog/components/ai_catalog_list.vue';
 import AiCatalogItemDrawer from 'ee/ai/catalog/components/ai_catalog_item_drawer.vue';
+import aiCatalogFlowQuery from 'ee/ai/catalog/graphql/queries/ai_catalog_flow.query.graphql';
 import aiCatalogFlowsQuery from 'ee/ai/catalog/graphql/queries/ai_catalog_flows.query.graphql';
-import { AI_CATALOG_SHOW_QUERY_PARAM } from 'ee/ai/catalog/router/constants';
 
-import { mockCatalogFlowsResponse, mockFlows } from '../mock_data';
-
-jest.mock('~/lib/utils/url_utility', () => {
-  return {
-    ...jest.requireActual('~/lib/utils/url_utility'),
-    removeParams: jest.fn(),
-    updateHistory: jest.fn(),
-  };
-});
+import {
+  mockFlow,
+  mockAiCatalogFlowResponse,
+  mockCatalogFlowsResponse,
+  mockFlows,
+} from '../mock_data';
 
 Vue.use(VueApollo);
 
@@ -29,16 +24,26 @@ describe('AiCatalogFlows', () => {
   let wrapper;
   let mockApollo;
 
+  const mockRouter = {
+    push: jest.fn(),
+  };
+
+  const mockFlowQueryHandler = jest.fn().mockResolvedValue(mockAiCatalogFlowResponse);
   const mockCatalogItemsQueryHandler = jest.fn().mockResolvedValue(mockCatalogFlowsResponse);
 
-  const createComponent = () => {
-    mockApollo = createMockApollo([[aiCatalogFlowsQuery, mockCatalogItemsQueryHandler]]);
+  const createComponent = ({ $route = {} } = {}) => {
+    mockApollo = createMockApollo([
+      [aiCatalogFlowQuery, mockFlowQueryHandler],
+      [aiCatalogFlowsQuery, mockCatalogItemsQueryHandler],
+    ]);
 
     wrapper = shallowMountExtended(AiCatalogFlows, {
       apolloProvider: mockApollo,
+      mocks: {
+        $router: mockRouter,
+        $route,
+      },
     });
-
-    return waitForPromises();
   };
 
   const findAiCatalogList = () => wrapper.findComponent(AiCatalogList);
@@ -95,62 +100,63 @@ describe('AiCatalogFlows', () => {
     });
   });
 
-  describe('on selecting a flow', () => {
-    beforeEach(async () => {
-      await createComponent();
-
-      findAiCatalogList().vm.$emit('select-item', mockFlows[0]);
-      return nextTick();
-    });
-
-    it('opens item drawer', () => {
-      expect(findAiCatalogItemDrawer().props('isOpen')).toBe(true);
-    });
-
-    it('selects active item', () => {
-      expect(findAiCatalogItemDrawer().props('activeItem')).toEqual(mockFlows[0]);
-    });
-
-    describe('when closing the drawer', () => {
-      beforeEach(() => {
-        findAiCatalogItemDrawer().vm.$emit('close');
-      });
-
-      it('closes the drawer on drawer `close` event', () => {
-        expect(findAiCatalogItemDrawer().props('isOpen')).toBe(false);
-      });
-
-      it('removes active agent and updates URL', () => {
-        expect(findAiCatalogItemDrawer().props('activeItem')).toBe(null);
-
-        expect(updateHistory).toHaveBeenCalled();
-        expect(removeParams).toHaveBeenCalledWith([AI_CATALOG_SHOW_QUERY_PARAM]);
-      });
-    });
-  });
-
   describe('when linking directly to a flow via URL', () => {
     describe('when item id is found in list', () => {
       beforeEach(async () => {
-        setWindowLocation('?show=4');
-        await createComponent();
+        await createComponent({ $route: { query: { show: '4' } } });
       });
 
-      it('opens the drawer and passes activeItem as prop', () => {
-        expect(findAiCatalogItemDrawer().props('isOpen')).toBe(true);
-        expect(findAiCatalogItemDrawer().props('activeItem')).toEqual(mockFlows[0]);
+      it('fetches full flow details', () => {
+        expect(mockFlowQueryHandler).toHaveBeenCalledTimes(1);
+        expect(mockFlowQueryHandler).toHaveBeenCalledWith({
+          id: mockFlows[0].id,
+        });
+      });
+
+      it('opens the drawer and passes found activeItem while loading', () => {
+        expect(findAiCatalogItemDrawer().props()).toMatchObject({
+          isOpen: true,
+          isItemDetailsLoading: true,
+          activeItem: mockFlows[0],
+        });
+      });
+
+      it('passes full details to drawer when loading is complete', async () => {
+        await waitForPromises();
+
+        expect(findAiCatalogItemDrawer().props()).toMatchObject({
+          isOpen: true,
+          isItemDetailsLoading: false,
+          activeItem: mockFlow,
+        });
+      });
+
+      describe('when closing the drawer', () => {
+        beforeEach(() => {
+          findAiCatalogItemDrawer().vm.$emit('close');
+        });
+
+        it('closes the drawer on drawer `close` event', () => {
+          expect(findAiCatalogItemDrawer().props('isOpen')).toBe(false);
+        });
+
+        it('updates router', () => {
+          expect(mockRouter.push.mock.calls[0][0].query.show).toBeUndefined();
+        });
       });
     });
 
     describe('when item id is not found in list', () => {
       beforeEach(async () => {
-        setWindowLocation('?show=98');
-        await createComponent();
+        await createComponent({ $route: { query: { show: '100' } } });
+      });
+
+      it('does not fetch full flow details', () => {
+        expect(mockFlowQueryHandler).not.toHaveBeenCalled();
       });
 
       it('does not open the drawer', () => {
         expect(findAiCatalogItemDrawer().props('isOpen')).toBe(false);
-        expect(findAiCatalogItemDrawer().props('activeItem')).toBeNull();
       });
     });
   });

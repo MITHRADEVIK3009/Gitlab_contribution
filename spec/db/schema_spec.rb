@@ -163,6 +163,7 @@ RSpec.describe 'Database schema',
       p_ci_finished_pipeline_ch_sync_events: %w[pipeline_id project_namespace_id],
       p_ci_job_annotations: %w[partition_id job_id project_id],
       p_ci_job_artifacts: %w[partition_id project_id job_id],
+      p_ci_job_definitions: %w[partition_id],
       p_ci_pipeline_variables: %w[partition_id pipeline_id project_id],
       p_ci_pipelines_config: %w[partition_id project_id],
       p_ci_builds_execution_configs: %w[partition_id],
@@ -252,6 +253,7 @@ RSpec.describe 'Database schema',
       group_scim_identities: %w[temp_source_id], # temporary column that is not a foreign key
       group_scim_auth_access_tokens: %w[temp_source_id], # temporary column that is not a foreign key
       secret_detection_token_statuses: %w[project_id],
+      security_finding_token_statuses: %w[security_finding_id project_id],
       system_access_group_microsoft_graph_access_tokens: %w[temp_source_id], # temporary column that is not a foreign key
       system_access_group_microsoft_applications: %w[temp_source_id], # temporary column that is not a foreign key
       subscription_user_add_on_assignment_versions: %w[item_id user_id purchase_id], # Managed by paper_trail gem, no need for FK on the historical data
@@ -259,7 +261,9 @@ RSpec.describe 'Database schema',
       # system_defined_status_id reference to fixed items model which is stored in code
       work_item_current_statuses: %w[system_defined_status_id],
       # we can't use a foreign key reference because we want to preserve namespace_id  for asynchronous deletion
-      p_knowledge_graph_replicas: %w[namespace_id]
+      p_knowledge_graph_replicas: %w[namespace_id],
+      # temp entry, removing FK on source_type_id and target_type_id until table is dropped in follow up MR
+      work_item_related_link_restrictions: %w[source_type_id target_type_id]
     }.with_indifferent_access.freeze
   end
 

@@ -17,6 +17,11 @@ module EE
         mount_mutation ::Mutations::Ai::Catalog::Flow::Delete, experiment: { milestone: '18.3' }
         mount_mutation ::Mutations::Ai::Catalog::Flow::Update, experiment: { milestone: '18.3' }
         mount_mutation ::Mutations::Ai::Catalog::ItemConsumer::Create, experiment: { milestone: '18.3' }
+        mount_mutation ::Mutations::Ai::Catalog::ItemConsumer::Delete, experiment: { milestone: '18.3' }
+        mount_mutation ::Mutations::Ai::Catalog::ItemConsumer::Update, experiment: { milestone: '18.3' }
+        mount_mutation ::Mutations::Ai::FlowTriggers::Create, experiment: { milestone: '18.3' }
+        mount_mutation ::Mutations::Ai::FlowTriggers::Update, experiment: { milestone: '18.3' }
+        mount_mutation ::Mutations::Ai::FlowTriggers::Delete, experiment: { milestone: '18.3' }
         mount_mutation ::Mutations::Ci::Catalog::VerifiedNamespace::Create
         mount_mutation ::Mutations::Ci::ProjectSubscriptions::Create
         mount_mutation ::Mutations::Ci::ProjectSubscriptions::Delete
@@ -105,12 +110,12 @@ module EE
         mount_mutation ::Mutations::Vulnerabilities::RemoveAllFromProject
         mount_mutation ::Mutations::Vulnerabilities::Dismiss, scopes: [:api, :read_api, :ai_workflows]
         mount_mutation ::Mutations::Vulnerabilities::Resolve
-        mount_mutation ::Mutations::Vulnerabilities::Confirm
-        mount_mutation ::Mutations::Vulnerabilities::RevertToDetected
-        mount_mutation ::Mutations::Vulnerabilities::CreateIssueLink
+        mount_mutation ::Mutations::Vulnerabilities::Confirm, scopes: [:api, :read_api, :ai_workflows]
+        mount_mutation ::Mutations::Vulnerabilities::RevertToDetected, scopes: [:api, :read_api, :ai_workflows]
+        mount_mutation ::Mutations::Vulnerabilities::CreateIssueLink, scopes: [:api, :read_api, :ai_workflows]
         mount_mutation ::Mutations::Vulnerabilities::CreateExternalIssueLink
         mount_mutation ::Mutations::Vulnerabilities::DestroyExternalIssueLink
-        mount_mutation ::Mutations::Vulnerabilities::BulkSeverityOverride
+        mount_mutation ::Mutations::Vulnerabilities::BulkSeverityOverride, scopes: [:api, :read_api, :ai_workflows]
         mount_mutation ::Mutations::Vulnerabilities::CreateIssue, experiment: { milestone: '17.9' }
         mount_mutation ::Mutations::Boards::UpdateEpicUserPreferences,
           deprecated: { reason: 'Replaced by WorkItem type', milestone: '17.5' }
@@ -241,6 +246,7 @@ module EE
         mount_mutation ::Mutations::Security::CiConfiguration::SetGroupSecretPushProtection
         mount_mutation ::Mutations::Security::CiConfiguration::SetValidityChecks
         mount_mutation ::Mutations::Security::CiConfiguration::SetContainerScanningForRegistry
+        mount_mutation ::Mutations::Security::CiConfiguration::SetLicenseConfigurationSource
         mount_mutation ::Mutations::AuditEvents::Instance::GoogleCloudLoggingConfigurations::Destroy
         mount_mutation ::Mutations::AuditEvents::Instance::GoogleCloudLoggingConfigurations::Update
         mount_mutation ::Mutations::DependencyProxy::Packages::Settings::Update

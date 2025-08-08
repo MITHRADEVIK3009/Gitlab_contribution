@@ -1,34 +1,27 @@
 import VueApollo from 'vue-apollo';
-import Vue, { nextTick } from 'vue';
+import Vue from 'vue';
 import { GlAlert } from '@gitlab/ui';
 
-import { updateHistory, removeParams } from '~/lib/utils/url_utility';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import createMockApollo from 'helpers/mock_apollo_helper';
-import setWindowLocation from 'helpers/set_window_location_helper';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 
 import AiCatalogAgents from 'ee/ai/catalog/pages/ai_catalog_agents.vue';
 import AiCatalogList from 'ee/ai/catalog/components/ai_catalog_list.vue';
 import AiCatalogItemDrawer from 'ee/ai/catalog/components/ai_catalog_item_drawer.vue';
+import aiCatalogAgentQuery from 'ee/ai/catalog/graphql/queries/ai_catalog_agent.query.graphql';
 import aiCatalogAgentsQuery from 'ee/ai/catalog/graphql/queries/ai_catalog_agents.query.graphql';
 import deleteAiCatalogAgentMutation from 'ee/ai/catalog/graphql/mutations/delete_ai_catalog_agent.mutation.graphql';
-import { AI_CATALOG_SHOW_QUERY_PARAM } from 'ee/ai/catalog/router/constants';
 import {
+  mockAgent,
   mockAgents,
   mockCatalogItemsResponse,
   mockCatalogItemDeleteResponse,
   mockCatalogItemDeleteErrorResponse,
+  mockAiCatalogAgentResponse,
 } from '../mock_data';
 
-jest.mock('~/lib/utils/url_utility', () => {
-  return {
-    ...jest.requireActual('~/lib/utils/url_utility'),
-    removeParams: jest.fn(),
-    updateHistory: jest.fn(),
-  };
-});
 jest.mock('~/sentry/sentry_browser_wrapper');
 
 Vue.use(VueApollo);
@@ -37,14 +30,20 @@ describe('AiCatalogAgents', () => {
   let wrapper;
   let mockApollo;
 
+  const mockRouter = {
+    push: jest.fn(),
+  };
+
+  const mockAgentQueryHandler = jest.fn().mockResolvedValue(mockAiCatalogAgentResponse);
   const mockCatalogItemsQueryHandler = jest.fn().mockResolvedValue(mockCatalogItemsResponse);
   const deleteCatalogItemMutationHandler = jest.fn();
   const mockToast = {
     show: jest.fn(),
   };
 
-  const createComponent = () => {
+  const createComponent = ({ $route = {} } = {}) => {
     mockApollo = createMockApollo([
+      [aiCatalogAgentQuery, mockAgentQueryHandler],
       [aiCatalogAgentsQuery, mockCatalogItemsQueryHandler],
       [deleteAiCatalogAgentMutation, deleteCatalogItemMutationHandler],
     ]);
@@ -53,10 +52,10 @@ describe('AiCatalogAgents', () => {
       apolloProvider: mockApollo,
       mocks: {
         $toast: mockToast,
+        $router: mockRouter,
+        $route,
       },
     });
-
-    return waitForPromises();
   };
 
   const findGlAlert = () => wrapper.findComponent(GlAlert);
@@ -123,36 +122,63 @@ describe('AiCatalogAgents', () => {
     });
   });
 
-  describe('on selecting an agent', () => {
-    beforeEach(async () => {
-      await createComponent();
-
-      findAiCatalogList().vm.$emit('select-item', mockAgents[0]);
-      return nextTick();
-    });
-
-    it('opens item drawer', () => {
-      expect(findAiCatalogItemDrawer().props('isOpen')).toBe(true);
-    });
-
-    it('selects active item', () => {
-      expect(findAiCatalogItemDrawer().props('activeItem')).toEqual(mockAgents[0]);
-    });
-
-    describe('when closing the drawer', () => {
-      beforeEach(() => {
-        findAiCatalogItemDrawer().vm.$emit('close');
+  describe('when linking directly to an agent via URL', () => {
+    describe('when item id is found in list', () => {
+      beforeEach(async () => {
+        await createComponent({ $route: { query: { show: '1' } } });
       });
 
-      it('closes the drawer on drawer `close` event', () => {
+      it('fetches full agent details', () => {
+        expect(mockAgentQueryHandler).toHaveBeenCalledTimes(1);
+        expect(mockAgentQueryHandler).toHaveBeenCalledWith({
+          id: mockAgents[0].id,
+        });
+      });
+
+      it('opens the drawer and passes found activeItem while loading', () => {
+        expect(findAiCatalogItemDrawer().props()).toMatchObject({
+          isOpen: true,
+          isItemDetailsLoading: true,
+          activeItem: mockAgents[0],
+        });
+      });
+
+      it('passes full details to drawer when loading is complete', async () => {
+        await waitForPromises();
+
+        expect(findAiCatalogItemDrawer().props()).toMatchObject({
+          isOpen: true,
+          isItemDetailsLoading: false,
+          activeItem: mockAgent,
+        });
+      });
+
+      describe('when closing the drawer', () => {
+        beforeEach(() => {
+          findAiCatalogItemDrawer().vm.$emit('close');
+        });
+
+        it('closes the drawer on drawer `close` event', () => {
+          expect(findAiCatalogItemDrawer().props('isOpen')).toBe(false);
+        });
+
+        it('updates router', () => {
+          expect(mockRouter.push.mock.calls[0][0].query.show).toBeUndefined();
+        });
+      });
+    });
+
+    describe('when item id is not found in list', () => {
+      beforeEach(async () => {
+        await createComponent({ $route: { query: { show: '100' } } });
+      });
+
+      it('does not fetch full agent details', () => {
+        expect(mockAgentQueryHandler).not.toHaveBeenCalled();
+      });
+
+      it('does not open the drawer', () => {
         expect(findAiCatalogItemDrawer().props('isOpen')).toBe(false);
-      });
-
-      it('removes active agent and updates URL', () => {
-        expect(findAiCatalogItemDrawer().props('activeItem')).toBe(null);
-
-        expect(updateHistory).toHaveBeenCalled();
-        expect(removeParams).toHaveBeenCalledWith([AI_CATALOG_SHOW_QUERY_PARAM]);
       });
     });
   });
@@ -207,32 +233,6 @@ describe('AiCatalogAgents', () => {
         await waitForPromises();
         expect(findGlAlert().text()).toBe('Failed to delete agent. Error: Request failed');
         expect(Sentry.captureException).toHaveBeenCalledWith(expect.any(Error));
-      });
-    });
-  });
-
-  describe('when linking directly to a agent via URL', () => {
-    describe('when item id is found in list', () => {
-      beforeEach(async () => {
-        setWindowLocation('?show=1');
-        await createComponent();
-      });
-
-      it('opens the drawer and passes activeItem as prop', () => {
-        expect(findAiCatalogItemDrawer().props('isOpen')).toBe(true);
-        expect(findAiCatalogItemDrawer().props('activeItem')).toEqual(mockAgents[0]);
-      });
-    });
-
-    describe('when item id is not found in list', () => {
-      beforeEach(async () => {
-        setWindowLocation('?show=98');
-        await createComponent();
-      });
-
-      it('does not open the drawer', () => {
-        expect(findAiCatalogItemDrawer().props('isOpen')).toBe(false);
-        expect(findAiCatalogItemDrawer().props('activeItem')).toBeNull();
       });
     });
   });

@@ -3,7 +3,21 @@
 class ProjectPolicy < BasePolicy
   include ArchivedAbilities
 
-  desc "Project has public builds enabled"
+  UPDATE_JOB_PERMISSIONS = [
+    :update_build, # TODO: remove usages of this permission
+    :play_job
+    # :retry_job,
+    # :unschedule_job,
+    # :manage_job_artifacts
+  ].freeze
+
+  CLEANUP_JOB_PERMISSIONS = [
+    :cancel_build,
+    :erase_build
+  ].freeze
+
+  # https://docs.gitlab.com/18.2/ci/pipelines/settings/#change-which-users-can-view-your-pipelines
+  desc "Project-based pipeline visibility enabled"
   condition(:public_builds, scope: :subject, score: 0) { project.public_builds? }
 
   # For guest access we use #team_member? so we can use
@@ -602,7 +616,6 @@ class ProjectPolicy < BasePolicy
     enable :reopen_merge_request
     enable :create_commit_status
     enable :create_build
-    enable :update_build
     enable :cancel_build
     enable :read_resource_group
     enable :update_resource_group
@@ -640,6 +653,8 @@ class ProjectPolicy < BasePolicy
     enable :update_escalation_status
     enable :read_secure_files
     enable :update_sentry_issue
+
+    UPDATE_JOB_PERMISSIONS.each { |perm| enable(perm) }
   end
 
   rule { can?(:developer_access) & user_confirmed? }.policy do
@@ -842,12 +857,13 @@ class ProjectPolicy < BasePolicy
   end
 
   rule { builds_disabled | repository_disabled }.policy do
+    UPDATE_JOB_PERMISSIONS.each { |perm| prevent(perm) }
+    CLEANUP_JOB_PERMISSIONS.each { |perm| prevent(perm) }
+
     prevent :read_build
     prevent :create_build
-    prevent :update_build
     prevent :admin_build
     prevent :destroy_build
-    prevent :cancel_build
 
     prevent :read_pipeline_schedule
     prevent :create_pipeline_schedule
@@ -896,7 +912,6 @@ class ProjectPolicy < BasePolicy
     prevent :download_code
     prevent :build_download_code
     prevent :fork_project
-    prevent :read_commit_status
     prevent :read_pipeline
     prevent :read_pipeline_schedule
 
@@ -964,7 +979,9 @@ class ProjectPolicy < BasePolicy
   end
 
   rule { public_or_internal & job_token_builds }.policy do
-    enable :read_commit_status # this is additionally needed to download artifacts
+    # this is additionally needed to download artifacts
+    enable :read_commit_status
+    enable :read_build
   end
 
   rule { public_or_internal & job_token_releases }.policy do
@@ -991,6 +1008,7 @@ class ProjectPolicy < BasePolicy
     enable :read_environment
     enable :read_deployment
     enable :read_commit_status
+    enable :read_build
     enable :read_container_image
     enable :read_code
     enable :download_code
@@ -1006,18 +1024,19 @@ class ProjectPolicy < BasePolicy
     enable :read_issue
   end
 
-  rule { can?(:public_access) & public_builds }.policy do
+  rule { public_builds & can?(:public_access) }.policy do
     enable :read_ci_cd_analytics
     enable :read_pipeline_schedule
   end
 
-  rule { public_builds }.policy do
-    enable :read_build
-  end
-
   rule { public_builds & can?(:guest_access) }.policy do
+    enable :read_build
     enable :read_pipeline
     enable :read_pipeline_schedule
+  end
+
+  rule { ~public_builds & ~can?(:reporter_access) }.policy do
+    prevent :read_build
   end
 
   # These rules are included to allow maintainers of projects to push to certain

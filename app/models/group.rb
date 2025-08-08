@@ -158,7 +158,10 @@ class Group < Namespace
       .where(group_deletion_schedules: { marked_for_deletion_on: date })
   end
 
+  scope :with_integrations, -> { joins(:integrations) }
+
   has_one :harbor_integration, class_name: 'Integrations::Harbor'
+  has_one :jira_integration, class_name: 'Integrations::Jira'
 
   # debian_distributions and associated component_files must be destroyed by ruby code in order to properly remove carrierwave uploads
   has_many :debian_distributions, class_name: 'Packages::Debian::GroupDistribution', dependent: :destroy # rubocop:disable Cop/ActiveRecordDependent
@@ -1120,12 +1123,18 @@ class Group < Namespace
     feature_flag_enabled_for_self_or_ancestor?(:glql_load_on_click, type: :ops)
   end
 
-  def work_items_bulk_edit_feature_flag_enabled?
-    feature_flag_enabled_for_self_or_ancestor?(:work_items_bulk_edit, type: :wip)
+  # overriden in EE
+  def supports_group_work_items?
+    false
   end
 
   # overriden in EE
-  def supports_group_work_items?
+  def has_active_hooks?(hooks_scope = :push_hooks)
+    false
+  end
+
+  # overriden in EE
+  def enterprise_user_settings_available?(user = nil)
     false
   end
 

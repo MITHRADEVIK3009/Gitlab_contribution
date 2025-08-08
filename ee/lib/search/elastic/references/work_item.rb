@@ -45,6 +45,7 @@ module Search
           not_milestone_title
           none_milestones
           any_milestones
+          milestone_state_filters
           assignee_ids
           not_assignee_ids
           or_assignee_ids
@@ -92,6 +93,10 @@ module Search
           environment_specific_index_name('work_items')
         end
 
+        def self.model_klass
+          ::WorkItem
+        end
+
         attr_reader :identifier, :routing
 
         def initialize(identifier, routing)
@@ -127,10 +132,6 @@ module Search
         override :index_name
         def index_name
           self.class.index
-        end
-
-        def model_klass
-          ::WorkItem
         end
 
         private

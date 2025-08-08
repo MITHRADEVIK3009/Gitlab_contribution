@@ -226,7 +226,8 @@ module Search
           current_user: current_user,
           page: page,
           per_page: per_page,
-          project_ids: limit_project_ids,
+          project_id: options[:project_id],
+          group_id: options[:group_id],
           max_per_page: DEFAULT_PER_PAGE * 2,
           search_mode: search_mode,
           multi_match: multi_match
@@ -332,11 +333,7 @@ module Search
       end
 
       def use_traversal_id_queries?
-        use_ast_search_payload? && Feature.enabled?(:zoekt_traversal_id_queries, current_user)
-      end
-
-      def use_ast_search_payload?
-        Feature.enabled?(:zoekt_ast_search_payload, current_user)
+        ::Search::Zoekt.use_traversal_id_queries?(current_user)
       end
 
       def logger

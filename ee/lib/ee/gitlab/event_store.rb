@@ -24,6 +24,7 @@ module EE
           # Add EE only subscriptions here:
 
           store.subscribe ::Security::Scans::PurgeByJobIdWorker, to: ::Ci::JobArtifactsDeletedEvent
+          store.subscribe ::Security::Scans::IngestReportsWorker, to: ::Ci::JobSecurityScanCompletedEvent
           store.subscribe ::Geo::CreateRepositoryUpdatedEventWorker,
             to: ::Repositories::KeepAroundRefsCreatedEvent,
             if: ->(_) { ::Gitlab::Geo.primary? }
@@ -214,6 +215,9 @@ module EE
         end
 
         def subscribe_to_zoekt_events(store)
+          store.subscribe ::Search::Zoekt::ProjectMarkedAsArchivedEventWorker,
+            to: ::Projects::ProjectArchivedEvent
+
           store.subscribe ::Search::Zoekt::ForceUpdateOverprovisionedIndexEventWorker,
             to: ::Search::Zoekt::ForceUpdateOverprovisionedIndexEvent
 
@@ -316,16 +320,13 @@ module EE
 
         def subscribe_to_analytics_events(store)
           store.subscribe ::Analytics::DuoChatEventsBackfillWorker,
-            to: ::Analytics::ClickHouseForAnalyticsEnabledEvent,
-            if: ->(_) { ::Feature.enabled?(:ai_events_backfill_to_ch, :instance) }
+            to: ::Analytics::ClickHouseForAnalyticsEnabledEvent
 
           store.subscribe ::Analytics::CodeSuggestionsEventsBackfillWorker,
-            to: ::Analytics::ClickHouseForAnalyticsEnabledEvent,
-            if: ->(_) { ::Feature.enabled?(:ai_events_backfill_to_ch, :instance) }
+            to: ::Analytics::ClickHouseForAnalyticsEnabledEvent
 
           store.subscribe ::Analytics::AiUsageEventsBackfillWorker,
-            to: ::Analytics::ClickHouseForAnalyticsEnabledEvent,
-            if: ->(_) { ::Feature.enabled?(:ai_events_backfill_to_ch, :instance) }
+            to: ::Analytics::ClickHouseForAnalyticsEnabledEvent
         end
       end
     end

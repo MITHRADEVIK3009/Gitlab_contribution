@@ -16,7 +16,7 @@
 #     confidential - Boolean
 #     author_username - String
 #     milestone_title:       - Array of strings (cannot be simultaneously used with milestone_wildcard_id)
-#     milestone_wildcard_id: - String with possible values of  'none', 'any'
+#     milestone_wildcard_id: - String with possible values of  'none', 'any', 'upcoming', 'started'
 #                              (cannot be simultaneously used with milestone_title)
 #     assignee_usernames:    - Array of strings
 #     assignee_wildcard_id:  - String with possible values of  'none', 'any'
@@ -42,21 +42,32 @@ module EE
           :weight, :weight_wildcard_id, :issue_types, :health_status_filter
         ].freeze
         NOT_FILTERS = [:author_username, :milestone_title, :assignee_usernames, :label_name, :weight,
-          :weight_wildcard_id, :health_status_filter].freeze
+          :weight_wildcard_id, :health_status_filter, :milestone_wildcard_id].freeze
         OR_FILTERS = [:assignee_usernames, :label_names].freeze
 
         FILTER_NONE = 'none'
         FILTER_ANY = 'any'
+        FILTER_MILESTONE_UPCOMING = 'upcoming'
+        FILTER_MILESTONE_STARTED = 'started'
 
         GLQL_SOURCE = 'glql'
+
+        INDEX_NAME = ::Search::Elastic::References::WorkItem.index
+        QUERY = '*'
 
         attr_reader :current_user, :context, :params
         attr_accessor :resource_parent
 
         def execute
-          result = search_service.search_results.objects('issues')
+          work_item_query = ::Search::Elastic::WorkItemQueryBuilder.build(query: QUERY, options: search_params)
 
-          ::WorkItem.glql_from_es_results(result)
+          ::Search::Elastic::Relation.new(::WorkItem, work_item_query, es_search_options)
+        end
+
+        def es_search_options
+          {
+            index_name: INDEX_NAME
+          }
         end
 
         override :use_elasticsearch_finder?
@@ -88,10 +99,6 @@ module EE
 
         private
 
-        def search_service
-          ::SearchService.new(current_user, search_params)
-        end
-
         def search_params
           base_params.merge(scope_param)
         end
@@ -104,15 +111,61 @@ module EE
             sort: 'created_desc',
             state: params[:state],
             confidential: params[:confidential],
-            work_item_type_ids: type_ids_from(params[:issue_types])
+            work_item_type_ids: type_ids_from(params[:issue_types]),
+            current_user: current_user,
+            public_and_internal_projects: false,
+            root_ancestor_ids: [resource_parent.root_ancestor.id]
           }.merge(
+            project_params,
+            group_params,
             label_params,
             author_params,
             milestone_params,
             assignee_params,
             weight_params,
             health_status_params
-          )
+          ).compact
+        end
+
+        def project_scope?
+          parent_param == :project_id
+        end
+
+        def group_scope?
+          parent_param == :group_id
+        end
+
+        def group_params
+          return {} unless group_scope?
+
+          {
+            search_level: 'group',
+            group_ids: [resource_parent.id],
+            group_id: resource_parent.id,
+            project_ids: project_ids
+          }
+        end
+
+        def project_params
+          return {} unless project_scope?
+
+          {
+            search_level: 'project',
+            project_ids: [resource_parent.id]
+          }
+        end
+
+        # NOTE: project_ids should be removed when the traversal_ids
+        # optimization is implemented for confidentiality filters
+        # https://gitlab.com/gitlab-org/gitlab/-/issues/558781
+        def project_ids
+          projects = ::ProjectsFinder.new(current_user: current_user)
+            .execute
+            .inside_path_preloaded(resource_parent.full_path)
+
+          return [] unless projects.present?
+
+          projects.pluck_primary_key
         end
 
         def label_params
@@ -137,7 +190,8 @@ module EE
             milestone_title: params[:milestone_title],
             not_milestone_title: params.dig(:not, :milestone_title),
             none_milestones: none_milestones?,
-            any_milestones: any_milestones?
+            any_milestones: any_milestones?,
+            milestone_state_filters: milestone_state_filters
           }
         end
 
@@ -197,6 +251,33 @@ module EE
           return unless type_names.present?
 
           Array(type_names).filter_map { |type| ::WorkItems::Type::BASE_TYPES.dig(type.to_sym, :id) }
+        end
+
+        def upcoming_milestone?
+          params[:milestone_wildcard_id].to_s.downcase == FILTER_MILESTONE_UPCOMING
+        end
+
+        def started_milestone?
+          params[:milestone_wildcard_id].to_s.downcase == FILTER_MILESTONE_STARTED
+        end
+
+        def not_upcoming_milestone?
+          params.dig(:not, :milestone_wildcard_id).to_s.downcase == FILTER_MILESTONE_UPCOMING
+        end
+
+        def not_started_milestone?
+          params.dig(:not, :milestone_wildcard_id).to_s.downcase == FILTER_MILESTONE_STARTED
+        end
+
+        def milestone_state_filters
+          filters = []
+
+          filters << :upcoming if upcoming_milestone?
+          filters << :started if started_milestone?
+          filters << :not_upcoming if not_upcoming_milestone?
+          filters << :not_started if not_started_milestone?
+
+          filters.presence
         end
 
         def use_elasticsearch?

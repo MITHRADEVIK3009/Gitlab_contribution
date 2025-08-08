@@ -93,12 +93,34 @@ RSpec.describe Ai::Catalog::Item, feature_category: :workflow_catalog do
   end
 
   describe 'scopes' do
+    describe '.for_organization' do
+      let_it_be(:item_1) { create(:ai_catalog_item, organization: create(:organization)) }
+      let_it_be(:item_2) { create(:ai_catalog_item, organization: create(:organization)) }
+
+      it 'returns items for the specified organization' do
+        expect(described_class.for_organization(item_1.organization)).to contain_exactly(item_1)
+      end
+    end
+
     describe '.not_deleted' do
       let_it_be(:items) { create_list(:ai_catalog_item, 2) }
       let_it_be(:deleted_items) { create_list(:ai_catalog_item, 2, deleted_at: 1.day.ago) }
 
       it 'returns not deleted items' do
         expect(described_class.not_deleted).to match_array(items)
+      end
+    end
+
+    describe '.search' do
+      let_it_be(:issue_label_agent) { create(:ai_catalog_agent, name: 'Autotriager') }
+      let_it_be(:mr_review_flow) { create(:ai_catalog_flow, description: 'Merge request reviewer') }
+
+      it 'finds items by partial name' do
+        expect(described_class.search('triage')).to contain_exactly(issue_label_agent)
+      end
+
+      it 'finds items by partial description' do
+        expect(described_class.search('review')).to contain_exactly(mr_review_flow)
       end
     end
 
@@ -163,6 +185,114 @@ RSpec.describe Ai::Catalog::Item, feature_category: :workflow_catalog do
       item = create(:ai_catalog_item)
 
       expect { item.soft_delete }.to change { item.deleted_at }.from(nil)
+    end
+  end
+
+  describe '#definition' do
+    let(:version) { item.latest_version }
+
+    context 'when item_type is agent' do
+      let(:item) { create(:ai_catalog_agent, :with_version) }
+
+      it 'returns an AgentDefinition instance' do
+        result = item.definition(version.version)
+
+        expect(result).to be_an_instance_of(Ai::Catalog::AgentDefinition)
+      end
+
+      it 'passes the item and version to AgentDefinition' do
+        expect(Ai::Catalog::AgentDefinition).to receive(:new).with(item, version)
+
+        item.definition(version.version)
+      end
+    end
+
+    context 'when item_type is flow' do
+      let(:item) { create(:ai_catalog_flow, :with_version) }
+
+      it 'returns a FlowDefinition instance' do
+        result = item.definition(version.version)
+
+        expect(result).to be_an_instance_of(Ai::Catalog::FlowDefinition)
+      end
+
+      it 'passes the item and version to FlowDefinition' do
+        expect(Ai::Catalog::FlowDefinition).to receive(:new).with(item, version)
+
+        item.definition(version.version)
+      end
+
+      context 'when pinned_version_id is provided' do
+        it 'raises an ArgumentError' do
+          expect { item.definition(nil, item.versions.first.id) }.to raise_error(
+            ArgumentError, 'pinned_version_id is not supported for flows'
+          )
+        end
+      end
+    end
+
+    describe 'version resolution' do
+      let_it_be(:item) { create(:ai_catalog_agent) }
+      let_it_be(:v1_1) { create(:ai_catalog_agent_version, item: item, version: '1.1.0') }
+      let_it_be(:v2) { create(:ai_catalog_agent_version, item: item, version: '2.0.0') }
+
+      context 'when no version_prefix is pinned' do
+        it 'resolves to the latest version' do
+          expect(Ai::Catalog::AgentDefinition).to receive(:new).with(item, v2).once
+
+          item.definition
+        end
+      end
+
+      context 'when a version_prefix is pinned' do
+        it 'resolves the correct version' do
+          expect(Ai::Catalog::AgentDefinition).to receive(:new).with(item, v1_1).once
+
+          item.definition('1.1.0')
+        end
+      end
+
+      context 'when a version_id is pinned' do
+        it 'returns the version by its id' do
+          expect(Ai::Catalog::AgentDefinition).to receive(:new).with(item, v1_1).once
+
+          item.definition(nil, v1_1.id)
+        end
+      end
+    end
+  end
+
+  describe '#resolve_version' do
+    let_it_be(:item) { create(:ai_catalog_agent) }
+    let_it_be(:v1) { create(:ai_catalog_agent_version, item: item, version: '1.0.0') }
+    let_it_be(:v1_1) { create(:ai_catalog_agent_version, item: item, version: '1.1.0') }
+    let_it_be(:v1_1_1) { create(:ai_catalog_agent_version, item: item, version: '1.1.1') }
+    let_it_be(:v1_10) { create(:ai_catalog_agent_version, item: item, version: '1.10.0') }
+    let_it_be(:v1_2) { create(:ai_catalog_agent_version, item: item, version: '1.2.0') }
+    let_it_be(:v2) { create(:ai_catalog_agent_version, item: item, version: '2.0.0') }
+
+    context 'when no version_prefix is pinned' do
+      it 'resolves to the latest version' do
+        expect(item.resolve_version).to eq(v2)
+      end
+    end
+
+    context 'when a major version_prefix is pinned' do
+      it 'resolves the correct version' do
+        expect(item.resolve_version('1')).to eq(v1_2)
+      end
+    end
+
+    context 'when a minor version_prefix is pinned' do
+      it 'resolves the correct version' do
+        expect(item.resolve_version('1.1')).to eq(v1_1_1)
+      end
+    end
+
+    context 'when a specific version_prefix (patch) is pinned' do
+      it 'resolves the correct version' do
+        expect(item.resolve_version('1.1.0')).to eq(v1_1)
+      end
     end
   end
 end

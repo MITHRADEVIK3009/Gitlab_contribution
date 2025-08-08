@@ -7,16 +7,6 @@ module QA
         module Analyze
           module AnalyticsDashboards
             class Dashboard < QA::Page::Base
-              view 'app/assets/javascripts/vue_shared/components/' \
-                   'customizable_dashboard/gridstack_wrapper.vue' do
-                element 'grid-stack-panel'
-              end
-
-              view 'ee/app/assets/javascripts/analytics/analytics_dashboards/components/' \
-                   'analytics_customizable_dashboard.vue' do
-                element 'dashboard-edit-btn'
-              end
-
               view 'ee/app/assets/javascripts/analytics/analytics_dashboards/components/' \
                      'analytics_dashboard.vue' do
                 element 'analytics-dashboard-invalid-config-alert'
@@ -74,10 +64,6 @@ module QA
                 within_element_by_index('grid-stack-panel', panel_index) do
                   find_element('gl-chart-legend').text
                 end
-              end
-
-              def edit_dashboard
-                click_element 'dashboard-edit-btn'
               end
 
               def has_invalid_config_alert?(wait: 1)

@@ -13,6 +13,7 @@ RSpec.describe Gitlab::Llm::ChatStorage::Postgresql, :clean_gitlab_redis_chat, f
       role: 'user',
       content: 'response',
       user: user,
+      thread: thread,
       referer_url: 'http://127.0.0.1:3000',
       additional_context: Gitlab::Llm::AiMessageAdditionalContext.new(
         [
@@ -40,7 +41,7 @@ RSpec.describe Gitlab::Llm::ChatStorage::Postgresql, :clean_gitlab_redis_chat, f
   end
 
   let_it_be(:agent_version_id) { 1 }
-  let(:thread) { nil }
+  let_it_be(:thread) { create(:ai_conversation_thread, user: user, organization: organization) }
 
   subject(:storage) { described_class.new(user, agent_version_id, thread) }
 
@@ -82,11 +83,19 @@ RSpec.describe Gitlab::Llm::ChatStorage::Postgresql, :clean_gitlab_redis_chat, f
         expect(storage.messages.last.content).to eq('msg')
       end
     end
+
+    context 'when thread is nil' do
+      subject(:storage) { described_class.new(user) }
+
+      it 'raises error' do
+        expect do
+          storage.add(build(:ai_chat_message, payload.merge(content: 'msg1')))
+        end.to raise_error('thread_absent')
+      end
+    end
   end
 
   describe '#messages' do
-    let_it_be(:thread) { create(:ai_conversation_thread, user: user, organization: organization) }
-
     before do
       create(:ai_conversation_message, payload_active_record.merge(content: 'msg1'))
       create(:ai_conversation_message, payload_active_record.merge(content: 'msg2'))
@@ -111,57 +120,31 @@ RSpec.describe Gitlab::Llm::ChatStorage::Postgresql, :clean_gitlab_redis_chat, f
   end
 
   describe '#clear!' do
-    before do
+    it 'creates a new thread' do
       storage.add(build(:ai_chat_message, payload.merge(content: 'msg1')))
       storage.add(build(:ai_chat_message, payload.merge(content: 'msg2')))
-    end
 
-    it 'creates a new thread' do
       expect(storage.messages.count).to eq(2)
 
       expect { storage.clear! }.to change { user.ai_conversation_threads.count }.by(1)
 
       expect(storage.messages).to be_empty
     end
+
+    context 'when thread is nil' do
+      subject(:storage) { described_class.new(user) }
+
+      it 'raises error' do
+        expect do
+          storage.clear!
+        end.to raise_error('thread_absent')
+      end
+    end
   end
 
   describe '#current_thread' do
-    subject(:current_thread) { storage.current_thread }
-
-    context 'when thread is specified' do
-      let(:thread) { create(:ai_conversation_thread, user: user) }
-
-      it 'returns the specified thread' do
-        expect(current_thread).to eq(thread)
-      end
-    end
-
-    context 'when thread is not specified' do
-      context 'when no threads exist for the user' do
-        it 'returns a new thread' do
-          expect { current_thread }.to change { user.ai_conversation_threads.count }.by(1)
-
-          expect(current_thread).to be_an_instance_of ::Ai::Conversation::Thread
-        end
-
-        context 'when thread_fallback is false' do
-          subject(:storage) { described_class.new(user, thread_fallback: false) }
-
-          it 'does not create a new thread' do
-            expect { current_thread }.not_to change { user.ai_conversation_threads.count }
-
-            expect(current_thread).to be_nil
-          end
-        end
-      end
-
-      context 'when a thread exists for the user' do
-        let!(:existing_thread) { create(:ai_conversation_thread, user: user, conversation_type: :duo_chat_legacy) }
-
-        it 'returns the latest thread' do
-          expect(current_thread).to eq(existing_thread)
-        end
-      end
+    it 'returns the specified thread' do
+      expect(storage.current_thread).to eq(thread)
     end
   end
 end

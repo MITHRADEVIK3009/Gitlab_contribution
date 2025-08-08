@@ -4,27 +4,70 @@ require 'spec_helper'
 
 RSpec.describe CodeSuggestions::ModelDetails::Base, feature_category: :code_suggestions do
   let_it_be(:feature_setting_name) { 'code_generations' }
-  let(:user) { create(:user) }
+  let_it_be(:user) { create(:user) }
+
   let(:root_namespace) { nil }
+
   let(:model_details) do
     described_class.new(current_user: user, feature_setting_name: feature_setting_name, root_namespace: root_namespace)
   end
 
-  describe '#feature_setting' do
+  shared_context 'with a default duo namespace assigned' do
+    let(:default_namespace) { create(:group) }
+
+    before do
+      allow(user.user_preference).to receive(:get_default_duo_namespace).and_return(default_namespace)
+    end
+  end
+
+  shared_examples "feature_setting cannot be inferred for method" do |details_method_name, default_value|
+    let(:default_namespace) { nil }
+    subject(:model_details_call) { model_details.send(details_method_name) }
+
     it 'returns nil' do
-      expect(model_details.feature_setting).to be_nil
+      expect(model_details_call).to eq default_value
+    end
+  end
+
+  describe '#feature_setting' do
+    context 'when the root_namespace is nil and there is no self-hosted feature setting' do
+      it_behaves_like 'feature_setting cannot be inferred for method', :feature_setting, nil
+
+      context 'when the ai_model_switching feature flag is enabled' do
+        context 'when the user has a default duo namespace' do
+          include_context 'with a default duo namespace assigned' do
+            it 'raises an DuoNamespaceUnassigned exception' do
+              feature_setting = model_details.feature_setting
+
+              expect(feature_setting.new_record?).to be_truthy
+              expect(feature_setting.namespace).to eq(default_namespace)
+              expect(feature_setting.feature).to eq(feature_setting_name)
+              expect(feature_setting.offered_model_ref).to be_nil
+            end
+          end
+        end
+      end
     end
 
     context 'when the feature is governed via self-hosted models' do
       let_it_be(:feature_setting) { create(:ai_feature_setting, feature: feature_setting_name) }
 
-      it 'returns the feature setting' do
-        expect(model_details.feature_setting).to eq(feature_setting)
+      context 'without a default duo namespace assigned' do
+        it 'returns the feature setting' do
+          expect(model_details.feature_setting).to eq(feature_setting)
+        end
+      end
+
+      include_context 'with a default duo namespace assigned' do
+        it 'returns the feature setting' do
+          expect(model_details.feature_setting).to eq(feature_setting)
+        end
       end
     end
 
-    context 'when the feature is governed via namespace feature setting' do
+    context 'when the feature is governed via model selection namespace feature setting' do
       let(:root_namespace) { create(:group) }
+
       let!(:namespace_feature_setting) do
         create(:ai_namespace_feature_setting,
           namespace: root_namespace,
@@ -39,9 +82,7 @@ RSpec.describe CodeSuggestions::ModelDetails::Base, feature_category: :code_sugg
   end
 
   describe '#self_hosted?' do
-    it 'returns false' do
-      expect(model_details.self_hosted?).to be(false)
-    end
+    it_behaves_like 'feature_setting cannot be inferred for method', :self_hosted?, false
 
     context 'when the feature is governed via self-hosted models' do
       let_it_be(:feature_setting) { create(:ai_feature_setting, feature: feature_setting_name) }
@@ -51,7 +92,7 @@ RSpec.describe CodeSuggestions::ModelDetails::Base, feature_category: :code_sugg
       end
     end
 
-    context 'when the feature is governed via namespace feature setting' do
+    context 'when the feature is governed via model selection namespace feature setting' do
       let(:root_namespace) { create(:group) }
 
       before do
@@ -70,9 +111,7 @@ RSpec.describe CodeSuggestions::ModelDetails::Base, feature_category: :code_sugg
   describe '#namespace_feature_setting?' do
     subject(:namespace_feature_setting?) { model_details.namespace_feature_setting? }
 
-    it 'returns false' do
-      expect(namespace_feature_setting?).to be(false)
-    end
+    it_behaves_like 'feature_setting cannot be inferred for method', :namespace_feature_setting?, false
 
     context 'when the feature is governed via self-hosted models' do
       it 'returns false' do
@@ -82,7 +121,7 @@ RSpec.describe CodeSuggestions::ModelDetails::Base, feature_category: :code_sugg
       end
     end
 
-    context 'when the feature is governed via namespace feature setting' do
+    context 'when the feature is governed via model selection namespace feature setting' do
       let!(:root_namespace) { create(:group) }
       let!(:namespace_feature_setting) do
         create(:ai_namespace_feature_setting,
@@ -97,12 +136,46 @@ RSpec.describe CodeSuggestions::ModelDetails::Base, feature_category: :code_sugg
     end
   end
 
+  describe '#duo_context_not_found?' do
+    let(:duo_default_required) { true }
+
+    before do
+      allow(model_details).to receive(:default_duo_namespace_required?).and_return(duo_default_required)
+    end
+
+    context 'when no duo context can be found and it is required' do
+      it_behaves_like 'feature_setting cannot be inferred for method', :duo_context_not_found?, true
+    end
+
+    context 'when no duo context can be found and it is not required' do
+      let(:duo_default_required) { false }
+
+      it 'returns false' do
+        expect(model_details.duo_context_not_found?).to be(false)
+      end
+    end
+
+    context 'when Amazon Q is connected' do
+      it 'returns false' do
+        allow(::Ai::AmazonQ).to receive(:connected?).and_return(true)
+
+        expect(model_details.duo_context_not_found?).to be(false)
+      end
+    end
+
+    context 'when the feature has a self-hosted models feature setting' do
+      it 'returns false' do
+        create(:ai_feature_setting, feature: feature_setting_name)
+
+        expect(model_details.duo_context_not_found?).to be(false)
+      end
+    end
+  end
+
   describe '#feature_disabled?' do
     subject(:feature_disabled?) { model_details.feature_disabled? }
 
-    it 'returns false' do
-      expect(feature_disabled?).to be(false)
-    end
+    it_behaves_like 'feature_setting cannot be inferred for method', :feature_disabled?, false
 
     context 'when the feature is self-hosted, but set to disabled' do
       let_it_be(:feature_setting) do
@@ -114,7 +187,7 @@ RSpec.describe CodeSuggestions::ModelDetails::Base, feature_category: :code_sugg
       end
     end
 
-    context 'for namespace feature setting' do
+    context 'for model selection namespace feature setting' do
       let(:root_namespace) { create(:group) }
 
       before do
@@ -133,9 +206,7 @@ RSpec.describe CodeSuggestions::ModelDetails::Base, feature_category: :code_sugg
   describe '#vendored?' do
     subject(:vendored?) { model_details.vendored? }
 
-    it 'returns false' do
-      expect(vendored?).to be(false)
-    end
+    it_behaves_like 'feature_setting cannot be inferred for method', :vendored?, false
 
     context 'when the feature is self-hosted, but set to vendored' do
       let_it_be(:feature_setting) do
@@ -172,9 +243,7 @@ RSpec.describe CodeSuggestions::ModelDetails::Base, feature_category: :code_sugg
   end
 
   describe '#base_url' do
-    it 'returns correct URL' do
-      expect(model_details.base_url).to eql('https://cloud.gitlab.com/ai')
-    end
+    it_behaves_like 'feature_setting cannot be inferred for method', :base_url, 'https://cloud.gitlab.com/ai'
 
     context 'when the feature is governed via self-hosted models' do
       let_it_be(:feature_setting) { create(:ai_feature_setting, provider: :vendored) }
@@ -187,7 +256,7 @@ RSpec.describe CodeSuggestions::ModelDetails::Base, feature_category: :code_sugg
       end
     end
 
-    context 'when the feature is governed via namespace feature setting' do
+    context 'when the feature is governed via model selection namespace feature setting' do
       let(:root_namespace) { create(:group) }
 
       before do

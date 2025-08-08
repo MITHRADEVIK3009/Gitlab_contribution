@@ -1,9 +1,16 @@
 <script>
-import { isEmpty } from 'lodash';
+import { GlAlert } from '@gitlab/ui';
+import { s__ } from '~/locale';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import { fetchPolicies } from '~/lib/graphql';
-import { getParameterByName, removeParams, updateHistory } from '~/lib/utils/url_utility';
+import {
+  VISIBILITY_LEVEL_PUBLIC_STRING,
+  VISIBILITY_LEVEL_PRIVATE_STRING,
+} from '~/visibility_level/constants';
+import { FLOW_VISIBILITY_LEVEL_DESCRIPTIONS } from 'ee/ai/catalog/constants';
+import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import aiCatalogFlowsQuery from '../graphql/queries/ai_catalog_flows.query.graphql';
+import aiCatalogFlowQuery from '../graphql/queries/ai_catalog_flow.query.graphql';
 import AiCatalogList from '../components/ai_catalog_list.vue';
 import AiCatalogItemDrawer from '../components/ai_catalog_item_drawer.vue';
 import { AI_CATALOG_SHOW_QUERY_PARAM, AI_CATALOG_FLOWS_EDIT_ROUTE } from '../router/constants';
@@ -11,6 +18,7 @@ import { AI_CATALOG_SHOW_QUERY_PARAM, AI_CATALOG_FLOWS_EDIT_ROUTE } from '../rou
 export default {
   name: 'AiCatalogFlows',
   components: {
+    GlAlert,
     AiCatalogList,
     AiCatalogItemDrawer,
   },
@@ -23,27 +31,77 @@ export default {
         this.checkDrawerParams();
       },
     },
+    aiCatalogFlow: {
+      query: aiCatalogFlowQuery,
+      skip() {
+        return !this.isItemSelected;
+      },
+      variables() {
+        return {
+          id: this.activeItem.id,
+        };
+      },
+      update(data) {
+        return data?.aiCatalogItem || {};
+      },
+      error(error) {
+        this.errorMessage = error.message;
+        Sentry.captureException(error);
+      },
+    },
   },
   data() {
     return {
       aiCatalogFlows: [],
+      aiCatalogFlow: {},
       activeItem: null,
+      errorMessage: null,
     };
   },
   computed: {
     isLoading() {
       return this.$apollo.queries.aiCatalogFlows.loading;
     },
+    isItemDetailsLoading() {
+      return this.$apollo.queries.aiCatalogFlow.loading;
+    },
     isItemSelected() {
-      return !isEmpty(this.activeItem);
+      return Boolean(this.activeItem?.id);
+    },
+    itemTypeConfig() {
+      return {
+        actionItems: (itemId) => [
+          {
+            text: s__('AICatalog|Edit'),
+            to: {
+              name: AI_CATALOG_FLOWS_EDIT_ROUTE,
+              params: { id: itemId },
+            },
+            icon: 'pencil',
+          },
+        ],
+        visibilityTooltip: {
+          [VISIBILITY_LEVEL_PUBLIC_STRING]:
+            FLOW_VISIBILITY_LEVEL_DESCRIPTIONS[VISIBILITY_LEVEL_PUBLIC_STRING],
+          [VISIBILITY_LEVEL_PRIVATE_STRING]:
+            FLOW_VISIBILITY_LEVEL_DESCRIPTIONS[VISIBILITY_LEVEL_PRIVATE_STRING],
+        },
+      };
+    },
+    activeFlow() {
+      if (this.isItemDetailsLoading) {
+        return this.activeItem;
+      }
+
+      return this.aiCatalogFlow;
     },
   },
-  created() {
-    this.checkDrawerParams();
-    window.addEventListener('popstate', this.checkDrawerParams);
-  },
-  beforeDestroy() {
-    window.removeEventListener('popstate', this.checkDrawerParams);
+  watch: {
+    '$route.query.show': {
+      handler() {
+        this.checkDrawerParams();
+      },
+    },
   },
   methods: {
     formatId(id) {
@@ -51,20 +109,20 @@ export default {
     },
     closeDrawer() {
       this.activeItem = null;
-      updateHistory({
-        url: removeParams([AI_CATALOG_SHOW_QUERY_PARAM]),
+      const { show, ...otherQuery } = this.$route.query;
+
+      this.$router.push({
+        path: this.$route.path,
+        query: otherQuery,
       });
     },
-    selectItem(item) {
-      this.activeItem = item;
-    },
     checkDrawerParams() {
-      const urlItemId = getParameterByName(AI_CATALOG_SHOW_QUERY_PARAM);
+      const urlItemId = this.$route.query?.[AI_CATALOG_SHOW_QUERY_PARAM];
       if (urlItemId) {
-        // TODO: Fetch flow details from the API: https://gitlab.com/gitlab-org/gitlab/-/issues/557201
         this.activeItem =
-          this.aiCatalogFlows?.find((item) => this.formatId(item.id).toString() === urlItemId) ||
-          null;
+          this.aiCatalogFlows?.find(
+            (item) => this.formatId(item.id).toString() === urlItemId.toString(),
+          ) || null;
       } else {
         this.activeItem = null;
       }
@@ -76,10 +134,22 @@ export default {
 
 <template>
   <div>
-    <ai-catalog-list :is-loading="isLoading" :items="aiCatalogFlows" @select-item="selectItem" />
+    <gl-alert
+      v-if="errorMessage"
+      class="gl-mb-3 gl-mt-5"
+      variant="danger"
+      @dismiss="errorMessage = null"
+      >{{ errorMessage }}
+    </gl-alert>
+    <ai-catalog-list
+      :is-loading="isLoading"
+      :items="aiCatalogFlows"
+      :item-type-config="itemTypeConfig"
+    />
     <ai-catalog-item-drawer
       :is-open="isItemSelected"
-      :active-item="activeItem"
+      :is-item-details-loading="isItemDetailsLoading"
+      :active-item="activeFlow"
       :edit-route="$options.editRoute"
       @close="closeDrawer"
     />

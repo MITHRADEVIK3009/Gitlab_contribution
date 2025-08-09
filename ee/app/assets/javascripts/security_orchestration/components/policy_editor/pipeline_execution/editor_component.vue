@@ -84,6 +84,7 @@ export default {
         yamlEditorValue = policyToYaml(this.existingPolicy, type);
       } catch (error) {
 
+
         yamlEditorValue = this.existingPolicy.yaml || DEFAULT_PIPELINE_EXECUTION_POLICY;
       }
     } else {
@@ -144,10 +145,12 @@ export default {
   methods: {
     areManifestsEqual(manifest) {
       // Catch errors to avoid breaking updates
+      // Catch errors to avoid breaking updates
       let policyManifest;
       try {
         policyManifest = policyToYaml(this.policy, this.policy.type);
       } catch (error) {
+        // If conversion fails, treat as not equal to avoid breaking updates
         // If conversion fails, treat as not equal to avoid breaking updates
         return false;
       }
@@ -220,7 +223,7 @@ export default {
         this.yamlEditorValue = policyToYaml(policy, policy.type);
       } catch (error) {
         if (process.env.NODE_ENV !== 'production') {
-          // eslint-disable-next-line no-console, @gitlab/require-i18n-strings
+          // eslint-disable-next-line no-console
           console.debug(
             'Error converting policy to YAML in updateYamlEditorValue:',
             error
@@ -229,6 +232,7 @@ export default {
         this.yamlEditorValue = 
           this.yamlEditorValue || DEFAULT_PIPELINE_EXECUTION_POLICY;
       }
+      
       
     },
   },

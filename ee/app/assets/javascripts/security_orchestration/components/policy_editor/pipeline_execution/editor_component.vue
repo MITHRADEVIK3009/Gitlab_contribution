@@ -83,7 +83,7 @@ export default {
       try {
         yamlEditorValue = policyToYaml(this.existingPolicy, type);
       } catch (error) {
-        // console.error('Error converting existing policy to YAML in data():', error);
+
         yamlEditorValue = this.existingPolicy.yaml || DEFAULT_PIPELINE_EXECUTION_POLICY;
       }
     } else {
@@ -143,11 +143,12 @@ export default {
   },
   methods: {
     areManifestsEqual(manifest) {
+      // Catch errors to avoid breaking updates
       let policyManifest;
       try {
         policyManifest = policyToYaml(this.policy, this.policy.type);
       } catch (error) {
-        // console.error('Error converting policy to YAML in areManifestsEqual:', error);
+        // If conversion fails, treat as not equal to avoid breaking updates
         return false;
       }
       return policyManifest === manifest && this.hasNewSplitView;
@@ -218,9 +219,17 @@ export default {
       try {
         this.yamlEditorValue = policyToYaml(policy, policy.type);
       } catch (error) {
-        // console.error('Error updating YAML editor value:', error);
-        this.yamlEditorValue = DEFAULT_PIPELINE_EXECUTION_POLICY;
+        if (process.env.NODE_ENV !== 'production') {
+          // eslint-disable-next-line no-console, @gitlab/require-i18n-strings
+          console.debug(
+            'Error converting policy to YAML in updateYamlEditorValue:',
+            error
+          );
+        }
+        this.yamlEditorValue = 
+          this.yamlEditorValue || DEFAULT_PIPELINE_EXECUTION_POLICY;
       }
+      
     },
   },
 };

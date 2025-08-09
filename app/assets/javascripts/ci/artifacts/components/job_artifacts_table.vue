@@ -149,7 +149,7 @@ export default {
         lastPageSize: this.pagination.lastPageSize,
         prevPageCursor: this.pagination.prevPageCursor,
         nextPageCursor: this.pagination.nextPageCursor,
-        withExpiredArtifacts: false,
+        withExpiredArtifacts: this.toggle,
       };
     },
     showPagination() {

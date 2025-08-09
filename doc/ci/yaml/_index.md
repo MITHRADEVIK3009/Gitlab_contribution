@@ -4509,7 +4509,7 @@ to select which failures to retry on.
 
 **Supported values**:
 
-- `0` (default), `1`, or `2`.
+- `0` (default), or any non-negative integer.
 
 **Example of `retry`**:
 

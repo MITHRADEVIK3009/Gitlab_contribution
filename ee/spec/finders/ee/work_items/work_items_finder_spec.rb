@@ -276,4 +276,30 @@ RSpec.describe WorkItems::WorkItemsFinder, feature_category: :team_planning do
       end
     end
   end
+
+  context 'when parent is an epic and has children of different types' do
+    let_it_be(:test_user) { create(:user) }
+    let_it_be(:test_group) { create(:group, :private, developers: [test_user]) }
+    let_it_be(:test_project) { create(:project, :private, group: test_group) }
+    let_it_be(:parent_epic) { create(:work_item, :epic, namespace: test_group) }
+    let_it_be(:epic_child) { create(:work_item, :epic, namespace: test_group, title: 'Epic Child') }
+    let_it_be(:issue_child) { create(:work_item, :issue, project: test_project, title: 'Issue Child') }
+
+    let(:params) { { work_item_parent_ids: [parent_epic.id], issue_types: ::WorkItems::Type.base_types.keys } }
+
+    before_all do
+      create(:parent_link, work_item_parent: parent_epic, work_item: epic_child)
+      create(:parent_link, work_item_parent: parent_epic, work_item: issue_child)
+    end
+
+    before do
+      stub_licensed_features(epics: true)
+    end
+
+    subject(:items) { described_class.new(test_user, params.reverse_merge(scope: 'all', state: 'opened')).execute }
+
+    it 'returns children of all types' do
+      expect(items).to contain_exactly(epic_child, issue_child)
+    end
+  end
 end

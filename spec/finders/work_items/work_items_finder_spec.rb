@@ -221,27 +221,4 @@ RSpec.describe WorkItems::WorkItemsFinder, feature_category: :team_planning do
       end
     end
   end
-
-  context 'when parent is an epic and has children of different types' do
-    include_context '{Issues|WorkItems}Finder#execute context', :work_item
-
-    let(:scope) { 'all' }
-    let_it_be(:group) { create(:group, :private) }
-    let_it_be(:project) { create(:project, :private, group: group) }
-    let_it_be(:parent_epic) { create(:work_item, :epic, namespace: group) }
-    let_it_be(:epic_child) { create(:work_item, :epic, namespace: group, title: 'Epic Child') }
-    let_it_be(:issue_child) { create(:work_item, :issue, project: project, title: 'Issue Child') }
-
-    let(:params) { { work_item_parent_ids: [parent_epic.id], issue_types: ::WorkItems::Type.base_types.keys } }
-
-    before_all do
-      group.add_developer(user)
-      create(:parent_link, work_item_parent: parent_epic, work_item: epic_child)
-      create(:parent_link, work_item_parent: parent_epic, work_item: issue_child)
-    end
-
-    it 'returns children of all types' do
-      expect(items).to contain_exactly(epic_child, issue_child)
-    end
-  end
 end

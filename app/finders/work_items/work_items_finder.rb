@@ -25,12 +25,6 @@ module WorkItems
 
     private
 
-    def by_issue_types(items)
-      return super if params[:issue_types].present?
-
-      items
-    end
-
     def filter_items(items)
       items = super(items)
 

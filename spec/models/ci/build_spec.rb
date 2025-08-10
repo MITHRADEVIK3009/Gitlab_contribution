@@ -6163,4 +6163,16 @@ RSpec.describe Ci::Build, feature_category: :continuous_integration, factory_def
       it { is_expected.to eq(expected_token) }
     end
   end
+
+  describe '.expired_artifacts' do
+    let!(:expired) { create(:ci_build, :with_expired_artifacts) }
+    let!(:none)    { create(:ci_build) }
+
+    it 'returns only builds with expired artifacts' do
+      result = described_class.with_expired_artifacts
+
+      expect(result).to include(expired)
+      expect(result).not_to include(none)
+    end
+  end
 end

@@ -390,6 +390,12 @@ module Ci
       end
     end
 
+    def self.with_expired_artifacts
+      joins(:job_artifacts)
+       .where('p_ci_job_artifacts.expire_at < ? AND p_ci_job_artifacts.expire_at IS NOT NULL', Time.current)
+       .select('DISTINCT p_ci_builds.*')
+    end
+
     def self.build_matchers(project)
       unique_params = [
         :protected,

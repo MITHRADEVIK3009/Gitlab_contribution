@@ -139,6 +139,22 @@ RSpec.describe Resolvers::ProjectJobsResolver, feature_category: :continuous_int
 
       it { is_expected.to be_nil }
     end
+
+    context 'when with argument with_expired_artifacts' do
+      let_it_be(:current_user) { create(:user, developer_of: project) }
+
+      let_it_be(:expired_artifact_build) do
+        create(:ci_build, :success, :with_expired_artifacts, pipeline: pipeline)
+      end
+
+      context 'when with_expired_artifacts is true' do
+        let(:args) { { with_expired_artifacts: true } }
+
+        it 'returns only jobs with expired artifacts' do
+          is_expected.to include(expired_artifact_build)
+        end
+      end
+    end
   end
 
   private

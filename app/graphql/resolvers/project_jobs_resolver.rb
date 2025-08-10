@@ -28,6 +28,10 @@ module Resolvers
       experiment: { milestone: '17.7' },
       description: "Filter jobs by source."
 
+    argument :with_expired_artifacts, ::GraphQL::Types::Boolean,
+      required: false,
+      description: 'Filter by expired artifacts.'
+
     alias_method :project, :object
 
     def resolve_with_lookahead(**args)
@@ -37,7 +41,7 @@ module Resolvers
       jobs = ::Ci::JobsFinder.new(
         current_user: current_user, project: project, params: {
           scope: args[:statuses], with_artifacts: args[:with_artifacts],
-          skip_ordering: filter_by_sources
+          skip_ordering: filter_by_sources, with_expired_artifacts: args[:with_expired_artifacts]
         }
       ).execute
 

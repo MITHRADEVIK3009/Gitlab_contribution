@@ -464,4 +464,36 @@ RSpec.describe Ci::JobsFinder, '#execute', feature_category: :continuous_integra
       end
     end
   end
+
+  context 'when with_expired_artifacts is true' do
+    let(:current_user) { create(:user) }
+    let(:project) { create(:project) }
+    let(:pipeline) { create(:ci_pipeline, project: project) }
+
+    before do
+      project.add_developer(current_user)
+    end
+
+    it 'returns only builds with expired artifacts' do
+      expired_build = create(:ci_build, :success, :with_expired_artifacts, pipeline: pipeline, project: project)
+      non_expired_build = create(:ci_build, :success, :with_non_expired_artifacts, pipeline: pipeline,
+        project: project)
+      build_without_artifact = create(:ci_build, :success, pipeline: pipeline, project: project)
+
+      finder = described_class.new(
+        current_user: current_user,
+        project: project,
+        pipeline: pipeline,
+        runner: nil,
+        params: { with_expired_artifacts: true },
+        type: Ci::Build
+      )
+
+      builds = finder.execute
+
+      expect(builds).to include(expired_build)
+      expect(builds).not_to include(non_expired_build)
+      expect(builds).not_to include(build_without_artifact)
+    end
+  end
 end

@@ -37609,6 +37609,7 @@ four standard [pagination arguments](#pagination-arguments):
 | <a id="projectjobssources"></a>`sources` {{< icon name="warning-solid" >}} | [`[CiJobSource!]`](#cijobsource) | **Introduced** in GitLab 17.7. **Status**: Experiment. Filter jobs by source. |
 | <a id="projectjobsstatuses"></a>`statuses` | [`[CiJobStatus!]`](#cijobstatus) | Filter jobs by status. |
 | <a id="projectjobswithartifacts"></a>`withArtifacts` | [`Boolean`](#boolean) | Filter by artifacts presence. |
+| <a id="projectjobswithexpiredartifacts"></a>`withExpiredArtifacts` | [`Boolean`](#boolean) | Filter by expired artifacts. |
 
 ##### `Project.label`
 

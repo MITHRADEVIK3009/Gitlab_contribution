@@ -734,5 +734,17 @@ FactoryBot.define do
         build.build_runner_session(url: 'https://gitlab.example.com')
       end
     end
+
+    trait :with_expired_artifacts do
+      after(:build) do |build|
+        build.job_artifacts << build(:ci_job_artifact, :archive, job: build, expire_at: 2.days.ago)
+      end
+    end
+
+    trait :with_non_expired_artifacts do
+      after(:create) do |build|
+        create(:ci_job_artifact, :archive, job: build, expire_at: 2.days.from_now)
+      end
+    end
   end
 end

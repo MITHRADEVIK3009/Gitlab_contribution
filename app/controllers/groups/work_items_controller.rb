@@ -4,14 +4,6 @@ module Groups
   class WorkItemsController < Groups::ApplicationController
     feature_category :team_planning
 
-    include SearchRateLimitable
-    include WorkItemsForCalendar
-
-    before_action :check_search_rate_limit!, if: ->(c) {
-      c.action_name.to_sym == :calendar
-    }
-    prepend_before_action(only: [:calendar]) { authenticate_sessionless_user!(:ics) }
-
     before_action do
       push_frontend_feature_flag(:notifications_todos_buttons, current_user)
       push_force_frontend_feature_flag(:work_items, !!group&.work_items_feature_flag_enabled?)
@@ -35,16 +27,6 @@ module Groups
 
       @work_item = ::WorkItems::WorkItemsFinder.new(current_user, group_id: group.id)
         .execute.with_work_item_type.find_by_iid(show_params[:iid])
-    end
-
-    def calendar
-      @work_items = work_items_for_calendar
-
-      respond_to do |format|
-        format.ics do
-          response.headers['Content-Type'] = 'text/plain' if request.referer&.start_with?(::Settings.gitlab.base_url)
-        end
-      end
     end
 
     private

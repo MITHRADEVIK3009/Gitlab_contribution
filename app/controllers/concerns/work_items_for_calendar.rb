@@ -46,10 +46,6 @@ module WorkItemsForCalendar
     if @project
       options[:project_id] = @project.id
       options[:attempt_project_search_optimizations] = true
-    elsif @group
-      options[:group_id] = @group.id
-      options[:include_subgroups] = true
-      options[:attempt_group_search_optimizations] = true
     end
 
     params.permit(WorkItems::WorkItemsFinder.valid_params).merge(options)

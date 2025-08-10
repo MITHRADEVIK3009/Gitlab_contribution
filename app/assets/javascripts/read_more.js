@@ -40,9 +40,12 @@ export default function initReadMore(triggerSelector = '.js-read-more-trigger') 
       // and scroll to element
       if (window.location.hash) {
         const targetId = window.location.href.split('#')[1];
-        const targetId = window.location.href.split('#')[1];
-        if (!targetId) return;
-        const hashTargetEl = readMoreContent.querySelector(`#user-content-${CSS.escape(targetId)}`);
+        // Safely escape special characters in the target ID for use in CSS selectors
+        const escapedTargetId = typeof CSS !== 'undefined' && CSS.escape
+          ? CSS.escape(targetId)
+          : targetId.replace(/["\\]/g, '\\$&'); // Basic fallback for older browsers
+        const hashTargetEl = readMoreContent.querySelector(`#user-content-${escapedTargetId}`);
+
         if (hashTargetEl) {
           targetEl.classList.add('is-expanded');
           triggerEl.remove();

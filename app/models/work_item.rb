@@ -247,6 +247,29 @@ class WorkItem < Issue
         .in_namespaces_with_cte(namespaces)
         .includes(:work_item_type)
     end
+
+    def has_group_level_parents?(parent_ids)
+      return false if parent_ids.blank?
+
+      where(id: parent_ids)
+        .joins(:namespace)
+        .where(namespaces: { type: 'Group' })
+        .exists?
+    end
+
+    def group_ids_for_parents(parent_ids)
+      return [] if parent_ids.blank?
+
+      where(id: parent_ids)
+        .joins(:namespace)
+        .where(namespaces: { type: 'Group' })
+        .limit(1000)
+        .pluck(:namespace_id)
+    end
+
+    def in_accessible_namespaces(namespace_ids)
+      where(namespace_id: namespace_ids)
+    end
   end
 
   def create_dates_source_from_current_dates

@@ -35,14 +35,22 @@ module Resolvers
 
         finder_params = {
           work_item_parent_ids: [work_item.id],
-          sort: sort,
-          resource_parent: work_item.resource_parent
+          sort: sort
         }
+
+        # For group-level work items, don't set group_id to avoid restricting to group-only
+        # Instead, let our Epic expansion logic in WorkItemsFinder handle finding children
+        # across both group and project levels
+        resource_parent = work_item.resource_parent
+        finder_params[:project_id] = resource_parent.id if resource_parent.is_a?(Project)
+        # Note: For group-level parents, we intentionally don't set group_id
+        # to allow finding children in both the group and its projects
 
         # Add state filter if provided
         finder_params[:state] = state if state.present? && state.to_s.in?(%w[opened closed])
 
         items = ::WorkItems::WorkItemsFinder.new(current_user, finder_params).execute
+
         authorized_work_items(items)
       end
 

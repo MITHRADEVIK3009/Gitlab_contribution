@@ -25,6 +25,12 @@ module WorkItems
 
     private
 
+    def by_issue_types(items)
+      return super if params[:issue_types].present?
+
+      items
+    end
+
     def filter_items(items)
       items = super(items)
 
@@ -67,6 +73,10 @@ module WorkItems
                      work_item_parent_ids
                    end
 
+      # When filtering by parent IDs, we need to ensure we can find children
+      # in both projects and groups, even if no explicit group parameter was passed
+      items = expand_items_for_parent_filtering(items) if should_include_group_items_for_parent_filtering?
+
       items.with_work_item_parent_ids(parent_ids)
     end
 
@@ -88,6 +98,48 @@ module WorkItems
       else
         items
       end
+    end
+
+    def should_include_group_items_for_parent_filtering?
+      return false unless params[:work_item_parent_ids].present?
+
+      # Check if any of the parent work items are group-level
+      WorkItem.has_group_level_parents?(params[:work_item_parent_ids])
+
+      # Always apply our expansion logic when there are group-level parents,
+      # as it seems the EE finder might not be handling this case properly
+    end
+
+    def expand_items_for_parent_filtering(items)
+      # Get the groups that contain the parent work items
+      group_ids = WorkItem.group_ids_for_parents(params[:work_item_parent_ids])
+
+      return items if group_ids.empty?
+
+      # Create a union that includes both the original items and group-level work items
+      # that the user has access to in the relevant groups
+      accessible_group_ids = accessible_groups_for_parent_filtering(group_ids)
+      return items if accessible_group_ids.empty?
+
+      group_items = klass.in_accessible_namespaces(accessible_group_ids)
+
+      # Return union of project items and group items
+      klass.from_union([items, group_items])
+    end
+
+    def accessible_groups_for_parent_filtering(group_ids)
+      return [] unless current_user
+
+      groups = Group.with_ids(group_ids)
+
+      # For simplicity, check if user has read access to each group
+      # This could be optimized with a bulk permission check
+      accessible_ids = []
+      groups.find_each do |group|
+        accessible_ids << group.id if Ability.allowed?(current_user, :read_work_item, group)
+      end
+
+      accessible_ids
     end
 
     def accessible_projects

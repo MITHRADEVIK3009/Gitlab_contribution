@@ -21,6 +21,33 @@ RSpec.describe Resolvers::WorkItems::ChildrenResolver, feature_category: :team_p
 
     let(:hierarchy_widget) { WorkItems::Widgets::Hierarchy.new(parent_work_item) }
 
+    context 'when parent is an epic' do
+      let_it_be(:group) { create(:group, :private) }
+      let_it_be(:project) { create(:project, :private, group: group) }
+      let_it_be(:parent_epic) { create(:work_item, :epic, namespace: group) }
+      let_it_be(:epic_child) { create(:work_item, :epic, namespace: group, title: 'Epic Child') }
+      let_it_be(:issue_child) { create(:work_item, :issue, project: project, title: 'Issue Child') }
+
+      let(:hierarchy_widget) { WorkItems::Widgets::Hierarchy.new(parent_epic) }
+
+      before_all do
+        group.add_developer(current_user)
+        create(:parent_link, work_item_parent: parent_epic, work_item: epic_child)
+        create(:parent_link, work_item_parent: parent_epic, work_item: issue_child)
+      end
+
+      before do
+        stub_feature_flags(create_group_level_work_items: true)
+        stub_licensed_features(epics: true)
+      end
+
+      it 'returns children of all types' do
+        results = resolve_children(hierarchy_widget, { sort: :title_asc })
+
+        expect(results).to include(epic_child, issue_child)
+      end
+    end
+
     before_all do
       create(:parent_link, work_item_parent: parent_work_item, work_item: child1, relative_position: 100)
       create(:parent_link, work_item_parent: parent_work_item, work_item: child2, relative_position: 200)

@@ -69,6 +69,7 @@ module Resolvers
       def work_item
         object&.work_item
       end
+
       def use_finder_for_sorting?(sort)
         sort != :relative_position_asc && Feature.enabled?(:work_item_children_filter_sort, current_user)
       end

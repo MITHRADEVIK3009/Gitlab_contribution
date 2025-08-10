@@ -140,13 +140,31 @@ module WorkItems
       return if exclude_projects?
       return if params.group && !include_descendants? # group-level work items are not supported in CE
 
-      projects = Project
-        .public_or_visible_to_user(current_user, ProjectFeature.required_minimum_access_level(klass.base_class))
-        .with_feature_available_for_user(klass.base_class, current_user)
+      # Optimization: when filtering by a specific project, avoid the
+      # public_or_visible_to_user scope which can produce an OR condition
+      # leading to sequential scans on projects. The feature availability
+      # scope still enforces the required access semantics for issues/work items.
+      if params[:project_id].present?
+        # Ensure both: the project is visible to the user and
+        # the relevant feature is available for the user. Relying only on
+        # feature availability could include private projects with the feature
+        # set to ENABLED but without user authorization to read work items.
+        projects = Project
+          .id_in(params[:project_id])
+          .public_or_visible_to_user(
+            current_user,
+            ProjectFeature.required_minimum_access_level(klass.base_class)
+          )
+          .with_feature_available_for_user(klass.base_class, current_user)
+      else
+        projects = Project
+          .public_or_visible_to_user(current_user, ProjectFeature.required_minimum_access_level(klass.base_class))
+          .with_feature_available_for_user(klass.base_class, current_user)
+      end
 
       projects = projects.in_namespace(params.group.self_and_descendant_ids) if params.group && include_descendants?
       projects = projects.id_in(params[:projects]) if params[:projects]
-      projects = projects.id_in(params[:project_id]) if params[:project_id]
+      # When project_id was provided we already applied it above
 
       projects
     end

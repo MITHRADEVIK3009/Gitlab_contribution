@@ -5,5 +5,5 @@ rollout_issue_url: https://gitlab.com/gitlab-org/gitlab/-/issues/526569
 feature_issue_url: https://gitlab.com/gitlab-org/gitlab/-/issues/526569
 milestone: '18.3'
 type: development
-group: group::project management
+group: group::product planning
 default_enabled: false

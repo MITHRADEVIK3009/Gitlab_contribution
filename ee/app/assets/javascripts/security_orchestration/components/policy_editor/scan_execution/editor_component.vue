@@ -168,7 +168,7 @@ export default {
   },
   data() {
     let yamlEditorValue;
-    
+
     try {
       yamlEditorValue = this.existingPolicy
         ? policyToYaml(this.existingPolicy, this.selectedPolicyType)

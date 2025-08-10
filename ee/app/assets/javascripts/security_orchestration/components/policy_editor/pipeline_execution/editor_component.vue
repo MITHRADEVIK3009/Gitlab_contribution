@@ -83,8 +83,6 @@ export default {
       try {
         yamlEditorValue = policyToYaml(this.existingPolicy, type);
       } catch (error) {
-
-
         yamlEditorValue = this.existingPolicy.yaml || DEFAULT_PIPELINE_EXECUTION_POLICY;
       }
     } else {
@@ -224,16 +222,10 @@ export default {
       } catch (error) {
         if (process.env.NODE_ENV !== 'production') {
           // eslint-disable-next-line no-console
-          console.debug(
-            'Error converting policy to YAML in updateYamlEditorValue:',
-            error
-          );
+          console.debug('Error converting policy to YAML in updateYamlEditorValue:', error);
         }
-        this.yamlEditorValue = 
-          this.yamlEditorValue || DEFAULT_PIPELINE_EXECUTION_POLICY;
+        this.yamlEditorValue = this.yamlEditorValue || DEFAULT_PIPELINE_EXECUTION_POLICY;
       }
-      
-      
     },
   },
 };

@@ -47,8 +47,8 @@ import {
 } from '~/issues/list/constants';
 import eventHub from '~/issues/list/eventhub';
 import namespaceWorkItemTypesQuery from '~/work_items/graphql/namespace_work_item_types.query.graphql';
-import updateWorkItemPreference from '~/work_items/graphql/update_work_item_preference.query.graphql';
-import workItemUserPreference from '~/work_items/graphql/work_item_user_preference.query.graphql';
+import updateWorkItemListUserPreference from '~/work_items/graphql/update_work_item_list_user_preferences.mutation.graphql';
+import getUserWorkItemsPreferences from '~/work_items/graphql/get_user_preferences.query.graphql';
 import { getSortOptions } from '~/issues/list/utils';
 import axios from '~/lib/utils/axios_utils';
 import { HTTP_STATUS_INTERNAL_SERVER_ERROR } from '~/lib/utils/http_status';
@@ -214,8 +214,8 @@ describe('CE IssuesListApp component', () => {
       [getIssuesQuery, issuesQueryResponse],
       [getIssuesCountsQuery, issuesCountsQueryResponse],
       [namespaceWorkItemTypesQuery, namespaceQueryHandler],
-      [workItemUserPreference, userPreferenceQueryResponseHandler],
-      [updateWorkItemPreference, userPreferenceMutationResponse],
+      [getUserWorkItemsPreferences, userPreferenceQueryResponseHandler],
+      [updateWorkItemListUserPreference, userPreferenceMutationResponse],
     ];
 
     router = new VueRouter({ mode: 'history' });
@@ -513,7 +513,7 @@ describe('CE IssuesListApp component', () => {
       describe('when sort is manual and issue repositioning is disabled', () => {
         beforeEach(async () => {
           const mockQuery = structuredClone(userPreferenceQueryResponse);
-          mockQuery.data.currentUser.workItemPreferences.sort = RELATIVE_POSITION;
+          mockQuery.data.currentUser.workItemPreferencesWithType.sort = RELATIVE_POSITION;
 
           wrapper = mountComponent({
             provide: { isIssueRepositioningDisabled: true },
@@ -999,7 +999,7 @@ describe('CE IssuesListApp component', () => {
           expect(mutationMock).toHaveBeenCalledWith({
             namespace: 'path/to/project',
             sort: 'UPDATED_DESC',
-            work_item_type: 'gid://gitlab/WorkItems::Type/1',
+            workItemType: 'gid://gitlab/WorkItems::Type/1',
           });
         });
 

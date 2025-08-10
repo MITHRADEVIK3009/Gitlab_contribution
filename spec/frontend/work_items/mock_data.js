@@ -9277,18 +9277,8 @@ export const userPreferenceQueryResponse = {
   data: {
     currentUser: {
       id: 'gid://gitlab/User/1',
-      workItemPreferences: {
+      workItemPreferencesWithType: {
         sort: 'CREATED_DESC',
-        namespace: {
-          fullPath: 'group-a/project-a',
-          id: 'gid://gitlab/Group/95',
-          __typename: 'Namespace',
-        },
-        workItemType: {
-          id: 'gid://gitlab/WorkItems::Type/1',
-          name: 'Issue',
-          __typename: 'WorkItemType',
-        },
         __typename: 'WorkItemTypesUserPreference',
       },
       __typename: 'CurrentUser',
@@ -9297,25 +9287,16 @@ export const userPreferenceQueryResponse = {
 };
 
 export const workItemUserPreferenceUpdateMutationResponse = {
-  data: {
-    workItemUserPreferenceUpdate: {
-      errors: [],
-      userPreferences: {
-        namespace: {
-          id: 'gid://gitlab/Group/95',
-          path: 'group-b',
-          __typename: 'Namespace',
-        },
-        workItemType: {
-          id: 'gid://gitlab/WorkItems::Type/1',
-          name: 'Issue',
-          __typename: 'WorkItemType',
-        },
-        sort: 'HEALTH_STATUS_DESC',
-        __typename: 'WorkItemTypesUserPreference',
+  workItemUserPreferenceUpdate: {
+    errors: [],
+    userPreferences: {
+      displaySettings: {
+        hiddenMetadataKeys: ['assignee', 'labels'],
       },
-      __typename: 'WorkItemUserPreferenceUpdatePayload',
+      sort: 'MILESTONE_DUE_ASC',
+      __typename: 'WorkItemTypesUserPreference',
     },
+    __typename: 'WorkItemUserPreferenceUpdatePayload',
   },
 };
 
@@ -9324,6 +9305,7 @@ export const workItemUserPreferenceUpdateMutationResponseWithErrors = {
     workItemUserPreferenceUpdate: {
       errors: ['oh no!'],
       userPreferences: null,
+      __typename: 'WorkItemUserPreferenceUpdatePayload',
     },
   },
 };

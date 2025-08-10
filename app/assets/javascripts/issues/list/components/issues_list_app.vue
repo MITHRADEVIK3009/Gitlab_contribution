@@ -105,8 +105,8 @@ import CreateWorkItemModal from '~/work_items/components/create_work_item_modal.
 import WorkItemDrawer from '~/work_items/components/work_item_drawer.vue';
 import { makeDrawerUrlParam } from '~/work_items/utils';
 import namespaceWorkItemTypesQuery from '~/work_items/graphql/namespace_work_item_types.query.graphql';
-import updateWorkItemPreference from '~/work_items/graphql/update_work_item_preference.query.graphql';
-import workItemUserPreference from '~/work_items/graphql/work_item_user_preference.query.graphql';
+import updateWorkItemListUserPreference from '~/work_items/graphql/update_work_item_list_user_preferences.mutation.graphql';
+import getUserWorkItemsPreferences from '~/work_items/graphql/get_user_preferences.query.graphql';
 import {
   CREATED_DESC,
   i18n,
@@ -247,7 +247,8 @@ export default {
         ],
       },
       activeIssuable: null,
-      isSortKeyInitialized: false,
+      workItemTypes: [],
+      isSortKeyInitialized: !this.isSignedIn,
     };
   },
   apollo: {
@@ -296,7 +297,6 @@ export default {
         return !this.hasAnyIssues || isEmpty(this.pageParams);
       },
     },
-    // eslint-disable-next-line @gitlab/vue-no-undef-apollo-properties
     workItemTypes: {
       query: namespaceWorkItemTypesQuery,
       variables() {
@@ -313,21 +313,22 @@ export default {
     },
     // eslint-disable-next-line @gitlab/vue-no-undef-apollo-properties
     workItemUserPreference: {
-      query: workItemUserPreference,
+      query: getUserWorkItemsPreferences,
       variables() {
         return {
           namespace: this.fullPath,
-          work_item_type: this.workItemTypeId,
+          workItemType: this.workItemTypeId,
+          includeDisplaySettings: false,
         };
       },
       skip() {
-        return !this.workItemTypes;
+        return !this.workItemTypeId || !this.isSignedIn;
       },
       update(data) {
-        return data?.currentUser?.workItemPreferences?.sort;
+        return data?.currentUser?.workItemPreferencesWithType;
       },
       result({ data }) {
-        const { sort } = data?.currentUser?.workItemPreferences ?? {};
+        const { sort } = data?.currentUser?.workItemPreferencesWithType ?? {};
         this.updateData(getParameterByName(PARAM_SORT) || sort);
         this.isSortKeyInitialized = true;
       },
@@ -881,24 +882,44 @@ export default {
 
       this.$router.push({ query: this.urlParams });
     },
-    saveSortPreference(sortKey) {
-      this.$apollo
-        .mutate({
-          mutation: updateWorkItemPreference,
+    async saveSortPreference(sortKey) {
+      try {
+        const { data } = await this.$apollo.mutate({
+          mutation: updateWorkItemListUserPreference,
           variables: {
             namespace: this.fullPath,
-            work_item_type: this.workItemTypeId,
+            workItemType: this.workItemTypeId,
             sort: sortKey,
           },
-        })
-        .then(({ data }) => {
-          if (data.workItemUserPreferenceUpdate.errors.length) {
-            throw new Error(data.workItemUserPreferenceUpdate.errors);
-          }
-        })
-        .catch((error) => {
-          Sentry.captureException(error);
+          update: (
+            cache,
+            {
+              data: {
+                workItemUserPreferenceUpdate: { userPreferences },
+              },
+            },
+          ) => {
+            if (!userPreferences) {
+              return;
+            }
+            cache.updateQuery(
+              {
+                query: getUserWorkItemsPreferences,
+                variables: { namespace: this.rootPageFullPath, workItemType: this.workItemTypeId },
+              },
+              (existingData) =>
+                produce(existingData, (draftData) => {
+                  draftData.currentUser.workItemPreferencesWithType.sort = userPreferences.sort;
+                }),
+            );
+          },
         });
+        if (data?.workItemUserPreferenceUpdate?.errors?.length) {
+          throw new Error(data.workItemUserPreferenceUpdate.errors);
+        }
+      } catch (error) {
+        Sentry.captureException(error);
+      }
     },
     showIssueRepositioningMessage() {
       createAlert({

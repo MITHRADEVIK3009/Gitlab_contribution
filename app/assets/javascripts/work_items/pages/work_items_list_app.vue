@@ -1,4 +1,5 @@
 <script>
+<<<<<<< HEAD
 import { computed } from 'vue';
 import {
   GlButton,
@@ -11,6 +12,10 @@ import {
   GlDisclosureDropdownItem,
   GlModalDirective,
 } from '@gitlab/ui';
+=======
+import { GlButton, GlFilteredSearchToken, GlLoadingIcon } from '@gitlab/ui';
+import produce from 'immer';
+>>>>>>> 4a938df5931f (Add suggested changes)
 import { isEmpty, unionBy } from 'lodash';
 import fuzzaldrinPlus from 'fuzzaldrin-plus';
 import { createAlert, VARIANT_INFO } from '~/alert';
@@ -56,8 +61,7 @@ import {
 } from '~/issues/list/constants';
 import searchLabelsQuery from '~/issues/list/queries/search_labels.query.graphql';
 import namespaceWorkItemTypesQuery from '~/work_items/graphql/namespace_work_item_types.query.graphql';
-import updateWorkItemPreference from '~/work_items/graphql/update_work_item_preference.query.graphql';
-import workItemUserPreference from '~/work_items/graphql/work_item_user_preference.query.graphql';
+import updateWorkItemListUserPreference from '~/work_items/graphql/update_work_item_list_user_preferences.mutation.graphql';
 import { fetchPolicies } from '~/lib/graphql';
 import { isPositiveInteger } from '~/lib/utils/number_utils';
 import { scrollUp } from '~/lib/utils/scroll_utils';
@@ -137,9 +141,13 @@ import {
   WORK_ITEM_TYPE_NAME_OBJECTIVE,
   METADATA_KEYS,
 } from '../constants';
+<<<<<<< HEAD
 import getUserWorkItemsDisplaySettingsPreferences from '../graphql/get_user_preferences.query.graphql';
 import workItemsReorderMutation from '../graphql/work_items_reorder.mutation.graphql';
 import { findHierarchyWidget } from '../utils';
+=======
+import getUserWorkItemsPreferences from '../graphql/get_user_preferences.query.graphql';
+>>>>>>> 4a938df5931f (Add suggested changes)
 
 const EmojiToken = () =>
   import('~/vue_shared/components/filtered_search_bar/tokens/emoji_token.vue');
@@ -282,15 +290,17 @@ export default {
       showLocalBoard: false,
       namespaceId: null,
       displaySettings: {},
-      isSortKeyInitialized: false,
+      workItemTypes: [],
+      isSortKeyInitialized: !this.isSignedIn,
     };
   },
   apollo: {
     displaySettings: {
-      query: getUserWorkItemsDisplaySettingsPreferences,
+      query: getUserWorkItemsPreferences,
       variables() {
         return {
           namespace: this.rootPageFullPath,
+          workItemType: this.workItemTypeId,
         };
       },
       update(data) {
@@ -303,10 +313,18 @@ export default {
           namespacePreferences,
         };
       },
+      result({ data }) {
+        const { sort } = data?.currentUser?.workItemPreferencesWithType ?? {};
+        this.sortKey = deriveSortKey({
+          sort: getParameterByName(PARAM_SORT) || sort,
+        });
+        this.isSortKeyInitialized = true;
+      },
       skip() {
-        return !this.isSignedIn;
+        return !this.workItemTypeId || !this.isSignedIn;
       },
       error(error) {
+        this.isSortKeyInitialized = true;
         this.error = __('An error occurred while getting work item user preference.');
         Sentry.captureException(error);
       },
@@ -383,7 +401,6 @@ export default {
         Sentry.captureException(error);
       },
     },
-    // eslint-disable-next-line @gitlab/vue-no-undef-apollo-properties
     workItemTypes: {
       query: namespaceWorkItemTypesQuery,
       variables() {
@@ -395,33 +412,6 @@ export default {
         return data?.workspace?.workItemTypes?.nodes;
       },
       error(error) {
-        Sentry.captureException(error);
-      },
-    },
-    // eslint-disable-next-line @gitlab/vue-no-undef-apollo-properties
-    workItemUserPreference: {
-      query: workItemUserPreference,
-      variables() {
-        return {
-          namespace: this.rootPageFullPath,
-          work_item_type: this.workItemTypeId,
-        };
-      },
-      skip() {
-        return !this.workItemTypes;
-      },
-      update(data) {
-        return data?.currentUser?.workItemPreferences?.sort;
-      },
-      result({ data }) {
-        const { sort } = data?.currentUser?.workItemPreferences ?? {};
-        this.sortKey = deriveSortKey({
-          sort: getParameterByName(PARAM_SORT) || sort,
-        });
-        this.isSortKeyInitialized = true;
-      },
-      error(error) {
-        this.isSortKeyInitialized = true;
         Sentry.captureException(error);
       },
     },
@@ -925,6 +915,9 @@ export default {
       const workItemTypeName = this.workItemType || WORK_ITEM_TYPE_NAME_ISSUE;
       return this.workItemTypes?.find((workItemType) => workItemType.name === workItemTypeName)?.id;
     },
+    shouldLoad() {
+      return !this.isInitialLoadComplete || (!this.isSortKeyInitialized && !this.error);
+    },
   },
   watch: {
     eeWorkItemUpdateCount() {
@@ -1129,24 +1122,44 @@ export default {
 
       this.$router.push({ query: this.urlParams });
     },
-    saveSortPreference(sortKey) {
-      this.$apollo
-        .mutate({
-          mutation: updateWorkItemPreference,
+    async saveSortPreference(sortKey) {
+      try {
+        const { data } = await this.$apollo.mutate({
+          mutation: updateWorkItemListUserPreference,
           variables: {
             namespace: this.rootPageFullPath,
-            work_item_type: this.workItemTypeId,
+            workItemType: this.workItemTypeId,
             sort: sortKey,
           },
-        })
-        .then(({ data }) => {
-          if (data.workItemUserPreferenceUpdate.errors.length) {
-            throw new Error(data.workItemUserPreferenceUpdate.errors);
-          }
-        })
-        .catch((error) => {
-          Sentry.captureException(error);
+          update: (
+            cache,
+            {
+              data: {
+                workItemUserPreferenceUpdate: { userPreferences },
+              },
+            },
+          ) => {
+            if (!userPreferences) {
+              return;
+            }
+            cache.updateQuery(
+              {
+                query: getUserWorkItemsPreferences,
+                variables: { namespace: this.rootPageFullPath, workItemType: this.workItemTypeId },
+              },
+              (existingData) =>
+                produce(existingData, (draftData) => {
+                  draftData.currentUser.workItemPreferencesWithType.sort = userPreferences.sort;
+                }),
+            );
+          },
         });
+        if (data?.workItemUserPreferenceUpdate?.errors?.length) {
+          throw new Error(data.workItemUserPreferenceUpdate.errors);
+        }
+      } catch (error) {
+        Sentry.captureException(error);
+      }
     },
     deleteItem() {
       this.activeItem = null;
@@ -1378,11 +1391,7 @@ export default {
 </script>
 
 <template>
-  <gl-loading-icon
-    v-if="!isInitialLoadComplete || (!isSortKeyInitialized && !error)"
-    class="gl-mt-5"
-    size="lg"
-  />
+  <gl-loading-icon v-if="shouldLoad" class="gl-mt-5" size="lg" />
 
   <div v-else-if="shouldShowList">
     <div v-if="showLocalBoard">
@@ -1445,6 +1454,7 @@ export default {
             :full-path="rootPageFullPath"
             :is-epics-list="isEpicsList"
             :is-group="isGroup"
+            :work-item-type-id="workItemTypeId"
           />
         </template>
         <template v-if="!isPlanningViewsEnabled" #nav-actions>

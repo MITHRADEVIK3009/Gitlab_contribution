@@ -20,6 +20,7 @@ import { createAlert, VARIANT_INFO } from '~/alert';
 import setWindowLocation from 'helpers/set_window_location_helper';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import { STATUS_CLOSED, STATUS_OPEN } from '~/issues/constants';
+<<<<<<< HEAD
 import {
   CREATED_DESC,
   UPDATED_DESC,
@@ -28,9 +29,12 @@ import {
   RELATIVE_POSITION,
 } from '~/issues/list/constants';
 import getUserWorkItemsDisplaySettingsPreferences from '~/work_items/graphql/get_user_preferences.query.graphql';
+=======
+import { CREATED_DESC, UPDATED_DESC, urlSortParams } from '~/issues/list/constants';
+import getUserWorkItemsPreferences from '~/work_items/graphql/get_user_preferences.query.graphql';
+>>>>>>> 4a938df5931f (Add suggested changes)
 import namespaceWorkItemTypesQuery from '~/work_items/graphql/namespace_work_item_types.query.graphql';
-import updateWorkItemPreference from '~/work_items/graphql/update_work_item_preference.query.graphql';
-import workItemUserPreference from '~/work_items/graphql/work_item_user_preference.query.graphql';
+import updateWorkItemListUserPreference from '~/work_items/graphql/update_work_item_list_user_preferences.mutation.graphql';
 import { scrollUp } from '~/lib/utils/scroll_utils';
 import { getParameterByName, removeParams, updateHistory } from '~/lib/utils/url_utility';
 import { HTTP_STATUS_OK } from '~/lib/utils/http_status';
@@ -89,7 +93,6 @@ import {
   combinedQueryResultExample,
   workItemsWithSubChildQueryResponse,
   namespaceWorkItemTypesQueryResponse,
-  userPreferenceQueryResponse,
   workItemUserPreferenceUpdateMutationResponse,
   workItemUserPreferenceUpdateMutationResponseWithErrors,
 } from '../../mock_data';
@@ -133,7 +136,6 @@ describeSkipVue3(skipReason, () => {
     },
   });
   const namespaceQueryHandler = jest.fn().mockResolvedValue(namespaceWorkItemTypesQueryResponse);
-  const userPreferenceQueryHanlder = jest.fn().mockResolvedValue(userPreferenceQueryResponse);
 
   const findIssuableList = () => wrapper.findComponent(IssuableList);
   const findIssueCardStatistics = () => wrapper.findComponent(IssueCardStatistics);
@@ -184,10 +186,9 @@ describeSkipVue3(skipReason, () => {
         [getWorkItemsFullQuery, queryHandler],
         [getWorkItemsSlimQuery, slimQueryHandler],
         [getWorkItemStateCountsQuery, countsQueryHandler],
-        [getUserWorkItemsDisplaySettingsPreferences, mockPreferencesHandler],
+        [getUserWorkItemsPreferences, mockPreferencesHandler],
         [namespaceWorkItemTypesQuery, namespaceQueryHandler],
-        [workItemUserPreference, userPreferenceQueryHanlder],
-        [updateWorkItemPreference, userPreferenceMutationResponse],
+        [updateWorkItemListUserPreference, userPreferenceMutationResponse],
         ...additionalHandlers,
       ]),
       provide: {
@@ -1040,7 +1041,7 @@ describeSkipVue3(skipReason, () => {
           expect(userPreferenceMutationHandler).toHaveBeenCalledWith({
             sort: UPDATED_DESC,
             namespace: 'full/path',
-            work_item_type: 'gid://gitlab/WorkItems::Type/1',
+            workItemType: 'gid://gitlab/WorkItems::Type/1',
           });
         });
 
@@ -1120,6 +1121,9 @@ describeSkipVue3(skipReason, () => {
                   workItemPreferences: {
                     displaySettings: { hiddenMetadataKeys: [] },
                   },
+                  workItemPreferencesWithType: {
+                    sort: CREATED_DESC,
+                  },
                 },
               },
             });
@@ -1153,6 +1157,9 @@ describeSkipVue3(skipReason, () => {
                   workItemPreferences: {
                     displaySettings: { hiddenMetadataKeys: ['labels', 'milestone'] },
                   },
+                  workItemPreferencesWithType: {
+                    sort: CREATED_DESC,
+                  },
                 },
               },
             });
@@ -1173,6 +1180,9 @@ describeSkipVue3(skipReason, () => {
                   },
                   workItemPreferences: {
                     displaySettings: { hiddenMetadataKeys: ['dates', 'milestone'] },
+                  },
+                  workItemPreferencesWithType: {
+                    sort: CREATED_DESC,
                   },
                 },
               },

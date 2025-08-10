@@ -1,10 +1,21 @@
-mutation updateWorkItemListUserPreference($namespace: ID!, $displaySettings: JSON) {
+mutation updateWorkItemListUserPreference(
+  $namespace: ID!
+  $workItemType: WorkItemsTypeID
+  $displaySettings: JSON
+  $sort: WorkItemSort
+) {
   workItemUserPreferenceUpdate(
-    input: { namespacePath: $namespace, displaySettings: $displaySettings }
+    input: {
+      namespacePath: $namespace
+      displaySettings: $displaySettings
+      workItemTypeId: $workItemType
+      sort: $sort
+    }
   ) {
     errors
     userPreferences {
       displaySettings
+      sort
     }
   }
 }

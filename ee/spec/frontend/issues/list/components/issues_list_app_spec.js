@@ -16,7 +16,7 @@ import IssuesListAppCE from '~/issues/list/components/issues_list_app.vue';
 import { CREATED_DESC } from '~/issues/list/constants';
 import { CUSTOM_FIELDS_TYPE_MULTI_SELECT } from '~/work_items/constants';
 import namespaceWorkItemTypesQuery from '~/work_items/graphql/namespace_work_item_types.query.graphql';
-import workItemUserPreference from '~/work_items/graphql/work_item_user_preference.query.graphql';
+import getUserWorkItemsPreferences from '~/work_items/graphql/get_user_preferences.query.graphql';
 import {
   namespaceWorkItemTypesQueryResponse,
   userPreferenceQueryResponse,
@@ -148,7 +148,7 @@ describe('EE IssuesListApp component', () => {
         [searchEpicsQuery, jest.fn().mockResolvedValue(mockGroupEpicsQueryResponse)],
         [namespaceCustomFieldsQuery, customFieldsQueryHandler],
         [namespaceWorkItemTypesQuery, namespaceQueryHandler],
-        [workItemUserPreference, userPreferenceQueryHanlder],
+        [getUserWorkItemsPreferences, userPreferenceQueryHanlder],
       ]),
       provide: {
         glFeatures: {

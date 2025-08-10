@@ -6130,10 +6130,10 @@ RSpec.describe Ci::Build, feature_category: :continuous_integration, factory_def
   end
 
   describe '.with_ref_name' do
-    let!(:project) { create(:project) }
-    let!(:build_alpha) { create(:ci_build, ref: 'alpha-branch', project: project) }
-    let!(:build_beta) { create(:ci_build, ref: 'beta-branch', project: project) }
-    let!(:another_build_alpha) { create(:ci_build, ref: 'alpha-branch', project: project) }
+    let_it_be(:project) { create(:project) }
+    let_it_be(:build_alpha) { create(:ci_build, ref: 'alpha-branch', project: project) }
+    let_it_be(:build_beta) { create(:ci_build, ref: 'beta-branch', project: project) }
+    let_it_be(:another_build_alpha) { create(:ci_build, ref: 'alpha-branch', project: project) }
 
     it 'returns builds matching the given ref name' do
       result = described_class.with_ref_name('alpha-branch')

@@ -36,7 +36,6 @@ module Resolvers
       required: false,
       description: 'Filter jobs by kind.'
 
-
     alias_method :project, :object
 
     def resolve_with_lookahead(**args)

@@ -3,7 +3,8 @@
 require 'spec_helper'
 
 RSpec.describe Sbom::BuildDependencyGraph, feature_category: :dependency_management do
-  let_it_be(:project) { create(:project) }
+  let_it_be(:group) { create(:group) }
+  let_it_be(:project) { create(:project, group: group) }
   let_it_be(:ancestor) { create(:sbom_occurrence, project: project) }
   let_it_be(:descendant) do
     create(:sbom_occurrence, ancestors: [{ name: ancestor.component_name, version: ancestor.version }, {}],
@@ -11,7 +12,11 @@ RSpec.describe Sbom::BuildDependencyGraph, feature_category: :dependency_managem
   end
 
   let_it_be(:grandchild) do
-    create(:sbom_occurrence, ancestors: [{ name: descendant.component_name, version: descendant.version }],
+    create(:sbom_occurrence,
+      ancestors: [
+        { name: descendant.component_name, version: descendant.version },
+        { name: descendant.component_name, version: descendant.version }
+      ],
       input_file_path: descendant.input_file_path, project: project)
   end
 
@@ -25,38 +30,47 @@ RSpec.describe Sbom::BuildDependencyGraph, feature_category: :dependency_managem
       {}], input_file_path: grandgrandchild.input_file_path, project: project)
   end
 
-  let(:connection) { SecApplicationRecord.connection }
+  let(:expected_cache_key) { Sbom::LatestGraphTimestampCacheKey.new(project: project).cache_key }
 
   subject(:service) { described_class.new(project) }
 
   it "builds a dependency tree", :aggregate_failures do
-    expect { service.execute }.to change { Sbom::GraphPath.by_projects(project).count }.from(0)
+    expect { service.execute }.to change { Sbom::GraphPath.by_projects(project).count }.from(0).to(6)
   end
 
-  it 'acquires an advisory lock' do
-    lock_key = ["build-dependency-graph-for-project_id", Integer(project.id)].join("-")
-
-    expect(Sbom::GraphPath).to receive(:connection).twice.and_return(connection)
-    expect(connection).to receive(:quote).with(lock_key).and_call_original
-    expect(connection).to receive(:execute).with(/SELECT pg_try_advisory_xact_lock/).and_call_original
-
-    result = service.send(:use_advisory_lock)
-    expect(result).to be_truthy
+  it "sets the created_at timestamp of all new records to the same timestamp", :freeze_time do
+    service.execute
+    now = service.timestamp
+    expect(Sbom::GraphPath.by_projects(project).pluck(:created_at)).to match_array([now, now, now, now, now, now])
   end
 
-  it 'raises when advisory lock cannot be acquired' do
-    expect(service).to receive(:use_advisory_lock).and_return(false)
-
-    expect { service.execute }.to raise_error(Sbom::BuildDependencyGraph::CouldNotAcquireAdvisoryLock)
+  it "writes latest graph key to cache", :freeze_time do
+    now = service.timestamp
+    expect(Rails.cache).to receive(:write).with(expected_cache_key, now,
+      expires_in: 24.hours).once
+    service.execute
   end
 
-  context "when a dependency tree already exists" do
-    before do
-      create(:sbom_graph_path, project: project)
-    end
+  it "invokes the remove job after building the tree" do
+    expect(Sbom::RemoveOldDependencyGraphsWorker).to receive(:perform_async).with(project.id)
+    service.execute
+  end
 
-    it "clears existing paths" do
-      expect { service.execute }.to change { Sbom::GraphPath.count }.from(1).to(6)
-    end
+  it "does not store duplicate graph paths" do
+    expect { service.execute }.to change {
+      Sbom::GraphPath.by_projects(project).where(ancestor: descendant, descendant: grandchild).count
+    }.from(0).to(1)
+  end
+
+  it "logs the expected message when the build completes" do
+    expect(::Gitlab::AppLogger).to receive(:info).with(
+      message: "New graph creation complete",
+      project: project.name,
+      project_id: project.id,
+      namespace: project.group.name,
+      namespace_id: project.group.id,
+      count_path_nodes: 6
+    )
+    service.execute
   end
 end

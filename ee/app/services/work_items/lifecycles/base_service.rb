@@ -3,6 +3,14 @@
 module WorkItems
   module Lifecycles
     class BaseService < ::BaseContainerService
+      def initialize(...)
+        super
+
+        @statuses_to_create = []
+        @statuses_to_update = []
+        @statuses_to_remove = []
+      end
+
       private
 
       def apply_status_changes
@@ -33,6 +41,7 @@ module WorkItems
         when ::WorkItems::Statuses::SystemDefined::Status
           convert_system_to_custom_status!(status, status_params)
         when ::WorkItems::Statuses::Custom::Status
+          ensure_status_belongs_to_namespace!(status)
           update_custom_status!(status, status_params)
           status
         end
@@ -45,13 +54,23 @@ module WorkItems
           update_custom_status!(existing_status, status_params)
           existing_status
         else
-          create_custom_status!(prepare_custom_status_params(status_params))
+          create_custom_status!(prepare_custom_status_params(status_params)).tap do |status|
+            @statuses_to_create << status
+          end
         end
       end
 
       def convert_system_to_custom_status!(system_defined_status, status_params)
         prepared_params = prepare_custom_status_params(status_params, system_defined_status, system_defined_status.id)
-        create_custom_status!(prepared_params)
+        create_custom_status!(prepared_params).tap do |status|
+          @statuses_to_update << status if converted_with_changes?(system_defined_status, status)
+        end
+      end
+
+      def converted_with_changes?(system_defined_status, status)
+        system_defined_status.name != status.name ||
+          system_defined_status.color != status.color ||
+          status.description.present?
       end
 
       def create_custom_status!(prepared_params)
@@ -64,6 +83,8 @@ module WorkItems
         status.assign_attributes(update_attributes)
 
         return unless status.changed?
+
+        @statuses_to_update << status
 
         status.updated_by = current_user
         status.save!
@@ -100,6 +121,12 @@ module WorkItems
         end
       end
 
+      def ensure_status_belongs_to_namespace!(status)
+        return if status.namespace_id == lifecycle.namespace_id
+
+        raise StandardError, "Status '#{status.name}' doesn't belong to this namespace."
+      end
+
       def validate_status_removal_constraints
         return unless @statuses_to_remove&.any?
 
@@ -112,6 +139,40 @@ module WorkItems
 
         status_ids = @statuses_to_remove.map(&:id)
         ::WorkItems::Statuses::Custom::Status.id_in(status_ids).delete_all
+      end
+
+      # We need to remove associated system-defined board lists because these cannot have a
+      # foreign key constraint to cascade the deletion
+      def remove_system_defined_board_lists
+        return unless @statuses_to_remove&.any?
+
+        system_defined_identifiers = @statuses_to_remove.filter_map do |status|
+          if status.is_a?(WorkItems::Statuses::SystemDefined::Status)
+            status.id
+          else
+            status.converted_from_system_defined_status_identifier
+          end
+        end
+
+        return if system_defined_identifiers.blank?
+
+        # rubocop: disable CodeReuse/ActiveRecord -- these queries will only be used here
+        Namespaces::ProjectNamespace.where('traversal_ids[1] = ?', group.id).each_batch do |project_namespaces|
+          project_ids = Project.where(project_namespace_id: project_namespaces.select(:id))
+
+          ::List.where(
+            project_id: project_ids,
+            system_defined_status_identifier: system_defined_identifiers
+          ).delete_all
+        end
+
+        Group.where('traversal_ids[1] = ?', group.id).each_batch do |groups|
+          ::List.where(
+            group_id: groups,
+            system_defined_status_identifier: system_defined_identifiers
+          ).delete_all
+        end
+        # rubocop: enable CodeReuse/ActiveRecord
       end
 
       def validate_status_usage

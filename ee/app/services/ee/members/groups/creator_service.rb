@@ -7,6 +7,11 @@ module EE
         extend ActiveSupport::Concern
         extend ::Gitlab::Utils::Override
 
+        override :execute
+        def execute
+          super.tap(&:update_user_group_member_roles)
+        end
+
         class_methods do
           extend ::Gitlab::Utils::Override
 
@@ -35,7 +40,7 @@ module EE
           if member.user&.service_account?
             current_user.can?(:admin_service_account_member, member.group)
           else
-            current_user.can?(:admin_group_member, member.group)
+            current_user.can?(:invite_group_members, member.group)
           end
         end
 

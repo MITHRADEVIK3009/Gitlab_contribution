@@ -60,12 +60,29 @@ module InternalEventsCli
     def time_frame
       self[:time_frame] || 'all'
     end
+
+    # Enables comparison with new metrics
+    def unique_ids
+      prefix = [
+        operator,
+        (actions || []).sort.join('+'),
+        'filter-',
+        filtered?
+      ].join('_')
+
+      Array(time_frame).map { |t| prefix + t }
+    end
+
+    def operator
+      events&.dig(0, 'operator') || "count(#{identifier})"
+    end
   end
 
-  NewMetric = Struct.new(*NEW_METRIC_FIELDS, :identifier, :actions, :key, :filters, keyword_init: true) do
+  NewMetric = Struct.new(*NEW_METRIC_FIELDS, :identifier, :actions, :key, :filters, :operator, keyword_init: true) do
     def formatted_output
       METRIC_DEFAULTS
         .merge(to_h.compact)
+        .merge(time_frame: assign_time_frame)
         .merge(
           key_path: key_path,
           events: events)
@@ -99,7 +116,7 @@ module InternalEventsCli
     end
 
     def time_frame
-      Metric::TimeFrame.new(self[:time_frame])
+      Metric::TimeFrames.new(self[:time_frame])
     end
 
     def identifier
@@ -107,11 +124,27 @@ module InternalEventsCli
     end
 
     def key
-      Metric::Key.new(self[:key] || actions, time_frame, identifier)
+      Metric::Key.new(self[:key] || actions, time_frame, identifier, operator)
     end
 
     def filters
       Metric::Filters.new(self[:filters])
+    end
+
+    def operator
+      Metric::Operator.new(self[:operator])
+    end
+
+    # Enables comparison with existing metrics
+    def unique_ids
+      prefix = [
+        operator.reference(identifier),
+        actions.sort.join('+'),
+        'filter-',
+        filtered?
+      ].join('_')
+
+      time_frame.value.map { |t| prefix + t }
     end
 
     # Returns value for the `events` key in the metric definition.
@@ -128,8 +161,9 @@ module InternalEventsCli
 
     def event_params(action, filter = nil)
       params = { 'name' => action }
-      params['unique'] = identifier.reference if identifier.value
+      params['unique'] = identifier.reference if operator.value == 'unique_count'
       params['filter'] = filter if filter&.any?
+      params['operator'] = operator.reference(identifier) if operator.value == 'sum'
 
       params
     end
@@ -138,7 +172,7 @@ module InternalEventsCli
       self[:actions] || []
     end
 
-    # How to interpretting different values for filters:
+    # How to interpret different values for filters:
     # nil --> not expected, assigned or filtered
     #        (metric not initialized with filters)
     # [] --> both expected and filtered
@@ -160,13 +194,11 @@ module InternalEventsCli
     # ex) Weekly/Monthly count of unique
     # ex) Count of
     def description_prefix
-      description_components = [
-        time_frame.description,
-        identifier.prefix,
+      [
+        (time_frame.description if time_frame.single?),
+        operator.description,
         *(identifier.plural if identifier.default?)
-      ].compact
-
-      description_components.join(' ').capitalize
+      ].compact.join(' ').capitalize
     end
 
     # Provides simplified but technically accurate description
@@ -175,7 +207,8 @@ module InternalEventsCli
       event_name = actions.first if events.length == 1 && !filtered?
       event_name ||= 'the selected events'
       [
-        time_frame.description,
+        (time_frame.description if time_frame.single?),
+        operator.description,
         (identifier.description % event_name).to_s
       ].compact.join(' ').capitalize
     end
@@ -183,39 +216,50 @@ module InternalEventsCli
     def bulk_assign(key_value_pairs)
       key_value_pairs.each { |key, value| self[key] = value }
     end
+
+    # Maintain current functionality of string time_frame for backward compatibility
+    # TODO: Remove once we can deduplicate and merge metric files
+    def assign_time_frame
+      time_frame.single? ? time_frame.value.first : time_frame.value
+    end
   end
 
   class Metric
-    TimeFrame = Struct.new(:value) do
+    TimeFrames = Struct.new(:value) do
       def description
-        return if value.is_a? Array # array time_frame metrics have no description prefix
-
-        TimeFramedKeyPath::METRIC_TIME_FRAME_DESC[value]
+        (%w[all 28d 7d] & value).map do |time_trame|
+          TimeFramedKeyPath::METRIC_TIME_FRAME_DESC[time_trame].capitalize
+        end.join('/')
       end
 
       def directory_name
-        return "counts_all" if value.is_a? Array
+        return "counts_all" unless single?
 
-        "counts_#{value}"
+        "counts_#{value.first}"
       end
 
       def key_path
-        description&.downcase if %w[7d 28d].include?(value)
+        description&.downcase if single? && %w[7d 28d].include?(value.first)
+      end
+
+      # TODO: Delete once we are able to deduplicate and merge metric files
+      def single?
+        !value.is_a?(Array) || value.length == 1
       end
     end
 
     Identifier = Struct.new(:value) do
       # returns a description of the identifier with appropriate
-      # grammer to interpolate a description of events
+      # grammar to interpolate a description of events
       def description
         if value.nil?
-          "#{prefix} %s occurrences"
+          "%s occurrences"
         elsif value == 'user'
-          "#{prefix} users who triggered %s"
+          "users who triggered %s"
         elsif %w[project namespace].include?(value)
-          "#{prefix} #{plural} where %s occurred"
+          "#{plural} where %s occurred"
         else
-          "#{prefix} #{plural} from %s occurrences"
+          "#{plural} from %s occurrences"
         end
       end
 
@@ -224,18 +268,17 @@ module InternalEventsCli
         default? ? "#{value}s" : "values for '#{value}'"
       end
 
-      def prefix
-        if value
-          "count of unique"
-        else
-          "count of"
-        end
-      end
-
       # returns a slug which can be used in the
       # metric's key_path and filepath
-      def key_path
-        value ? "distinct_#{reference.tr('.', '_')}_from" : 'total'
+      def key_path(operator)
+        case operator.value
+        when 'unique_count'
+          "distinct_#{reference.tr('.', '_')}_from"
+        when 'count'
+          'total'
+        when 'sum'
+          "#{reference.tr('.', '_')}_from"
+        end
       end
 
       # Returns the identifier string that will be included in the yml
@@ -250,21 +293,23 @@ module InternalEventsCli
       end
     end
 
-    Key = Struct.new(:events, :time_frame, :identifier) do
+    Key = Struct.new(:events, :time_frame, :identifier, :operator) do
       # @param name_to_display [String] return the key with the
       #          provided name instead of a list of event names
       def value(name_to_display = nil)
         [
-          'count',
-          identifier&.key_path,
+          operator.verb,
+          identifier&.key_path(operator),
           name_to_display || name_for_events,
           time_frame&.key_path
         ].compact.join('_')
       end
 
       def full_path
-        "#{prefix}.#{value}"
+        "#{operator.key_path}.#{value}"
       end
+
+      private
 
       # Refers to the middle portion of a metric's `key_path`
       # pertaining to the relevent events; This does not include
@@ -274,14 +319,6 @@ module InternalEventsCli
         return events unless events.respond_to?(:join)
 
         events.join('_and_')
-      end
-
-      def prefix
-        if identifier.value
-          'redis_hll_counters'
-        else
-          'counts'
-        end
       end
     end
 
@@ -304,6 +341,44 @@ module InternalEventsCli
 
       def describe_filter(filter)
         filter.map { |k, v| "#{k}=#{v}" }.join(',')
+      end
+    end
+
+    Operator = Struct.new(:value) do
+      def description
+        if qualifier
+          "#{verb} of #{qualifier}"
+        else
+          "#{verb} of"
+        end
+      end
+
+      def verb
+        value == 'unique_count' ? 'count' : value
+      end
+
+      def reference(identifier)
+        "#{verb}(#{identifier.value})"
+      end
+
+      def key_path
+        case value
+        when 'unique_count'
+          'redis_hll_counters'
+        when 'count'
+          'counts'
+        when 'sum'
+          'sums'
+        end
+      end
+
+      def qualifier
+        case value
+        when 'unique_count'
+          'unique'
+        when 'sum'
+          'all'
+        end
       end
     end
 

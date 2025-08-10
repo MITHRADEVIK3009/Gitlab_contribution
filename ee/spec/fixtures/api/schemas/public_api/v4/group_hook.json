@@ -20,6 +20,7 @@
     "job_events",
     "deployment_events",
     "releases_events",
+    "milestone_events",
     "subgroup_events",
     "emoji_events",
     "feature_flag_events",
@@ -115,6 +116,9 @@
     "releases_events": {
       "type": "boolean"
     },
+    "milestone_events": {
+      "type": "boolean"
+    },
     "subgroup_events": {
       "type": "boolean"
     },
@@ -181,6 +185,9 @@
       "type": "string"
     },
     "vulnerability_events": {
+      "type": "boolean"
+    },
+    "project_events": {
       "type": "boolean"
     }
   },

@@ -40,6 +40,7 @@ RSpec.describe ::Search::Zoekt::TaskSerializerService, feature_category: :global
       )
 
       meta = execute_task[:payload][:Metadata]
+      expect(meta[:project_id]).to eq(project.id.to_s)
       expect(meta[:traversal_ids]).to eq(project.namespace_ancestry)
       expect(meta[:visibility_level]).to eq(project.visibility_level.to_s)
       expect(meta[:repository_access_level]).to eq(project.repository_access_level.to_s)
@@ -86,6 +87,27 @@ RSpec.describe ::Search::Zoekt::TaskSerializerService, feature_category: :global
         expect(execute_task[:name]).to eq(:delete)
         expect(execute_task[:payload].keys).to contain_exactly(:RepoId, :Callback)
         expect(execute_task[:payload][:RepoId]).to eq(task.project_identifier)
+      end
+    end
+
+    context 'with :index_graph_repo task' do
+      let(:project) { task.knowledge_graph_replica.knowledge_graph_enabled_namespace.namespace.project }
+      let(:task) { create(:knowledge_graph_task, task_type: :index_graph_repo) }
+
+      it 'serializes the task' do
+        expect(execute_task).to match(a_hash_including(
+          name: :index_graph,
+          payload: {
+            GitalyConnectionInfo: an_instance_of(Hash),
+            Callback: {
+              name: 'index_graph',
+              payload: { task_id: task.id, service_type: :knowledge_graph }
+            },
+            RepoId: project.id,
+            NamespaceId: project.project_namespace.id,
+            Timeout: "5400s"
+          }
+        ))
       end
     end
 

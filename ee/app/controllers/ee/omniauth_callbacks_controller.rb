@@ -7,6 +7,7 @@ module EE
 
     prepended do
       include ::Gitlab::RackLoadBalancingHelpers
+      include ::Users::IdentityVerificationHelper
     end
 
     override :openid_connect
@@ -48,7 +49,7 @@ module EE
             request.env.fetch('omniauth.params', {}).deep_symbolize_keys,
             session['user_return_to'],
             user,
-            onboarding_first_step_path
+            onboarding_first_step_path(user)
           ).execute
         clear_memoization(:onboarding_status_presenter) # clear since registration_type is now set
 
@@ -98,9 +99,28 @@ module EE
       data
     end
 
+    override :allowed_new_user?
+    def allowed_new_user?(auth_user)
+      # We need to stop new sign ups in case of restricted countries based on the user IP address
+      # It should only apply for new signups, so we check if the user is new in the database.
+      new_user = super
+
+      if new_user && restricted_country?(request.env['HTTP_CF_IPCOUNTRY']) && ::Feature.enabled?(
+        :restrict_sso_login_for_pipl_compliance, :instance)
+
+        # This logger statement can be deleted while we are deleting feature flag
+        ::Gitlab::AppLogger.info("Gitlab Signup via SSO failed for Region: #{request.env['HTTP_CF_IPCOUNTRY']}")
+
+        raise ::OmniauthCallbacksController::SignUpFromRestrictedCountyError
+      end
+
+      new_user
+    end
+
     override :set_session_active_since
     def set_session_active_since(id)
-      ::Gitlab::Auth::Saml::SsoState.new(provider_id: id).update_active
+      ::Gitlab::Auth::Saml::SsoState.new(provider_id: id)
+        .update_active(session_not_on_or_after: session_not_on_or_after_attribute)
     end
 
     override :store_redirect_to
@@ -118,6 +138,12 @@ module EE
 
     def saml_response
       oauth.fetch(:extra, {}).fetch(:response_object, {})
+    end
+
+    def session_not_on_or_after_attribute
+      return unless saml_response.present? # response object can be nil in case authentication fails
+
+      saml_response.session_expires_at
     end
 
     def valid_gitlab_initiated_saml_request?

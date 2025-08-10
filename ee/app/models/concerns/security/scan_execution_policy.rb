@@ -5,7 +5,7 @@ module Security
     extend ActiveSupport::Concern
     include ::Gitlab::Utils::StrongMemoize
 
-    POLICY_LIMIT = 5
+    POLICY_TYPE_NAME = 'Scan execution policy'
 
     RULE_TYPES = {
       pipeline: 'pipeline',
@@ -28,7 +28,9 @@ module Security
     end
 
     def active_scan_execution_policies
-      scan_execution_policy.select { |config| config[:enabled] }.first(POLICY_LIMIT)
+      policy_limit = limit_service.scan_execution_policies_per_configuration_limit
+
+      scan_execution_policy.select { |config| config[:enabled] }.first(policy_limit)
     end
 
     def active_scan_execution_policies_for_pipelines
@@ -61,6 +63,10 @@ module Security
         .select { |policy| scope_checker.policy_applicable?(policy) }
         .select { |policy| applicable_for_ref?(block_given? ? yield(policy[:rules]) : policy[:rules], ref, branch_service) }
         .select { |policy| applicable_for_pipeline_source?(block_given? ? yield(policy[:rules]) : policy[:rules], pipeline_source) }
+    end
+
+    def active_scan_execution_policy_names(ref, project)
+      active_policies_for_project(ref, project).pluck(:name) # rubocop:disable Database/AvoidUsingPluckWithoutLimit -- not an ActiveRecord model and active_scan_execution_policies has limit
     end
 
     def active_pipeline_policies_for_project(ref, project, pipeline_source = nil)

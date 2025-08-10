@@ -15,7 +15,8 @@ module Gitlab
           ::Gitlab::Llm::Chain::Tools::GitlabDocumentation,
           ::Gitlab::Llm::Chain::Tools::EpicReader,
           ::Gitlab::Llm::Chain::Tools::MergeRequestReader,
-          ::Gitlab::Llm::Chain::Tools::CommitReader
+          ::Gitlab::Llm::Chain::Tools::CommitReader,
+          ::Gitlab::Llm::Chain::Tools::WorkItemReader
         ].freeze
 
         COMMAND_TOOLS = TOOLS + [
@@ -48,7 +49,8 @@ module Gitlab
             started_at: options[:started_at],
             current_file: options.delete(:current_file),
             agent_version: options[:agent_version_id] && ::Ai::AgentVersion.find_by_id(options[:agent_version_id]),
-            additional_context: ::CodeSuggestions::Context.new(Array.wrap(options.delete(:additional_context))).trimmed
+            additional_context: ::CodeSuggestions::Context.new(Array.wrap(options.delete(:additional_context))).trimmed,
+            is_duo_code_review: options.delete(:is_duo_code_review)
           )
         end
 
@@ -188,10 +190,6 @@ module Gitlab
         strong_memoize_attr :slash_command
 
         def push_feature_flags
-          if Feature.enabled?(:enable_anthropic_prompt_caching, user)
-            Gitlab::AiGateway.push_feature_flag(:enable_anthropic_prompt_caching, user)
-          end
-
           return if ::CloudConnector.self_managed_cloud_connected?
 
           Gitlab::AiGateway.push_feature_flag(:expanded_ai_logging, user)

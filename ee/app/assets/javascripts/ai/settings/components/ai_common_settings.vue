@@ -67,7 +67,7 @@ export default {
       this.cacheEnabled = value;
     },
   },
-  aiFeaturesHelpPath: helpPagePath('user/ai_features'),
+  aiFeaturesHelpPath: helpPagePath('user/gitlab_duo/_index'),
 };
 </script>
 <template>
@@ -93,6 +93,7 @@ export default {
             :duo-availability="duoAvailability"
             :experiment-features-enabled="experimentFeaturesEnabled"
             :duo-core-features-enabled="duoCoreFeaturesEnabled"
+            :prompt-cache-enabled="promptCacheEnabled"
             :has-parent-form-changed="hasParentFormChanged"
             @submit="submitForm"
             @radio-changed="onRadioChanged"

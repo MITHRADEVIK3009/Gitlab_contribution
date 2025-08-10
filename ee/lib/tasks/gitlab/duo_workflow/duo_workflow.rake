@@ -25,12 +25,11 @@ namespace :gitlab do
       def create_checkpoint_data(workflow_goal, workflow_status, step = 0)
         # rubocop:enable Rake/TopLevelMethodDefinition
         timestamp = Time.current.iso8601(6)
-        thread_ts = timestamp
 
         # Create checkpoint JSONB data
         checkpoint_data = {
           "v" => 1,
-          "id" => SecureRandom.uuid,
+          "id" => SecureRandom.uuid_v7,
           "ts" => timestamp,
           "pending_sends" => [],
           "versions_seen" => {
@@ -54,16 +53,48 @@ namespace :gitlab do
                 "status" => "success",
                 "content" => "Reading files from repo...",
                 "timestamp" => timestamp,
-                "tool_info" => nil,
+                "tool_info" => { name: 'read_file' },
                 "message_type" => "tool",
                 "correlation_id" => nil
               },
               {
                 "status" => "success",
-                "content" => "Awesome work Duo!",
+                "content" => "Read issue #123",
+                "timestamp" => timestamp,
+                "tool_info" => { name: 'get_issue' },
+                "message_type" => "tool",
+                "correlation_id" => nil
+              },
+              {
+                "status" => "success",
+                "content" => "Can you tell me more about your project?",
+                "timestamp" => timestamp,
+                "tool_info" => nil,
+                "message_type" => "request",
+                "correlation_id" => nil
+              },
+              {
+                "status" => "success",
+                "content" => "Yes, please add test coverage please.",
                 "timestamp" => timestamp,
                 "tool_info" => nil,
                 "message_type" => "user",
+                "correlation_id" => nil
+              },
+              {
+                "status" => "success",
+                "content" => "I've successfully done all that you asked me and more! Please like and subscribe!",
+                "timestamp" => timestamp,
+                "tool_info" => nil,
+                "message_type" => "agent",
+                "correlation_id" => nil
+              },
+              {
+                "status" => "success",
+                "content" => "Summary of my task and other really cool insights.",
+                "timestamp" => timestamp,
+                "tool_info" => nil,
+                "message_type" => "workflow_end",
                 "correlation_id" => nil
               }
             ],
@@ -93,8 +124,8 @@ namespace :gitlab do
         }
 
         {
-          thread_ts: thread_ts,
-          parent_ts: step > 0 ? (Time.current - step.minutes).iso8601(6) : nil,
+          parent_ts: step > 0 ? SecureRandom.uuid_v7 : nil,
+          thread_ts: SecureRandom.uuid_v7,
           checkpoint: checkpoint_data,
           metadata: metadata
         }
@@ -286,6 +317,7 @@ namespace :gitlab do
         workflow = Ai::DuoWorkflows::Workflow.create!(
           user_id: user_id,
           project_id: target_project.id,
+          environment: 'web',
           goal: goal,
           status: workflow_status,
           workflow_definition: workflow_definitions.sample,

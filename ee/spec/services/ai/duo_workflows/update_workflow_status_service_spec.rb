@@ -84,10 +84,13 @@ RSpec.describe ::Ai::DuoWorkflows::UpdateWorkflowStatusService, feature_category
     context "when duo workflow is available" do
       before do
         allow(::Gitlab::Llm::StageCheck).to receive(:available?).with(project, :duo_workflow).and_return(true)
+        allow(user).to receive(:allowed_to_use?).and_return(true)
       end
 
       it "can finish a workflow", :aggregate_failures do
-        checkpoint = create(:duo_workflows_checkpoint, workflow: workflow, project: workflow.project)
+        time = 3.days.ago
+        ts = time.change(nsec: (time.nsec / 1000) * 1000)
+        checkpoint = create(:duo_workflows_checkpoint, workflow: workflow, created_at: ts, project: workflow.project)
         expect(GraphqlTriggers).to receive(:workflow_events_updated).with(checkpoint).and_return(1)
         result = described_class.new(workflow: workflow, current_user: user, status_event: "finish").execute
         expect(result[:status]).to eq(:success)
@@ -259,6 +262,10 @@ RSpec.describe ::Ai::DuoWorkflows::UpdateWorkflowStatusService, feature_category
       context "when duo_features_enabled settings is turned off" do
         before do
           project.project_setting.update!(duo_features_enabled: false)
+        end
+
+        after do
+          project.project_setting.update!(duo_features_enabled: true)
         end
 
         it "returns not found", :aggregate_failures do

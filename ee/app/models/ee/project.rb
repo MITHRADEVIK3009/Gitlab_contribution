@@ -51,6 +51,7 @@ module EE
       include ProductAnalyticsHelpers
       include ::Geo::ReplicableModel
       include ::Geo::VerifiableModel
+      include ::Security::OrganizationPolicySetting
 
       before_update :update_legacy_open_source_license_available, if: -> { visibility_level_changed? }
 
@@ -59,10 +60,19 @@ module EE
 
       after_create :create_security_setting, unless: :security_setting
 
+      after_commit :update_security_inventory_filters, if: :saved_change_to_name?
+
       belongs_to :mirror_user, class_name: 'User'
 
       has_one :wiki_repository, class_name: 'Projects::WikiRepository', inverse_of: :project
-      has_one :push_rule, ->(project) { project&.feature_available?(:push_rules) ? all : none }, inverse_of: :project
+      has_one :push_rule, ->(project) {
+        if project&.feature_available?(:push_rules)
+          ::Feature.enabled?(:push_rule_ordered_by_id, project) ? order(:id) : all
+        else
+          none
+        end
+      }, inverse_of: :project
+
       has_one :index_status
 
       has_one :github_integration, class_name: 'Integrations::Github'
@@ -228,6 +238,13 @@ module EE
       has_many :member_approvals, through: :members_and_requesters, class_name: '::GitlabSubscriptions::MemberManagement::MemberApproval'
 
       has_many :analyzer_statuses, class_name: 'Security::AnalyzerProjectStatus'
+
+      has_many :configured_ai_catalog_items, class_name: '::Ai::Catalog::ItemConsumer', inverse_of: :project
+      has_many :ai_flow_triggers, class_name: '::Ai::FlowTrigger', inverse_of: :project
+
+      has_one :ready_active_context_code_repository,
+        -> { ready_with_active_connection },
+        class_name: 'Ai::ActiveContext::Code::Repository'
 
       elastic_index_dependant_association :issues, on_change: :visibility_level
       elastic_index_dependant_association :issues, on_change: :archived
@@ -442,6 +459,36 @@ module EE
           "AND zoekt_repositories.zoekt_index_id = ?)", index_id)
       }
 
+      # can't filter with id on projects because project_id is used as partitioning key
+      # on p_ai_active_context_code_repositories, query by project_id enables partition pruning
+      scope :with_ready_active_context_code_repository_project_ids, ->(project_ids) {
+        unless project_ids.present?
+          raise ArgumentError, "project_ids must be a non-empty array to enable " \
+            "partition scan on active_context_code_repository"
+        end
+
+        joins(:ready_active_context_code_repository)
+          .where(p_ai_active_context_code_repositories: { project_id: project_ids })
+      }
+
+      scope :order_by_id_list, ->(ids) do
+        ids = Array(ids).compact
+        next all if ids.blank?
+
+        case_statements = ids.map.with_index do |id, index|
+          "WHEN #{id.to_i} THEN #{index}"
+        end
+
+        order_sql = <<~SQL.squish
+          CASE projects.id
+            #{case_statements.join(' ')}
+            ELSE #{ids.size}
+          END
+        SQL
+
+        order(Arel.sql(order_sql))
+      end
+
       delegate :shared_runners_seconds, to: :statistics, allow_nil: true
 
       delegate :ci_minutes_usage, to: :shared_runners_limit_namespace
@@ -472,6 +519,10 @@ module EE
         :product_analytics_instrumentation_key,
         :auto_duo_code_review_enabled,
         :auto_duo_code_review_enabled=,
+        :duo_context_exclusion_settings,
+        :duo_context_exclusion_settings=,
+        :spp_repository_pipeline_access,
+        :spp_repository_pipeline_access=,
         to: :project_setting
       with_options prefix: :delegated, to: :project_setting do
         delegate :require_reauthentication_to_approve=
@@ -1357,7 +1408,7 @@ module EE
       if group
         group.predefined_push_rule
       else
-        PushRule.global
+        PushRuleFinder.new.execute
       end
     end
 
@@ -1427,6 +1478,7 @@ module EE
       !!require_reauthentication_to_approve
     end
 
+    override :licensed_ai_features_available?
     def licensed_ai_features_available?
       licensed_feature_available?(:ai_features) || licensed_feature_available?(:ai_chat)
     end
@@ -1502,9 +1554,11 @@ module EE
     end
     strong_memoize_attr :has_container_registry_immutable_tag_rules?
 
-    private
+    def csp_namespace
+      organization_policy_setting.csp_namespace
+    end
 
-    delegate :csp_enabled?, to: ::Security::PolicySetting
+    private
 
     def path_locks_changed_epoch_cache_key
       "project:#{id}:path_locks_changed_epoch"
@@ -1533,7 +1587,7 @@ module EE
 
     def security_orchestration_policy_configuration_parent_group_ids
       # Even if project has no group, the CSP group should be returned if enabled
-      return [::Security::PolicySetting.instance.csp_namespace_id] if !group && csp_enabled?(group)
+      return [organization_policy_setting.csp_namespace_id] if !group && csp_enabled?(group)
 
       group&.self_and_ancestor_ids_with_csp
     end
@@ -1582,11 +1636,13 @@ module EE
     def load_licensed_feature_available(feature)
       globally_available = License.feature_available?(feature)
 
+      return false unless globally_available
+      return false if ::GitlabSubscriptions::Features::GROUP_ONLY_LICENSED_FEATURES.include?(feature) && namespace&.user_namespace?
+
       if ::Gitlab::CurrentSettings.should_check_namespace_plan? && namespace
-        globally_available &&
-          (namespace.feature_available_in_plan?(feature) || open_source_license_granted?)
+        namespace.feature_available_in_plan?(feature) || open_source_license_granted?
       else
-        globally_available
+        true
       end
     end
 
@@ -1623,6 +1679,10 @@ module EE
           errors.add(:url, _("must be inside the fork network"))
         end
       end
+    end
+
+    def update_security_inventory_filters
+      Security::InventoryFilter.by_project_id(self.id).update(project_name: self.name)
     end
   end
 end

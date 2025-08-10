@@ -5,6 +5,7 @@ require 'spec_helper'
 RSpec.describe Registrations::CompanyHelper, feature_category: :onboarding do
   describe '#create_company_form_data' do
     let(:user) { build_stubbed(:user, onboarding_status_registration_type: 'trial') }
+    let(:trial_duration) { 60 }
     let(:extra_params) do
       {
         jobs_to_be_done_other: '_params_jobs_to_be_done_other'
@@ -35,14 +36,15 @@ RSpec.describe Registrations::CompanyHelper, feature_category: :onboarding do
         },
         submitPath: "/users/sign_up/company?#{extra_params.to_query}",
         showFormFooter: true,
-        trackActionForErrors: 'trial_registration'
+        trackActionForErrors: 'trial_registration',
+        trialDuration: trial_duration
       }.deep_stringify_keys
 
-      expect(::Gitlab::Json.parse(form_data)).to match(attributes)
+      expect(form_data).to match(::Gitlab::Json.generate(attributes))
     end
 
     context 'when params are provided on failure' do
-      let(:params) { super().merge(company_name: '_some_company_', country: 'US', state: 'CA') }
+      let(:params) { super().merge('company_name' => '_some_company_', 'country' => 'US', 'state' => 'CA') }
 
       it 'allows overriding default data with params' do
         attributes = {
@@ -58,10 +60,11 @@ RSpec.describe Registrations::CompanyHelper, feature_category: :onboarding do
           },
           submitPath: "/users/sign_up/company?#{extra_params.to_query}",
           showFormFooter: true,
-          trackActionForErrors: 'trial_registration'
+          trackActionForErrors: 'trial_registration',
+          trialDuration: trial_duration
         }.deep_stringify_keys
 
-        expect(::Gitlab::Json.parse(form_data)).to match(attributes)
+        expect(form_data).to match(::Gitlab::Json.generate(attributes))
       end
     end
   end

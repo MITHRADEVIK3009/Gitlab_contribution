@@ -7,10 +7,8 @@ module Mutations
         class Create < BaseMutation
           graphql_name 'AiCatalogAgentCreate'
 
-          include Gitlab::Graphql::Authorize::AuthorizeResource
-
           field :item,
-            ::Types::Ai::Catalog::ItemType,
+            ::Types::Ai::Catalog::AgentType,
             null: true,
             description: 'Item created.'
 
@@ -26,9 +24,18 @@ module Mutations
             required: true,
             description: 'Project for the agent.'
 
+          argument :public, GraphQL::Types::Boolean,
+            required: true,
+            description: 'Whether the agent is publicly visible in the catalog.'
+
           argument :system_prompt, GraphQL::Types::String,
             required: true,
             description: 'System prompt for the agent.'
+
+          argument :tools, [::Types::GlobalIDType[::Ai::Catalog::BuiltInTool]],
+            required: false,
+            loads: Types::Ai::Catalog::BuiltInToolType,
+            description: 'List of GitLab tools enabled for the agent.'
 
           argument :user_prompt, GraphQL::Types::String,
             required: true,
@@ -40,13 +47,14 @@ module Mutations
             project = authorized_find!(id: args[:project_id])
 
             service_args = args.except(:project_id)
+
             result = ::Ai::Catalog::Agents::CreateService.new(
               project: project,
               current_user: current_user,
               params: service_args
             ).execute
 
-            { item: result.payload, errors: result.errors }
+            { item: result.payload[:item], errors: result.errors }
           end
         end
       end

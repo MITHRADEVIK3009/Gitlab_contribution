@@ -3,29 +3,54 @@
 module GitlabSubscriptions
   module Trials
     class WelcomeCreateService
-      def initialize(params:, user:)
+      include Gitlab::Experiment::Dsl
+
+      EXPERIMENT_SAAS_TRIAL_PRODUCT_INTERACTION = 'Experiment - SaaS Trial'
+      private_constant :EXPERIMENT_SAAS_TRIAL_PRODUCT_INTERACTION
+
+      include Gitlab::Allowable
+
+      def initialize(params:, user:, namespace_id: nil, project_id: nil, lead_created: false)
         @params = params
         @user = user
+        @namespace_id = namespace_id
+        @project_id = project_id
+        @lead_created = lead_created
       end
 
       def execute
-        @namespace = create_group
-        create_project
+        if namespace_id.blank?
+          return not_found unless user.can_create_group?
 
-        submit_lead
-        add_on_purchase = submit_trial
-        ServiceResponse.success(
-          message: 'Trial applied',
-          payload: { namespace_id: namespace.id, add_on_purchase: add_on_purchase }
-        )
+          @namespace = create_group
+        else
+          @namespace = Namespace.find(namespace_id)
+          return not_found unless GitlabSubscriptions::Trials.namespace_eligible?(namespace)
+          return not_found unless user.can?(:admin_namespace, namespace)
+        end
+
+        return error unless namespace.persisted?
+
+        if project_id.blank?
+          return not_found unless user.can_create_project?
+
+          @project = create_project
+        else
+          @project = Project.find(project_id)
+          return not_found unless user.can?(:admin_project, project)
+        end
+
+        return error unless project.persisted?
+
+        setup_trial
       end
 
       private
 
-      attr_reader :user, :params, :namespace
+      attr_reader :user, :params, :namespace, :project, :namespace_id, :project_id, :lead_created
 
       def create_group
-        name = ActionController::Base.helpers.sanitize(params[:group_name])
+        name = ActionController::Base.helpers.sanitize(params[:group_name], tags: [])
         group_params = {
           name: name,
           path: Namespace.clean_path(name.parameterize),
@@ -35,15 +60,20 @@ module GitlabSubscriptions
         response = Groups::CreateService.new(user, group_params).execute
         namespace = response[:group]
 
-        # We need to stick to the primary database in order to allow the following request
-        # fetch the namespace from an up-to-date replica or a primary database.
-        ::Namespace.sticking.stick(:namespace, namespace.id) if response.success?
+        if response.success?
+          ::Onboarding::Progress.onboard(namespace)
+
+          # We need to stick to the primary database in order to allow the following request
+          # fetch the namespace from an up-to-date replica or a primary database.
+          ::Namespace.sticking.stick(:namespace, namespace.id)
+        end
+
         namespace
       end
 
       def create_project
         project_params = {
-          name: ActionController::Base.helpers.sanitize(params[:project_name]),
+          name: ActionController::Base.helpers.sanitize(params[:project_name], tags: []),
           namespace_id: namespace.id,
           organization_id: namespace.organization_id
         }
@@ -56,9 +86,19 @@ module GitlabSubscriptions
       end
 
       def submit_trial
-        result = GitlabSubscriptions::Trials::ApplyTrialService.new(uid: user.id,
-          trial_user_information: trial_params).execute
-        result[:add_on_purchase]
+        GitlabSubscriptions::Trials::ApplyTrialWorker.perform_async(user.id, trial_params.deep_stringify_keys)
+      end
+
+      def setup_trial
+        experiment(:lightweight_trial_registration_redesign, actor: user).track(:assignment, namespace: namespace)
+
+        @lead_created = submit_lead.success? unless lead_created
+
+        return error unless lead_created
+
+        submit_trial
+
+        success
       end
 
       def trial_params
@@ -69,7 +109,7 @@ module GitlabSubscriptions
         }
 
         params.slice(*::Onboarding::StatusPresenter::GLM_PARAMS, :namespace_id)
-              .merge(gl_com_params, namespace_params).to_h.symbolize_keys
+          .merge(gl_com_params).merge(namespace_params).to_h.symbolize_keys
       end
 
       def lead_params
@@ -79,13 +119,54 @@ module GitlabSubscriptions
           setup_for_company: false,
           skip_email_confirmation: true,
           gitlab_com_trial: true,
-          provider: 'gitlab'
+          provider: 'gitlab',
+          product_interaction: EXPERIMENT_SAAS_TRIAL_PRODUCT_INTERACTION
         }
 
         params.slice(
           *::Onboarding::StatusPresenter::GLM_PARAMS,
           :company_name, :first_name, :last_name, :country, :state
         ).merge(attrs)
+      end
+
+      def model_errors
+        {
+          group_name: namespace.try(:errors).try(:full_messages).try(:to_sentence),
+          project_name: project.try(:errors).try(:full_messages).try(:to_sentence)
+        }.select { |_m, e| e.present? }
+      end
+
+      def not_found
+        ServiceResponse.error(message: 'Not found', reason: :not_found)
+      end
+
+      def progress
+        {
+          namespace_id: namespace.try(:id),
+          project_id: project.try(:id),
+          lead_created: lead_created
+        }
+      end
+
+      def failure_stage
+        stages = %w[namespace project lead application]
+        index = [!!namespace.try(:persisted?), !!project.try(:persisted?), lead_created, false].find_index(false)
+
+        stages[index]
+      end
+
+      def error
+        ServiceResponse.error(
+          message: "Trial creation failed in #{failure_stage} stage",
+          payload: progress.merge({ model_errors: model_errors })
+        )
+      end
+
+      def success
+        ServiceResponse.success(
+          message: 'Trial applied',
+          payload: { namespace: namespace, project: project }
+        )
       end
     end
   end

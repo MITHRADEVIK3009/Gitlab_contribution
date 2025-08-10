@@ -3,12 +3,15 @@
 module Ai
   module DuoWorkflows
     class Event < ::ApplicationRecord
+      include ::Ai::DuoWorkflows::SyncWorkflowAttributes
+
       UUID_REGEXP = /\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i
 
       self.table_name = :duo_workflows_events
 
       belongs_to :workflow, class_name: 'Ai::DuoWorkflows::Workflow'
-      belongs_to :project
+      belongs_to :project, optional: true
+      belongs_to :namespace, optional: true
 
       validates :event_type, presence: true
       validates :event_status, presence: true

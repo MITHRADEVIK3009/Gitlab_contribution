@@ -4,7 +4,7 @@ import { helpPagePath } from '~/helpers/help_page_helper';
 import { s__, __ } from '~/locale';
 import { detectAndConfirmSensitiveTokens } from '~/lib/utils/secret_detection';
 import { capitalizeFirstCharacter } from '~/lib/utils/text_utility';
-import { STATE_OPEN, i18n } from '~/work_items/constants';
+import { i18n, STATE_CLOSED, STATE_OPEN } from '~/work_items/constants';
 import { getDraft, clearDraft, updateDraft } from '~/lib/utils/autosave';
 import gfmEventHub from '~/vue_shared/components/markdown/eventhub';
 import { confirmAction } from '~/lib/utils/confirm_via_gl_modal/confirm_via_gl_modal';
@@ -198,6 +198,9 @@ export default {
     workItemTypeKey() {
       return capitalizeFirstCharacter(this.workItemType).replace(' ', '');
     },
+    workItemTypeId() {
+      return this.workItem?.workItemType?.id;
+    },
     showResolveDiscussionToggle() {
       return !this.isNewDiscussion && this.isDiscussionResolvable && this.hasReplies;
     },
@@ -221,6 +224,13 @@ export default {
         return ['full-screen'];
       }
       return [];
+    },
+    showStateButton() {
+      return (
+        this.isNewDiscussion &&
+        this.canUpdate &&
+        !(this.workItemState === STATE_CLOSED && this.isDiscussionLocked)
+      );
     },
   },
   apollo: {
@@ -254,7 +264,7 @@ export default {
         };
       },
       update(data) {
-        return data.workspace.workItem ?? {};
+        return data.workspace?.workItem ?? {};
       },
       skip() {
         return !this.workItemIid;
@@ -364,6 +374,7 @@ export default {
             :data-work-item-full-path="fullPath"
             :data-work-item-id="workItemId"
             :data-work-item-iid="workItemIid"
+            :data-work-item-type-id="workItemTypeId"
             use-bottom-toolbar
             supports-quick-actions
             :autofocus="autofocus"
@@ -420,7 +431,7 @@ export default {
               >{{ commentButtonTextComputed }}
             </gl-button>
             <work-item-state-toggle
-              v-if="isNewDiscussion && canUpdate"
+              v-if="showStateButton"
               :work-item-id="workItemId"
               :work-item-iid="workItemIid"
               :work-item-state="workItemState"

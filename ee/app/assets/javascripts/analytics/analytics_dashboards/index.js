@@ -11,9 +11,11 @@ import DashboardsApp from './dashboards_app.vue';
 import createRouter from './router';
 import AnalyticsDashboardsBreadcrumbs from './components/analytics_dashboards_breadcrumbs.vue';
 
+const rawJSONtoObject = (json) => convertObjectPropsToCamelCase(JSON.parse(json));
+
 const buildAnalyticsDashboardPointer = (analyticsDashboardPointerJSON = '') => {
   return analyticsDashboardPointerJSON.length
-    ? convertObjectPropsToCamelCase(JSON.parse(analyticsDashboardPointerJSON))
+    ? rawJSONtoObject(analyticsDashboardPointerJSON)
     : null;
 };
 
@@ -43,7 +45,6 @@ export default () => {
     rootNamespaceName,
     rootNamespaceFullPath,
     dataSourceClickhouse,
-    aiGenerateCubeQueryEnabled,
     topicsExploreProjectsPath,
     isInstanceConfiguredWithSelfManagedAnalyticsProvider,
     defaultUseInstanceConfiguration,
@@ -85,20 +86,11 @@ export default () => {
       this.name = value;
     },
   });
-  const customizableDashboardsAvailable = window.gon?.features?.customizableDashboards || false;
-  const groupAnalyticsDashboardEditorEnabled =
-    window.gon?.features?.groupAnalyticsDashboardEditor || false;
   const customDashboardsProject = analyticsDashboardPointer;
   const isProject = parseBoolean(isProjectStr);
 
-  const canCreateNewDashboard =
-    customizableDashboardsAvailable &&
-    customDashboardsProject &&
-    (isProject || groupAnalyticsDashboardEditorEnabled);
-
   const router = createRouter(routerBase, breadcrumbState, {
     canConfigureProjectSettings,
-    canCreateNewDashboard,
   });
 
   injectVueAppBreadcrumbs(router, AnalyticsDashboardsBreadcrumbs);
@@ -109,7 +101,6 @@ export default () => {
     apolloProvider,
     router,
     provide: {
-      aiGenerateCubeQueryEnabled: parseBoolean(aiGenerateCubeQueryEnabled),
       breadcrumbState,
       customDashboardsProject,
       canConfigureProjectSettings,
@@ -137,8 +128,6 @@ export default () => {
       defaultUseInstanceConfiguration: parseBoolean(defaultUseInstanceConfiguration),
       overviewCountsAggregationEnabled: parseBoolean(overviewCountsAggregationEnabled),
       hasScopedLabelsFeature: parseBoolean(hasScopedLabelsFeature),
-      canCreateNewDashboard,
-      customizableDashboardsAvailable,
     },
     render(h) {
       return h(DashboardsApp);

@@ -14,20 +14,25 @@ export default {
     DependencyPathDrawer,
   },
   props: {
-    dependency: {
+    component: {
       type: Object,
       required: true,
     },
-    dependencyPathsLimitExceeded: {
-      type: Boolean,
+    sbomOccurrences: {
+      type: Array,
       required: false,
-      default: false,
+      default: () => [],
     },
   },
   data() {
     return {
       isDrawerOpen: false,
     };
+  },
+  computed: {
+    dropdownItems() {
+      return this.sbomOccurrences.map(({ id: value, inputFilePath: text }) => ({ value, text }));
+    },
   },
   methods: {
     toggleDrawer() {
@@ -54,9 +59,8 @@ export default {
     <mounting-portal mount-to="#js-dependency-paths-drawer-portal">
       <dependency-path-drawer
         :show-drawer="isDrawerOpen"
-        :component="dependency.component"
-        :dependency-paths="dependency.dependencyPaths"
-        :limit-exceeded="dependencyPathsLimitExceeded"
+        :component="component"
+        :dropdown-items="dropdownItems"
         @close="closeDrawer"
       />
     </mounting-portal>

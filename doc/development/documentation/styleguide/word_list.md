@@ -159,7 +159,7 @@ Instead of:
 
 Use lowercase for **advanced search** to refer to the faster, more efficient search across the entire GitLab instance.
 
-## agent
+## agent for Kubernetes
 
 Use lowercase to refer to the [GitLab agent for Kubernetes](https://gitlab.com/gitlab-org/cluster-integration/gitlab-agent).
 For example:
@@ -169,6 +169,20 @@ For example:
 - Select an agent from the list.
 
 Do not use title case for **GitLab Agent** or **GitLab Agent for Kubernetes**.
+
+When referring to the specific component in technical contexts, use `agentk` in backticks.
+
+## agent for workspace
+
+Use lowercase **agent for workspace** when referring to the component that runs
+in a workspace and is used to access the workspace. Do not use title case for **Workspace**. For example:
+
+- The agent for workspace handles GitLab integration tasks in the workspace.
+- Configure the agent for workspace to connect your development environment.
+
+When referring to the specific component in technical contexts, use `agentw` in backticks.
+
+Do not confuse with [agent for Kubernetes](#agent-for-kubernetes).
 
 ## agent access token
 
@@ -197,6 +211,17 @@ Instead of **agnostic**, use **platform-independent** or **vendor-neutral**.
 ## AI, artificial intelligence
 
 Use **AI**. Do not spell out **artificial intelligence**.
+
+## AI agent
+
+When writing about AI, the **agent** is an entity that performs actions for the user.
+
+You can use **AI agent** if **agent** on its own is not clear.
+
+When you're interacting with an AI agent, a [**session**](#session) is running.
+The user can stop a session.
+
+One or more AI agents can be part of a [**flow**](#flows), where they are orchestrated to work together on a problem.
 
 ## AI gateway
 
@@ -499,8 +524,10 @@ However, you can make an exception for **right-click** and **click-through demo*
 
 ## cloud licensing
 
-Do not use the phrase **cloud licensing**. Instead, focus on the fact
-that this subscription is synchronized with GitLab.
+Avoid the phrase **cloud licensing**, except when you have to describe the process
+of synchronizing an activation code over the internet.
+
+If you can, rather focus on the fact that this subscription is synchronized with GitLab.
 
 For example:
 
@@ -873,12 +900,11 @@ Do not use **easily**. If the user doesn't find the process to be easy, we lose 
 
 Use **edit** for UI documentation and user actions.
 
-Use **update** for API documentation and programmatic changes.
-
 For example:
 
 - To edit your profile settings, select **Edit**.
-- Use this endpoint to update user permissions.
+
+For API documentation and programmatic changes, use **[update](#update)**.
 
 ## e.g.
 
@@ -1033,7 +1059,7 @@ However, you can make an exception when you are writing a task and you want to r
 of the fields at once. For example:
 
 1. On the left sidebar, select **Search or go to** and find your project.
-1. Select **Settings > CI/CD**.
+1. Select **Settings** > **CI/CD**.
 1. Expand **General pipelines**.
 1. Complete the fields.
 
@@ -1051,6 +1077,14 @@ When you are viewing a list of items, like issues or merge requests, you filter 
 the available attributes. For example, you might filter by assignee or reviewer.
 
 Filtering is different from [searching](#search).
+
+## flows
+
+GitLab provides multiple **flows** that are run by [agents](#ai-agent).
+
+Do not use **agent flow**.
+
+You choose a flow. You start a [**session**](#session).
 
 ## foo
 
@@ -1174,6 +1208,19 @@ without **GitLab Duo**.
 Use **GitLab Duo Agent Platform**. After first use, use **Agent Platform**.
 
 Do not use **Duo Agent Platform** by itself.
+
+## GitLab Duo Core
+
+Use **GitLab Duo Core** for the add-on. Do not use **Duo Core** by itself.
+
+You can also use **the GitLab Duo Core add-on** but omit **add-on** when you can.
+
+In marketing materials, like release posts or blogs, use
+**Premium and Ultimate with GitLab Duo** instead of **GitLab Duo Core**.
+For example:
+
+- [Blog: Unlocking AI for every GitLab Premium and Ultimate customer](https://about.gitlab.com/blog/gitlab-premium-with-duo/)
+- [Release post: Group and project controls for Premium and Ultimate with GitLab Duo](https://about.gitlab.com/releases/2025/07/17/gitlab-18-2-released/#group-and-project-controls-for-premium-and-ultimate-with-gitlab-duo)
 
 ## GitLab Duo Enterprise
 
@@ -1428,7 +1475,7 @@ Use lowercase for **issue weights**.
 
 ## IP address
 
-Use **IP address** when refering to addresses used with Internet Protocal (IP). Do not refer to an IP address as an
+Use **IP address** when referring to addresses used with Internet Protocol (IP). Do not refer to an IP address as an
 **IP**.
 
 ## it
@@ -1524,13 +1571,17 @@ Licenses are different than subscriptions.
 - A license grants users access to the subscription they purchased. The license includes information like the number of seats and subscription dates.
 - A subscription is the subscription tier that the user purchases.
 
-Do not use the term [**cloud license**](#cloud-licensing).
+Avoid the terms [**cloud license** or **cloud licensing**](#cloud-licensing) if possible.
 
 The following terms are displayed in the UI and in emails. You can use them when necessary:
 
 - **Online license** - a license synchronized with GitLab
 - **Offline license** - a license not synchronized with GitLab
 - **Legacy license** - a license created before synchronization was possible
+
+You can also use the terms **legacy license file** and **offline license file** when
+describing the files that customers receive by email as part of the overall
+licensing and synchronization process.
 
 However, if you can, rather than the relying on the term, use the more specific description instead.
 
@@ -1842,7 +1893,7 @@ For more information, see the
 
 When documenting high-level UI elements, use **on** as a preposition. For example:
 
-- On the left sidebar, select **Settings > CI/CD**.
+- On the left sidebar, select **Settings** > **CI/CD**.
 - On the **Grant permission** dialog, select **Group**.
 
 Do not use **from** or **in**. For more information, see the [Microsoft Style Guide](https://learn.microsoft.com/en-us/style-guide/a-z-word-list-term-collections/f/from-vs-on).
@@ -1873,6 +1924,22 @@ The meaning is that you can't perform other actions,
 like deleting private projects, or adding users to them.
 
 - You can only create private projects.
+
+## optional
+
+If something is optional, such as a command argument, parameter value,
+or a file, use `Optional` followed by a period. For optional topics,
+append `(optional)` to the topic title.
+
+For example:
+
+```markdown
+### This is a topic (optional)
+
+- `value`: Optional. Use it to do something.
+```
+
+Follow the same guidance for [optional task steps](_index.md#optional-steps).
 
 ## override
 
@@ -2258,7 +2325,7 @@ Searching is different from [filtering](#filter).
 When referring to the subscription billing model:
 
 - For GitLab.com, use **seats**. Customers purchase seats. Users occupy seats when they are invited
-  to a group, with some [exceptions](../../../subscriptions/gitlab_com/_index.md#how-seat-usage-is-determined).
+  to a group, with some [exceptions](../../../subscriptions/manage_users_and_seats.md#gitlabcom-billing-and-usage).
 - For GitLab Self-Managed, use **users**. Customers purchase subscriptions for a specified number of **users**.
 
 ## section
@@ -2310,6 +2377,13 @@ See [GitLab Self-Managed](#gitlab-self-managed).
 ## Service Desk
 
 Use title case for **Service Desk**.
+
+## session
+
+When an [agent](#ai-agent) is working on a [**flow**](#flows), a **session** is running.
+The session can start and stop.
+
+Do not use **AI session** or **agent session**.
 
 ## setup, set up
 
@@ -2387,7 +2461,7 @@ Do not use **slave**. Another option is **secondary**. ([Vale](../testing/vale.m
 In the context of:
 
 - Gitaly, storage is physical and must be called a **storage**.
-- Gitaly Cluster, storage can be either:
+- Gitaly Cluster (Praefect), storage can be either:
   - Virtual and must be called a **virtual storage**.
   - Physical and must be called a **physical storage**.
 
@@ -2576,9 +2650,13 @@ For more information, see the
 
 ## update
 
-Use **update** for installing a newer **patch** version of the software only. For example:
+Use **update** for installing a newer **patch** version of the software,
+or for documenting API and programmatic changes.
+
+For example:
 
 - Update GitLab from 14.9 to 14.9.1.
+- Use this endpoint to update user permissions.
 
 Do not use **update** for any other case. Instead, use **[upgrade](#upgrade)** or **[edit](#edit)**.
 

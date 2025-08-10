@@ -9,6 +9,7 @@ module EE
       include ::Gitlab::Utils::StrongMemoize
       include RemoteDevelopment::GroupPolicy
       include Vulnerabilities::AdvancedVulnerabilityManagementPolicy
+      include WorkItems::LifecycleAndStatusPolicy
 
       condition(:ldap_synced, scope: :subject) { @subject.ldap_synced? }
       condition(:saml_group_links_exists, scope: :subject) do
@@ -19,7 +20,6 @@ module EE
       condition(:iterations_available, scope: :subject) { @subject.feature_available?(:iterations) }
       condition(:subepics_available, scope: :subject) { @subject.feature_available?(:subepics) }
       condition(:custom_fields_available, scope: :subject) { @subject.feature_available?(:custom_fields) }
-      condition(:work_item_statuses_available, scope: :subject) { @subject.feature_available?(:work_item_status) }
       condition(:external_audit_events_available, scope: :subject) do
         @subject.feature_available?(:external_audit_events)
       end
@@ -88,9 +88,17 @@ module EE
         @subject.feature_available?(:security_dashboard)
       end
 
+      condition(:dependency_scanning_enabled, scope: :subject) do
+        @subject.feature_available?(:dependency_scanning)
+      end
+
+      condition(:license_scanning_enabled, scope: :subject) do
+        @subject.feature_available?(:license_scanning)
+      end
+
       condition(:security_inventory_available, scope: :subject) do
         @subject.licensed_feature_available?(:security_inventory) &&
-          ::Feature.enabled?(:security_inventory_dashboard, @subject.root_ancestor, type: :wip)
+          ::Feature.enabled?(:security_inventory_dashboard, @subject.root_ancestor)
       end
 
       condition(:prevent_group_forking_available, scope: :subject) do
@@ -112,9 +120,7 @@ module EE
         saml_provider.enabled? && saml_provider.enforced_sso?
       end
 
-      # NOTE: This condition does not use :subject scope because it needs to be evaluated for each request,
-      # as the request IP can change
-      condition(:ip_enforcement_prevents_access) do
+      condition(:ip_enforcement_prevents_access, scope: :subject) do
         !::Gitlab::IpRestriction::Enforcer.new(subject).allows_current_ip?
       end
 
@@ -230,9 +236,11 @@ module EE
         ::Gitlab::CurrentSettings.current_application_settings.allow_top_level_group_owners_to_create_service_accounts?
       end
 
+      # score needs to be higher than reporter / developer / maintainer_access
+      # so access_level condition is evaluated before any custom_role conditions
       MemberRole.all_customizable_group_permissions.each do |ability|
         desc "Custom role on group that enables #{ability.to_s.tr('_', ' ')}"
-        condition(:"custom_role_enables_#{ability}") do
+        condition(:"custom_role_enables_#{ability}", score: 65) do
           custom_role_ability(@user, @subject).allowed?(ability)
         end
       end
@@ -291,8 +299,18 @@ module EE
         ::Gitlab::Llm::StageCheck.available?(@subject, :chat)
       end
 
+      condition(:agentic_chat_allowed_for_group, scope: :subject) do
+        next true unless ::Gitlab::Saas.feature_available?(:duo_chat_on_saas)
+
+        ::Gitlab::Llm::StageCheck.available?(@subject, :agentic_chat)
+      end
+
       condition(:chat_available_for_user, scope: :user) do
         Ability.allowed?(@user, :access_duo_chat)
+      end
+
+      condition(:agentic_chat_available_for_user, scope: :user) do
+        Ability.allowed?(@user, :access_duo_agentic_chat)
       end
 
       condition(:duo_features_enabled, scope: :subject) { @subject.namespace_settings&.duo_features_enabled }
@@ -315,6 +333,10 @@ module EE
           feature_name: :resolve_vulnerability,
           user: @user
         ).allowed?
+      end
+
+      condition(:ai_catalog_enabled, scope: :user) do
+        ::Feature.enabled?(:global_ai_catalog, @user)
       end
 
       rule { user_banned_from_namespace }.prevent_all
@@ -343,7 +365,7 @@ module EE
         enable :admin_issue_board_list
         enable :view_productivity_analytics
         enable :download_wiki_code
-        enable :read_product_analytics
+        enable :read_customizable_dashboards
       end
 
       rule { maintainer }.policy do
@@ -354,6 +376,7 @@ module EE
         enable :read_runner_usage
         enable :admin_push_rules
         enable :admin_security_testing
+        enable :admin_ai_catalog_item_consumer
       end
 
       rule { (admin | maintainer) & group_analytics_dashboards_available & ~has_parent }.policy do
@@ -373,7 +396,7 @@ module EE
         enable :read_billable_member
 
         enable :read_group_all_available_runners
-        enable :read_group_runners
+        enable :read_runners
       end
 
       rule { auditor & group_ci_cd_analytics_available }.policy do
@@ -387,6 +410,8 @@ module EE
       end
 
       rule { can?(:owner_access) }.policy do
+        enable :admin_compliance_framework
+        enable :manage_deploy_tokens
         enable :set_epic_created_at
         enable :set_epic_updated_at
       end
@@ -428,8 +453,14 @@ module EE
         ::Ai::AmazonQ.enabled?
       end
 
-      rule { can?(:read_product_analytics) & (amazon_q_enabled | assigned_to_duo_pro) }.enable :read_pro_ai_analytics
-      rule { can?(:read_product_analytics) & (amazon_q_enabled | assigned_to_duo_enterprise) }.enable :read_enterprise_ai_analytics
+      condition(:duo_usage_analytics_enabled) do
+        ::Feature.enabled?(:duo_usage_dashboard, @subject.root_ancestor) && @user.assigned_to_duo_add_ons?(@subject)
+      end
+
+      rule { can?(:read_customizable_dashboards) & (amazon_q_enabled | assigned_to_duo_pro) }.enable :read_pro_ai_analytics
+      rule { can?(:read_customizable_dashboards) & (amazon_q_enabled | assigned_to_duo_enterprise) }.enable :read_enterprise_ai_analytics
+
+      rule { can?(:read_customizable_dashboards) & duo_usage_analytics_enabled }.enable :read_duo_usage_analytics
 
       rule { reporter & group_repository_analytics_available }
         .enable :read_group_repository_analytics
@@ -515,15 +546,6 @@ module EE
         enable :admin_custom_field
       end
 
-      rule { can?(:read_work_item) & work_item_statuses_available }.policy do
-        enable :read_work_item_lifecycle
-        enable :read_work_item_status
-      end
-
-      rule { maintainer & work_item_statuses_available }.policy do
-        enable :admin_work_item_lifecycle
-      end
-
       rule { ~can?(:read_cross_project) }.policy do
         prevent :read_group_contribution_analytics
         prevent :read_epic
@@ -588,6 +610,7 @@ module EE
         enable :read_group_audit_events
         enable :read_vulnerability_statistics
         enable :read_security_inventory
+        enable :read_ai_catalog_item_consumer
       end
 
       rule { security_orchestration_policies_enabled & can?(:developer_access) }.policy do
@@ -616,26 +639,32 @@ module EE
         enable :update_security_orchestration_policy_project
       end
 
-      rule { security_dashboard_enabled & (auditor | developer) }.policy do
+      rule { auditor | can?(:developer_access) }.policy do
         enable :read_dependency
         enable :read_vulnerability
+        enable :read_licenses
       end
+
+      rule { custom_role_enables_read_dependency }.policy do
+        enable :read_dependency
+        enable :read_licenses
+      end
+
+      rule { ~dependency_scanning_enabled }.prevent :read_dependency
+
+      rule { ~license_scanning_enabled }.prevent :read_licenses
 
       rule { security_dashboard_enabled & can?(:maintainer_access) }.policy do
         enable :admin_vulnerability
       end
 
       rule { can?(:maintainer_access) }.policy do
-        enable :admin_security_labels
+        enable :admin_security_attributes
       end
 
-      rule { custom_role_enables_admin_security_labels }.enable(:admin_security_labels)
+      rule { custom_role_enables_admin_security_attributes }.enable(:admin_security_attributes)
 
       rule { ~security_inventory_available }.prevent :read_security_inventory
-
-      rule { custom_role_enables_read_dependency }.policy do
-        enable :read_dependency
-      end
 
       rule { custom_role_enables_read_vulnerability }.policy do
         enable :read_vulnerability
@@ -644,6 +673,11 @@ module EE
       rule { custom_role_enables_admin_vulnerability }.policy do
         enable :admin_vulnerability
         enable :read_security_inventory
+      end
+
+      rule { ~security_dashboard_enabled }.policy do
+        prevent :read_vulnerability
+        prevent :admin_vulnerability
       end
 
       rule { custom_role_enables_admin_security_testing }.policy do
@@ -766,7 +800,7 @@ module EE
       end
 
       rule { custom_role_enables_read_runners }.policy do
-        enable :read_group_runners
+        enable :read_runners
       end
 
       rule { can?(:admin_group) | can?(:admin_compliance_framework) | can?(:manage_deploy_tokens) | can?(:manage_merge_request_settings) }.policy do
@@ -803,15 +837,11 @@ module EE
         enable :read_vulnerability
       end
 
-      rule { can?(:read_dependency) }.policy do
-        enable :read_licenses
-      end
-
       rule { custom_role_enables_admin_runners }.policy do
-        enable :admin_runner
-        enable :create_runner
+        enable :admin_runners
+        enable :create_runners
         enable :read_group_all_available_runners
-        enable :read_group_runners
+        enable :read_runners
       end
 
       rule { admin | owner }.policy do
@@ -852,6 +882,7 @@ module EE
 
       rule { owner & group_saml_enabled }.policy do
         enable :read_group_saml_identity
+        enable :read_group_scim_identity
       end
 
       rule { ~(admin | allow_to_manage_default_branch_protection) }.policy do
@@ -914,7 +945,7 @@ module EE
         prevent :update_epic
         prevent :admin_pipeline
         prevent :register_group_runners
-        prevent :create_runner
+        prevent :create_runners
         prevent :update_runner
         prevent :add_cluster
         prevent :create_cluster
@@ -926,7 +957,6 @@ module EE
       end
 
       rule { can?(:owner_access) & group_membership_export_available }.enable :export_group_memberships
-      rule { can?(:owner_access) & compliance_framework_available }.enable :admin_compliance_framework
       rule { can?(:owner_access) & group_level_compliance_pipeline_available }.enable :admin_compliance_pipeline_configuration
       rule { can?(:owner_access) & external_audit_events_available }.policy do
         enable :admin_external_audit_events
@@ -943,6 +973,7 @@ module EE
       rule { guest }.enable :read_limit_alert
 
       rule { can?(:read_group) & chat_allowed_for_group & chat_available_for_user & duo_features_enabled }.enable :access_duo_chat
+      rule { can?(:read_group) & agentic_chat_allowed_for_group & agentic_chat_available_for_user & duo_features_enabled & ~amazon_q_enabled }.enable :access_duo_agentic_chat
 
       rule { can?(:read_group) & duo_features_enabled }.enable :access_duo_features
 
@@ -1017,17 +1048,14 @@ module EE
         prevent :invite_group_members
       end
 
-      condition(:duo_workflow_enabled, scope: :user) do
-        ::Feature.enabled?(:duo_workflow, @user)
-      end
-
       with_scope :subject
       condition(:duo_workflow_available) do
         @subject.duo_features_enabled &&
-          ::Gitlab::Llm::StageCheck.available?(@subject, :duo_workflow)
+          ::Gitlab::Llm::StageCheck.available?(@subject, :duo_workflow) &&
+          @user&.allowed_to_use?(:duo_agent_platform)
       end
 
-      rule { duo_workflow_enabled & duo_workflow_available & can?(:admin_group) }.policy do
+      rule { duo_workflow_available & can?(:admin_group) }.policy do
         enable :admin_duo_workflow
       end
 
@@ -1048,6 +1076,11 @@ module EE
         next false unless ::Feature.enabled?(:ai_model_switching, subject)
 
         subject.namespace_settings&.duo_features_enabled?
+      end
+
+      rule { ~ai_catalog_enabled }.policy do
+        prevent :admin_ai_catalog_item_consumer
+        prevent :read_ai_catalog_item_consumer
       end
 
       rule { can?(:admin_group) & group_model_selection_enabled }.enable :admin_group_model_selection

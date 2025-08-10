@@ -538,114 +538,16 @@ RSpec.describe GroupsController, :aggregate_failures, type: :request, feature_ca
       end
     end
 
-    context 'setting enable_auto_assign_gitlab_duo_pro_seats' do
-      let(:params) { { group: { enable_auto_assign_gitlab_duo_pro_seats: true } } }
-
-      context 'when on SM', :with_cloud_connector do
-        before do
-          stub_saas_features(gitlab_com_subscriptions: false)
-        end
-
-        context 'when feature flag is disabled' do
-          it 'does not change the column' do
-            expect(group.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsy
-
-            request
-
-            expect(response).to have_gitlab_http_status(:found)
-            expect(group.reload.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsy
-          end
-        end
-      end
-
-      context 'when on .com', :saas do
-        before do
-          stub_saas_features(gitlab_com_subscriptions: true)
-        end
-
-        context 'when group is not a root' do
-          before do
-            allow(group).to receive(:root?).and_return(false)
-          end
-
-          it 'does not change the column' do
-            expect(group.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsy
-
-            request
-
-            expect(response).to have_gitlab_http_status(:found)
-            expect(group.reload.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsy
-          end
-        end
-
-        context 'when feature flag is disabled' do
-          before do
-            stub_feature_flags(auto_assign_gitlab_duo_pro_seats: false)
-          end
-
-          it 'does not change the column' do
-            expect(group.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsy
-
-            request
-
-            expect(response).to have_gitlab_http_status(:found)
-            expect(group.reload.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsy
-          end
-        end
-
-        context 'when user is not an owner' do
-          let(:user) { create(:user) }
-
-          before do
-            group.add_developer(user)
-            login_as(user)
-          end
-
-          it 'does not change the column and returns not_found' do
-            expect(group.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsy
-
-            request
-
-            expect(response).to have_gitlab_http_status(:not_found)
-            expect(group.reload.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsy
-          end
-        end
-
-        context 'when no add-on purchase' do
-          before do
-            allow(group).to receive(:code_suggestions_purchased?).and_return(false)
-          end
-
-          it 'does not change the column' do
-            expect(group.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsy
-
-            request
-
-            expect(response).to have_gitlab_http_status(:found)
-            expect(group.reload.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsy
-          end
-        end
-
-        context 'when all conditions are met' do
-          before do
-            add_on = create(:gitlab_subscription_add_on)
-            create(:gitlab_subscription_add_on_purchase, quantity: 50, namespace: group, add_on: add_on)
-          end
-
-          it 'successfully updates the column' do
-            expect(group.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsy
-
-            request
-
-            expect(response).to have_gitlab_http_status(:found)
-            expect(group.reload.enable_auto_assign_gitlab_duo_pro_seats?).to be_truthy
-          end
-        end
-      end
-    end
-
     context 'when setting allow_enterprise_bypass_placeholder_confirmation' do
-      let(:params) { { group: { allow_enterprise_bypass_placeholder_confirmation: true } } }
+      let(:expiry_date) { 30.days.from_now }
+      let(:params) do
+        {
+          group: {
+            allow_enterprise_bypass_placeholder_confirmation: true,
+            enterprise_bypass_expires_at: expiry_date
+          }
+        }
+      end
 
       before do
         group.add_owner(user)
@@ -658,6 +560,7 @@ RSpec.describe GroupsController, :aggregate_failures, type: :request, feature_ca
           group.reload.namespace_settings.allow_enterprise_bypass_placeholder_confirmation?
         }.from(false).to(true)
 
+        expect(group.reload.namespace_settings.enterprise_bypass_expires_at).to be_within(1.second).of(expiry_date)
         expect(response).to have_gitlab_http_status(:found)
       end
 
@@ -698,6 +601,75 @@ RSpec.describe GroupsController, :aggregate_failures, type: :request, feature_ca
         it 'does not change the setting' do
           expect { request }.not_to change {
             group.reload.namespace_settings.allow_enterprise_bypass_placeholder_confirmation?
+          }.from(false)
+
+          expect(response).to have_gitlab_http_status(:found)
+        end
+      end
+
+      context 'when enabling bypass with invalid expiry date' do
+        let(:expiry_date) { 1.day.ago }
+
+        it 'fails validation and does not update the setting' do
+          expect { request }.not_to change {
+            group.reload.namespace_settings.allow_enterprise_bypass_placeholder_confirmation?
+          }
+        end
+      end
+    end
+
+    context 'when setting hide_email_on_profile' do
+      let(:params) { { group: { hide_email_on_profile: true } } }
+
+      before do
+        group.add_owner(user)
+        allow(Group).to receive(:find_by_full_path).and_return(group)
+        allow(group).to receive(:domain_verification_available?).and_return(true)
+      end
+
+      it 'successfully updates the setting for top-level group owners' do
+        expect { request }.to change {
+          group.reload.namespace_settings.hide_email_on_profile?
+        }.from(false).to(true)
+
+        expect(response).to have_gitlab_http_status(:found)
+      end
+
+      context 'and user is not a group owner' do
+        before do
+          group.owners.delete(user)
+          group.add_maintainer(user)
+        end
+
+        it 'does not change the setting and returns not found' do
+          expect { request }.not_to change {
+            group.reload.namespace_settings.hide_email_on_profile?
+          }.from(false)
+
+          expect(response).to have_gitlab_http_status(:not_found)
+        end
+      end
+
+      context 'when domain verification is not enabled' do
+        before do
+          allow(group).to receive(:domain_verification_available?).and_return(false)
+        end
+
+        it 'does not change the setting' do
+          expect { request }.not_to change {
+            group.reload.namespace_settings.hide_email_on_profile?
+          }.from(false)
+
+          expect(response).to have_gitlab_http_status(:found)
+        end
+      end
+
+      context 'when group is not a root group' do
+        let(:group) { create(:group, :nested) }
+
+        it 'does not change the setting' do
+          expect { request }.not_to change {
+            group.reload.namespace_settings.hide_email_on_profile?
           }.from(false)
 
           expect(response).to have_gitlab_http_status(:found)

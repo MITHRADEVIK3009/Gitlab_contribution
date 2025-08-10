@@ -12,18 +12,26 @@ RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_
 
   let_it_be(:duo_workflow_service_url) { 'duo-workflow-service.example.com:50052' }
   let_it_be(:ai_workflows_oauth_token) { create(:oauth_access_token, user: user, scopes: [:ai_workflows]) }
-  let_it_be(:workflow) do
+
+  let(:workflow) do
     create(
       :duo_workflows_workflow,
       user: user,
-      project: project,
+      workflow_definition: workflow_definition,
       pre_approved_agent_privileges: [Ai::DuoWorkflows::Workflow::AgentPrivileges::READ_WRITE_FILES],
-      agent_privileges: [Ai::DuoWorkflows::Workflow::AgentPrivileges::READ_WRITE_FILES]
+      agent_privileges: [Ai::DuoWorkflows::Workflow::AgentPrivileges::READ_WRITE_FILES],
+      **container_params
     )
   end
 
+  let(:workflow_definition) { 'software_development' }
+  let(:container_params) { { project: project } }
+
   before do
     allow(::Gitlab::Llm::StageCheck).to receive(:available?).with(project, :duo_workflow).and_return(true)
+    # rubocop:disable RSpec/AnyInstanceOf -- not the next instance
+    allow_any_instance_of(User).to receive(:allowed_to_use?).and_return(true)
+    # rubocop:enable RSpec/AnyInstanceOf
   end
 
   describe 'POST /ai/duo_workflows/workflows/:id/checkpoints' do
@@ -45,7 +53,20 @@ RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_
         expect(response).to have_gitlab_http_status(:created)
       end.to change { workflow.reload.checkpoints.count }.by(2)
 
-      expect(json_response['id']).to eq(Ai::DuoWorkflows::Checkpoint.last.id)
+      expect(json_response['id']).to eq(Ai::DuoWorkflows::Checkpoint.last.id.first)
+      expect(Ai::DuoWorkflows::Checkpoint.distinct.pluck('project_id')).to eq([project.id])
+    end
+
+    context 'with namespace-level chat workflow' do
+      let(:workflow_definition) { 'chat' }
+      let(:container_params) { { namespace_id: group.id } }
+
+      it 'has correct attributes in checkpoint records' do
+        post api(path, user), params: params
+
+        expect(response).to have_gitlab_http_status(:created)
+        expect(Ai::DuoWorkflows::Checkpoint.distinct.pluck('namespace_id')).to eq([group.id])
+      end
     end
 
     context 'when authenticated with a token that has the ai_workflows scope' do
@@ -54,6 +75,18 @@ RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_
           params: params.merge(thread_ts: later_thread_ts, parent_ts: thread_ts)
 
         expect(response).to have_gitlab_http_status(:created)
+      end
+
+      it "fails when creating a checkpoint for another user's remote execution workflow" do
+        other_user = create(:user, maintainer_of: project)
+        other_workflow = create(:duo_workflows_workflow, user: other_user, project: project, environment: :web,
+          workflow_definition: :convert_to_gitlab_ci)
+        checkpoint_path = "/ai/duo_workflows/workflows/#{other_workflow.id}/checkpoints"
+
+        post api(checkpoint_path, oauth_access_token: ai_workflows_oauth_token),
+          params: params.merge(thread_ts: later_thread_ts, parent_ts: thread_ts)
+
+        expect(response).to have_gitlab_http_status(:not_found)
       end
     end
 
@@ -75,7 +108,7 @@ RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_
 
       get api(path, user)
       expect(response).to have_gitlab_http_status(:ok)
-      expect(json_response.pluck('id')).to eq([checkpoint2.id, checkpoint1.id])
+      expect(json_response.pluck('id')).to eq([checkpoint2.id.first, checkpoint1.id.first])
       expect(json_response.pluck('thread_ts')).to eq([checkpoint2.thread_ts, checkpoint1.thread_ts])
       expect(json_response.pluck('parent_ts')).to eq([checkpoint2.parent_ts, checkpoint1.parent_ts])
       expect(json_response[0]).to have_key('checkpoint')
@@ -88,11 +121,11 @@ RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_
       checkpoint = create(:duo_workflows_checkpoint, workflow: workflow)
       checkpoint_write = create(:duo_workflows_checkpoint_write, thread_ts: checkpoint.thread_ts,
         workflow: checkpoint.workflow)
-      path = "/ai/duo_workflows/workflows/#{workflow.id}/checkpoints/#{checkpoint.id}"
+      path = "/ai/duo_workflows/workflows/#{workflow.id}/checkpoints/#{checkpoint.id.first}"
 
       get api(path, user)
       expect(response).to have_gitlab_http_status(:ok)
-      expect(json_response['id']).to eq(checkpoint.id)
+      expect(json_response['id']).to eq(checkpoint.id.first)
       expect(json_response['thread_ts']).to eq(checkpoint.thread_ts)
       expect(json_response['parent_ts']).to eq(checkpoint.parent_ts)
       expect(json_response).to have_key('checkpoint')
@@ -106,7 +139,7 @@ RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_
         checkpoint = create(:duo_workflows_checkpoint, workflow: workflow)
         create(:duo_workflows_checkpoint_write, thread_ts: checkpoint.thread_ts,
           workflow: checkpoint.workflow)
-        path = "/ai/duo_workflows/workflows/#{workflow.id}/checkpoints/#{checkpoint.id}"
+        path = "/ai/duo_workflows/workflows/#{workflow.id}/checkpoints/#{checkpoint.id.first}"
         get api(path, user)
 
         expect(response).to have_gitlab_http_status(:not_found)
@@ -128,6 +161,17 @@ RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_
       post api(path, user), params: params
 
       expect(response).to have_gitlab_http_status(:success)
+    end
+
+    context 'with namespace-level chat workflow' do
+      let(:workflow_definition) { 'chat' }
+      let(:container_params) { { namespace_id: group.id } }
+
+      it 'allows updating a workflow' do
+        post api(path, user), params: params
+
+        expect(response).to have_gitlab_http_status(:success)
+      end
     end
 
     context 'with a workflow belonging to a different user' do
@@ -174,10 +218,13 @@ RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_
           post api(path, user), params: params
           expect(response).to have_gitlab_http_status(:created)
         end.to change { workflow.events.count }.by(1)
-        expect(json_response['id']).to eq(Ai::DuoWorkflows::Event.last.id)
+
+        created_event = Ai::DuoWorkflows::Event.last
+        expect(json_response['id']).to eq(created_event.id)
         expect(json_response['event_type']).to eq('message')
         expect(json_response['message']).to eq('Hello, World!')
         expect(json_response['event_status']).to eq('queued')
+        expect(created_event.project_id).to eq(project.id)
       end
 
       context 'when authenticated with a token that has the ai_workflows scope' do
@@ -186,6 +233,17 @@ RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_
             post api(path, oauth_access_token: ai_workflows_oauth_token), params: params
             expect(response).to have_gitlab_http_status(:created)
           end.to change { workflow.events.count }.by(1)
+        end
+
+        it "fails when creating an event for another user's remote execution workflow" do
+          other_user = create(:user, maintainer_of: project)
+          other_workflow = create(:duo_workflows_workflow, user: other_user, project: project, environment: :web,
+            workflow_definition: :convert_to_gitlab_ci)
+          event_path = "/ai/duo_workflows/workflows/#{other_workflow.id}/events"
+
+          post api(event_path, oauth_access_token: ai_workflows_oauth_token), params: params
+
+          expect(response).to have_gitlab_http_status(:not_found)
         end
       end
 
@@ -198,6 +256,18 @@ RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_
             expect(response).to have_gitlab_http_status(:created)
           end.to change { workflow.events.count }.by(1)
           expect(json_response['correlation_id']).to eq(correlation_id)
+        end
+      end
+
+      context 'with namespace-level chat workflow' do
+        let(:workflow_definition) { 'chat' }
+        let(:container_params) { { namespace_id: group.id } }
+
+        it 'allows updating a workflow' do
+          post api(path, user), params: params
+
+          created_event = Ai::DuoWorkflows::Event.last
+          expect(created_event.namespace_id).to eq(group.id)
         end
       end
 
@@ -374,11 +444,11 @@ RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_
     end
 
     context 'when authenticated with a composite identity token' do
-      let_it_be(:service_account) do
+      let(:service_account) do
         create(:user, :service_account, developer_of: workflow.project, composite_identity_enforced: true)
       end
 
-      let_it_be(:composite_oauth_token) do
+      let(:composite_oauth_token) do
         create(:oauth_access_token, user: service_account, scopes: ['ai_workflows', "user:#{user.id}"])
       end
 

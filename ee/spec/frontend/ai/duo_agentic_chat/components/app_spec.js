@@ -1,26 +1,32 @@
-import { AgenticDuoChat, AgenticToolApprovalFlow } from '@gitlab/duo-ui';
+import { AgenticDuoChat } from '@gitlab/duo-ui';
 import Vue, { nextTick } from 'vue';
 // eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
 import VueApollo from 'vue-apollo';
+import { GlToggle } from '@gitlab/ui';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
+import { setAgenticMode } from 'ee/ai/utils';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 import { duoChatGlobalState } from '~/super_sidebar/constants';
-import duoWorkflowMutation from 'ee/ai/graphql/duo_workflow.mutation.graphql';
+import getUserWorkflows from 'ee/ai/graphql/get_user_workflow.query.graphql';
 import getAiChatContextPresets from 'ee/ai/graphql/get_ai_chat_context_presets.query.graphql';
 import DuoAgenticChatApp from 'ee/ai/duo_agentic_chat/components/app.vue';
+import { ApolloUtils } from 'ee/ai/duo_agentic_chat/utils/apollo_utils';
+import { WorkflowUtils } from 'ee/ai/duo_agentic_chat/utils/workflow_utils';
 import {
   GENIE_CHAT_RESET_MESSAGE,
   GENIE_CHAT_CLEAR_MESSAGE,
   GENIE_CHAT_NEW_MESSAGE,
   DUO_WORKFLOW_STATUS_TOOL_CALL_APPROVAL_REQUIRED,
+  DUO_WORKFLOW_STATUS_INPUT_REQUIRED,
   DUO_WORKFLOW_ADDITIONAL_CONTEXT_REPOSITORY,
+  DUO_CHAT_VIEWS,
 } from 'ee/ai/constants';
 import { WIDTH_OFFSET } from 'ee/ai/tanuki_bot/constants';
 import { createWebSocket, closeSocket } from '~/lib/utils/websocket_utils';
+import { getCookie } from '~/lib/utils/common_utils';
 
-// Mock the WebSocket utils - completely isolated
 const mockSocketManager = {
   connect: jest.fn(),
   send: jest.fn(),
@@ -38,7 +44,23 @@ jest.mock('~/lib/utils/websocket_utils', () => ({
   closeSocket: jest.fn(),
 }));
 
+jest.mock('ee/ai/duo_agentic_chat/utils/apollo_utils', () => ({
+  ApolloUtils: {
+    createWorkflow: jest.fn(),
+    deleteWorkflow: jest.fn(),
+    fetchWorkflowEvents: jest.fn(),
+  },
+}));
+
+jest.mock('ee/ai/duo_agentic_chat/utils/workflow_utils', () => ({
+  WorkflowUtils: {
+    transformChatMessages: jest.fn(),
+    parseWorkflowData: jest.fn(),
+  },
+}));
+
 const MOCK_PROJECT_ID = 'gid://gitlab/Project/123';
+const MOCK_NAMESPACE_ID = 'gid://gitlab/Group/456';
 const MOCK_RESOURCE_ID = 'gid://gitlab/Resource/789';
 const MOCK_WORKFLOW_ID = 'gid://gitlab/Ai::DuoWorkflow/456';
 const MOCK_USER_MESSAGE = {
@@ -60,15 +82,55 @@ const MOCK_CONTEXT_PRESETS_RESPONSE = {
     },
   },
 };
-const MOCK_WORKFLOW_MUTATION_RESPONSE = {
+const MOCK_APOLLO_UTILS_CREATE_WORKFLOW_RESPONSE = {
+  workflowId: '456',
+  threadId: null,
+};
+
+const MOCK_USER_WORKFLOWS_RESPONSE = {
   data: {
-    aiDuoWorkflowCreate: {
-      workflow: {
-        id: MOCK_WORKFLOW_ID,
-      },
-      errors: [],
+    duoWorkflowWorkflows: {
+      edges: [
+        {
+          node: {
+            id: MOCK_WORKFLOW_ID,
+            title: 'Test workflow goal',
+            lastUpdatedAt: '2024-01-01T00:00:00Z',
+          },
+        },
+      ],
     },
   },
+};
+
+const MOCK_WORKFLOW_EVENTS_RESPONSE = {
+  duoWorkflowEvents: {
+    nodes: [
+      {
+        id: 'event-1',
+        checkpoint: '{"channel_values": {"ui_chat_log": []}}',
+      },
+    ],
+  },
+};
+
+const MOCK_TRANSFORMED_MESSAGES = [
+  {
+    content: 'Hello, how can I help?',
+    role: 'assistant',
+    requestId: '456-0',
+    message_type: 'agent',
+  },
+];
+
+const MOCK_UTILS_SETUP = () => {
+  ApolloUtils.createWorkflow.mockResolvedValue(MOCK_APOLLO_UTILS_CREATE_WORKFLOW_RESPONSE);
+  ApolloUtils.deleteWorkflow.mockResolvedValue(true);
+  ApolloUtils.fetchWorkflowEvents.mockResolvedValue(MOCK_WORKFLOW_EVENTS_RESPONSE);
+  WorkflowUtils.transformChatMessages.mockReturnValue(MOCK_TRANSFORMED_MESSAGES);
+  WorkflowUtils.parseWorkflowData.mockReturnValue({
+    checkpoint: { channel_values: { ui_chat_log: [] } },
+  });
 };
 
 const expectedAdditionalContext = [
@@ -82,6 +144,20 @@ const expectedAdditionalContext = [
 Vue.use(Vuex);
 Vue.use(VueApollo);
 
+jest.mock('~/lib/utils/common_utils', () => ({
+  getCookie: jest.fn(),
+}));
+
+jest.mock('ee/ai/utils', () => {
+  const actualUtils = jest.requireActual('ee/ai/utils');
+
+  return {
+    __esModule: true,
+    ...actualUtils,
+    setAgenticMode: jest.fn(),
+  };
+});
+
 describe('Duo Agentic Chat', () => {
   let wrapper;
 
@@ -91,15 +167,18 @@ describe('Duo Agentic Chat', () => {
     setLoading: jest.fn(),
   };
 
-  const duoWorkflowMutationHandlerMock = jest
-    .fn()
-    .mockResolvedValue(MOCK_WORKFLOW_MUTATION_RESPONSE);
+  const mockRefetch = jest.fn().mockResolvedValue({});
+
+  const userWorkflowsQueryHandlerMock = jest.fn().mockResolvedValue(MOCK_USER_WORKFLOWS_RESPONSE);
   const contextPresetsQueryHandlerMock = jest.fn().mockResolvedValue(MOCK_CONTEXT_PRESETS_RESPONSE);
 
   const findDuoChat = () => wrapper.findComponent(AgenticDuoChat);
-  const findToolApprovalFlow = () => wrapper.findComponent(AgenticToolApprovalFlow);
   const getLastSocketCall = () => {
-    const [, socketCallbacks] = createWebSocket.mock.calls[0];
+    const { calls } = createWebSocket.mock;
+    if (calls.length === 0) {
+      throw new Error('No WebSocket calls made yet');
+    }
+    const [, socketCallbacks] = calls[calls.length - 1];
     return socketCallbacks;
   };
 
@@ -111,12 +190,14 @@ describe('Duo Agentic Chat', () => {
     const store = new Vuex.Store({
       actions: actionSpies,
       state: {
+        loading: false,
+        messages: [],
         ...initialState,
       },
     });
 
     const apolloProvider = createMockApollo([
-      [duoWorkflowMutation, duoWorkflowMutationHandlerMock],
+      [getUserWorkflows, userWorkflowsQueryHandlerMock],
       [getAiChatContextPresets, contextPresetsQueryHandlerMock],
     ]);
 
@@ -132,14 +213,19 @@ describe('Duo Agentic Chat', () => {
         return data;
       },
     });
+
+    if (wrapper.vm.$apollo?.queries?.agenticWorkflows) {
+      wrapper.vm.$apollo.queries.agenticWorkflows.refetch = mockRefetch;
+    }
   };
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockRefetch.mockClear();
+    MOCK_UTILS_SETUP();
   });
 
   afterEach(() => {
-    jest.clearAllMocks();
     duoChatGlobalState.isAgenticChatShown = false;
   });
 
@@ -154,8 +240,30 @@ describe('Duo Agentic Chat', () => {
         expect(findDuoChat().exists()).toBe(true);
       });
 
-      it('renders the AgenticToolApprovalFlow component', () => {
-        expect(findToolApprovalFlow().exists()).toBe(true);
+      it('passes isToolApprovalProcessing prop to AgenticDuoChat component', () => {
+        expect(findDuoChat().props('isToolApprovalProcessing')).toBe(false);
+      });
+
+      it('passes multithreading props to AgenticDuoChat component', async () => {
+        await waitForPromises();
+
+        expect(findDuoChat().props('isMultithreaded')).toBe(true);
+        expect(findDuoChat().props('multiThreadedView')).toBe(DUO_CHAT_VIEWS.CHAT);
+        expect(findDuoChat().props('activeThreadId')).toBe('');
+        expect(findDuoChat().props('threadList')).toEqual([
+          {
+            id: 'gid://gitlab/Ai::DuoWorkflow/456',
+            lastUpdatedAt: '2024-01-01T00:00:00Z',
+            title: 'Test workflow goal',
+          },
+        ]);
+      });
+
+      it('calls the user workflows GraphQL query when component loads', () => {
+        expect(userWorkflowsQueryHandlerMock).toHaveBeenCalledWith({
+          type: 'chat',
+          first: 99999,
+        });
       });
 
       it('calls the context presets GraphQL query when component loads', () => {
@@ -185,7 +293,8 @@ describe('Duo Agentic Chat', () => {
         expect(findDuoChat().exists()).toBe(false);
       });
 
-      it('does not call the context presets GraphQL query', () => {
+      it('does not call the GraphQL queries', () => {
+        expect(userWorkflowsQueryHandlerMock).not.toHaveBeenCalled();
         expect(contextPresetsQueryHandlerMock).not.toHaveBeenCalled();
       });
     });
@@ -219,22 +328,20 @@ describe('Duo Agentic Chat', () => {
           findDuoChat().vm.$emit('send-chat-prompt', command);
           await nextTick();
 
-          expect(wrapper.vm.workflowId).toBe(null);
           expect(actionSpies.setMessages).toHaveBeenCalledWith(expect.anything(), []);
           expect(actionSpies.setLoading).toHaveBeenCalledWith(expect.anything(), false);
         },
       );
 
-      it('creates a new workflow when sending a prompt for the first time', async () => {
+      it('creates a new workflow when sending a prompt for the first time with projectId', async () => {
         findDuoChat().vm.$emit('send-chat-prompt', MOCK_USER_MESSAGE.content);
         await waitForPromises();
 
-        expect(duoWorkflowMutationHandlerMock).toHaveBeenCalledWith({
+        expect(ApolloUtils.createWorkflow).toHaveBeenCalledWith(expect.anything(), {
           projectId: MOCK_PROJECT_ID,
+          namespaceId: null,
           goal: MOCK_USER_MESSAGE.content,
-          workflowDefinition: 'chat',
-          agentPrivileges: [2, 3],
-          preApprovedAgentPrivileges: [2],
+          activeThread: undefined,
         });
 
         expect(createWebSocket).toHaveBeenCalledWith('/api/v4/ai/duo_workflows/ws', {
@@ -248,9 +355,79 @@ describe('Duo Agentic Chat', () => {
           expect.objectContaining({
             content: MOCK_USER_MESSAGE.content,
             role: 'user',
-            requestId: expect.stringContaining('-'),
+            requestId: `456-0`,
           }),
         );
+      });
+
+      it('creates a new workflow when sending a prompt for the first time with namespaceId', async () => {
+        createComponent({
+          propsData: { namespaceId: MOCK_NAMESPACE_ID, resourceId: MOCK_RESOURCE_ID },
+        });
+        duoChatGlobalState.isAgenticChatShown = true;
+
+        findDuoChat().vm.$emit('send-chat-prompt', MOCK_USER_MESSAGE.content);
+        await waitForPromises();
+
+        expect(ApolloUtils.createWorkflow).toHaveBeenCalledWith(expect.anything(), {
+          projectId: null,
+          namespaceId: MOCK_NAMESPACE_ID,
+          goal: MOCK_USER_MESSAGE.content,
+          activeThread: undefined,
+        });
+
+        expect(createWebSocket).toHaveBeenCalledWith('/api/v4/ai/duo_workflows/ws', {
+          onMessage: expect.any(Function),
+          onError: expect.any(Function),
+          onClose: expect.any(Function),
+        });
+
+        expect(actionSpies.addDuoChatMessage).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({
+            content: MOCK_USER_MESSAGE.content,
+            role: 'user',
+            requestId: `456-0`,
+          }),
+        );
+      });
+
+      it('creates a new workflow when sending a prompt for the first time with both projectId and namespaceId', async () => {
+        createComponent({
+          propsData: {
+            projectId: MOCK_PROJECT_ID,
+            namespaceId: MOCK_NAMESPACE_ID,
+            resourceId: MOCK_RESOURCE_ID,
+          },
+        });
+        duoChatGlobalState.isAgenticChatShown = true;
+
+        findDuoChat().vm.$emit('send-chat-prompt', MOCK_USER_MESSAGE.content);
+        await waitForPromises();
+
+        expect(ApolloUtils.createWorkflow).toHaveBeenCalledWith(expect.anything(), {
+          projectId: MOCK_PROJECT_ID,
+          namespaceId: MOCK_NAMESPACE_ID,
+          goal: MOCK_USER_MESSAGE.content,
+          activeThread: undefined,
+        });
+      });
+
+      it('creates a new workflow when sending a prompt for the first time without projectId or namespaceId', async () => {
+        createComponent({
+          propsData: { resourceId: MOCK_RESOURCE_ID },
+        });
+        duoChatGlobalState.isAgenticChatShown = true;
+
+        findDuoChat().vm.$emit('send-chat-prompt', MOCK_USER_MESSAGE.content);
+        await waitForPromises();
+
+        expect(ApolloUtils.createWorkflow).toHaveBeenCalledWith(expect.anything(), {
+          projectId: null,
+          namespaceId: null,
+          goal: MOCK_USER_MESSAGE.content,
+          activeThread: undefined,
+        });
       });
 
       it('sets loading to true when sending a prompt', async () => {
@@ -266,7 +443,7 @@ describe('Duo Agentic Chat', () => {
         findDuoChat().vm.$emit('send-chat-prompt', MOCK_USER_MESSAGE.content);
         await waitForPromises();
 
-        expect(duoWorkflowMutationHandlerMock).not.toHaveBeenCalled();
+        expect(ApolloUtils.createWorkflow).not.toHaveBeenCalled();
         expect(createWebSocket).toHaveBeenCalledWith(
           '/api/v4/ai/duo_workflows/ws',
           expect.any(Object),
@@ -284,6 +461,7 @@ describe('Duo Agentic Chat', () => {
             workflowDefinition: 'chat',
             goal: MOCK_USER_MESSAGE.content,
             approval: {},
+            workflowMetadata: null,
             additionalContext: expectedAdditionalContext,
           },
         };
@@ -318,6 +496,7 @@ describe('Duo Agentic Chat', () => {
               },
             }),
             status: 'completed',
+            goal: 'Test goal for activeThread',
           },
         };
 
@@ -327,27 +506,22 @@ describe('Duo Agentic Chat', () => {
           },
         });
 
-        expect(actionSpies.setMessages).toHaveBeenCalledWith(
-          expect.anything(),
-          expect.arrayContaining([
-            expect.objectContaining({
-              content: 'Hello, how can I help?',
-              message_type: 'assistant',
-              role: 'assistant',
-              requestId: '456-0',
-            }),
-            expect.objectContaining({
+        expect(WorkflowUtils.transformChatMessages).toHaveBeenCalledWith(
+          [
+            { content: 'Hello, how can I help?', message_type: 'agent' },
+            {
               content: 'I can assist with optimizing your CI pipeline.',
-              message_type: 'assistant',
-              role: 'assistant',
-              requestId: '456-1',
-            }),
-          ]),
+              message_type: 'agent',
+            },
+          ],
+          '456',
         );
 
-        expect(mockSocketManager.send).toHaveBeenCalledWith({
-          actionResponse: { requestID: 'request-id-1' },
-        });
+        expect(actionSpies.setMessages).toHaveBeenCalledWith(
+          expect.anything(),
+          MOCK_TRANSFORMED_MESSAGES,
+        );
+        expect(findDuoChat().props('activeThreadId')).toBe('Test goal for activeThread');
       });
 
       it('handles tool approval flow', async () => {
@@ -359,7 +533,7 @@ describe('Duo Agentic Chat', () => {
                 ui_chat_log: [
                   {
                     content: 'I need to run a command.',
-                    role: 'assistant',
+                    message_type: 'assistant',
                     tool_info: {
                       name: 'run_command',
                       args: { command: 'ls -la' },
@@ -377,34 +551,26 @@ describe('Duo Agentic Chat', () => {
             text: () => Promise.resolve(JSON.stringify(mockCheckpointData)),
           },
         });
+        await nextTick();
 
-        expect(findToolApprovalFlow().props('visible')).toBe(true);
-        expect(findToolApprovalFlow().props('toolDetails')).toEqual({
-          name: 'run_command',
-          parameters: { command: 'ls -la' },
-        });
-
-        // Should NOT send actionResponse when waiting for approval
-        expect(mockSocketManager.send).not.toHaveBeenCalledWith({
-          actionResponse: { requestID: 'request-id-1' },
-        });
+        expect(findDuoChat().props('isToolApprovalProcessing')).toBe(false);
       });
 
-      it('handles tool messages in the chat log', async () => {
+      it('sets loading to false when workflow status is INPUT_REQUIRED', async () => {
         const mockCheckpointData = {
-          requestID: 'request-id-2',
+          requestID: 'request-id-4',
           newCheckpoint: {
             checkpoint: JSON.stringify({
               channel_values: {
                 ui_chat_log: [
                   {
-                    content: 'Using tool to search issues',
-                    message_type: 'tool',
-                    tool_info: { name: 'search_issues' },
+                    content: 'Please provide more information',
+                    message_type: 'agent',
                   },
                 ],
               },
             }),
+            status: DUO_WORKFLOW_STATUS_INPUT_REQUIRED,
           },
         };
 
@@ -414,22 +580,7 @@ describe('Duo Agentic Chat', () => {
           },
         });
 
-        expect(actionSpies.setMessages).toHaveBeenCalledWith(
-          expect.anything(),
-          expect.arrayContaining([
-            expect.objectContaining({
-              content: 'Using tool to search issues',
-              message_type: 'tool',
-              role: 'tool',
-              tool_info: { name: 'search_issues' },
-              requestId: '456-0',
-            }),
-          ]),
-        );
-
-        expect(mockSocketManager.send).toHaveBeenCalledWith({
-          actionResponse: { requestID: 'request-id-2' },
-        });
+        expect(actionSpies.setLoading).toHaveBeenCalledWith(expect.anything(), false);
       });
 
       it('handles errors from WebSocket', () => {
@@ -445,8 +596,8 @@ describe('Duo Agentic Chat', () => {
     });
 
     describe('@chat-cancel', () => {
-      it('cancels the active connection and resets state', async () => {
-        wrapper.vm.workflowId = '456';
+      it('cancels the active connection, does not reset the workflowID', async () => {
+        wrapper.vm.workflowId = MOCK_WORKFLOW_ID;
         wrapper.vm.socketManager = mockSocketManager;
 
         findDuoChat().vm.$emit('chat-cancel');
@@ -454,7 +605,7 @@ describe('Duo Agentic Chat', () => {
 
         expect(closeSocket).toHaveBeenCalledWith(mockSocketManager);
         expect(actionSpies.setLoading).toHaveBeenCalledWith(expect.anything(), false);
-        expect(wrapper.vm.workflowId).toBe(null);
+        expect(wrapper.vm.workflowId).toBe(MOCK_WORKFLOW_ID);
         expect(wrapper.vm.socketManager).toBe(null);
       });
     });
@@ -474,27 +625,50 @@ describe('Duo Agentic Chat', () => {
       });
     });
 
-    describe('tool approval flow', () => {
-      let socketCall;
+    describe('@approve-tool', () => {
+      beforeEach(() => {
+        createComponent();
+      });
 
-      beforeEach(async () => {
-        findDuoChat().vm.$emit('send-chat-prompt', MOCK_USER_MESSAGE.content);
+      it('handles tool approval via chat component event and updates processing state through workflow', async () => {
+        duoChatGlobalState.isAgenticChatShown = true;
         await waitForPromises();
-        socketCall = getLastSocketCall();
+        wrapper.vm.workflowId = '456';
 
-        // Set up pending tool call by simulating a message that requires approval
-        const mockCheckpointData = {
-          requestID: 'request-id-1',
+        expect(findDuoChat().props('isToolApprovalProcessing')).toBe(false);
+
+        findDuoChat().vm.$emit('approve-tool');
+        await nextTick();
+
+        expect(findDuoChat().props('isToolApprovalProcessing')).toBe(true);
+
+        const expectedStartRequest = {
+          startRequest: {
+            workflowID: '456',
+            clientVersion: '1.0',
+            workflowDefinition: 'chat',
+            goal: '',
+            approval: { approval: {} },
+            workflowMetadata: null,
+            additionalContext: expectedAdditionalContext,
+          },
+        };
+
+        expect(mockSocketManager.connect).toHaveBeenCalledWith(expectedStartRequest);
+
+        const socketCall = getLastSocketCall();
+        const mockApprovalRequiredData = {
+          requestID: 'request-id-approval-1',
           newCheckpoint: {
             checkpoint: JSON.stringify({
               channel_values: {
                 ui_chat_log: [
                   {
-                    content: 'I need to run a command.',
-                    role: 'assistant',
+                    content: 'I need approval to execute this tool',
+                    message_type: 'assistant',
                     tool_info: {
-                      name: 'run_command',
-                      args: { command: 'ls -la' },
+                      name: 'some_tool',
+                      args: { param: 'value' },
                     },
                   },
                 ],
@@ -506,33 +680,58 @@ describe('Duo Agentic Chat', () => {
 
         await socketCall.onMessage({
           data: {
-            text: () => Promise.resolve(JSON.stringify(mockCheckpointData)),
+            text: () => Promise.resolve(JSON.stringify(mockApprovalRequiredData)),
           },
         });
-      });
-
-      it('handles tool approval', async () => {
-        findToolApprovalFlow().vm.$emit('approve');
         await nextTick();
 
-        const expectedStartRequest = {
-          startRequest: {
-            workflowID: '456',
-            clientVersion: '1.0',
-            workflowDefinition: 'chat',
-            goal: '',
-            approval: { approval: {} },
-            additionalContext: expectedAdditionalContext,
+        expect(findDuoChat().props('isToolApprovalProcessing')).toBe(true);
+
+        const mockCompletedData = {
+          requestID: 'request-id-approval-2',
+          newCheckpoint: {
+            checkpoint: JSON.stringify({
+              channel_values: {
+                ui_chat_log: [
+                  {
+                    content: 'Tool execution completed',
+                    message_type: 'agent',
+                  },
+                ],
+              },
+            }),
+            status: 'completed',
           },
         };
 
-        expect(mockSocketManager.connect).toHaveBeenCalledWith(expectedStartRequest);
+        await socketCall.onMessage({
+          data: {
+            text: () => Promise.resolve(JSON.stringify(mockCompletedData)),
+          },
+        });
+        await nextTick();
+
+        expect(findDuoChat().props('isToolApprovalProcessing')).toBe(false);
+      });
+    });
+
+    describe('@deny-tool', () => {
+      beforeEach(() => {
+        createComponent();
       });
 
-      it('handles tool denial', async () => {
+      it('handles tool denial via chat component event with message and updates processing state', async () => {
+        duoChatGlobalState.isAgenticChatShown = true;
+        await waitForPromises();
+        wrapper.vm.workflowId = '456';
         const denyMessage = 'I do not approve this action';
-        findToolApprovalFlow().vm.$emit('deny', denyMessage);
+
+        expect(findDuoChat().props('isToolApprovalProcessing')).toBe(false);
+
+        findDuoChat().vm.$emit('deny-tool', denyMessage);
         await nextTick();
+
+        expect(findDuoChat().props('isToolApprovalProcessing')).toBe(true);
 
         const expectedStartRequest = {
           startRequest: {
@@ -544,12 +743,138 @@ describe('Duo Agentic Chat', () => {
               approval: undefined,
               rejection: { message: denyMessage },
             },
+            workflowMetadata: null,
+            additionalContext: expectedAdditionalContext,
+          },
+        };
+
+        expect(mockSocketManager.connect).toHaveBeenCalledWith(expectedStartRequest);
+
+        const socketCall = getLastSocketCall();
+        const mockApprovalRequiredData = {
+          requestID: 'request-id-denial-1',
+          newCheckpoint: {
+            checkpoint: JSON.stringify({
+              channel_values: {
+                ui_chat_log: [
+                  {
+                    content: 'Tool approval was required',
+                    message_type: 'assistant',
+                    tool_info: {
+                      name: 'some_tool',
+                      args: { param: 'value' },
+                    },
+                  },
+                ],
+              },
+            }),
+            status: DUO_WORKFLOW_STATUS_TOOL_CALL_APPROVAL_REQUIRED,
+          },
+        };
+
+        await socketCall.onMessage({
+          data: {
+            text: () => Promise.resolve(JSON.stringify(mockApprovalRequiredData)),
+          },
+        });
+        await nextTick();
+
+        expect(findDuoChat().props('isToolApprovalProcessing')).toBe(true);
+
+        const mockDenialProcessedData = {
+          requestID: 'request-id-denial-2',
+          newCheckpoint: {
+            checkpoint: JSON.stringify({
+              channel_values: {
+                ui_chat_log: [
+                  {
+                    content: 'Tool execution denied, proceeding with alternative approach',
+                    message_type: 'agent',
+                  },
+                ],
+              },
+            }),
+            status: 'processing',
+          },
+        };
+
+        await socketCall.onMessage({
+          data: {
+            text: () => Promise.resolve(JSON.stringify(mockDenialProcessedData)),
+          },
+        });
+        await nextTick();
+
+        expect(findDuoChat().props('isToolApprovalProcessing')).toBe(false);
+      });
+
+      it('handles tool denial via chat component event with event object and updates processing state', async () => {
+        duoChatGlobalState.isAgenticChatShown = true;
+        await waitForPromises();
+        wrapper.vm.workflowId = '456';
+        const eventObject = { message: 'I do not approve this action' };
+
+        expect(findDuoChat().props('isToolApprovalProcessing')).toBe(false);
+
+        findDuoChat().vm.$emit('deny-tool', eventObject);
+        await nextTick();
+
+        expect(findDuoChat().props('isToolApprovalProcessing')).toBe(true);
+
+        const expectedStartRequest = {
+          startRequest: {
+            workflowID: '456',
+            clientVersion: '1.0',
+            workflowDefinition: 'chat',
+            goal: '',
+            approval: {
+              approval: undefined,
+              rejection: { message: 'I do not approve this action' },
+            },
+            workflowMetadata: null,
             additionalContext: expectedAdditionalContext,
           },
         };
 
         expect(mockSocketManager.connect).toHaveBeenCalledWith(expectedStartRequest);
       });
+    });
+  });
+
+  describe('workflowStatus watcher', () => {
+    beforeEach(async () => {
+      createComponent();
+      duoChatGlobalState.isAgenticChatShown = true;
+      await waitForPromises();
+    });
+
+    it('sets isProcessingToolApproval to false when workflow status changes from TOOL_CALL_APPROVAL_REQUIRED', () => {
+      wrapper.vm.isProcessingToolApproval = true;
+
+      const watcherFunction = wrapper.vm.$options.watch.workflowStatus;
+      watcherFunction.call(wrapper.vm, 'completed', 'TOOL_CALL_APPROVAL_REQUIRED');
+
+      expect(findDuoChat().props('isToolApprovalProcessing')).toBe(false);
+    });
+
+    it('does not change isProcessingToolApproval when workflow status changes from other states', async () => {
+      wrapper.vm.isProcessingToolApproval = true;
+      await nextTick();
+
+      const watcherFunction = wrapper.vm.$options.watch.workflowStatus;
+      watcherFunction.call(wrapper.vm, 'completed', 'processing');
+
+      expect(findDuoChat().props('isToolApprovalProcessing')).toBe(true);
+    });
+
+    it('does not change isProcessingToolApproval when workflow status changes to TOOL_CALL_APPROVAL_REQUIRED', async () => {
+      wrapper.vm.isProcessingToolApproval = false;
+      await nextTick();
+
+      const watcherFunction = wrapper.vm.$options.watch.workflowStatus;
+      watcherFunction.call(wrapper.vm, 'TOOL_CALL_APPROVAL_REQUIRED', 'processing');
+
+      expect(findDuoChat().props('isToolApprovalProcessing')).toBe(false);
     });
   });
 
@@ -566,8 +891,8 @@ describe('Duo Agentic Chat', () => {
       expect(findDuoChat().props('predefinedPrompts')).toEqual([]);
     });
 
-    it('handles workflow mutation errors', async () => {
-      duoWorkflowMutationHandlerMock.mockRejectedValue(new Error(errorText));
+    it('handles workflow creation errors', async () => {
+      ApolloUtils.createWorkflow.mockRejectedValue(new Error(errorText));
       duoChatGlobalState.isAgenticChatShown = true;
       createComponent();
       await waitForPromises();
@@ -653,7 +978,6 @@ describe('Duo Agentic Chat', () => {
         await nextTick();
 
         expect(onNewChatSpy).toHaveBeenCalled();
-        expect(wrapper.vm.workflowId).toBe(null);
       });
 
       it('does not create a new chat when Duo Chat is opened', async () => {
@@ -672,16 +996,241 @@ describe('Duo Agentic Chat', () => {
 
   describe('Socket cleanup', () => {
     beforeEach(() => {
-      createComponent();
-      duoChatGlobalState.isAgenticChatShown = true;
+      jest.clearAllMocks();
     });
 
     it('cleans up socket on component destroy', () => {
+      duoChatGlobalState.isAgenticChatShown = true;
+      createComponent();
       wrapper.vm.socketManager = mockSocketManager;
 
       wrapper.destroy();
 
       expect(closeSocket).toHaveBeenCalledWith(mockSocketManager);
+    });
+
+    it('sets isProcessingToolApproval to false on socket close when not waiting for approval', async () => {
+      duoChatGlobalState.isAgenticChatShown = true;
+      createComponent();
+      await waitForPromises();
+
+      wrapper.vm.isProcessingToolApproval = true;
+      wrapper.vm.workflowStatus = 'completed';
+      wrapper.vm.workflowId = '456';
+
+      wrapper.vm.startWorkflow('test question', {}, wrapper.vm.additionalContext);
+
+      expect(createWebSocket).toHaveBeenCalled();
+
+      const socketCall = getLastSocketCall();
+      socketCall.onClose();
+
+      expect(findDuoChat().props('isToolApprovalProcessing')).toBe(false);
+      expect(actionSpies.setLoading).toHaveBeenCalledWith(expect.anything(), false);
+    });
+
+    it('does not set isProcessingToolApproval to false on socket close when waiting for approval', async () => {
+      duoChatGlobalState.isAgenticChatShown = true;
+      createComponent();
+      await waitForPromises();
+
+      wrapper.vm.isProcessingToolApproval = true;
+      wrapper.vm.workflowStatus = 'TOOL_CALL_APPROVAL_REQUIRED';
+      wrapper.vm.workflowId = '456';
+
+      wrapper.vm.startWorkflow('test question', {}, wrapper.vm.additionalContext);
+
+      expect(createWebSocket).toHaveBeenCalled();
+
+      const socketCall = getLastSocketCall();
+      socketCall.onClose();
+
+      expect(findDuoChat().props('isToolApprovalProcessing')).toBe(false);
+      expect(actionSpies.setLoading).not.toHaveBeenCalledWith(expect.anything(), false);
+    });
+  });
+
+  describe('duoAgenticModePreference toggle', () => {
+    const findGlToggle = () => wrapper.findComponent(GlToggle);
+
+    beforeEach(() => {
+      duoChatGlobalState.isAgenticChatShown = true;
+      jest.clearAllMocks();
+    });
+
+    describe('getter', () => {
+      it.each`
+        cookieValue | expected
+        ${'true'}   | ${true}
+        ${'false'}  | ${false}
+        ${null}     | ${false}
+        ${''}       | ${false}
+      `('returns $expected when cookie value is $cookieValue', ({ cookieValue, expected }) => {
+        getCookie.mockReturnValue(cookieValue);
+        createComponent();
+
+        expect(findGlToggle().props('value')).toBe(expected);
+
+        expect(getCookie).toHaveBeenCalledWith('duo_agentic_mode_on');
+      });
+    });
+
+    describe('setter', () => {
+      beforeEach(() => {
+        getCookie.mockReturnValue('false');
+        createComponent();
+      });
+
+      it.each`
+        value    | description
+        ${true}  | ${'true'}
+        ${false} | ${'false'}
+      `('calls setAgenticMode with $description and saveCookie=true', ({ value }) => {
+        wrapper.vm.duoAgenticModePreference = value;
+
+        expect(setAgenticMode).toHaveBeenCalledWith(value, true);
+      });
+    });
+  });
+
+  describe('Multithreading features', () => {
+    beforeEach(() => {
+      duoChatGlobalState.isAgenticChatShown = true;
+      createComponent();
+    });
+
+    describe('@thread-selected', () => {
+      it('switches to selected thread and fetches workflow events', async () => {
+        const mockThread = { id: MOCK_WORKFLOW_ID };
+        const mockParsedData = { checkpoint: { channel_values: { ui_chat_log: [] } } };
+
+        WorkflowUtils.parseWorkflowData.mockReturnValue(mockParsedData);
+        WorkflowUtils.transformChatMessages.mockReturnValue(MOCK_TRANSFORMED_MESSAGES);
+
+        findDuoChat().vm.$emit('thread-selected', mockThread);
+        await waitForPromises();
+
+        expect(ApolloUtils.fetchWorkflowEvents).toHaveBeenCalledWith(
+          expect.anything(),
+          MOCK_WORKFLOW_ID,
+        );
+
+        expect(WorkflowUtils.parseWorkflowData).toHaveBeenCalledWith(MOCK_WORKFLOW_EVENTS_RESPONSE);
+        expect(WorkflowUtils.transformChatMessages).toHaveBeenCalledWith([], '456');
+
+        expect(findDuoChat().props('multiThreadedView')).toBe(DUO_CHAT_VIEWS.CHAT);
+        expect(findDuoChat().props('activeThreadId')).toBe(MOCK_WORKFLOW_ID);
+        expect(findDuoChat().props('messages')).toEqual(MOCK_TRANSFORMED_MESSAGES);
+      });
+
+      it('handles errors when fetching workflow events', async () => {
+        const mockThread = { id: MOCK_WORKFLOW_ID };
+        const errorText = 'Failed to fetch workflow events';
+
+        ApolloUtils.fetchWorkflowEvents.mockRejectedValue(new Error(errorText));
+
+        findDuoChat().vm.$emit('thread-selected', mockThread);
+        await waitForPromises();
+
+        expect(actionSpies.addDuoChatMessage).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({
+            errors: [`Error: ${errorText}`],
+          }),
+        );
+        expect(actionSpies.setLoading).toHaveBeenCalledWith(expect.anything(), false);
+      });
+    });
+
+    describe('@back-to-list', () => {
+      it('switches back to list view and refetches workflows', async () => {
+        await waitForPromises();
+
+        findDuoChat().vm.$emit('back-to-list');
+        await nextTick();
+
+        expect(findDuoChat().props('multiThreadedView')).toBe(DUO_CHAT_VIEWS.LIST);
+        expect(findDuoChat().props('activeThreadId')).toBe('');
+        expect(wrapper.vm.chatMessageHistory).toEqual([]);
+        expect(mockRefetch).toHaveBeenCalled();
+      });
+    });
+
+    describe('@delete-thread', () => {
+      beforeEach(async () => {
+        jest.clearAllMocks();
+        ApolloUtils.deleteWorkflow.mockResolvedValue(true);
+        await waitForPromises();
+      });
+
+      it('calls deleteWorkflow and refetches workflows when deleting a thread', async () => {
+        const mockThreadId = MOCK_WORKFLOW_ID;
+        findDuoChat().vm.$emit('delete-thread', mockThreadId);
+        await waitForPromises();
+
+        expect(ApolloUtils.deleteWorkflow).toHaveBeenCalledWith(expect.anything(), mockThreadId);
+        expect(mockRefetch).toHaveBeenCalled();
+      });
+    });
+  });
+
+  describe('Agentic Mode Toggle', () => {
+    const findGlToggle = () => wrapper.findComponent(GlToggle);
+
+    beforeEach(() => {
+      duoChatGlobalState.isAgenticChatShown = true;
+      getCookie.mockReturnValue('false');
+      createComponent();
+    });
+
+    it('renders the GlToggle component in subheader', () => {
+      expect(findGlToggle().exists()).toBe(true);
+    });
+
+    it('passes correct props to GlToggle', () => {
+      expect(findGlToggle().props('label')).toBe('Agentic mode (Beta)');
+      expect(findGlToggle().props('labelPosition')).toBe('left');
+      expect(findGlToggle().props('value')).toBe(false);
+    });
+
+    it('binds duoAgenticModePreference to v-model', async () => {
+      getCookie.mockReturnValue('true');
+      createComponent();
+      await nextTick();
+
+      expect(findGlToggle().props('value')).toBe(true);
+    });
+
+    it('calls setAgenticMode when toggle value changes', async () => {
+      findGlToggle().vm.$emit('change', true);
+      await nextTick();
+
+      expect(setAgenticMode).toHaveBeenCalledWith(true, true);
+    });
+
+    it('updates the toggle value when duoAgenticModePreference changes', async () => {
+      getCookie.mockReturnValue('false');
+      createComponent();
+      await nextTick();
+
+      expect(findGlToggle().props('value')).toBe(false);
+
+      getCookie.mockReturnValue('true');
+      createComponent();
+      await nextTick();
+
+      expect(findGlToggle().props('value')).toBe(true);
+    });
+
+    describe('when Duo Chat is not shown', () => {
+      beforeEach(() => {
+        duoChatGlobalState.isAgenticChatShown = false;
+        createComponent();
+      });
+
+      it('does not render the GlToggle component', () => {
+        expect(findGlToggle().exists()).toBe(false);
+      });
     });
   });
 });

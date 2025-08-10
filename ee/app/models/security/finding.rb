@@ -41,6 +41,10 @@ module Security
 
     has_one :build, through: :scan, disable_joins: true
     has_one :vulnerability, through: :vulnerability_finding
+    has_one :token_status,
+      class_name: 'Security::FindingTokenStatus',
+      foreign_key: 'security_finding_id',
+      inverse_of: :security_finding
 
     has_many :state_transitions, through: :vulnerability
     has_many :issue_links, through: :vulnerability
@@ -155,6 +159,10 @@ module Security
 
     scope :except_scanners, ->(scanners) do
       where.not(scanner: scanners)
+    end
+
+    scope :with_api_scopes, -> do
+      preload(scan: { project: { namespace: :namespace_settings_with_ancestors_inherited_settings } })
     end
 
     delegate :scan_type, :project, :pipeline, :remediations_proxy, to: :scan, allow_nil: true

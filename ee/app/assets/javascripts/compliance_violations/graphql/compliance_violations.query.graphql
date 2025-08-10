@@ -20,8 +20,33 @@ query groupComplianceViolations(
         complianceControl {
           id
           name
+          complianceRequirement {
+            id
+            name
+            framework {
+              id
+              name
+              color
+              default
+              description
+            }
+          }
         }
         status
+        auditEvent {
+          id
+          createdAt
+          details
+          eventName
+          entityType
+          targetDetails
+          targetType
+          author {
+            id
+            name
+            username
+          }
+        }
       }
       pageInfo {
         hasNextPage

@@ -3,6 +3,7 @@
 module Ai
   class FeatureSetting < ApplicationRecord
     include ::Ai::FeatureConfigurable
+    include ::Ai::ModelSelection::Concerns::GitlabDefaultModelParams
 
     self.table_name = "ai_feature_settings"
 
@@ -24,7 +25,9 @@ module Ai
       resolve_vulnerability: 11,
       summarize_review: 12,
       glab_ask_git_command: 13,
-      duo_chat_summarize_comments: 14
+      duo_chat_summarize_comments: 14,
+      review_merge_request: 15,
+      duo_agent_platform: 16
     }.freeze
 
     FEATURES = STABLE_FEATURES.merge(FLAGGED_FEATURES)
@@ -113,6 +116,8 @@ module Ai
     end
 
     def base_url
+      return Gitlab::AiGateway.cloud_connector_url if vendored?
+
       Gitlab::AiGateway.url if self_hosted?
     end
 
@@ -143,6 +148,7 @@ module Ai
     end
 
     def model_metadata_params
+      return params_as_if_gitlab_default_model(feature) if vendored?
       return unless ready_for_request?
 
       {
@@ -155,6 +161,7 @@ module Ai
     end
 
     def model_request_params
+      return params_as_if_gitlab_default_model(feature) if vendored?
       return unless ready_for_request?
 
       {

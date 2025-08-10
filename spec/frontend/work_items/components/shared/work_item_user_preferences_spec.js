@@ -1,21 +1,47 @@
-import { shallowMount } from '@vue/test-utils';
 import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
 import { GlDisclosureDropdown, GlToggle, GlDisclosureDropdownItem } from '@gitlab/ui';
+import { shallowMount, mount } from '@vue/test-utils';
 import { createAlert } from '~/alert';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
-import WorkItemsListPreferences from '~/work_items/components/shared/work_item_list_preferences.vue';
+import WorkItemUserPreferences from '~/work_items/components/shared/work_item_user_preferences.vue';
 import updateWorkItemsDisplaySettings from '~/work_items/graphql/update_user_preferences.mutation.graphql';
+import updateWorkItemListUserPreference from '~/work_items/graphql/update_work_item_list_user_preferences.mutation.graphql';
+import getUserWorkItemsDisplaySettingsPreferences from '~/work_items/graphql/get_user_preferences.query.graphql';
+import { useMockInternalEventsTracking } from 'helpers/tracking_internal_events_helper';
+import { WORK_ITEM_LIST_PREFERENCES_METADATA_FIELDS, METADATA_KEYS } from '~/work_items/constants';
 
 Vue.use(VueApollo);
 
 jest.mock('~/alert');
 
-describe('WorkItemsListPreferences', () => {
+// Mock data
+const mockDisplaySettings = {
+  commonPreferences: { shouldOpenItemsInSidePanel: true },
+  namespacePreferences: { hiddenMetadataKeys: [] },
+};
+
+const firstMetadataKey = METADATA_KEYS[Object.keys(METADATA_KEYS)[0]];
+
+const mockCacheData = {
+  currentUser: {
+    __typename: 'User',
+    id: 'gid://gitlab/User/1',
+    userPreferences: {
+      __typename: 'UserPreferences',
+      workItemsDisplaySettings: { shouldOpenItemsInSidePanel: true },
+    },
+    workItemPreferences: null,
+  },
+};
+
+describe('WorkItemUserPreferences', () => {
   let wrapper;
   let mockApolloProvider;
+  const { bindInternalEventDocument } = useMockInternalEventsTracking();
 
+  // Mock handlers
   const successHandler = jest.fn().mockResolvedValue({
     data: {
       userPreferencesUpdate: {
@@ -29,45 +55,98 @@ describe('WorkItemsListPreferences', () => {
     },
   });
 
-  const createComponent = ({ props = {}, provide = {}, mutationHandler = successHandler } = {}) => {
-    mockApolloProvider = createMockApollo([[updateWorkItemsDisplaySettings, mutationHandler]]);
+  const namespacePreferencesHandler = jest.fn().mockResolvedValue({
+    data: {
+      workItemUserPreferenceUpdate: {
+        __typename: 'WorkItemUserPreferenceUpdatePayload',
+        errors: [],
+        userPreferences: {
+          __typename: 'UserPreferences',
+          displaySettings: { hiddenMetadataKeys: [firstMetadataKey] },
+        },
+      },
+    },
+  });
 
-    wrapper = shallowMount(WorkItemsListPreferences, {
+  const createComponent = ({
+    mountFn = shallowMount,
+    props = {},
+    provide = {},
+    mutationHandler = successHandler,
+    namespaceHandler = namespacePreferencesHandler,
+  } = {}) => {
+    mockApolloProvider = createMockApollo([
+      [updateWorkItemsDisplaySettings, mutationHandler],
+      [updateWorkItemListUserPreference, namespaceHandler],
+    ]);
+
+    // Set up cache with initial data
+    mockApolloProvider.clients.defaultClient.cache.writeQuery({
+      query: getUserWorkItemsDisplaySettingsPreferences,
+      variables: { namespace: 'gitlab-org/gitlab' },
+      data: mockCacheData,
+    });
+
+    wrapper = mountFn(WorkItemUserPreferences, {
       apolloProvider: mockApolloProvider,
       propsData: {
-        displaySettings: { shouldOpenItemsInSidePanel: true },
+        displaySettings: mockDisplaySettings,
+        fullPath: 'gitlab-org/gitlab',
+        isEpicsList: false,
         ...props,
       },
-      provide: { isSignedIn: true, ...provide },
+      provide: {
+        isSignedIn: true,
+        isGroup: false,
+        ...provide,
+      },
     });
   };
 
   const findDropdown = () => wrapper.findComponent(GlDisclosureDropdown);
-  const findToggle = () => wrapper.findComponent(GlToggle);
-  const findDropdownItem = () => wrapper.findComponent(GlDisclosureDropdownItem);
+  const findDropdownItems = () => wrapper.findAllComponents(GlDisclosureDropdownItem);
+  const findToggles = () => wrapper.findAllComponents(GlToggle);
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
 
   describe('when user is signed in', () => {
-    it('renders dropdown with toggle', () => {
+    beforeEach(() => {
       createComponent();
-      expect(findDropdown().exists()).toBe(true);
-      expect(findToggle().exists()).toBe(true);
     });
 
-    it('renders toggle with correct initial value', () => {
-      createComponent();
-      expect(findToggle().props('value')).toBe(true);
+    it('renders dropdown with correct props', () => {
+      expect(findDropdown().exists()).toBe(true);
+      expect(findDropdown().props('toggleText')).toBe('Display options');
+    });
+
+    it('renders toggles for all applicable metadata fields', () => {
+      const toggles = findToggles();
+      // All metadata fields + side panel toggle
+      expect(toggles).toHaveLength(WORK_ITEM_LIST_PREFERENCES_METADATA_FIELDS.length + 1);
     });
 
     it('handles empty displaySettings gracefully', () => {
-      createComponent({ props: { displaySettings: {} } });
-      expect(findToggle().props('value')).toBe(true); // defaults to true
+      createComponent({
+        props: {
+          displaySettings: {
+            commonPreferences: {},
+            namespacePreferences: {},
+          },
+        },
+      });
+
+      const sidePanelToggle = findToggles().at(findToggles().length - 1);
+      expect(sidePanelToggle.props('value')).toBe(true); // defaults to true
     });
 
-    describe('when toggle is clicked', () => {
-      it('saves preference and emits event on success', async () => {
-        createComponent();
+    describe('side panel preference toggle', () => {
+      it('updates cache and calls mutation on toggle', async () => {
+        const dropdownItems = findDropdownItems();
+        const sidePanelItem = dropdownItems.at(dropdownItems.length - 1);
 
-        findDropdownItem().vm.$emit('action');
+        sidePanelItem.vm.$emit('action');
         await waitForPromises();
 
         expect(successHandler).toHaveBeenCalledWith({
@@ -75,28 +154,33 @@ describe('WorkItemsListPreferences', () => {
             workItemsDisplaySettings: { shouldOpenItemsInSidePanel: false },
           },
         });
-        expect(wrapper.emitted('displaySettingsChanged')).toHaveLength(1);
-        expect(wrapper.emitted('displaySettingsChanged')[0][0]).toEqual({
+
+        // Verify cache was updated
+        const updatedCacheData = mockApolloProvider.clients.defaultClient.cache.readQuery({
+          query: getUserWorkItemsDisplaySettingsPreferences,
+          variables: { namespace: 'gitlab-org/gitlab' },
+        });
+
+        expect(updatedCacheData.currentUser.userPreferences.workItemsDisplaySettings).toEqual({
           shouldOpenItemsInSidePanel: false,
         });
       });
 
       it('shows loading state while saving', async () => {
-        createComponent();
+        const dropdownItems = findDropdownItems();
+        const sidePanelItem = dropdownItems.at(dropdownItems.length - 1);
+        const sidePanelToggle = findToggles().at(findToggles().length - 1);
 
-        // Store the initial state
-        expect(findToggle().props('isLoading')).toBe(false);
+        expect(sidePanelToggle.props('isLoading')).toBe(false);
 
-        findDropdownItem().vm.$emit('action');
+        sidePanelItem.vm.$emit('action');
         await nextTick();
 
-        // Check loading state
-        expect(findToggle().props('isLoading')).toBe(true);
+        expect(sidePanelToggle.props('isLoading')).toBe(true);
 
         await waitForPromises();
 
-        // Check state after loading
-        expect(findToggle().props('isLoading')).toBe(false);
+        expect(sidePanelToggle.props('isLoading')).toBe(false);
       });
 
       it('handles mutation errors gracefully', async () => {
@@ -105,7 +189,10 @@ describe('WorkItemsListPreferences', () => {
 
         createComponent({ mutationHandler: errorHandler });
 
-        findDropdownItem().vm.$emit('action');
+        const dropdownItems = findDropdownItems();
+        const sidePanelItem = dropdownItems.at(dropdownItems.length - 1);
+
+        sidePanelItem.vm.$emit('action');
         await waitForPromises();
 
         expect(createAlert).toHaveBeenCalledWith({
@@ -113,23 +200,152 @@ describe('WorkItemsListPreferences', () => {
           captureError: true,
           error,
         });
-        expect(wrapper.emitted('displaySettingsChanged')).toBeUndefined();
+      });
+
+      it('tracks work_item_drawer_disabled event when user disables drawer', async () => {
+        const dropdownItems = findDropdownItems();
+        const sidePanelItem = dropdownItems.at(dropdownItems.length - 1);
+
+        const { trackEventSpy } = bindInternalEventDocument(wrapper.element);
+        sidePanelItem.vm.$emit('action');
+        await waitForPromises();
+        expect(trackEventSpy).toHaveBeenCalledWith('work_item_drawer_disabled', {}, undefined);
       });
     });
 
-    describe('dropdown visibility', () => {
-      beforeEach(() => {
-        createComponent();
+    describe('metadata field toggles', () => {
+      it('renders toggles for group-applicable metadata fields in group context', () => {
+        createComponent({ provide: { isGroup: true } });
+        const toggles = findToggles();
+        const groupApplicableFields = WORK_ITEM_LIST_PREFERENCES_METADATA_FIELDS.filter(
+          (field) => field.isPresentInGroup,
+        );
+        expect(toggles).toHaveLength(groupApplicableFields.length + 1);
       });
 
-      it('shows tooltip when dropdown is closed', () => {
-        expect(wrapper.vm.tooltipText).toBe('Display options');
+      it('toggles metadata field visibility and updates cache', async () => {
+        const dropdownItems = findDropdownItems();
+        const firstMetadataItem = dropdownItems.at(0);
+
+        firstMetadataItem.vm.$emit('action');
+        await waitForPromises();
+
+        expect(namespacePreferencesHandler).toHaveBeenCalledWith({
+          namespace: 'gitlab-org/gitlab',
+          displaySettings: {
+            hiddenMetadataKeys: [firstMetadataKey],
+          },
+        });
+
+        const updatedCacheData = mockApolloProvider.clients.defaultClient.cache.readQuery({
+          query: getUserWorkItemsDisplaySettingsPreferences,
+          variables: { namespace: 'gitlab-org/gitlab' },
+        });
+
+        expect(updatedCacheData.currentUser.workItemPreferences.displaySettings).toEqual({
+          hiddenMetadataKeys: [firstMetadataKey],
+        });
       });
 
-      it('hides tooltip when dropdown is open', async () => {
-        findDropdown().vm.$emit('shown');
-        await nextTick();
-        expect(wrapper.vm.tooltipText).toBe('');
+      it('prevents multiple clicks from triggering duplicate API calls while loading', async () => {
+        const dropdownItems = findDropdownItems();
+        const firstMetadataItem = dropdownItems.at(0);
+        const secondMetadataItem = dropdownItems.at(1);
+
+        firstMetadataItem.vm.$emit('action');
+        secondMetadataItem.vm.$emit('action'); // Should be ignored while loading
+
+        await waitForPromises();
+
+        // Verify only one API call was made
+        expect(namespacePreferencesHandler).toHaveBeenCalledTimes(1);
+
+        // Verify cache was updated correctly (only once)
+        const updatedCacheData = mockApolloProvider.clients.defaultClient.cache.readQuery({
+          query: getUserWorkItemsDisplaySettingsPreferences,
+          variables: { namespace: 'gitlab-org/gitlab' },
+        });
+
+        expect(updatedCacheData.currentUser.workItemPreferences.displaySettings).toEqual({
+          hiddenMetadataKeys: [firstMetadataKey],
+        });
+      });
+
+      it('handles namespace preference errors gracefully', async () => {
+        const error = new Error('Network error');
+        const errorHandler = jest.fn().mockRejectedValue(error);
+
+        createComponent({ namespaceHandler: errorHandler });
+
+        const dropdownItems = findDropdownItems();
+        const firstMetadataItem = dropdownItems.at(0);
+
+        firstMetadataItem.vm.$emit('action');
+        await waitForPromises();
+
+        expect(createAlert).toHaveBeenCalledWith({
+          message: 'Something went wrong while saving the preference.',
+          captureError: true,
+          error,
+        });
+      });
+
+      it('renders only group-applicable metadata fields in group context', () => {
+        createComponent({ mountFn: mount, provide: { isGroup: true } });
+
+        const expectedGroupFields = WORK_ITEM_LIST_PREFERENCES_METADATA_FIELDS.filter(
+          (field) => field.isPresentInGroup,
+        );
+
+        const allToggles = findToggles();
+        const metadataToggles = allToggles;
+
+        expect(metadataToggles).toHaveLength(expectedGroupFields.length + 1);
+      });
+
+      it('tracks work_item_metadata_field_hidden event when user hides field', async () => {
+        const dropdownItems = findDropdownItems();
+        const firstMetadataItem = dropdownItems.at(0);
+
+        firstMetadataItem.vm.$emit('action');
+        await waitForPromises();
+
+        const { trackEventSpy } = bindInternalEventDocument(document.body);
+        expect(trackEventSpy).toHaveBeenCalledWith(
+          'work_item_metadata_field_hidden',
+          {
+            property: firstMetadataKey,
+          },
+          undefined,
+        );
+      });
+
+      it('does not render `Status` settings for epics listing', () => {
+        createComponent({
+          mountFn: mount,
+          provide: { isGroup: true },
+          props: { isEpicsList: true },
+        });
+
+        const firstMetadataItem = findDropdownItems().at(0);
+
+        expect(firstMetadataItem.text()).not.toBe('Status');
+      });
+
+      it('renders `Status` settings for group work item listing', () => {
+        createComponent({ mountFn: mount, provide: { isGroup: true } });
+
+        const firstMetadataItem = findDropdownItems().at(0);
+
+        expect(firstMetadataItem.text()).toBe('Status');
+      });
+
+      it('renders `Status` settings for project work item listing', () => {
+        createComponent({ mountFn: mount });
+
+        const firstMetadataItem = findDropdownItems().at(0);
+
+        expect(firstMetadataItem.text()).toBe('Status');
       });
     });
   });

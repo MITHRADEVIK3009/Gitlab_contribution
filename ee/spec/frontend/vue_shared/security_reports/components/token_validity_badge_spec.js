@@ -32,6 +32,16 @@ describe('TokenValidityBadge', () => {
       });
     });
 
+    it.each([
+      ['ACTIVE', 'Active secret'],
+      ['INACTIVE', 'Inactive secret'],
+      ['UNKNOWN', 'Possibly active secret'],
+    ])('handles case-insensitive status when status is "%s"', (status, expectedStatus) => {
+      createComponent({ status });
+
+      expect(findGlLabel().props('title')).toBe(expectedStatus);
+    });
+
     it('uses unknown status by default', () => {
       createComponent();
 
@@ -54,7 +64,7 @@ describe('TokenValidityBadge', () => {
       expect(findHelpPopover().props('options')).toEqual({
         title: 'What is a validity check?',
         content:
-          'GitLab checks the validity of the secret with the third party vendor on each pipeline run. If the secret is still active it could be exploited and needs to be revoked and rotated.',
+          'GitLab checks if detected secrets are active. You should revoke and replace active secrets immediately, because they can be used to impersonate legitimate activity.',
       });
     });
   });

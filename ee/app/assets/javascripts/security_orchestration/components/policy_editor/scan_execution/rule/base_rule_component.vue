@@ -5,27 +5,26 @@ import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import {
   ALL_PROTECTED_BRANCHES,
   BRANCH_EXCEPTIONS_KEY,
+  SCAN_EXECUTION_BRANCH_TYPE_OPTIONS,
   SPECIFIC_BRANCHES,
   TARGET_BRANCHES,
 } from 'ee/security_orchestration/components/policy_editor/constants';
 import { handleBranchTypeSelect } from '../lib';
-import { SCAN_EXECUTION_RULES_LABELS, SCAN_EXECUTION_RULES_PIPELINE_KEY } from '../constants';
+import {
+  PIPELINE_SOURCES_KEY,
+  SCAN_EXECUTION_RULES_LABELS,
+  SCAN_EXECUTION_RULES_PIPELINE_KEY,
+  SCAN_EXECUTION_RULES_SCHEDULE_KEY,
+} from '../constants';
 import BranchExceptionSelector from '../../branch_exception_selector.vue';
 import BranchTypeSelector from './branch_type_selector.vue';
 import PipelineSourceSelector from './pipeline_source_selector.vue';
 
 export default {
+  BRANCH_EXCEPTIONS_KEY,
+  PIPELINE_SOURCES_KEY,
   SCAN_EXECUTION_RULES_LABELS,
   i18n: {
-    pipelineRule: s__(
-      'ScanExecutionPolicy|%{rules} every time a pipeline runs for %{scopes} %{branches} %{branchExceptions} %{agents} %{namespaces}',
-    ),
-    pipelineSourceRule: s__(
-      'ScanExecutionPolicy|%{rules} every time a pipeline runs for %{scopes} %{branches} %{sources} %{branchExceptions} %{agents} %{namespaces}',
-    ),
-    scheduleRule: s__(
-      'ScanExecutionPolicy|%{rules} actions for %{scopes} %{branches} %{agents} %{branchExceptions} %{namespaces} %{period}',
-    ),
     selectedBranchesPlaceholder: s__('ScanExecutionPolicy|Select branches'),
   },
   name: 'BaseRuleComponent',
@@ -102,17 +101,39 @@ export default {
         ? ''
         : this.initRule.branches?.filter((element) => element?.trim()).join(',');
     },
+    branchTypes() {
+      return SCAN_EXECUTION_BRANCH_TYPE_OPTIONS({
+        namespaceType: this.namespaceType,
+        includeTargetTypes: !this.isScheduleType,
+      });
+    },
+    isScheduleType() {
+      return this.initRule.type === SCAN_EXECUTION_RULES_SCHEDULE_KEY;
+    },
     message() {
-      if (this.initRule.type !== SCAN_EXECUTION_RULES_PIPELINE_KEY) {
-        return this.$options.i18n.scheduleRule;
+      // Handle non-pipeline rules first
+      if (this.isScheduleType) {
+        return s__(
+          'ScanExecutionPolicy|%{rules} actions for %{scopes} %{branches} %{agents} %{branchExceptions} %{namespaces} %{period}',
+        );
       }
 
-      return this.hasFlexibleScanExecutionPolicyFeatureFlag
-        ? this.$options.i18n.pipelineSourceRule
-        : this.$options.i18n.pipelineRule;
+      // Handle flexible scan execution policy with target branches
+      const hasFlexiblePolicy = this.hasFlexibleScanExecutionPolicyFeatureFlag;
+
+      if (hasFlexiblePolicy) {
+        return s__(
+          'ScanExecutionPolicy|%{rules} every time a pipeline runs that %{scopes} %{branches} using %{sources} %{branchExceptions} %{agents} %{namespaces}',
+        );
+      }
+
+      // Default pipeline rule
+      return s__(
+        'ScanExecutionPolicy|%{rules} every time a pipeline runs for %{scopes} %{branches} %{branchExceptions} %{agents} %{namespaces}',
+      );
     },
-    showPipelineSourcesDropdown() {
-      return TARGET_BRANCHES.includes(this.selectedBranchType);
+    showAllPipelineSources() {
+      return !TARGET_BRANCHES.includes(this.selectedBranchType);
     },
   },
   methods: {
@@ -140,15 +161,14 @@ export default {
         branchType,
         rule: this.initRule,
         pipelineRuleKey: SCAN_EXECUTION_RULES_PIPELINE_KEY,
-        targetBranches: TARGET_BRANCHES,
       });
 
       this.$emit('changed', updatedRule);
     },
-    removeExceptions() {
+    removeProperty(property) {
       const rule = { ...this.initRule };
-      if (BRANCH_EXCEPTIONS_KEY in rule) {
-        delete rule[BRANCH_EXCEPTIONS_KEY];
+      if (property in rule) {
+        delete rule[property];
       }
 
       this.$emit('changed', rule);
@@ -189,6 +209,7 @@ export default {
             <template v-if="isBranchScope">
               <branch-type-selector
                 :branches-to-add="branchesToAdd"
+                :branch-types="branchTypes"
                 :selected-branch-type="selectedBranchType"
                 @input="handleBranchesToAddChange"
                 @set-branch-type="handleBranchTypeSelect"
@@ -199,8 +220,9 @@ export default {
 
           <template #sources>
             <pipeline-source-selector
-              v-if="showPipelineSourcesDropdown"
+              :show-all-sources="showAllPipelineSources"
               :pipeline-sources="pipelineSources"
+              @remove="removeProperty($options.PIPELINE_SOURCES_KEY)"
               @select="updateRule"
             />
           </template>
@@ -208,7 +230,7 @@ export default {
           <template #branchExceptions>
             <branch-exception-selector
               :selected-exceptions="branchExceptions"
-              @remove="removeExceptions"
+              @remove="removeProperty($options.BRANCH_EXCEPTIONS_KEY)"
               @select="updateRule"
             />
           </template>

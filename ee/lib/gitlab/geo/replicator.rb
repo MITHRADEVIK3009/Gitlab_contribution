@@ -27,7 +27,7 @@ module Gitlab
       delegate :replicable_title_plural, to: :class
 
       class << self
-        delegate :find_registries_never_attempted_sync,
+        delegate :find_registries_pending,
           :find_registries_needs_sync_again,
           :fail_sync_timeouts,
           to: :registry_class
@@ -85,6 +85,13 @@ module Gitlab
       # @return [String] GraphQL registries field name. E.g. "packageFileRegistries"
       def self.graphql_field_name
         "#{self.replicable_name.camelize(:lower)}Registries"
+      end
+
+      # Return the name of the base model, formatted for API usage
+      # :: and capitalisation is replaced by underscores
+      # @return [String] slug that identifies the base Model name, i.e. "ci_secure_file"
+      def self.model_name
+        Gitlab::Geo::ModelMapper.convert_to_name(self.model)
       end
 
       # @return [String] GraphQL mutation registry class used by registry_class_enum.rb. E.g. "PACKAGE_FILE_REGISTRY"

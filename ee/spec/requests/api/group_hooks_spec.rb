@@ -53,12 +53,14 @@ RSpec.describe API::GroupHooks, :aggregate_failures, feature_category: :webhooks
         wiki_page_events
         deployment_events
         releases_events
+        milestone_events
         subgroup_events
         feature_flag_events
         emoji_events
         resource_access_token_events
         member_events
         vulnerability_events
+        project_events
       ]
     end
 

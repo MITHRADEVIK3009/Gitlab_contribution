@@ -59,7 +59,7 @@ describe('Comparison table', () => {
 
   it('shows loading skeletons for each metric comparison cell', () => {
     createWrapper({ tableData: [{ metric: mockMetric }] });
-    expect(findMetricComparisonSkeletons().length).toBe(3);
+    expect(findMetricComparisonSkeletons()).toHaveLength(3);
   });
 
   describe('date range table cell', () => {
@@ -164,7 +164,7 @@ describe('Comparison table', () => {
   describe('sparkline chart', () => {
     beforeEach(() => {
       // Needed due to a deprecation in the GlSparkline API:
-      // https://gitlab.com/gitlab-org/gitlab-ui/-/issues/2119
+      // https://gitlab.com/gitlab-org/gitlab-ui/-/issues/2119 [CLOSED]
       // eslint-disable-next-line no-console
       console.warn = jest.fn();
     });

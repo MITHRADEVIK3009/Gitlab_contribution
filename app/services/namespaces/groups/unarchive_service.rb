@@ -9,6 +9,9 @@ module Namespaces
       AlreadyUnarchivedError = ServiceResponse.error(
         message: 'Group is already unarchived!'
       )
+      AncestorArchivedError = ServiceResponse.error(
+        message: 'Cannot unarchive group since one of the ancestor groups is archived!'
+      )
       UnarchivingFailedError = ServiceResponse.error(
         message: 'Failed to unarchive group!'
       )
@@ -18,25 +21,19 @@ module Namespaces
 
       def execute
         return NotAuthorizedError unless can?(current_user, :archive_group, group)
+        return AncestorArchivedError if group.ancestors_archived?
         return AlreadyUnarchivedError unless group.archived
         return UnarchivingFailedError unless group.unarchive
 
-        projects = GroupProjectsFinder.new(
-          group: group,
-          current_user: current_user,
-          options: { exclude_shared: true }
-        ).execute
-
-        projects.each do |project|
-          success = ::Projects::UpdateService.new(project, current_user, archived: false).execute
-
-          raise UpdateError, "Project #{project.id} can't be unarchived!" unless success
-        end
-
+        after_unarchive
         ServiceResponse.success
       end
 
       private
+
+      def after_unarchive
+        system_hook_service.execute_hooks_for(group, :update)
+      end
 
       def error_response(message)
         ServiceResponse.error(message: message)
@@ -44,3 +41,5 @@ module Namespaces
     end
   end
 end
+
+Namespaces::Groups::UnarchiveService.prepend_mod

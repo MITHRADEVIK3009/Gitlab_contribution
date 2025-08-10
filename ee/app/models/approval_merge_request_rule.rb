@@ -105,6 +105,7 @@ class ApprovalMergeRequestRule < ApplicationRecord
   def project
     merge_request.target_project
   end
+  alias_method :rule_project, :project
 
   def approval_project_rule_id=(approval_project_rule_id)
     self.approval_merge_request_rule_source ||= build_approval_merge_request_rule_source
@@ -191,26 +192,7 @@ class ApprovalMergeRequestRule < ApplicationRecord
     }
   end
 
-  def editable_by_user?(user)
-    user.present? &&
-      user_defined? &&
-      editable?(user)
-  end
-
   private
-
-  def editable?(user)
-    user.can_admin_all_resources? ||
-      (merge_request.project.can_override_approvers? &&
-       (assigned_or_authored_by_with_access?(user) ||
-        merge_request.project.team.member?(user, Gitlab::Access::MAINTAINER)))
-  end
-
-  def assigned_or_authored_by_with_access?(user)
-    merge_request.assignee_or_author?(user) &&
-      (merge_request.project.member?(user) ||
-       merge_request.project.project_feature.merge_requests_access_level == Featurable::PUBLIC)
-  end
 
   def code_owner_role_approvers
     return User.none unless code_owner?
@@ -237,9 +219,8 @@ class ApprovalMergeRequestRule < ApplicationRecord
   end
 
   def policy_applies_to_target_branch?(branch)
-    return true unless Feature.enabled?(:merge_request_approval_policies_target_branch_matching, merge_request.project)
     return true unless approval_policy_rule
 
-    approval_policy_rule.policy_applies_to_target_branch?(branch, project.default_branch)
+    approval_policy_rule.policy_applies_to_target_branch?(branch, project)
   end
 end

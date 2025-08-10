@@ -116,6 +116,7 @@ export default {
       required: false,
       default: false,
     },
+    // eslint-disable-next-line vue/no-unused-properties -- resolvable is part of the component's public API.
     resolvable: {
       type: Boolean,
       required: false,
@@ -131,6 +132,7 @@ export default {
       required: false,
       default: false,
     },
+    // eslint-disable-next-line vue/no-unused-properties -- resolvedBy is part of the component's public API.
     resolvedBy: {
       type: Object,
       required: false,
@@ -173,9 +175,7 @@ export default {
       return this.assignees && this.assignees.some(({ id }) => id === this.author.id);
     },
     displayAssignUserText() {
-      return this.isUserAssigned
-        ? __('Unassign from commenting user')
-        : __('Assign to commenting user');
+      return this.isUserAssigned ? __('Unassign comment author') : __('Assign to comment author');
     },
     targetType() {
       return this.getNoteableData.targetType;

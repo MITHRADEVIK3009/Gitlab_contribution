@@ -1,6 +1,6 @@
 import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
-import { GlAlert, GlButton, GlFormSelect, GlLink, GlSprintf } from '@gitlab/ui';
+import { GlAlert, GlButton, GlFormSelect, GlLink, GlLoadingIcon, GlSprintf } from '@gitlab/ui';
 import { cloneDeep } from 'lodash';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import { setHTMLFixture } from 'helpers/fixtures';
@@ -8,6 +8,7 @@ import { useLocalStorageSpy } from 'helpers/local_storage_helper';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 import { createAlert } from '~/alert';
+import { clearDraft, updateDraft } from '~/lib/utils/autosave';
 import CreateWorkItem from '~/work_items/components/create_work_item.vue';
 import WorkItemTitle from '~/work_items/components/work_item_title.vue';
 import WorkItemDescription from '~/work_items/components/work_item_description.vue';
@@ -56,6 +57,12 @@ jest.mock('~/work_items/utils', () => {
     updateDraftWorkItemType: jest.fn(),
   };
 });
+jest.mock('~/lib/utils/autosave', () => {
+  return {
+    ...jest.requireActual('~/lib/utils/autosave'),
+    clearDraft: jest.fn(),
+  };
+});
 
 Vue.use(VueApollo);
 
@@ -73,7 +80,6 @@ describe('Create work item component', () => {
   const workItemQuerySuccessHandler = jest.fn().mockResolvedValue(createWorkItemQueryResponse());
   const namespaceWorkItemTypes =
     namespaceWorkItemTypesQueryResponse.data.workspace.workItemTypes.nodes;
-  const { webUrl: namespaceWebUrl } = namespaceWorkItemTypesQueryResponse.data.workspace;
   const mockRelatedItem = {
     id: 'gid://gitlab/WorkItem/22',
     type: 'Issue',
@@ -92,6 +98,7 @@ describe('Create work item component', () => {
   const findParentWidget = () => wrapper.findComponent(WorkItemParent);
   const findProjectsSelector = () => wrapper.findComponent(WorkItemProjectsListbox);
   const findGroupProjectSelector = () => wrapper.findComponent(WorkItemNamespaceListbox);
+  const findLoadingIcon = () => wrapper.findComponent(GlLoadingIcon);
   const findSelect = () => wrapper.findComponent(GlFormSelect);
   const findTitleSuggestions = () => wrapper.findComponent(TitleSuggestions);
   const findConfidentialCheckbox = () => wrapper.findByTestId('confidential-checkbox');
@@ -108,13 +115,13 @@ describe('Create work item component', () => {
     props = {},
     provide = {},
     mutationHandler = createWorkItemSuccessHandler,
+    namespaceQueryResponse = namespaceWorkItemTypesQueryResponse,
+    preselectedWorkItemType = WORK_ITEM_TYPE_NAME_EPIC,
     isGroupWorkItem = false,
   } = {}) => {
-    const namespaceResponseCopy = cloneDeep(namespaceWorkItemTypesQueryResponse);
+    const namespaceResponseCopy = cloneDeep(namespaceQueryResponse);
     namespaceResponseCopy.data.workspace.id = 'gid://gitlab/Group/33';
-    const namespaceResponse = isGroupWorkItem
-      ? namespaceResponseCopy
-      : namespaceWorkItemTypesQueryResponse;
+    const namespaceResponse = isGroupWorkItem ? namespaceResponseCopy : namespaceQueryResponse;
 
     const namespaceWorkItemTypesHandler = jest.fn().mockResolvedValue(namespaceResponse);
 
@@ -132,7 +139,7 @@ describe('Create work item component', () => {
       propsData: {
         fullPath: 'full-path',
         projectNamespaceFullPath: 'full-path',
-        preselectedWorkItemType: WORK_ITEM_TYPE_NAME_EPIC,
+        preselectedWorkItemType,
         ...props,
       },
       provide: {
@@ -140,6 +147,7 @@ describe('Create work item component', () => {
         hasIssuableHealthStatusFeature: false,
         hasIterationsFeature: true,
         hasIssueWeightsFeature: false,
+        issuesSettings: '/groups/twitter/-/settings/issues',
         ...provide,
       },
       stubs: {
@@ -241,18 +249,15 @@ describe('Create work item component', () => {
     it('Default', async () => {
       createComponent();
       await waitForPromises();
-      const typeSpecificAutosaveKey = `autosave/new-full-path-epic-draft`;
-      const sharedWidgetsAutosaveKey = 'autosave/new-full-path-widgets-draft';
+      const typeSpecificAutosaveKey = `new-full-path-epic-draft`;
+      const sharedWidgetsAutosaveKey = 'new-full-path-widgets-draft';
 
       findCancelButton().vm.$emit('click');
       await nextTick();
 
-      // clearDraft internally calls localStorage.removeItem twice per key,
-      // first with actual keyname, and then with `keyname/lockVersion`.
-      // We're only interested in actual call to remove by keyname.
-      expect(localStorage.removeItem).toHaveBeenCalledTimes(4);
-      expect(localStorage.removeItem).toHaveBeenNthCalledWith(1, typeSpecificAutosaveKey);
-      expect(localStorage.removeItem).toHaveBeenNthCalledWith(3, sharedWidgetsAutosaveKey);
+      expect(clearDraft).toHaveBeenCalledTimes(2);
+      expect(clearDraft).toHaveBeenNthCalledWith(1, typeSpecificAutosaveKey);
+      expect(clearDraft).toHaveBeenNthCalledWith(2, sharedWidgetsAutosaveKey);
       expect(setNewWorkItemCache).toHaveBeenCalled();
     });
 
@@ -345,6 +350,17 @@ describe('Create work item component', () => {
   });
 
   describe('Work item types dropdown', () => {
+    it('renders with loading icon when namespaceWorkItemTypes query is loading', async () => {
+      createComponent({ props: { preselectedWorkItemType: null, showProjectSelector: true } });
+      await waitForPromises();
+
+      findProjectsSelector().vm.$emit('selectProject', 'fullPath');
+      await nextTick();
+
+      expect(findSelect().attributes('disabled')).not.toBeUndefined();
+      expect(findLoadingIcon().exists()).toBe(true);
+    });
+
     it('displays a list of work item types including "Select type" option when preselectedWorkItemType is not provided', async () => {
       createComponent({ props: { preselectedWorkItemType: null } });
       await waitForPromises();
@@ -492,6 +508,27 @@ describe('Create work item component', () => {
           },
         ],
       ]);
+    });
+
+    it('clears autosave draft on successful mutation', async () => {
+      const typeSpecificAutosaveKey = 'new-full-path-epic-related-22-draft';
+      const sharedWidgetsAutosaveKey = 'new-full-path-related-22-widgets-draft';
+      updateDraft(typeSpecificAutosaveKey, JSON.stringify({ foo: 'bar' }));
+      updateDraft(sharedWidgetsAutosaveKey, JSON.stringify({ foo: 'bar' }));
+      createComponent({
+        props: {
+          relatedItem: mockRelatedItem,
+        },
+      });
+      await waitForPromises();
+
+      findTitleInput().vm.$emit('updateDraft', 'Test title');
+      await waitForPromises();
+      await submitCreateForm();
+
+      expect(clearDraft).toHaveBeenCalledTimes(2);
+      expect(clearDraft).toHaveBeenNthCalledWith(1, typeSpecificAutosaveKey);
+      expect(clearDraft).toHaveBeenNthCalledWith(2, sharedWidgetsAutosaveKey);
     });
 
     it('emits workItemCreated for confidential work item', async () => {
@@ -856,22 +893,22 @@ describe('Create work item component', () => {
   });
 
   describe('form buttons', () => {
-    it('shows buttons on right and sticky when stickyFormSubmit', async () => {
-      createComponent({ props: { stickyFormSubmit: true } });
+    it('shows buttons on right and sticky when isModal', async () => {
+      createComponent({ props: { isModal: true } });
       await waitForPromises();
 
       expect(findFormButtons().classes('gl-sticky')).toBe(true);
-      expect(findFormButtons().classes('gl-items-end')).toBe(true);
+      expect(findFormButtons().classes('gl-justify-between')).toBe(true);
       expect(findFormButtons().findAllComponents(GlButton).at(0).text()).toBe('Cancel');
       expect(findFormButtons().findAllComponents(GlButton).at(1).text()).toBe('Create epic');
     });
 
-    it('shows buttons on left and inside the grid when not stickyFormSubmit', async () => {
-      createComponent({ props: { stickyFormSubmit: false } });
+    it('shows buttons on left and sticky when not isModal', async () => {
+      createComponent({ props: { isModal: false } });
       await waitForPromises();
 
-      expect(findFormButtons().classes('gl-sticky')).toBe(false);
-      expect(findFormButtons().classes('gl-items-end')).toBe(false);
+      expect(findFormButtons().classes('gl-sticky')).toBe(true);
+      expect(findFormButtons().classes('gl-justify-between')).toBe(true);
       expect(findFormButtons().findAllComponents(GlButton).at(0).text()).toBe('Create epic');
       expect(findFormButtons().findAllComponents(GlButton).at(1).text()).toBe('Cancel');
     });
@@ -928,6 +965,27 @@ describe('Create work item component', () => {
       helpText: 'These existing items have a similar title and may represent potential duplicates.',
       title: 'Similar items',
     });
+  });
+
+  it('does not show work item widgets when userPermissions.setNewWorkItemMetadata is false', async () => {
+    const namespaceQueryResponse = {
+      data: {
+        workspace: {
+          ...namespaceWorkItemTypesQueryResponse.data.workspace,
+          userPermissions: {
+            setNewWorkItemMetadata: false,
+          },
+        },
+      },
+    };
+
+    createComponent({ namespaceQueryResponse });
+    await waitForPromises();
+
+    const widgetsContainer = wrapper.findByTestId('work-item-overview-right-sidebar');
+    expect(widgetsContainer.exists()).toBe(true);
+    expect(widgetsContainer.find('strong').text()).toContain('Limited access');
+    expect(widgetsContainer.find('div').text()).toContain('Only project members can add metadata.');
   });
 
   describe('title and description query parameters', () => {
@@ -1066,18 +1124,4 @@ describe('Create work item component', () => {
       });
     });
   });
-
-  it.each`
-    isGroupWorkItem | uploadsPath
-    ${true}         | ${`${namespaceWebUrl}/-/uploads`}
-    ${false}        | ${`${namespaceWebUrl}/uploads`}
-  `(
-    'passes correct uploads path for markdown editor when isGroupWorkItem is $isGroupWorkItem',
-    async ({ isGroupWorkItem, uploadsPath }) => {
-      createComponent({ isGroupWorkItem });
-      await waitForPromises();
-
-      expect(findDescriptionWidget().props('uploadsPath')).toBe(uploadsPath);
-    },
-  );
 });

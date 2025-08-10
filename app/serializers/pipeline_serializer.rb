@@ -53,7 +53,10 @@ class PipelineSerializer < BaseSerializer
           target_project: [:route, { namespace: :route }]
         },
         pending_builds: :project,
-        project: [:route, { namespace: :route }],
+        project: [
+          :route,
+          { namespace: [:route, :namespace_settings_with_ancestors_inherited_settings] }
+        ],
         triggered_by_pipeline: [{ project: [:route, { namespace: :route }] }, :user],
         triggered_pipelines: [
           (:latest_statuses if preload_downstream_statuses),

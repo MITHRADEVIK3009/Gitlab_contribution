@@ -51,19 +51,30 @@ RSpec.describe Authz::UserGroupMemberRole, feature_category: :permissions do
     let_it_be(:group) { create(:group) }
     let_it_be(:other_group) { create(:group) }
 
-    let_it_be(:user_in_group) { create(:user_group_member_role, user: user, group: group) }
-    let_it_be(:user_in_shared_with_group) { create(:user_group_member_role, user: user, shared_with_group: group) }
-    let_it_be(:user_in_other_group) { create(:user_group_member_role, user: user, group: other_group) }
-    let_it_be(:user_in_shared_with_other_group) do
-      create(:user_group_member_role, user: user, shared_with_group: other_group)
+    # target records
+    let_it_be(:user_in_group) { create_record(user, group: group) }
+    let_it_be(:user_in_shared_group) { create_record(user, shared_with_group: group) }
+
+    # non-target records
+    let_it_be(:user_in_group_shared_with_other_group) do
+      create_record(user, group: group, shared_with_group: other_group)
     end
 
-    let_it_be(:other_user_in_group) { create(:user_group_member_role, user: other_user, group: group) }
+    let_it_be(:user_in_other_group) { create_record(user, group: other_group) }
+    let_it_be(:user_in_other_shared_group) { create_record(user, shared_with_group: other_group) }
+    let_it_be(:other_user_in_group) { create_record(other_user, group: group) }
 
     subject(:results) { described_class.for_user_in_group_and_shared_groups(user, group) }
 
+    def create_record(user, group: nil, shared_with_group: nil)
+      attrs = { user: user }
+      attrs[:group] = group if group
+      attrs[:shared_with_group] = shared_with_group if shared_with_group
+      create(:user_group_member_role, attrs)
+    end
+
     it 'returns records only for the given user and group' do
-      expect(results).to match_array([user_in_group, user_in_shared_with_group])
+      expect(results).to match_array([user_in_group, user_in_shared_group])
     end
   end
 
@@ -99,6 +110,26 @@ RSpec.describe Authz::UserGroupMemberRole, feature_category: :permissions do
 
     it 'returns only records that match the given shared_group and shared_with_group' do
       expect(results).to match_array([user_in_shared_group, user2_in_shared_group])
+    end
+  end
+
+  describe '.with_attrs' do
+    let_it_be(:group1) { create(:group) }
+    let_it_be(:group2) { create(:group) }
+    let_it_be(:group3) { create(:group) }
+
+    let_it_be(:target1) { create(:user_group_member_role, group: group1, shared_with_group: group2) }
+    let_it_be(:target2) { create(:user_group_member_role, group: group1, shared_with_group: group3) }
+    let_it_be(:non_target) { create(:user_group_member_role, group: group2, shared_with_group: group3) }
+
+    subject(:results) do
+      attrs = [:group_id, :shared_with_group_id]
+      values = [[group1.id, group2.id], [group1.id, group3.id]]
+      described_class.with_attrs(attrs, values)
+    end
+
+    it 'returns only records with attrs matching the given attr values' do
+      expect(results).to match_array([target1, target2])
     end
   end
 end

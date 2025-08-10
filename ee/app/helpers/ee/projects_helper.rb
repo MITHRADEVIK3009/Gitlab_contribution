@@ -36,7 +36,8 @@ module EE
         cveIdRequestHelpPath: help_page_path('user/application_security/cve_id_request.md'),
         sppRepositoryPipelineAccessLocked: project.project_setting.spp_repository_pipeline_access_locked?,
         policySettingsAvailable: project.licensed_feature_available?(:security_orchestration_policies) &&
-          ::Security::OrchestrationPolicyConfiguration.policy_management_project?(project)
+          ::Security::OrchestrationPolicyConfiguration.policy_management_project?(project),
+        projectId: project.id
       })
     end
 
@@ -47,7 +48,8 @@ module EE
         licensedAiFeaturesAvailable: project.licensed_ai_features_available?,
         amazonQAvailable: Ai::AmazonQ.connected?,
         amazonQAutoReviewEnabled: project.amazon_q_integration&.auto_review_enabled.present?,
-        duoFeaturesLocked: project.project_setting.duo_features_enabled_locked?
+        duoFeaturesLocked: project.project_setting.duo_features_enabled_locked?,
+        duoContextExclusionSettings: project.project_setting.duo_context_exclusion_settings || {}
       })
     end
 
@@ -236,7 +238,8 @@ module EE
           new_project_pipeline_path: new_project_pipeline_path(project),
           scanners: VulnerabilityScanners::ListService.new(project).execute.to_json,
           can_view_false_positive: can_view_false_positive?,
-          vulnerability_quota: vulnerability_quota_information(project)
+          vulnerability_quota: vulnerability_quota_information(project),
+          validity_checks_enabled: project&.security_setting&.validity_checks_enabled&.to_s || 'false'
         }
       )
     end
@@ -290,17 +293,6 @@ module EE
 
     def compliance_center_path(project)
       project_security_compliance_dashboard_path(project, vueroute: "frameworks")
-    end
-
-    def project_compliance_framework_app_data(project, can_edit)
-      group = project.root_ancestor
-      {
-        group_name: group.name,
-        group_path: group_path(group),
-        empty_state_svg_path: image_path('illustrations/welcome/ee_trial.svg')
-      }.tap do |data|
-        data[:add_framework_path] = "#{edit_group_path(group)}#js-compliance-frameworks-settings" if can_edit
-      end
     end
 
     def proxied_site

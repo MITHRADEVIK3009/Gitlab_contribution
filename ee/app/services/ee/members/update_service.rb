@@ -49,9 +49,13 @@ module EE
       end
 
       override :after_execute
-      def after_execute(action:, old_access_level:, old_expiry:, member:)
+      def after_execute(action:, old_values_map:, member:)
         super
 
+        old_access_level = old_values_map[:human_access]
+        old_expiry = old_values_map[:expires_at]
+
+        member.update_user_group_member_roles(old_values_map: old_values_map)
         log_audit_event(old_access_level: old_access_level, old_expiry: old_expiry, member: member)
       end
 
@@ -139,6 +143,11 @@ module EE
         }
 
         ::Gitlab::Audit::Auditor.audit(audit_context)
+      end
+
+      override :build_old_values_map
+      def build_old_values_map(member)
+        super.merge({ access_level: member.access_level, member_role_id: member.member_role_id })
       end
     end
   end

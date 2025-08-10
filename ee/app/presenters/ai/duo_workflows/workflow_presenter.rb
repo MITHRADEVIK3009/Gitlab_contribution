@@ -10,7 +10,7 @@ module Ai
       end
 
       def mcp_enabled
-        workflow.project.root_ancestor.duo_workflow_mcp_enabled
+        workflow.mcp_enabled?
       end
 
       def agent_privileges_names
@@ -27,6 +27,10 @@ module Ai
 
       def first_checkpoint
         workflow.checkpoints.first
+      end
+
+      def latest_checkpoint
+        workflow.checkpoints.last
       end
     end
   end

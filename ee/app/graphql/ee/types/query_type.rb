@@ -11,12 +11,16 @@ module EE
           description: 'Retrieve all active add-on purchases. ' \
                        'This query can be used in GitLab.com and self-managed environments.',
           resolver: ::Resolvers::GitlabSubscriptions::AddOnPurchasesResolver
+        field :ai_catalog_built_in_tools, ::Types::Ai::Catalog::BuiltInToolType.connection_type,
+          null: false,
+          description: 'List of AI Catalog built-in tools.',
+          experiment: { milestone: '18.3' }
         field :ai_catalog_item,
           resolver: ::Resolvers::Ai::Catalog::ItemResolver,
           null: true,
           experiment: { milestone: '18.2' }
         field :ai_catalog_items,
-          ::Types::Ai::Catalog::ItemType.connection_type,
+          resolver: ::Resolvers::Ai::Catalog::ItemsResolver,
           null: false,
           experiment: { milestone: '18.2' },
           description: 'List of AI Catalog items.'
@@ -59,6 +63,11 @@ module EE
             required: false,
             description: 'Runner ID to retrieve data for.'
         end
+        field :configured_ai_catalog_items,
+          resolver: ::Resolvers::Ai::Catalog::ConfiguredItemsResolver,
+          null: false,
+          description: 'AI Catalog items configured for use.',
+          experiment: { milestone: '18.2' }
         field :current_license, ::Types::Admin::CloudLicenses::CurrentLicenseType,
           null: true,
           resolver: ::Resolvers::Admin::CloudLicenses::CurrentLicenseResolver,
@@ -110,6 +119,7 @@ module EE
         field :vulnerability,
           ::Types::VulnerabilityType,
           null: true,
+          scopes: [:api, :read_api, :ai_workflows],
           description: "Find a vulnerability." do
           argument :id, ::Types::GlobalIDType[::Vulnerability],
             required: true,
@@ -155,7 +165,7 @@ module EE
         field :duo_workflow_events, ::Types::Ai::DuoWorkflows::WorkflowEventType.connection_type,
           resolver: ::Resolvers::Ai::DuoWorkflows::WorkflowEventsResolver,
           experiment: { milestone: '17.2' },
-          description: 'List the events for a Duo Workflow.'
+          description: 'List the events for a Duo Agent Platform.'
 
         field :duo_workflow_workflows, ::Types::Ai::DuoWorkflows::WorkflowType.connection_type,
           resolver: ::Resolvers::Ai::DuoWorkflows::WorkflowsResolver,
@@ -166,7 +176,6 @@ module EE
         field :ci_queueing_history,
           ::Types::Ci::QueueingHistoryType,
           null: true,
-          experiment: { milestone: '16.4' },
           description: 'Time taken for CI jobs to be picked up by runner by percentile. ' \
             'Enable the ClickHouse database backend to use this query.',
           resolver: ::Resolvers::Ci::InstanceQueueingHistoryResolver,
@@ -352,6 +361,17 @@ module EE
             required: true,
             description: 'Global ID of the project compliance violation.'
         end
+
+        field :maven_virtual_registry, EE::Types::VirtualRegistries::Packages::Maven::MavenVirtualRegistryType,
+          null: true,
+          description: 'Find a Maven virtual registry. ' \
+            'Returns null if the `maven_virtual_registry` feature flag is disabled.',
+          experiment: { milestone: '18.3' } do
+          argument :id,
+            type: ::Types::GlobalIDType[::VirtualRegistries::Packages::Maven::Registry],
+            required: true,
+            description: 'Global ID of the Maven virtual registry.'
+        end
       end
 
       def vulnerability(id:)
@@ -401,10 +421,18 @@ module EE
         ::GitlabSchema.find_by_gid(id)
       end
 
-      def ai_catalog_items
-        return ::Ai::Catalog::Item.none unless ::Feature.enabled?(:global_ai_catalog, current_user)
+      def ai_catalog_built_in_tools
+        return [] unless ::Feature.enabled?(:global_ai_catalog, current_user)
 
-        ::Ai::Catalog::Item.all
+        ::Ai::Catalog::BuiltInTool.all
+      end
+
+      def maven_virtual_registry(id:)
+        return unless ::Gitlab.config.dependency_proxy.enabled
+
+        ::Gitlab::Graphql::Lazy.with_value(::GitlabSchema.find_by_gid(id)) do |registry|
+          registry if maven_virtual_registry_available?(registry)
+        end
       end
 
       private
@@ -420,6 +448,13 @@ module EE
         return unless namespace&.root?
 
         namespace
+      end
+
+      def maven_virtual_registry_available?(registry)
+        return false unless registry&.group
+
+        ::Feature.enabled?(:maven_virtual_registry, registry.group) &&
+          registry.group.licensed_feature_available?(:packages_virtual_registry)
       end
     end
   end

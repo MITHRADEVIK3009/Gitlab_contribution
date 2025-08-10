@@ -2,10 +2,10 @@ import {
   GlDrawer,
   GlTruncateText,
   GlBadge,
-  GlAlert,
   GlCollapsibleListbox,
   GlSkeletonLoader,
   GlKeysetPagination,
+  GlAlert,
 } from '@gitlab/ui';
 import VueApollo from 'vue-apollo';
 import Vue, { nextTick } from 'vue';
@@ -16,6 +16,7 @@ import getDependencyPaths from 'ee/dependencies/graphql/dependency_paths.query.g
 import DependencyPathDrawer from 'ee/dependencies/components/dependency_path_drawer.vue';
 import { RENDER_ALL_SLOTS_TEMPLATE, stubComponent } from 'helpers/stub_component';
 import { DRAWER_Z_INDEX } from '~/lib/utils/constants';
+import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { getContentWrapperHeight } from '~/lib/utils/dom_utils';
 import { NAMESPACE_PROJECT, NAMESPACE_GROUP } from 'ee/dependencies/constants';
 import { getDependencyPathsResponse, defaultDependencyPaths } from './mock_data';
@@ -23,6 +24,9 @@ import { getDependencyPathsResponse, defaultDependencyPaths } from './mock_data'
 Vue.use(VueApollo);
 
 jest.mock('~/lib/utils/dom_utils', () => ({ getContentWrapperHeight: jest.fn() }));
+jest.mock('~/sentry/sentry_browser_wrapper', () => ({
+  captureException: jest.fn(),
+}));
 
 describe('DependencyPathDrawer component', () => {
   let wrapper;
@@ -30,10 +34,8 @@ describe('DependencyPathDrawer component', () => {
   let responseHandler;
 
   const defaultProps = {
-    component: {
-      name: 'activerecord',
-      version: '5.0.0',
-    },
+    showDrawer: true,
+    component: { name: 'activerecord', version: '5.0.0' },
     occurrenceId: 1,
   };
   const defaultGroup = 'some-group';
@@ -49,10 +51,7 @@ describe('DependencyPathDrawer component', () => {
 
     wrapper = shallowMountExtended(DependencyPathDrawer, {
       apolloProvider: mockApollo,
-      propsData: {
-        ...defaultProps,
-        ...props,
-      },
+      propsData: { ...defaultProps, ...props },
       stubs: {
         GlDrawer: stubComponent(GlDrawer, { template: RENDER_ALL_SLOTS_TEMPLATE }),
       },
@@ -69,13 +68,13 @@ describe('DependencyPathDrawer component', () => {
   const findDrawer = () => wrapper.findComponent(GlDrawer);
   const findTitle = () => wrapper.findByTestId('dependency-path-drawer-title');
   const findHeader = () => wrapper.findByTestId('dependency-path-drawer-header');
-  const findAlert = () => wrapper.findComponent(GlAlert);
-  const findProjectList = () => wrapper.findComponent(GlCollapsibleListbox);
+  const findDropdown = () => wrapper.findComponent(GlCollapsibleListbox);
   const findAllListItem = () => wrapper.findAll('li');
   const getTruncateText = (index) => findAllListItem().at(index).findComponent(GlTruncateText);
   const getBadge = (index) => findAllListItem().at(index).findComponent(GlBadge);
   const findSkeletonLoader = () => wrapper.findComponent(GlSkeletonLoader);
   const findPagination = () => wrapper.findComponent(GlKeysetPagination);
+  const findAlert = () => wrapper.findComponent(GlAlert);
 
   afterEach(() => {
     mockApollo = null;
@@ -107,6 +106,11 @@ describe('DependencyPathDrawer component', () => {
     it('has the drawer title', () => {
       createComponent({ props: { showDrawer: false } });
       expect(findTitle().text()).toEqual('Dependency paths');
+    });
+
+    it('does not show error alert', async () => {
+      await createComponent();
+      expect(findAlert().exists()).toBe(false);
     });
   });
 
@@ -194,9 +198,9 @@ describe('DependencyPathDrawer component', () => {
       });
     });
 
-    it('skips query when occurrenceId is not available', async () => {
+    it('skips query when showDrawer is false', async () => {
       await createComponent({
-        props: { occurrenceId: null },
+        props: { showDrawer: false },
         resolver: jest.fn().mockResolvedValue(getDependencyPathsResponse()),
       });
 
@@ -329,97 +333,82 @@ describe('DependencyPathDrawer component', () => {
     });
   });
 
-  describe('with project dropdown', () => {
-    const locations = [
+  describe('with dropdown', () => {
+    const items = [
       {
         name: 'Project 1',
         full_path: 'group-1/project-1',
-        has_dependency_paths: false,
         occurrence_id: 1,
       },
       {
         name: 'Project 2',
         full_path: 'group-1/project-2',
-        has_dependency_paths: true,
         occurrence_id: 2,
       },
       {
         name: 'Project 3',
         full_path: 'group-1/group-child/project-3',
-        has_dependency_paths: true,
         occurrence_id: 3,
       },
     ];
 
-    const createLocations = (locationsData) =>
-      locationsData.map(({ name, full_path, has_dependency_paths, occurrence_id }) => ({
-        project: { name, full_path },
-        location: {
-          has_dependency_paths,
-        },
-        occurrence_id,
+    const createDropdownItems = (item) =>
+      item.map(({ name, full_path: fullPath, occurrence_id: value }) => ({
+        value,
+        text: name,
+        fullPath,
       }));
-
-    const getLocationsWithDependencyPaths = () =>
-      locations.filter((location) => location.has_dependency_paths);
 
     beforeEach(async () => {
       await createComponent({
         props: {
-          showDrawer: true,
-          locations: createLocations(locations),
+          dropdownItems: createDropdownItems(items),
         },
         namespaceType: NAMESPACE_GROUP,
       });
     });
 
-    it('renders the first project with dependency paths and its path', () => {
-      const firstLocationWithDependencyPaths = getLocationsWithDependencyPaths()[0];
-      const { full_path } = firstLocationWithDependencyPaths;
+    it('renders the first item and its path', () => {
+      const firstLocation = items[0];
+      const { occurrence_id } = firstLocation;
 
-      expect(findProjectList().props('selected')).toBe(full_path);
+      expect(findDropdown().props('selected')).toBe(occurrence_id);
     });
 
-    it('does not render for projects with empty dependency paths', () => {
-      expect(findProjectList().props('items')).toHaveLength(
-        getLocationsWithDependencyPaths().length,
-      );
-    });
-
-    it('resets selected project in dropdown when locations change', async () => {
-      const newLocations = [
+    it('resets selected item in dropdown when dropdownItems change', async () => {
+      const newItems = [
         {
-          project: { name: 'Project 5', full_path: 'group-1/project-5' },
-          location: { has_dependency_paths: true },
-          occurrence_id: 5,
+          value: 5,
+          text: 'Project 5',
+          fullPath: 'group-1/project-5',
         },
       ];
 
-      wrapper.setProps({ locations: newLocations });
+      wrapper.setProps({ dropdownItems: newItems });
       await nextTick();
 
-      expect(findProjectList().props('items')[0].value).toBe(newLocations[0].project.full_path);
+      expect(findDropdown().props('items')[0].value).toBe(newItems[0].value);
     });
 
     describe('query', () => {
-      it('passes group path, occurrence, and selected projected', () => {
-        const firstLocationWithDependencyPaths = getLocationsWithDependencyPaths()[0];
+      it('passes full path and occurrence of selected item', () => {
+        const firstItem = items[0];
         expect(responseHandler).toHaveBeenCalledWith({
-          fullPath: firstLocationWithDependencyPaths.full_path,
-          occurrence: `gid://gitlab/Sbom::Occurrence/${firstLocationWithDependencyPaths.occurrence_id}`,
+          fullPath: firstItem.full_path,
+          occurrence: `gid://gitlab/Sbom::Occurrence/${firstItem.occurrence_id}`,
           before: null,
           after: null,
         });
       });
 
-      it('queries again when selected project changes', async () => {
-        const secondLocationWithDependencyPaths = getLocationsWithDependencyPaths()[1];
-        findProjectList().vm.$emit('select', secondLocationWithDependencyPaths.full_path);
+      it('queries again when selected item changes', async () => {
+        const secondItem = items[1];
+        findDropdown().vm.$emit('select', secondItem.occurrence_id);
         await waitForPromises();
         expect(responseHandler).toHaveBeenCalledTimes(2);
         expect(responseHandler).toHaveBeenCalledWith({
-          fullPath: secondLocationWithDependencyPaths.full_path,
-          occurrence: `gid://gitlab/Sbom::Occurrence/${secondLocationWithDependencyPaths.occurrence_id}`,
+          fullPath: secondItem.full_path,
+          occurrence: `gid://gitlab/Sbom::Occurrence/${secondItem.occurrence_id}`,
           before: null,
           after: null,
         });
@@ -427,20 +416,29 @@ describe('DependencyPathDrawer component', () => {
     });
   });
 
-  describe('drawer footer warning', () => {
-    it('displays the warning message when limitExceeded', () => {
-      createComponent({ props: { limitExceeded: true } });
+  describe('error handling', () => {
+    const errorMessage = 'Error fetching dependency paths. Please try again.';
+    const mockError = new Error('GraphQL Error');
 
-      const alert = findAlert();
-
-      expect(alert.props()).toMatchObject({ variant: 'warning' });
-      expect(alert.text()).toBe(
-        'Resolve the vulnerability in these dependencies to see additional paths. GitLab shows a maximum of 20 dependency paths per vulnerability.',
-      );
+    beforeEach(async () => {
+      const errorResolver = jest.fn().mockRejectedValue(mockError);
+      await createComponent({ resolver: errorResolver });
     });
 
-    it('does not display the warning message by default', () => {
-      createComponent();
+    it('shows error alert when GraphQL query fails', () => {
+      expect(findAlert().props('variant')).toBe('danger');
+      expect(findAlert().text()).toBe(errorMessage);
+    });
+
+    it('calls Sentry.captureException when GraphQL query fails', () => {
+      expect(Sentry.captureException).toHaveBeenCalledWith(mockError);
+    });
+
+    it('dismisses error alert when dismiss event is emitted', async () => {
+      expect(findAlert().exists()).toBe(true);
+
+      findAlert().vm.$emit('dismiss');
+      await nextTick();
 
       expect(findAlert().exists()).toBe(false);
     });

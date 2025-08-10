@@ -39,7 +39,6 @@ module Ci
     end
 
     scope :with_interruptible, -> { where(interruptible: true) }
-    scope :with_exposed_artifacts, -> { where(has_exposed_artifacts: true) }
 
     enum :timeout_source, {
       unknown_timeout_source: 1,

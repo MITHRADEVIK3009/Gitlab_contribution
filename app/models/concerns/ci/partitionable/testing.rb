@@ -22,6 +22,9 @@ module Ci
         Ci::JobAnnotation
         Ci::JobArtifact
         Ci::JobArtifactReport
+        Ci::JobDefinition
+        Ci::JobDefinitionInstance
+        Ci::JobInput
         Ci::JobVariable
         Ci::Pipeline
         Ci::PendingBuild
@@ -29,7 +32,6 @@ module Ci
         Ci::RunnerManagerBuild
         Ci::PipelineArtifact
         Ci::PipelineChatData
-        Ci::PipelineConfig
         Ci::PipelineMessage
         Ci::PipelineMetadata
         Ci::PipelineVariable

@@ -3,18 +3,26 @@ import { merge } from 'lodash';
 import { GlButton, GlLink, GlSprintf } from '@gitlab/ui';
 import isString from 'lodash/isString';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
-import { isEmptyPanelData } from '~/vue_shared/components/customizable_dashboard/utils';
+import glAbilitiesMixin from '~/vue_shared/mixins/gl_abilities_mixin';
 import { VARIANT_DANGER, VARIANT_INFO, VARIANT_WARNING } from '~/alert';
 import { HTTP_STATUS_BAD_REQUEST } from '~/lib/utils/http_status';
 import { __, s__, sprintf } from '~/locale';
-import PanelsBase from '~/vue_shared/components/customizable_dashboard/panels_base.vue';
+import ExtendedDashboardPanel from '~/vue_shared/components/customizable_dashboard/extended_dashboard_panel.vue';
 import dataSources from '../data_sources';
-import { PANEL_TROUBLESHOOTING_URL } from '../constants';
+import {
+  PANEL_TROUBLESHOOTING_URL,
+  VISUALIZATION_DOCUMENTATION_LINKS,
+  VISUALIZATION_SLUG_DORA_PERFORMERS_SCORE,
+  VISUALIZATION_SLUG_DORA_PROJECTS_COMPARISON,
+  VISUALIZATION_SLUG_VSD_DORA_METRICS_TABLE,
+  VISUALIZATION_SLUG_VSD_SECURITY_METRICS_TABLE,
+} from '../constants';
+import { isEmptyPanelData } from './utils';
 
 export default {
   name: 'AnalyticsDashboardPanel',
   components: {
-    PanelsBase,
+    ExtendedDashboardPanel,
     GlLink,
     GlSprintf,
     GlButton,
@@ -24,6 +32,8 @@ export default {
       import('ee/analytics/analytics_dashboards/components/visualizations/line_chart.vue'),
     ColumnChart: () =>
       import('ee/analytics/analytics_dashboards/components/visualizations/column_chart.vue'),
+    BarChart: () =>
+      import('ee/analytics/analytics_dashboards/components/visualizations/bar_chart.vue'),
     DataTable: () =>
       import(
         'ee/analytics/analytics_dashboards/components/visualizations/data_table/data_table.vue'
@@ -67,6 +77,7 @@ export default {
         'ee/analytics/analytics_dashboards/components/visualizations/merge_requests/throughput_table.vue'
       ),
   },
+  mixins: [glAbilitiesMixin()],
   inject: [
     'namespaceId',
     'namespaceFullPath',
@@ -97,11 +108,6 @@ export default {
       required: false,
       default: () => ({}),
     },
-    editing: {
-      type: Boolean,
-      required: false,
-      default: false,
-    },
   },
   data() {
     const validationErrors = this.visualization?.errors;
@@ -118,14 +124,6 @@ export default {
       data: null,
       loading: false,
       loadingDelayed: false,
-      tooltip: null,
-      dropdownItems: [
-        {
-          text: __('Delete'),
-          action: () => this.$emit('delete'),
-          icon: 'remove',
-        },
-      ],
       currentRequestNumber: 0,
       visualizationOptionOverrides: {},
       visualizationQueryOverrides: {},
@@ -139,7 +137,7 @@ export default {
       return !this.showAlertState && isEmptyPanelData(this.visualization.type, this.data);
     },
     alertVariant() {
-      if (this.errors.length > 0) return VARIANT_DANGER;
+      if (this.showLicenseRequiredState || this.errors.length > 0) return VARIANT_DANGER;
       if (this.warnings.length > 0) return VARIANT_WARNING;
       if (this.alerts.length > 0 || this.alertDescription.length) return VARIANT_INFO;
       return null;
@@ -148,7 +146,10 @@ export default {
       return this.alertVariant === VARIANT_DANGER;
     },
     showAlertState() {
-      return Boolean(this.alertMessages.length > 0 || this.alertDescription.length);
+      return (
+        this.showLicenseRequiredState ||
+        Boolean(this.alertMessages.length > 0 || this.alertDescription.length)
+      );
     },
     alertMessages() {
       return [...this.errors, ...this.warnings, ...this.alerts].filter(this.isValidAlertMessage);
@@ -173,6 +174,27 @@ export default {
         ...this.queryOverrides,
         ...this.visualizationQueryOverrides,
       };
+    },
+    showLicenseRequiredState() {
+      switch (this.visualization.slug) {
+        case VISUALIZATION_SLUG_VSD_SECURITY_METRICS_TABLE:
+          return !this.glAbilities?.readSecurityResource;
+        case VISUALIZATION_SLUG_VSD_DORA_METRICS_TABLE:
+        case VISUALIZATION_SLUG_DORA_PROJECTS_COMPARISON:
+        case VISUALIZATION_SLUG_DORA_PERFORMERS_SCORE:
+          return !this.glAbilities?.readDora4Analytics;
+        default:
+          return false;
+      }
+    },
+    visualizationDocsLink() {
+      return VISUALIZATION_DOCUMENTATION_LINKS[this.visualization.slug] || '';
+    },
+    bodyContentClasses() {
+      return this.showLicenseRequiredState ? 'gl-content-center' : '';
+    },
+    tooltip() {
+      return this.visualizationOptions?.tooltip;
     },
   },
   watch: {
@@ -299,16 +321,13 @@ export default {
     isCubeJsBadRequest(error) {
       return Boolean(error.status === HTTP_STATUS_BAD_REQUEST && error.response?.message);
     },
-    handleShowTooltip(tooltipText) {
-      this.tooltip = tooltipText;
-    },
   },
   PANEL_TROUBLESHOOTING_URL,
 };
 </script>
 
 <template>
-  <panels-base
+  <extended-dashboard-panel
     :title="panelTitle"
     :tooltip="tooltip"
     :loading="loading"
@@ -316,11 +335,28 @@ export default {
     :show-alert-state="showAlertState"
     :alert-variant="alertVariant"
     :alert-popover-title="alertTitle"
-    :actions="dropdownItems"
-    :editing="editing"
+    :body-content-classes="bodyContentClasses"
   >
     <template #body>
-      <span v-if="isErrorAlert" class="gl-text-subtle" data-testid="alert-body">
+      <div
+        v-if="showLicenseRequiredState"
+        class="gl-flex gl-items-center gl-justify-center"
+        data-testid="dashboard-panel-license-warning"
+      >
+        <span>
+          <gl-sprintf
+            :message="
+              __('This feature requires an Ultimate plan %{linkStart}Learn more%{linkEnd}.')
+            "
+          >
+            <template #link="{ content }">
+              <gl-link :href="visualizationDocsLink">{{ content }}</gl-link>
+            </template>
+          </gl-sprintf>
+        </span>
+      </div>
+
+      <span v-else-if="isErrorAlert" class="gl-text-subtle" data-testid="alert-body">
         {{ s__('Analytics|Something went wrong.') }}
       </span>
 
@@ -335,7 +371,6 @@ export default {
         :data="data"
         :options="visualizationOptions"
         @set-alerts="setAlerts"
-        @showTooltip="handleShowTooltip"
         @updateQuery="onUpdateQuery"
       />
     </template>
@@ -362,5 +397,5 @@ export default {
         __('Retry')
       }}</gl-button>
     </template>
-  </panels-base>
+  </extended-dashboard-panel>
 </template>

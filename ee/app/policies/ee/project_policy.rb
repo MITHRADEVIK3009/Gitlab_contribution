@@ -9,6 +9,7 @@ module EE
       include ReadonlyAbilities
       include ::Gitlab::Utils::StrongMemoize
       include Vulnerabilities::AdvancedVulnerabilityManagementPolicy
+      include WorkItems::LifecycleAndStatusPolicy
 
       desc "User is a security policy bot on the project"
       condition(:security_policy_bot) { user&.security_policy_bot? && team_member? }
@@ -53,16 +54,6 @@ module EE
       with_scope :global
       condition(:ai_available) do
         ::Feature.enabled?(:ai_global_switch, type: :ops)
-      end
-
-      with_scope :subject
-      condition(:generate_cube_query_enabled) do
-        ::Feature.enabled?(:generate_cube_query, @subject) &&
-          ::Gitlab::Llm::FeatureAuthorizer.new(
-            container: subject,
-            feature_name: :generate_cube_query,
-            user: @user
-          ).allowed?
       end
 
       with_scope :global
@@ -362,16 +353,13 @@ module EE
       end
 
       rule { custom_role_enables_admin_runners }.policy do
-        enable :admin_runner
-        enable :create_runner
+        enable :admin_runners
+        enable :create_runners
       end
 
-      rule { can?(:admin_runner) }.enable :read_runner
+      rule { can?(:admin_runners) }.enable :read_runners
 
-      rule { custom_role_enables_read_runners }.policy do
-        enable :read_project_runners
-        enable :read_runner
-      end
+      rule { custom_role_enables_read_runners }.enable :read_runners
 
       rule { admin_custom_role_enables_read_admin_cicd }.policy do
         enable :read_project_metadata
@@ -430,7 +418,7 @@ module EE
 
       rule { can?(:reporter_access) }.policy do
         enable :admin_issue_board
-        enable :read_product_analytics
+        enable :read_customizable_dashboards
       end
 
       rule { monitor_disabled }.policy do
@@ -459,6 +447,7 @@ module EE
         enable :read_security_resource
         enable :read_vulnerability
         enable :update_secret_detection_validity_checks_status
+        enable :read_ai_catalog_item_consumer
       end
 
       rule { can?(:push_code) }.policy do
@@ -563,8 +552,11 @@ module EE
       end
 
       rule { ~validity_checks_available }.policy do
-        prevent :update_secret_detection_validity_checks_status
         prevent :configure_secret_detection_validity_checks
+      end
+
+      rule { ~refresh_validity_checks_available }.policy do
+        prevent :update_secret_detection_validity_checks_status
       end
 
       rule { container_scanning_for_registry_available & can?(:admin_security_testing) }.policy do
@@ -585,7 +577,7 @@ module EE
         enable :create_on_demand_dast_scan
         enable :edit_on_demand_dast_scan
 
-        enable :read_project_runners # read runner tags when creating scan
+        enable :read_runners # read runner tags when creating scan
         enable :create_pipeline # run a scan
       end
 
@@ -671,11 +663,18 @@ module EE
         prevent :destroy_iteration
       end
 
-      rule { dependency_scanning_enabled & can?(:download_code) }.enable :read_dependency
+      rule { auditor | can?(:reporter_access) }.policy do
+        enable :read_dependency
+        enable :read_licenses
+        enable :read_software_license_policy
+      end
 
-      rule { license_scanning_enabled & can?(:download_code) }.enable :read_licenses
+      rule { ~dependency_scanning_enabled }.prevent :read_dependency
 
-      rule { can?(:read_licenses) }.enable :read_software_license_policy
+      rule { ~license_scanning_enabled }.policy do
+        prevent :read_licenses
+        prevent :read_software_license_policy
+      end
 
       rule { repository_mirrors_enabled & ((mirror_available & can?(:admin_project)) | admin) }.enable :admin_mirror
 
@@ -696,6 +695,8 @@ module EE
         enable :manage_security_settings
         enable :configure_secret_detection_validity_checks
         enable :admin_vulnerability
+        enable :admin_ai_catalog_item
+        enable :admin_ai_catalog_item_consumer
       end
 
       rule { ~runner_performance_insights_available }.prevent :read_runner_usage
@@ -722,7 +723,7 @@ module EE
         enable :read_approvers
         enable :read_on_demand_dast_scan
 
-        enable :read_project_runners
+        enable :read_runners
         enable :read_project_security_exclusions
         enable :read_security_settings
 
@@ -819,9 +820,7 @@ module EE
         @user.duo_code_review_bot?
       end
 
-      # NOTE: This condition does not use :subject scope because it needs to be evaluated for each request,
-      # as the request IP can change
-      condition(:ip_enforcement_prevents_access) do
+      condition(:ip_enforcement_prevents_access, scope: :subject) do
         !::Gitlab::IpRestriction::Enforcer.new(subject.group).allows_current_ip? if subject.group
       end
 
@@ -877,12 +876,18 @@ module EE
         @user.assigned_to_duo_pro?(@subject)
       end
 
+      condition(:duo_usage_analytics_enabled) do
+        ::Feature.enabled?(:duo_usage_dashboard, @subject.root_ancestor) && @user.assigned_to_duo_add_ons?(@subject)
+      end
+
       condition(:amazon_q_enabled) do
         ::Ai::AmazonQ.enabled?
       end
 
-      rule { can?(:read_product_analytics) & (amazon_q_enabled | assigned_to_duo_pro) }.enable :read_pro_ai_analytics
-      rule { can?(:read_product_analytics) & (amazon_q_enabled | assigned_to_duo_enterprise) }.enable :read_enterprise_ai_analytics
+      rule { can?(:read_customizable_dashboards) & (amazon_q_enabled | assigned_to_duo_pro) }.enable :read_pro_ai_analytics
+      rule { can?(:read_customizable_dashboards) & (amazon_q_enabled | assigned_to_duo_enterprise) }.enable :read_enterprise_ai_analytics
+
+      rule { can?(:read_customizable_dashboards) & duo_usage_analytics_enabled }.enable :read_duo_usage_analytics
 
       rule { combined_project_analytics_dashboards_enabled }.enable :read_combined_project_analytics_dashboards
 
@@ -988,9 +993,10 @@ module EE
         enable :read_vulnerability
       end
 
-      rule { custom_role_enables_read_dependency & dependency_scanning_enabled }.policy do
+      rule { custom_role_enables_read_dependency }.policy do
         enable :access_security_and_compliance
         enable :read_dependency
+        enable :read_licenses
       end
 
       rule { custom_role_enables_admin_compliance_framework }.policy do
@@ -1076,16 +1082,6 @@ module EE
         enable :build_download_code
       end
 
-      desc "SPP project access to read policy config for pipeline execution policy"
-      condition(:spp_repository_access_allowed) do
-        Security::OrchestrationPolicyConfiguration.policy_management_project?(project) &&
-          project.project_setting.spp_repository_pipeline_access
-      end
-
-      rule { spp_repository_access_allowed & project_allowed_for_job_token_by_scope }.policy do
-        enable :download_code_spp_repository
-      end
-
       rule do
         summarize_new_merge_request_enabled & can?(:create_merge_request_in)
       end.enable :access_summarize_new_merge_request
@@ -1130,8 +1126,6 @@ module EE
 
       rule { guest | admin }.enable :read_limit_alert
 
-      rule { ai_available & generate_cube_query_enabled }.enable :generate_cube_query
-
       rule { guest & agent_registry_enabled }.policy do
         enable :read_ai_agents
       end
@@ -1144,20 +1138,28 @@ module EE
         enable :access_duo_chat
       end
 
-      condition(:duo_agentic_chat_enabled) do
-        ::Feature.enabled?(:duo_agentic_chat, @user)
-      end
-
-      condition(:agentic_chat_allowed) do
-        ::Gitlab::Llm::StageCheck.available?(@subject, :agentic_chat)
-      end
-
       condition(:model_pinned_for_duo_chat) do
         ::Feature.enabled?(:ai_model_switching, @subject.root_ancestor) && Ai::ModelSelection::NamespaceFeatureSetting.any_non_default_for_duo_chat?(@subject.root_ancestor.id)
       end
 
-      rule { can?(:access_duo_chat) & duo_agentic_chat_enabled & agentic_chat_allowed & ~model_pinned_for_duo_chat }.policy do
+      condition(:can_use_agentic_chat) do
+        can?(:access_duo_agentic_chat, subject.root_ancestor)
+      end
+
+      rule { can_use_agentic_chat & duo_features_enabled & ~model_pinned_for_duo_chat & ~amazon_q_enabled }.policy do
         enable :access_duo_agentic_chat
+      end
+
+      condition(:ai_flow_triggers_enabled) do
+        ::Feature.enabled?(:ai_flow_triggers, @user)
+      end
+
+      rule { ai_flow_triggers_enabled & assigned_to_duo_enterprise & can?(:admin_project) }.policy do
+        enable :manage_ai_flow_triggers
+      end
+
+      rule { ai_flow_triggers_enabled & assigned_to_duo_enterprise & can?(:create_pipeline) }.policy do
+        enable :trigger_ai_flow
       end
 
       rule { can?(:read_project) & duo_features_enabled }.enable :access_duo_features
@@ -1185,8 +1187,13 @@ module EE
 
       condition(:validity_checks_available, scope: :subject) do
         ::Feature.enabled?(:validity_checks, @subject) &&
-          ::Feature.enabled?(:secret_detection_validity_checks_refresh_token, @subject) &&
           @subject.licensed_feature_available?(:secret_detection_validity_checks)
+      end
+
+      condition(:refresh_validity_checks_available, scope: :subject) do
+        ::Feature.enabled?(:validity_checks, @subject) &&
+          @subject.licensed_feature_available?(:secret_detection_validity_checks) &&
+          ::Feature.enabled?(:secret_detection_validity_checks_refresh_token, @subject)
       end
 
       condition(:container_scanning_for_registry_available) do
@@ -1194,6 +1201,13 @@ module EE
       end
       rule { container_scanning_for_registry_available & can?(:maintainer_access) }.policy do
         enable :enable_container_scanning_for_registry
+      end
+
+      condition(:license_information_source_available, scope: :subject) do
+        @subject.licensed_feature_available?(:license_information_source)
+      end
+      rule { license_information_source_available & (can?(:maintainer_access) | can?(:admin_security_testing)) }.policy do
+        enable :set_license_information_source
       end
 
       rule { secret_push_protection_available & can?(:developer_access) }.policy do
@@ -1207,7 +1221,8 @@ module EE
       with_scope :subject
       condition(:duo_workflow_available) do
         @subject.duo_features_enabled &&
-          ::Gitlab::Llm::StageCheck.available?(@subject, :duo_workflow)
+          ::Gitlab::Llm::StageCheck.available?(@subject, :duo_workflow) &&
+          @user&.allowed_to_use?(:duo_agent_platform)
       end
 
       rule { duo_workflow_enabled & duo_workflow_available & can?(:developer_access) }.policy do
@@ -1231,7 +1246,33 @@ module EE
 
       rule { can?(:owner_access) }.policy do
         enable :admin_project_secrets_manager
+      end
+
+      condition(:container_registry_immutable_tag_rules_available, scope: :subject) do
+        @subject.feature_available?(:container_registry_immutable_tag_rules)
+      end
+
+      rule { can?(:owner_access) & container_registry_immutable_tag_rules_available }.policy do
         enable :create_container_registry_protection_immutable_tag_rule
+      end
+
+      condition(:secrets_manager_enabled) do
+        ::Feature.enabled?(:secrets_manager, @subject)
+      end
+
+      condition(:secrets_manager_active) do
+        @subject&.secrets_manager&.active?
+      end
+
+      rule { can?(:reporter_access) & secrets_manager_enabled }.policy do
+        enable :read_project_secrets_manager_status
+      end
+
+      rule { can?(:reporter_access) & secrets_manager_enabled & secrets_manager_active }.policy do
+        enable :read_project_secrets
+        enable :create_project_secrets
+        enable :update_project_secrets
+        enable :delete_project_secrets
       end
 
       condition(:ai_review_mr_enabled) do
@@ -1264,8 +1305,10 @@ module EE
         description_composer_enabled & can?(:read_merge_request)
       end.enable :access_description_composer
 
-      rule { ai_catalog_enabled & can?(:duo_workflow) & can?(:maintainer_access) }.policy do
-        enable :admin_ai_catalog_item
+      rule { ~ai_catalog_enabled }.policy do
+        prevent :admin_ai_catalog_item
+        prevent :admin_ai_catalog_item_consumer
+        prevent :read_ai_catalog_item_consumer
       end
 
       rule { container_registry_disabled }.policy do

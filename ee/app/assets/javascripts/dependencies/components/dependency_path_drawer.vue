@@ -9,6 +9,7 @@ import {
   GlKeysetPagination,
 } from '@gitlab/ui';
 import { s__ } from '~/locale';
+import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { DRAWER_Z_INDEX } from '~/lib/utils/constants';
 import { getContentWrapperHeight } from '~/lib/utils/dom_utils';
 import { TYPENAME_SBOM_OCCURRENCE } from 'ee/graphql_shared/constants';
@@ -34,9 +35,6 @@ export default {
     projectFullPath: {
       default: '',
     },
-    groupFullPath: {
-      default: '',
-    },
   },
   props: {
     occurrenceId: {
@@ -44,91 +42,78 @@ export default {
       required: false,
       default: null,
     },
-    dependencyPaths: {
-      type: Array,
-      required: false,
-      default: () => [],
-    },
     component: {
       type: Object,
       required: true,
     },
-    limitExceeded: {
-      type: Boolean,
+    dropdownItems: {
+      type: Array,
       required: false,
-      default: false,
+      default: () => [],
     },
     showDrawer: {
       type: Boolean,
       required: false,
       default: false,
     },
-    locations: {
-      type: Array,
-      required: false,
-      default: () => [],
-    },
   },
   data() {
     return {
-      localDependencyPaths: this.dependencyPaths,
-      selectedProject: null,
+      dependencyPaths: [],
+      selectedItem: null,
       pageInfo: {},
       cursor: {
         after: null,
         before: null,
       },
+      error: null,
     };
   },
   apollo: {
-    localDependencyPaths: {
+    dependencyPaths: {
       query: getDependencyPaths,
       variables() {
         return {
-          occurrence: convertToGraphQLId(TYPENAME_SBOM_OCCURRENCE, this.occurrence),
+          occurrence: convertToGraphQLId(TYPENAME_SBOM_OCCURRENCE, this.selectedOccurrenceId),
           fullPath: this.fullPath,
           ...this.cursor,
         };
       },
       skip() {
-        return !this.fullPath || !this.occurrenceId;
+        return !this.showDrawer;
       },
       update({ project }) {
-        const { pageInfo = {}, nodes = [] } = project?.dependencyPaths || {};
-        this.pageInfo = pageInfo;
+        const { nodes = [] } = project?.dependencyPaths || {};
         return nodes;
+      },
+      result({ data }) {
+        if (!data?.project?.dependencyPaths) return;
+        const { pageInfo = {} } = data.project.dependencyPaths;
+        this.pageInfo = pageInfo;
+      },
+      error(error) {
+        this.error = s__('Vulnerability|Error fetching dependency paths. Please try again.');
+        Sentry.captureException(error);
       },
     },
   },
   computed: {
     isLoading() {
-      return this.$apollo?.queries.localDependencyPaths.loading;
+      return this.$apollo?.queries.dependencyPaths.loading;
     },
-    isProject() {
-      return this.namespaceType === NAMESPACE_PROJECT;
-    },
-    selectedProjectOccurrence() {
-      return this.projectItems.find((project) => project.value === this.selectedProject)
-        ?.occurrenceId;
-    },
-    occurrence() {
-      return this.isProject ? this.occurrenceId : this.selectedProjectOccurrence;
+    selectedOccurrenceId() {
+      return this.selectedItemValue || this.occurrenceId;
     },
     fullPath() {
-      if (this.namespaceType === NAMESPACE_PROJECT) return this.projectFullPath;
-      return this.selectedProject;
+      return this.namespaceType === NAMESPACE_PROJECT
+        ? this.projectFullPath
+        : this.selectedItem?.fullPath;
     },
-    showProjectDropdown() {
-      return this.locations?.length > 0;
+    selectedItemValue() {
+      return this.selectedItem?.value;
     },
-    projectItems() {
-      return this.locations
-        .filter((item) => item.location.has_dependency_paths)
-        .map(({ project, occurrence_id: occurrenceId }) => ({
-          value: project.full_path,
-          text: project.name,
-          occurrenceId,
-        }));
+    showDropdown() {
+      return this.dropdownItems.length > 0;
     },
     showPagination() {
       return this.pageInfo?.hasPreviousPage || this.pageInfo?.hasNextPage;
@@ -138,9 +123,9 @@ export default {
     occurrenceId() {
       this.resetPagination();
     },
-    locations: {
+    dropdownItems: {
       handler() {
-        this.selectedProject = this.projectItems[0]?.value ?? null;
+        this.selectedItem = this.dropdownItems[0] ?? null;
       },
       immediate: true,
     },
@@ -153,9 +138,9 @@ export default {
         before: null,
       };
     },
-    handleProjectSelect(project) {
+    handleSelect(value) {
       this.resetPagination();
-      this.selectedProject = project;
+      this.selectedItem = this.dropdownItems.find((item) => item.value === value);
     },
     formatPath(paths) {
       return paths.map((path) => `${path.name} @${path.version}`).join(' / ');
@@ -196,6 +181,7 @@ export default {
     :title="$options.i18n.drawerTitle"
     :z-index="$options.DRAWER_Z_INDEX"
     header-sticky
+    class="dependency-path-drawer"
     @close="$emit('close')"
   >
     <template #title>
@@ -210,12 +196,12 @@ export default {
         <span>{{ component.version }}</span>
       </div>
       <gl-collapsible-listbox
-        v-if="showProjectDropdown"
-        :selected="selectedProject"
-        :items="projectItems"
+        v-if="showDropdown"
+        :selected="selectedItemValue"
+        :items="dropdownItems"
         block
         class="gl-mt-5"
-        @select="handleProjectSelect"
+        @select="handleSelect"
       >
         <template #list-item="{ item }">
           {{ item.text }}
@@ -224,9 +210,12 @@ export default {
     </template>
     <gl-skeleton-loader v-if="isLoading" />
     <div v-else>
+      <gl-alert v-if="error" variant="danger" class="gl-mb-3" @dismiss="error = null">
+        {{ error }}
+      </gl-alert>
       <ul class="gl-list-none gl-p-2">
         <li
-          v-for="(dependencyPath, index) in localDependencyPaths"
+          v-for="(dependencyPath, index) in dependencyPaths"
           :key="index"
           class="gl-border-b gl-py-5 first:!gl-pt-0"
         >
@@ -252,10 +241,5 @@ export default {
         />
       </div>
     </div>
-    <template #footer>
-      <gl-alert v-if="limitExceeded" :dismissible="false" variant="warning">
-        {{ $options.i18n.maxDepthWarning }}
-      </gl-alert>
-    </template>
   </gl-drawer>
 </template>

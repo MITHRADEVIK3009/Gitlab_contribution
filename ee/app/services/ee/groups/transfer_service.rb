@@ -62,6 +62,15 @@ module EE
         process_wikis(group)
 
         process_group_associations(old_root_ancestor_id, group) # Epics and WorkItems
+
+        sync_security_policies(group, current_user)
+      end
+
+      def sync_security_policies(group, current_user)
+        return unless group.licensed_feature_available?(:security_orchestration_policies)
+        return if ::Feature.disabled?(:security_policies_group_transfer_sync, group)
+
+        ::Security::Policies::GroupTransferWorker.perform_async(group.id, current_user.id)
       end
 
       def update_project_settings(updated_project_ids)
@@ -111,13 +120,48 @@ module EE
         end
       end
 
+      override :transfer_status_data
+      def transfer_status_data(old_root_ancestor_id)
+        return unless old_root_ancestor_id
+
+        old_root_ancestor = ::Group.find_by_id(old_root_ancestor_id)
+        new_root_namespace = new_parent_group&.root_ancestor || group
+
+        if group_is_already_root?
+          # When the group is already root, we need first to copy the lifecycles from the old root namespace
+          # to the new root namespace, and then adjust the statuses to the new root namespace
+          ::WorkItems::Widgets::Statuses::TransferLifecycleService.new(
+            old_root_namespace: old_root_ancestor,
+            new_root_namespace: new_root_namespace
+          ).execute
+        end
+
+        group.all_projects.each_batch(of: PROJECT_QUERY_BATCH_SIZE) do |projects|
+          # rubocop:disable Database/AvoidUsingPluckWithoutLimit, CodeReuse/ActiveRecord -- There is a limit from each_batch, for better performance
+          project_namespace_ids = projects.pluck(:project_namespace_id)
+          transfer_statuses(old_root_ancestor, new_root_namespace, project_namespace_ids)
+          # rubocop:enable Database/AvoidUsingPluckWithoutLimit, CodeReuse/ActiveRecord
+        end
+      end
+
       override :remove_paid_features_for_projects
       def remove_paid_features_for_projects(old_root_ancestor_id)
         return if old_root_ancestor_id == group.root_ancestor.id
 
-        group.all_projects.each do |project|
-          ::EE::Projects::RemovePaidFeaturesService.new(project).execute(new_parent_group)
+        group.all_projects.each_batch(of: PROJECT_QUERY_BATCH_SIZE) do |projects|
+          projects.each do |project|
+            ::EE::Projects::RemovePaidFeaturesService.new(project).execute(new_parent_group)
+          end
         end
+      end
+
+      def transfer_statuses(old_root_ancestor, new_root_namespace, project_namespace_ids)
+        ::WorkItems::Widgets::Statuses::TransferService.new(
+          old_root_namespace: old_root_ancestor,
+          # Reset to include lifecycles created in previous iterations
+          new_root_namespace: new_root_namespace.reset,
+          project_namespace_ids: project_namespace_ids
+        ).execute
       end
     end
   end

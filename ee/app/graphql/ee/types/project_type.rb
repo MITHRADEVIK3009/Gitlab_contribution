@@ -44,8 +44,7 @@ module EE
           null: true,
           description: 'Counts for each vulnerability severity in the project.',
           authorize: :read_vulnerability_statistics,
-          skip_type_authorization: :read_vulnerability_statistics,
-          experiment: { milestone: '18.0' }
+          skip_type_authorization: :read_vulnerability_statistics
 
         field :vulnerability_severities_count, ::Types::VulnerabilitySeveritiesCountType,
           null: true,
@@ -359,10 +358,21 @@ module EE
           experiment: { milestone: '16.9' },
           description: 'Indicates whether GitLab Duo features are enabled for the project.'
 
+        field :duo_context_exclusion_settings, ::Types::Projects::DuoContextExclusionSettingsType,
+          null: true,
+          description: 'Settings for excluding files from Duo context.',
+          experiment: { milestone: '18.2' },
+          scopes: [:api, :read_api, :ai_workflows]
+
         field :duo_workflow_status_check, ::Types::Ai::DuoWorkflows::EnablementType,
           null: true,
           experiment: { milestone: '17.7' },
-          description: 'Indicates whether GitLab Duo Workflow is enabled for the project.'
+          description: 'Indicates whether Duo Agent Platform is enabled for the project.'
+
+        field :duo_workflow_workflows, ::Types::Ai::DuoWorkflows::WorkflowType.connection_type,
+          null: true,
+          description: 'GitLab Duo Agent Platform flows for a project, for all users (remote execution only).',
+          resolver: ::Resolvers::Ai::DuoWorkflows::WorkflowsResolver
 
         field :gitlab_subscriptions_preview_billable_user_change,
           ::Types::GitlabSubscriptions::PreviewBillableUserChangeType,
@@ -636,14 +646,28 @@ module EE
 
         field :analyzer_statuses, [::Types::Security::AnalyzerProjectStatusType],
           null: true,
-          description: 'Status for all analyzers in the project.',
-          experiment: { milestone: '18.0' }
+          description: 'Status for all analyzers in the project.'
 
         field :duo_agentic_chat_available, ::GraphQL::Types::Boolean,
           null: true,
           resolver: ::Resolvers::Ai::ProjectAgenticChatAccessResolver,
           experiment: { milestone: '18.1' },
           description: 'User access to Duo agentic Chat feature.'
+
+        field :security_metrics,
+          ::Types::Security::SecurityMetricsType,
+          null: true,
+          description: 'Security metrics.' \
+          'This feature is currently under development and not yet available for general use.',
+          resolver: ::Resolvers::Security::SecurityMetricsResolver,
+          experiment: { milestone: '18.3' }
+
+        field :ai_flow_triggers,
+          type: ::Types::Ai::FlowTriggerType.connection_type,
+          null: true,
+          description: 'AI flow triggers of the project. This field can only be resolved for one project per request.',
+          resolver: ::Resolvers::Ai::FlowTriggersResolver,
+          experiment: { milestone: '18.3' }
       end
 
       def tracking_key
@@ -737,7 +761,6 @@ module EE
 
       override :container_protection_tag_rules
       def container_protection_tag_rules
-        return super if ::Feature.disabled?(:container_registry_immutable_tags, object)
         return super unless object.licensed_feature_available?(:container_registry_immutable_tag_rules)
 
         # mutable tag rules come first before immutable

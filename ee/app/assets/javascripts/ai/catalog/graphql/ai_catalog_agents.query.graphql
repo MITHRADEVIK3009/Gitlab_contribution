@@ -1,9 +1,0 @@
-#import "./ai_catalog_item.fragment.graphql"
-
-query aiCatalogAgents {
-  aiCatalogItems {
-    nodes {
-      ...BaseAiCatalogItem
-    }
-  }
-}

@@ -419,11 +419,7 @@ class Issue < ApplicationRecord
   end
 
   def self.alternative_reference_prefix_with_postfix
-    if Feature.enabled?(:extensible_reference_filters, Feature.current_request)
-      '[issue:'
-    else
-      ''
-    end
+    '[issue:'
   end
 
   def self.reference_postfix
@@ -543,6 +539,17 @@ class Issue < ApplicationRecord
     end
 
     branch_name
+  end
+
+  def self.supported_keyset_orderings
+    {
+      id: [:asc, :desc],
+      title: [:asc, :desc],
+      created_at: [:asc, :desc],
+      updated_at: [:asc, :desc],
+      due_date: [:asc, :desc],
+      relative_position: [:asc, :desc]
+    }
   end
 
   # Temporary disable moving null elements because of performance problems
@@ -679,12 +686,10 @@ class Issue < ApplicationRecord
   end
 
   # rubocop: disable CodeReuse/ServiceClass
-  def update_project_counter_caches
-    # TODO: Fix counter cache for issues in group
-    # TODO: see https://gitlab.com/gitlab-org/gitlab/-/work_items/393125
+  def invalidate_project_counter_caches
     return unless project
 
-    Projects::OpenIssuesCountService.new(project).refresh_cache
+    Projects::OpenIssuesCountService.new(project).delete_cache
   end
   # rubocop: enable CodeReuse/ServiceClass
 

@@ -25,8 +25,10 @@ Gitlab::Database::Partitioning.register_models(
     Ci::JobAnnotation,
     Ci::JobArtifact,
     Ci::JobArtifactReport,
+    Ci::JobDefinition,
+    Ci::JobDefinitionInstance,
+    Ci::JobInput,
     Ci::Pipeline,
-    Ci::PipelineConfig,
     Ci::PipelineVariable,
     Ci::RunnerManagerBuild,
     Ci::Stage,
@@ -37,7 +39,8 @@ Gitlab::Database::Partitioning.register_models(
     Users::GroupVisit,
     Users::ProjectVisit,
     MergeRequest::CommitsMetadata,
-    WebHookLog
+    WebHookLog,
+    MergeRequests::GeneratedRefCommit
   ])
 
 if Gitlab.ee?
@@ -60,7 +63,8 @@ if Gitlab.ee?
       Ai::ActiveContext::Code::Repository,
       Ai::KnowledgeGraph::EnabledNamespace,
       Ai::KnowledgeGraph::Replica,
-      Ai::KnowledgeGraph::Task
+      Ai::KnowledgeGraph::Task,
+      Ai::DuoWorkflows::Checkpoint
     ])
 else
   Gitlab::Database::Partitioning.register_tables(

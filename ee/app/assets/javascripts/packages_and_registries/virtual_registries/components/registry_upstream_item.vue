@@ -8,6 +8,7 @@ import {
   GlTruncate,
 } from '@gitlab/ui';
 import { s__, sprintf, n__ } from '~/locale';
+import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import glAbilitiesMixin from '~/vue_shared/mixins/gl_abilities_mixin';
 
 export default {
@@ -43,7 +44,7 @@ export default {
    * Emitted when an upstream is reordered
    * @event reorderUpstream
    * @property {string} direction - The direction to move the upstream ('up' or 'down')
-   * @property {string} upstreamId - The ID of the upstream to reorder
+   * @property {string} upstream - The upstream to reorder
    */
   /**
    * Emitted when the cache is cleared
@@ -66,6 +67,9 @@ export default {
     id() {
       return this.upstream.id;
     },
+    idFromGraphQL() {
+      return getIdFromGraphQLId(this.upstream.id);
+    },
     cacheSize() {
       return this.upstream.cacheSize;
     },
@@ -85,10 +89,10 @@ export default {
       return this.upstream.artifactCount;
     },
     editPath() {
-      return this.editUpstreamPathTemplate.replace(':id', this.upstream.id);
+      return this.editUpstreamPathTemplate.replace(':id', this.idFromGraphQL);
     },
     showPath() {
-      return this.showUpstreamPathTemplate.replace(':id', this.upstream.id);
+      return this.showUpstreamPathTemplate.replace(':id', this.idFromGraphQL);
     },
     isFirstUpstream() {
       return this.index === 0;
@@ -134,7 +138,7 @@ export default {
   },
   methods: {
     reorderUpstream(direction) {
-      this.$emit('reorderUpstream', direction, this.id);
+      this.$emit('reorderUpstream', direction, this.upstream);
     },
     clearCache() {
       this.$emit('clearCache', this.id);

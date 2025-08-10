@@ -9,27 +9,49 @@ RSpec.describe Mutations::Ai::Catalog::Agent::Create, feature_category: :workflo
   let_it_be(:project) { create(:project, maintainers: maintainer) }
 
   let(:current_user) { maintainer }
-  let(:mutation) { graphql_mutation(:ai_catalog_agent_create, params) }
+  let(:mutation) do
+    graphql_mutation(:ai_catalog_agent_create, params) do
+      <<~FIELDS
+        errors
+        item {
+          name
+          description
+          project {
+            id
+          }
+          public
+          latestVersion {
+            ... on AiCatalogAgentVersion {
+              systemPrompt
+              tools {
+                nodes {
+                  id
+                }
+              }
+              userPrompt
+            }
+          }
+        }
+      FIELDS
+    end
+  end
+
   let(:name) { 'Name' }
   let(:description) { 'Description' }
-  let(:duo_workflow_available) { true }
+  let(:tools) { Ai::Catalog::BuiltInTool.where(id: [1, 9]) }
   let(:params) do
     {
       project_id: project.to_global_id,
       name: name,
       description: description,
+      public: true,
       system_prompt: 'A',
+      tools: tools.map { |tool| global_id_of(tool) },
       user_prompt: 'B'
     }
   end
 
   subject(:execute) { post_graphql_mutation(mutation, current_user: current_user) }
-
-  before do
-    allow(::Gitlab::Llm::StageCheck).to receive(:available?).and_call_original
-    allow(::Gitlab::Llm::StageCheck).to receive(:available?).with(project, :duo_workflow)
-      .and_return(duo_workflow_available)
-  end
 
   shared_examples 'an authorization failure' do
     it_behaves_like 'a mutation that returns a top-level access error'
@@ -37,12 +59,6 @@ RSpec.describe Mutations::Ai::Catalog::Agent::Create, feature_category: :workflo
     it 'does not create a catalog item or version' do
       expect { execute }.not_to change { Ai::Catalog::Item.count }
     end
-  end
-
-  context 'when duo_workflow_available is false' do
-    let(:duo_workflow_available) { false }
-
-    it_behaves_like 'an authorization failure'
   end
 
   context 'when user is a developer' do
@@ -59,13 +75,34 @@ RSpec.describe Mutations::Ai::Catalog::Agent::Create, feature_category: :workflo
     it_behaves_like 'an authorization failure'
   end
 
-  context 'when the params are invalid' do
+  context 'when graphql params are invalid' do
     let(:name) { nil }
+    let(:description) { nil }
 
     it 'returns the validation error' do
       execute
 
-      expect(graphql_errors.to_s).to include('provided invalid value for name (Expected value to not be null)')
+      expect(graphql_errors.first['message']).to include(
+        'provided invalid value for',
+        'name (Expected value to not be null)',
+        'description (Expected value to not be null)'
+      )
+    end
+  end
+
+  context 'when model params are invalid' do
+    let(:name) { '' }
+    let(:description) { '' }
+
+    it 'returns the validation error' do
+      execute
+
+      expect(graphql_data_at(:ai_catalog_agent_create, :errors)).to contain_exactly(
+        "Description can't be blank",
+        "Name can't be blank",
+        "Versions is invalid"
+      )
+      expect(graphql_data_at(:ai_catalog_agent_create, :item)).to be_nil
     end
   end
 
@@ -73,15 +110,19 @@ RSpec.describe Mutations::Ai::Catalog::Agent::Create, feature_category: :workflo
     execute
 
     item = Ai::Catalog::Item.last
+
     expect(item).to have_attributes(
       name: params[:name],
-      description: params[:description]
+      description: params[:description],
+      public: true,
+      item_type: Ai::Catalog::Item::AGENT_TYPE.to_s
     )
     expect(item.versions.first).to have_attributes(
       schema_version: 1,
-      version: 'v1.0.0-draft',
+      version: '1.0.0',
       definition: {
         system_prompt: params[:system_prompt],
+        tools: tools.map(&:id),
         user_prompt: params[:user_prompt]
       }.stringify_keys
     )
@@ -92,8 +133,30 @@ RSpec.describe Mutations::Ai::Catalog::Agent::Create, feature_category: :workflo
 
     expect(graphql_data_at(:ai_catalog_agent_create, :item)).to match a_hash_including(
       'name' => name,
-      'project' => a_hash_including('id' => project.to_global_id.to_s),
-      'description' => description
+      'description' => description,
+      'project' => a_graphql_entity_for(project),
+      'public' => true,
+      'latestVersion' => {
+        'systemPrompt' => params[:system_prompt],
+        'tools' => {
+          'nodes' => match_array(
+            tools.map { |tool| a_graphql_entity_for(tool) }
+          )
+        },
+        'userPrompt' => params[:user_prompt]
+      }
     )
+  end
+
+  context 'when tools argument is missing' do
+    let(:params) { super().except(:tools) }
+
+    it 'creates an agent with empty tools array' do
+      execute
+
+      item = Ai::Catalog::Item.last
+
+      expect(item.versions.first.definition['tools']).to eq([])
+    end
   end
 end

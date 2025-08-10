@@ -12,6 +12,7 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
     it { is_expected.to have_many(:projects).through(:security_policy_project_links) }
     it { is_expected.to have_one(:security_pipeline_execution_policy_config_link) }
     it { is_expected.to have_many(:security_pipeline_execution_project_schedules) }
+    it { is_expected.to have_many(:approval_policy_merge_request_bypass_events) }
 
     it do
       is_expected.to validate_uniqueness_of(:security_orchestration_policy_configuration_id).scoped_to(%i[type
@@ -325,6 +326,19 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
 
           it 'does not overwrite the metadata' do
             expect { upsert! }.not_to change { existing_policy.reload.metadata }.from('enforced_scans' => ['sast'])
+          end
+        end
+      end
+
+      unless Security::PolicyRule::SUPPORTED_POLICY_TYPES.include?(policy_type.to_sym)
+        context 'when upserting with unsupported rules in policy hash' do
+          let(:upserted_policy) { policy_configuration.security_policies.last }
+          let(:policy_hash) { super().merge(rules: [{ type: 'pipeline', branches: [] }]) }
+
+          it 'creates the policy without policy rules and does not raise' do
+            expect { upsert! }.to change { policies.count }.by(1)
+            expect(upserted_policy.name).to eq(policy_hash[:name])
+            expect(upserted_rules.count).to be_zero
           end
         end
       end
@@ -1257,6 +1271,60 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
       expect(policy.policy_content).to eq({
         actions: [{ type: 'require_approval', approvals_required: 1, user_approvers: %w[owner] }]
       })
+    end
+  end
+
+  describe '.with_bypass_settings' do
+    let_it_be(:policy_with_bypass) do
+      create(:security_policy, bypass_access_token_ids: [1])
+    end
+
+    let_it_be(:policy_without_bypass) do
+      create(:security_policy, :require_approval)
+    end
+
+    let_it_be(:policy_with_empty_bypass) { create(:security_policy, content: { bypass_settings: {} }) }
+
+    it 'returns only policies with non-empty bypass_settings' do
+      result = described_class.with_bypass_settings
+      expect(result).to contain_exactly(policy_with_bypass)
+    end
+  end
+
+  describe '#bypass_settings' do
+    let(:access_token_id) { 42 }
+    let(:service_account_id) { 99 }
+
+    context 'when bypass_settings is nil' do
+      let(:policy) { build(:security_policy, content: {}) }
+
+      it 'returns a BypassSettings object with nil ids' do
+        expect(policy.bypass_settings.access_token_ids).to be_nil
+        expect(policy.bypass_settings.service_account_ids).to be_nil
+      end
+    end
+
+    context 'when bypass_settings is empty' do
+      let(:policy) { build(:security_policy, content: { bypass_settings: {} }) }
+
+      it 'returns a BypassSettings object with nil ids' do
+        expect(policy.bypass_settings.access_token_ids).to be_nil
+        expect(policy.bypass_settings.service_account_ids).to be_nil
+      end
+    end
+
+    context 'when bypass_settings has access_tokens and service_accounts' do
+      let(:policy) do
+        build(:security_policy,
+          bypass_access_token_ids: [access_token_id],
+          bypass_service_account_ids: [service_account_id]
+        )
+      end
+
+      it 'returns the correct ids' do
+        expect(policy.bypass_settings.access_token_ids).to contain_exactly(access_token_id)
+        expect(policy.bypass_settings.service_account_ids).to contain_exactly(service_account_id)
+      end
     end
   end
 end

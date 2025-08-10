@@ -1,11 +1,15 @@
 import { isEqual, uniqueId } from 'lodash';
 import { s__ } from '~/locale';
-import { SPECIFIC_BRANCHES } from 'ee/security_orchestration/components/policy_editor/constants';
+import {
+  SPECIFIC_BRANCHES,
+  TARGET_BRANCHES,
+} from 'ee/security_orchestration/components/policy_editor/constants';
 import { policyBodyToYaml } from '../../utils';
 import {
   DEFAULT_CONDITION_STRATEGY,
   SCAN_EXECUTION_PIPELINE_RULE,
   SCAN_EXECUTION_SCHEDULE_RULE,
+  TARGETS_BRANCHES_PIPELINE_SOURCE_OPTIONS,
 } from '../constants';
 import { CRON_DEFAULT_TIME } from './cron';
 
@@ -31,6 +35,27 @@ export const RULE_KEY_MAP = {
   [SCAN_EXECUTION_SCHEDULE_RULE]: buildDefaultScheduleRule,
 };
 
+const hasBranchTypeChanged = (curr, prev) =>
+  TARGET_BRANCHES.includes(curr) !== TARGET_BRANCHES.includes(prev);
+
+const updatePipelineSources = ({ branchType, previousBranchType, rule }) => {
+  if (!hasBranchTypeChanged(branchType, previousBranchType)) {
+    return rule;
+  }
+
+  const updatedRule = { ...rule };
+
+  if (TARGET_BRANCHES.includes(branchType)) {
+    updatedRule.pipeline_sources = {
+      including: Object.keys(TARGETS_BRANCHES_PIPELINE_SOURCE_OPTIONS),
+    };
+  } else {
+    delete updatedRule.pipeline_sources;
+  }
+
+  return updatedRule;
+};
+
 /**
  * Handles branch type selection and updates the rule accordingly
  *
@@ -41,40 +66,31 @@ export const RULE_KEY_MAP = {
  * @param {Array<string>} options.targetBranches - Branch types that support pipeline sources
  * @returns {Object} The updated rule object
  */
-export const handleBranchTypeSelect = ({
-  branchType,
-  rule,
-  pipelineRuleKey,
-  targetBranches = [],
-}) => {
+export const handleBranchTypeSelect = ({ branchType, rule, pipelineRuleKey }) => {
+  let updatedRule;
+
+  /**
+   * Either branch or branch_type property are allowed on rule object
+   * Based on value we remove one and set another and vice versa
+   */
   if (branchType === SPECIFIC_BRANCHES.value) {
     /**
      * Pipeline rule and Schedule rule have different default values
      * Pipeline rule supports wildcard for branches
      */
     const branches = rule.type === pipelineRuleKey ? ['*'] : [];
-
-    // Create a new rule with branches and without branch_type
-    const updatedRule = { ...rule, branches };
+    updatedRule = { ...rule, branches };
     delete updatedRule.branch_type;
-
-    return updatedRule;
+  } else {
+    updatedRule = { ...rule, branch_type: branchType };
+    delete updatedRule.branches;
   }
 
-  /**
-   * Either branch of branch_type property
-   * is simultaneously allowed on rule object
-   * Based on value we remove one and
-   * set another and vice versa
-   */
-  const updatedRule = { ...rule, branch_type: branchType };
-  delete updatedRule.branches;
-
-  if (updatedRule.pipeline_sources && !targetBranches.includes(branchType)) {
-    delete updatedRule.pipeline_sources;
-  }
-
-  return updatedRule;
+  return updatePipelineSources({
+    branchType,
+    previousBranchType: rule.branch_type,
+    rule: updatedRule,
+  });
 };
 
 export const STRATEGIES = [

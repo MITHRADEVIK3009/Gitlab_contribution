@@ -6,13 +6,18 @@ module Ai
       IMAGE = 'registry.gitlab.com/gitlab-org/duo-workflow/default-docker-image/workflow-generic-image:v0.0.4'
 
       def initialize(workflow:, params:)
-        @project = workflow.project
         @workflow = workflow
         @current_user = workflow.user
         @params = params
       end
 
       def execute
+        unless @workflow.project_level?
+          return ServiceResponse.error(
+            message: 'Only project-level workflow is supported',
+            reason: :unprocessable_entity)
+        end
+
         unless @current_user.can?(:execute_duo_workflow_in_ci, @workflow)
           return ServiceResponse.error(message: 'Can not execute workflow in CI',
             reason: :feature_unavailable)
@@ -30,7 +35,7 @@ module Ai
         end
 
         service = ::Ci::Workloads::RunWorkloadService.new(
-          project: @project,
+          project: project,
           current_user: workload_user,
           source: :duo_workflow,
           workload_definition: workload_definition,
@@ -41,6 +46,7 @@ module Ai
 
         workload = response.payload
         if response.success?
+          @workflow.workflows_workloads.create(project_id: project.id, workload_id: workload.id)
           ServiceResponse.success(payload: { workload_id: workload.id })
         else
           ServiceResponse.error(message: response.message, reason: :workload_failure)
@@ -51,10 +57,17 @@ module Ai
 
       def workload_definition
         ::Ci::Workloads::WorkloadDefinition.new do |d|
-          d.image = @workflow.image.presence || IMAGE
+          d.image = @workflow.image.presence || configured_image || IMAGE
           d.variables = variables
           d.commands = commands
         end
+      end
+
+      def configured_image
+        return unless project
+
+        config = ::Gitlab::DuoAgentPlatform::Config.new(project)
+        config.default_image
       end
 
       def variables
@@ -64,7 +77,7 @@ module Ai
           DUO_WORKFLOW_GOAL: @params[:goal],
           DUO_WORKFLOW_WORKFLOW_ID: String(@params[:workflow_id]),
           GITLAB_OAUTH_TOKEN: @params[:workflow_oauth_token],
-          DUO_WORKFLOW_SERVICE_SERVER: Gitlab::DuoWorkflow::Client.url,
+          DUO_WORKFLOW_SERVICE_SERVER: Gitlab::DuoWorkflow::Client.url(user: @current_user),
           DUO_WORKFLOW_SERVICE_TOKEN: @params[:workflow_service_token],
           DUO_WORKFLOW_SERVICE_REALM: ::CloudConnector.gitlab_realm,
           DUO_WORKFLOW_GLOBAL_USER_ID: Gitlab::GlobalAnonymousId.user_id(@current_user),
@@ -74,6 +87,7 @@ module Ai
           DUO_WORKFLOW_GIT_HTTP_BASE_URL: Gitlab.config.gitlab.url,
           DUO_WORKFLOW_GIT_HTTP_PASSWORD: @params[:workflow_oauth_token],
           DUO_WORKFLOW_GIT_HTTP_USER: "oauth",
+          DUO_WORKFLOW_METADATA: @params[:workflow_metadata],
           GITLAB_BASE_URL: Gitlab.config.gitlab.url
         }
       end
@@ -96,7 +110,11 @@ module Ai
       end
 
       def add_service_account_to_project
-        ::Ai::ServiceAccountMemberAddService.new(@project, duo_workflow_service_account).execute
+        ::Ai::ServiceAccountMemberAddService.new(project, duo_workflow_service_account).execute
+      end
+
+      def project
+        @workflow.project
       end
 
       def link_composite_identity

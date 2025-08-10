@@ -8,10 +8,12 @@ RSpec.describe Gitlab::EventStore, feature_category: :shared do
       instance = described_class.instance
 
       expect(instance.subscriptions.keys).to match_array([
+        Ai::ActiveContext::Code::MarkRepositoryAsReadyEvent,
         Ai::ActiveContext::Code::ProcessPendingEnabledNamespaceEvent,
         Ai::ActiveContext::Code::SaasInitialIndexingEvent,
         ::Ci::JobArtifactsDeletedEvent,
         ::Ci::PipelineCreatedEvent,
+        ::Ci::JobSecurityScanCompletedEvent,
         ::Repositories::KeepAroundRefsCreatedEvent,
         ::MergeRequests::ApprovedEvent,
         ::MergeRequests::MergedEvent,
@@ -73,6 +75,7 @@ RSpec.describe Gitlab::EventStore, feature_category: :shared do
         Search::Zoekt::OrphanedRepoEvent,
         Search::Zoekt::RepoMarkedAsToDeleteEvent,
         Search::Zoekt::RepoToIndexEvent,
+        Search::Zoekt::RepoToReindexEvent,
         Search::Zoekt::TaskFailedEvent,
         Search::Zoekt::UpdateIndexUsedStorageBytesEvent,
         Search::Zoekt::SaasRolloutEvent,

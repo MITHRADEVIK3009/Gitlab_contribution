@@ -47,6 +47,27 @@ FactoryBot.define do
       end
     end
 
+    transient do
+      bypass_access_token_ids { [] }
+      bypass_service_account_ids { [] }
+    end
+
+    after(:build) do |policy, evaluator|
+      next if evaluator.bypass_access_token_ids.blank?
+
+      policy.content ||= {}
+      policy.content[:bypass_settings] ||= {}
+      policy.content[:bypass_settings][:access_tokens] = evaluator.bypass_access_token_ids.map do |token_id|
+        { id: token_id }
+      end
+
+      next if evaluator.bypass_service_account_ids.blank?
+
+      policy.content[:bypass_settings] ||= {}
+      policy.content[:bypass_settings][:service_accounts] = evaluator
+        .bypass_service_account_ids.map { |service_account_id| { id: service_account_id } }
+    end
+
     trait :deleted do
       policy_index { -1 }
     end
@@ -394,7 +415,7 @@ FactoryBot.define do
 
   factory :approval_policy,
     class: Struct.new(:name, :description, :enabled, :actions, :rules, :approval_settings, :policy_scope,
-      :fallback_behavior, :metadata, :policy_tuning) do
+      :fallback_behavior, :metadata, :policy_tuning, :bypass_settings) do
     skip_create
 
     initialize_with do
@@ -408,9 +429,10 @@ FactoryBot.define do
       fallback_behavior = attributes[:fallback_behavior]
       policy_tuning = attributes[:policy_tuning]
       metadata = attributes[:metadata]
+      bypass_settings = attributes[:bypass_settings]
 
       new(name, description, enabled, actions, rules, approval_settings, policy_scope, fallback_behavior, metadata,
-        policy_tuning).to_h
+        policy_tuning, bypass_settings).to_h
     end
 
     transient do
@@ -442,6 +464,7 @@ FactoryBot.define do
     policy_scope { {} }
     fallback_behavior { {} }
     policy_tuning { {} }
+    bypass_settings { {} }
 
     trait :license_finding do
       rules do

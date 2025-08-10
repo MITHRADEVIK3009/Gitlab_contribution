@@ -1,7 +1,0 @@
-#import "./ai_catalog_item.fragment.graphql"
-
-query aiCatalogAgent($id: AiCatalogItemID!) {
-  aiCatalogItem(id: $id) {
-    ...BaseAiCatalogItem
-  }
-}

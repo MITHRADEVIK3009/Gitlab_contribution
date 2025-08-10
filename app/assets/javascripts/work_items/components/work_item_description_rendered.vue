@@ -219,7 +219,9 @@ export default {
       return container.firstChild;
     },
     initCheckboxes() {
-      this.checkboxes = this.$el.querySelectorAll('.task-list-item-checkbox');
+      this.checkboxes = this.$el.querySelectorAll(
+        '.task-list-item-checkbox:not([data-inapplicable])',
+      );
 
       // enable boxes, disabled by default in markdown
       this.disableCheckboxes(false);
@@ -360,6 +362,7 @@ export default {
       v-else
       ref="description"
       class="js-work-item-description work-item-description description md gl-relative gl-clearfix"
+      :class="{ '-gl-ml-6 gl-overflow-y-hidden gl-pl-6': isTruncated }"
     >
       <div
         ref="gfm-content"
@@ -368,7 +371,7 @@ export default {
         :class="{ truncated: isTruncated, 'has-task-list-item-actions': hasTaskListItemActions }"
         @change="toggleCheckboxes"
       ></div>
-      <div v-if="isTruncated" class="description-more gl-block gl-w-full">
+      <div v-if="isTruncated" class="description-more -gl-ml-6 gl-block gl-w-full gl-pl-6">
         <div class="show-all-btn gl-flex gl-w-full gl-items-center gl-justify-center">
           <gl-button
             ref="show-all-btn"

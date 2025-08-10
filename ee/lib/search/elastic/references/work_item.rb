@@ -11,7 +11,7 @@ module Search
         # Only applies after migration completes to prevent indexing documents
         # with new schema before data migration finishes, which would result in
         # documents not being indexed properly and missing data.
-        SCHEMA_VERSION = 25_27
+        SCHEMA_VERSION = 25_29
         DEFAULT_INDEX_ATTRIBUTES = %i[
           id
           iid
@@ -45,11 +45,21 @@ module Search
           not_milestone_title
           none_milestones
           any_milestones
+          milestone_state_filters
           assignee_ids
           not_assignee_ids
           or_assignee_ids
           none_assignees
           any_assignees
+          weight
+          not_weight
+          none_weight
+          any_weight
+          work_item_type_ids
+          health_status
+          not_health_status
+          none_health_status
+          any_health_status
         ].freeze
 
         override :serialize
@@ -83,6 +93,10 @@ module Search
           environment_specific_index_name('work_items')
         end
 
+        def self.model_klass
+          ::WorkItem
+        end
+
         attr_reader :identifier, :routing
 
         def initialize(identifier, routing)
@@ -91,8 +105,10 @@ module Search
         end
 
         def schema_version
-          if ::Elastic::DataMigrationService.migration_has_finished?(:add_extra_fields_to_work_items)
+          if ::Elastic::DataMigrationService.migration_has_finished?(:index_work_items_milestone_state)
             SCHEMA_VERSION
+          elsif ::Elastic::DataMigrationService.migration_has_finished?(:add_extra_fields_to_work_items)
+            25_27
           else
             25_22 # Previous stable version until migration completes
           end
@@ -116,10 +132,6 @@ module Search
         override :index_name
         def index_name
           self.class.index
-        end
-
-        def model_klass
-          ::WorkItem
         end
 
         private
@@ -195,12 +207,15 @@ module Search
             })
           end
 
-          unless ::Elastic::DataMigrationService.migration_has_finished?(:add_extra_fields_to_work_items)
-            return milestone_data
+          if ::Elastic::DataMigrationService.migration_has_finished?(:add_extra_fields_to_work_items)
+            milestone_data['milestone_start_date'] = target.milestone&.start_date
+            milestone_data['milestone_due_date'] = target.milestone&.due_date
           end
 
-          milestone_data['milestone_start_date'] = target.milestone&.start_date
-          milestone_data['milestone_due_date'] = target.milestone&.due_date
+          if ::Elastic::DataMigrationService.migration_has_finished?(:index_work_items_milestone_state)
+            milestone_data['milestone_state'] = target.milestone&.state
+          end
+
           milestone_data
         end
       end

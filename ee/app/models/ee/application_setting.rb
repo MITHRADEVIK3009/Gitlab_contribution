@@ -43,7 +43,12 @@ module EE
         zoekt_rollout_retry_interval: [:text, { default: ::Search::Zoekt::Settings::DEFAULT_ROLLOUT_RETRY_INTERVAL }],
         zoekt_lost_node_threshold: [:text, { default: ::Search::Zoekt::Settings::DEFAULT_LOST_NODE_THRESHOLD }]
 
-      jsonb_accessor :code_creation, disabled_direct_code_suggestions: [:boolean, { default: false }]
+      jsonb_accessor :code_creation,
+        disabled_direct_code_suggestions: [:boolean, { default: false }],
+        model_prompt_cache_enabled: [:boolean, { default: true }],
+        lock_model_prompt_cache_enabled: [:boolean, { default: false }]
+
+      validates :code_creation, json_schema: { filename: "application_setting_code_creation" }
 
       jsonb_accessor :duo_workflow, duo_workflow_oauth_application_id: [:integer]
 
@@ -135,6 +140,12 @@ module EE
 
       validates :security_and_compliance_settings,
         json_schema: { filename: "security_and_compliance_settings", detail_errors: true }
+
+      encrypts :sdrs_jwt_signing_key
+
+      validates :sdrs_jwt_signing_key, json_schema: { filename: 'application_setting_sdrs_jwt_signing_key' },
+        allow_nil: true
+      validates :sdrs_jwt_signing_key, length: { maximum: 10_000 }
 
       validates :mirror_capacity_threshold,
         :mirror_max_capacity,
@@ -280,12 +291,19 @@ module EE
       jsonb_accessor :security_policies, scan_execution_policies_action_limit: [:integer, { default: 0 }]
       jsonb_accessor :security_policies, scan_execution_policies_schedule_limit: [:integer, { default: 0 }]
       jsonb_accessor :security_policies, pipeline_execution_policies_per_configuration_limit: [:integer, { default: 5 }]
+      jsonb_accessor :security_policies, scan_execution_policies_per_configuration_limit: [:integer, { default: 5 }]
+      jsonb_accessor :security_policies,
+        vulnerability_management_policies_per_configuration_limit: [:integer, { default: 5 }]
 
       validates :scan_execution_policies_action_limit,
         numericality: { only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: 20 }
       validates :scan_execution_policies_schedule_limit,
         numericality: { only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: 20 }
       validates :pipeline_execution_policies_per_configuration_limit,
+        numericality: { only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: 20 }
+      validates :scan_execution_policies_per_configuration_limit,
+        numericality: { only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: 20 }
+      validates :vulnerability_management_policies_per_configuration_limit,
         numericality: { only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: 20 }
 
       validates :product_analytics_data_collector_host,

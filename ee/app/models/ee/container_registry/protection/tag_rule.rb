@@ -47,6 +47,11 @@ module EE
           immutable? ? immutable_restriction? : super
         end
 
+        override :uniqueness_scope
+        def uniqueness_scope
+          immutable? ? self.class.immutable : super
+        end
+
         private
 
         override :validate_access_levels
@@ -62,8 +67,7 @@ module EE
         end
 
         def immutable_restriction?
-          ::Feature.enabled?(:container_registry_immutable_tags, project) &&
-            project.licensed_feature_available?(:container_registry_immutable_tag_rules)
+          project.licensed_feature_available?(:container_registry_immutable_tag_rules)
         end
       end
     end

@@ -17,7 +17,12 @@ module Vulnerabilities
         notes_ids = Note.insert_all!(system_note_attributes_for(event), returning: %w[id])
         SystemNoteMetadata.insert_all!(system_note_metadata_attributes_for(notes_ids))
       end
+
+      vulnerability_ids = event.data[:vulnerabilities].pluck(:vulnerability_id) # rubocop:disable CodeReuse/ActiveRecord -- pluck used on hash
+      vulnerabilities_trigger_webhook_events(vulnerability_ids)
     end
+
+    private
 
     def system_note_attributes_for(event)
       event.data[:vulnerabilities].map do |attrs|
@@ -54,6 +59,14 @@ module Vulnerabilities
           updated_at: now
         }
       end
+    end
+
+    def vulnerabilities_trigger_webhook_events(vulnerability_ids)
+      vulnerabilities = Vulnerability.id_in(vulnerability_ids)
+                                     .with_projects_and_routes
+                                     .with_issue_links_and_issues
+                                     .with_findings_and_identifiers
+      vulnerabilities.each(&:trigger_webhook_event)
     end
 
     def now

@@ -14,7 +14,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Create::DesiredConfig::De
     {
       processed_devfile_yaml: example_devfile_yaml,
       logger: logger,
-      workspace_inventory_annotations: { k1: "v1", k2: "v2" },
+      workspace_inventory_annotations_for_partial_reconciliation: { k1: "v1", k2: "v2" },
       domain_template: "domain_template",
       labels: labels,
       workspace_name: workspace_name,
@@ -83,6 +83,20 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Create::DesiredConfig::De
                   image: mysql
                   imagePullPolicy: Always
                   name: database-container
+                  resources: {}
+                - args:
+                  - -n
+                  - user-defined entrypoint command
+                  command:
+                  - echo
+                  env:
+                  - name: PROJECTS_ROOT
+                    value: /projects
+                  - name: PROJECT_SOURCE
+                    value: /projects
+                  image: quay.io/mloriedo/universal-developer-image:ubi8-dw-demo
+                  imagePullPolicy: Always
+                  name: user-defined-entrypoint-cmd-component
                   resources: {}
           status: {}
           ---

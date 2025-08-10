@@ -23,10 +23,16 @@ module PackagesHelper
     expose_url(package_registry_project_path)
   end
 
+  # TODO: rename to `terraform_module_from_presenter`
+  # with the rollout of https://gitlab.com/gitlab-org/gitlab/-/issues/552336
   def package_from_presenter(package)
-    presenter = ::Packages::Detail::PackagePresenter.new(package)
-
-    presenter.detail_view.to_json
+    if Feature.enabled?(:packages_terraform_module_presenter, package.project)
+      presenter = ::Packages::TerraformModule::PackagePresenter.new(package)
+      presenter.to_json
+    else
+      presenter = ::Packages::Detail::PackagePresenter.new(package)
+      presenter.detail_view.to_json
+    end
   end
 
   def pypi_registry_url(project)
@@ -40,7 +46,7 @@ module PackagesHelper
     if project.project_feature.public_packages?
       full_url
     else
-      full_url.sub!('://', '://__token__:<your_personal_token>@')
+      full_url.sub!('://', '://gitlab-ci-token:<your_personal_token>@')
     end
   end
 

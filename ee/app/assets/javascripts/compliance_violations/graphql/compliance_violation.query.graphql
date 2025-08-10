@@ -1,11 +1,15 @@
-query getComplianceViolation($id: ID!) {
-  complianceViolation(id: $id) @client {
+#import "~/graphql_shared/fragments/user.fragment.graphql"
+
+query getComplianceViolation($id: ComplianceManagementProjectsComplianceViolationID!) {
+  projectComplianceViolation(id: $id) {
     id
     status
     createdAt
     complianceControl {
+      id
       name
       complianceRequirement {
+        id
         name
         framework {
           id
@@ -16,6 +20,17 @@ query getComplianceViolation($id: ID!) {
         }
       }
     }
+    issues {
+      nodes {
+        id
+        iid
+        reference
+        referencePath: reference(full: true)
+        state
+        title
+        webUrl
+      }
+    }
     project {
       id
       nameWithNamespace
@@ -24,8 +39,10 @@ query getComplianceViolation($id: ID!) {
     }
     auditEvent {
       id
+      createdAt
       eventName
       targetId
+      targetType
       details
       ipAddress
       entityPath
@@ -50,6 +67,23 @@ query getComplianceViolation($id: ID!) {
       user {
         id
         name
+      }
+    }
+    notes {
+      nodes {
+        id
+        author {
+          ...User
+        }
+        body
+        bodyHtml
+        system
+        internal
+        systemNoteIconName
+        createdAt
+        discussion {
+          id
+        }
       }
     }
   }

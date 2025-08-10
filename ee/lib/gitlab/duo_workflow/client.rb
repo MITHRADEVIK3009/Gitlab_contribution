@@ -3,11 +3,15 @@
 module Gitlab
   module DuoWorkflow
     class Client
-      def self.url
-        Gitlab.config.duo_workflow.service_url || default_service_url
+      def self.url(user:)
+        Gitlab.config.duo_workflow.service_url || default_service_url(user: user)
       end
 
-      def self.default_service_url
+      def self.default_service_url(user:)
+        if Feature.enabled?(:duo_workflow_cloud_connector_url, user)
+          return "#{::CloudConnector::Config.host}:#{::CloudConnector::Config.port}"
+        end
+
         subdomain = ::CloudConnector::Config.host.include?('staging') ? '.staging' : ''
 
         # Cloudflare has been disabled untill
@@ -41,9 +45,17 @@ module Gitlab
 
       def self.cloud_connector_token(user:)
         ::CloudConnector::Tokens.get(
-          unit_primitive: :duo_workflow_execute_workflow,
+          unit_primitive: :duo_agent_platform,
           resource: user
         )
+      end
+
+      def self.metadata(user)
+        {
+          extended_logging: Feature.enabled?(:duo_workflow_extended_logging, user),
+          is_team_member:
+            ::Gitlab::Tracking::StandardContext.new.gitlab_team_member?(user&.id)
+        }
       end
     end
   end

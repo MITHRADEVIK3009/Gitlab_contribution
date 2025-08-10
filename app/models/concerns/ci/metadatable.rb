@@ -19,7 +19,6 @@ module Ci
 
       accepts_nested_attributes_for :metadata
 
-      delegate :timeout, to: :metadata, prefix: true, allow_nil: true
       delegate :interruptible, to: :metadata, prefix: false, allow_nil: true
       delegate :id_tokens, to: :metadata, allow_nil: true
       delegate :exit_code, to: :metadata, allow_nil: true
@@ -29,10 +28,43 @@ module Ci
       scope :with_project_and_metadata, -> do
         joins(:metadata).includes(:metadata).preload(:project)
       end
+
+      def self.any_with_exposed_artifacts?
+        found_exposed_artifacts = false
+
+        # TODO: Remove :project preload when FF `ci_use_job_artifacts_table_for_exposed_artifacts` is removed
+        includes(:project).each_batch do |batch|
+          # We only load what we need for `has_exposed_artifacts?`
+          records = batch.select(:id, :partition_id, :project_id, :options).to_a
+
+          ActiveRecord::Associations::Preloader.new(
+            records: records,
+            associations: :job_artifacts_metadata,
+            scope: Ci::JobArtifact.select(:job_id, :partition_id, :exposed_as)
+          ).call
+
+          ActiveRecord::Associations::Preloader.new(
+            records: records,
+            associations: :metadata,
+            scope: Ci::BuildMetadata.select(:build_id, :partition_id, :config_options)
+          ).call
+
+          next unless records.any?(&:has_exposed_artifacts?)
+
+          found_exposed_artifacts = true
+          break
+        end
+
+        found_exposed_artifacts
+      end
+
+      def self.select_with_exposed_artifacts
+        includes(:metadata, :job_artifacts_metadata, :project).select(&:has_exposed_artifacts?)
+      end
     end
 
     def has_exposed_artifacts?
-      !!metadata&.has_exposed_artifacts?
+      artifacts_exposed_as.present?
     end
 
     def ensure_metadata
@@ -62,11 +94,6 @@ module Ci
 
     def options=(value)
       write_metadata_attribute(:options, :config_options, value)
-
-      ensure_metadata.tap do |metadata|
-        # Store presence of exposed artifacts in build metadata to make it easier to query
-        metadata.has_exposed_artifacts = value&.dig(:artifacts, :expose_as).present?
-      end
     end
 
     def yaml_variables=(value)
@@ -95,6 +122,32 @@ module Ci
       return true if degenerated?
 
       metadata&.debug_trace_enabled?
+    end
+
+    def timeout_value
+      # TODO: need to add the timeout to p_ci_builds later
+      # See https://gitlab.com/gitlab-org/gitlab/-/work_items/538183#note_2542611159
+      try(:timeout) || metadata&.timeout
+    end
+
+    def artifacts_exposed_as
+      if Feature.enabled?(:ci_use_job_artifacts_table_for_exposed_artifacts, project)
+        job_artifacts_metadata&.exposed_as || options.dig(:artifacts, :expose_as)
+      else
+        options.dig(:artifacts, :expose_as)
+      end
+    end
+
+    def artifacts_exposed_paths
+      if Feature.enabled?(:ci_use_job_artifacts_table_for_exposed_artifacts, project)
+        job_artifacts_metadata&.exposed_paths || artifacts_paths
+      else
+        artifacts_paths
+      end
+    end
+
+    def artifacts_paths
+      options.dig(:artifacts, :paths)
     end
 
     private

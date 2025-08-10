@@ -17,7 +17,6 @@ RSpec.describe Gitlab::Tracking::AiTracking, feature_category: :value_stream_man
 
     before do
       allow(Gitlab::ClickHouse).to receive(:globally_enabled_for_analytics?).and_return(true)
-      stub_feature_flags(unified_ai_events_write: true)
     end
 
     context 'for unknown event' do
@@ -95,6 +94,16 @@ RSpec.describe Gitlab::Tracking::AiTracking, feature_category: :value_stream_man
         it 'takes project namespace id' do
           expect(Ai::UsageEvent).to receive(:new).with(expected_event_hash).and_call_original
           track_event
+        end
+      end
+    end
+
+    describe 'deprecated events' do
+      events = %w[code_suggestions_requested code_suggestion_direct_access_token_refresh]
+
+      events.each do |e|
+        it "declares `#{e} as deprecated" do
+          expect(described_class.deprecated_event?(e)).to be_truthy
         end
       end
     end

@@ -10,7 +10,8 @@ module Ai
       self.table_name = :duo_workflows_workflows
 
       belongs_to :user
-      belongs_to :project
+      belongs_to :project, optional: true
+      belongs_to :namespace, optional: true
       has_many :checkpoints, class_name: 'Ai::DuoWorkflows::Checkpoint'
       has_many :checkpoint_writes, class_name: 'Ai::DuoWorkflows::CheckpointWrite'
       has_many :events, class_name: 'Ai::DuoWorkflows::Event'
@@ -34,6 +35,7 @@ module Ai
 
       scope :with_workflow_definition, ->(definition) { where(workflow_definition: definition) }
       scope :with_environment, ->(environment) { where(environment: environment) }
+      scope :from_pipeline, -> { where.not(workflow_definition: :chat).with_environment(:web) }
       class AgentPrivileges
         READ_WRITE_FILES  = 1
         READ_ONLY_GITLAB  = 2
@@ -87,6 +89,40 @@ module Ai
 
       def chat?
         workflow_definition == 'chat'
+      end
+
+      def archived?
+        created_at <= CHECKPOINT_RETENTION_DAYS.days.ago
+      end
+
+      def stalled?
+        !created? && !checkpoints.exists?
+      end
+
+      def last_executor_logs_url
+        last_workload&.logs_url
+      end
+
+      def last_workload
+        @last_workload ||= workloads.order(created_at: :desc).first
+      end
+
+      def project_level?
+        project_id.present?
+      end
+
+      def namespace_level?
+        namespace_id.present?
+      end
+
+      def resource_parent
+        project || namespace
+      end
+
+      def mcp_enabled?
+        return true if resource_parent.root_ancestor.duo_workflow_mcp_enabled
+
+        false
       end
 
       private

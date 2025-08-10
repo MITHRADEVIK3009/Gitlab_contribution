@@ -159,14 +159,14 @@ export const ALL_PROTECTED_BRANCHES = {
 export const TARGET_PROTECTED = 'target_protected';
 
 export const TARGET_PROTECTED_BRANCHES = {
-  text: __('target all protected branches'),
+  text: __('targets all protected branches'),
   value: TARGET_PROTECTED,
 };
 
 export const TARGET_DEFAULT = 'target_default';
 
 export const PROJECT_TARGET_DEFAULT_BRANCH = {
-  text: __('target default branch'),
+  text: __('targets default branch'),
   value: TARGET_DEFAULT,
 };
 
@@ -203,7 +203,10 @@ export const SCAN_RESULT_BRANCH_TYPE_OPTIONS = (nameSpaceType = NAMESPACE_TYPES.
   SPECIFIC_BRANCHES,
 ];
 
-export const SCAN_EXECUTION_BRANCH_TYPE_OPTIONS = (namespaceType = NAMESPACE_TYPES.GROUP) => {
+export const SCAN_EXECUTION_BRANCH_TYPE_OPTIONS = ({
+  namespaceType = NAMESPACE_TYPES.GROUP,
+  includeTargetTypes = false,
+}) => {
   const isGroupNamespace = isGroup(namespaceType);
 
   // Base options always included
@@ -215,7 +218,7 @@ export const SCAN_EXECUTION_BRANCH_TYPE_OPTIONS = (namespaceType = NAMESPACE_TYP
   ];
 
   // Feature flag dependent options
-  if (window.gon?.features?.flexibleScanExecutionPolicy) {
+  if (window.gon?.features?.flexibleScanExecutionPolicy && includeTargetTypes) {
     // Additional options when feature flag is enabled
     const additionalOptions = [
       TARGET_PROTECTED_BRANCHES,

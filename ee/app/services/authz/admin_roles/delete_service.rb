@@ -10,6 +10,7 @@ module Authz
 
         if role.destroy
           log_audit_event(action: :deleted)
+          collect_metrics
 
           success
         else
@@ -21,6 +22,10 @@ module Authz
 
       def allowed?
         can?(current_user, :delete_admin_role, role)
+      end
+
+      def event_name
+        'delete_admin_custom_role'
       end
     end
   end

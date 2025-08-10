@@ -17,6 +17,9 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
     }
   end
 
+  let_it_be(:top_level_namespace) { create(:group) }
+  let_it_be(:token) { 'generated-jwt' }
+
   let(:enabled_by_namespace_ids) { [] }
   let(:enablement_type) { '' }
   let(:current_user) { nil }
@@ -28,7 +31,16 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
   let(:gitlab_realm) { 'saas' }
   let(:service_name) { :code_suggestions }
   let(:service) { instance_double('::CloudConnector::SelfSigned::AvailableServiceData') }
-  let_it_be(:token) { 'generated-jwt' }
+
+  subject(:default_namespace_example_state) do
+    # rubocop:disable RSpec/AnyInstanceOf -- It's a parent and all the children are tested here...
+    allow_any_instance_of(CodeSuggestions::ModelDetails::Base)
+      .to receive(:model_selection_scoped_namespace).and_return(top_level_namespace)
+
+    allow_any_instance_of(CodeSuggestions::ModelDetails::Base)
+      .to receive(:duo_context_not_found?).and_return(false)
+    # rubocop:enable RSpec/AnyInstanceOf
+  end
 
   before do
     allow(Gitlab).to receive(:com?).and_return(is_saas)
@@ -37,9 +49,6 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
                                         .and_return(access_code_suggestions)
     allow(Ability).to receive(:allowed?).with(unauthorized_user, :access_code_suggestions, :global)
                                         .and_return(false)
-
-    allow(Gitlab::InternalEvents).to receive(:track_event)
-    allow(Gitlab::Tracking::AiTracking).to receive(:track_event)
 
     allow(Gitlab::GlobalAnonymousId).to receive(:user_id).and_return(global_user_id)
     allow(Gitlab::GlobalAnonymousId).to receive(:instance_id).and_return(global_instance_id)
@@ -53,6 +62,8 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
       receive_message_chain(:for_active_add_ons, :assigned_to_user).and_return(purchases)
     )
     allow(purchases).to receive_messages(any?: true, uniq_namespace_ids: enabled_by_namespace_ids, last: mock_purchase)
+
+    default_namespace_example_state
 
     stub_feature_flags(incident_fail_over_completion_provider: false)
     stub_feature_flags(use_claude_code_completion: false)
@@ -130,17 +141,19 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
     end
   end
 
-  shared_examples_for 'rate limited and tracked endpoint' do |rate_limit_key:, event_name:|
+  shared_examples_for 'rate limited and tracked endpoint' do |rate_limit_key:, event_name:, metrics_names:|
     it_behaves_like 'rate limited endpoint', rate_limit_key: rate_limit_key
 
     it 'tracks rate limit exceeded event' do
       allow(Gitlab::ApplicationRateLimiter).to receive(:throttled_request?).and_return(true)
 
-      request
-
-      expect(Gitlab::InternalEvents)
-        .to have_received(:track_event)
-        .with(event_name, user: current_user)
+      expect { request }
+        .to trigger_internal_events(event_name)
+        .with(
+          user: current_user,
+          category: 'InternalEventTracking'
+        )
+        .and increment_usage_metrics(*Array(metrics_names))
     end
   end
 
@@ -254,6 +267,8 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
     end
 
     shared_examples 'code completions endpoint' do
+      let(:gitlab_enabled_feature_flgs) { [""] }
+
       context 'when feature is disabled' do
         include_examples 'code suggestions feature disabled'
       end
@@ -275,7 +290,11 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
 
         it_behaves_like 'rate limited and tracked endpoint',
           { rate_limit_key: :code_suggestions_api_endpoint,
-            event_name: 'code_suggestions_rate_limit_exceeded' } do
+            event_name: 'code_suggestions_rate_limit_exceeded',
+            metrics_names: %w[
+              count_code_suggestions_rate_limit_exceeded_7d
+              count_code_suggestions_rate_limit_exceeded_28d
+            ] } do
           def request
             post api('/code_suggestions/completions', current_user), headers: headers, params: body.to_json
           end
@@ -305,7 +324,7 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
             'x-gitlab-feature-enabled-by-namespace-ids' => [""],
             'Content-Type' => ['application/json'],
             'User-Agent' => ['Super Awesome Browser 43.144.12'],
-            "x-gitlab-enabled-feature-flags" => ["expanded_ai_logging"]
+            "x-gitlab-enabled-feature-flags" => gitlab_enabled_feature_flgs
           )
         end
 
@@ -382,7 +401,7 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
               'x-gitlab-feature-enabled-by-namespace-ids' => [""],
               'Content-Type' => ['application/json'],
               'User-Agent' => ['Super Awesome Browser 43.144.12'],
-              "x-gitlab-enabled-feature-flags" => ["expanded_ai_logging"]
+              "x-gitlab-enabled-feature-flags" => gitlab_enabled_feature_flgs
             )
           end
         end
@@ -431,7 +450,7 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
               'x-gitlab-realm' => [gitlab_realm],
               'X-Gitlab-Language-Server-Version' => ['4.21.0'],
               'User-Agent' => ['Super Cool Browser 14.5.2'],
-              "x-gitlab-enabled-feature-flags" => ["expanded_ai_logging"]
+              "x-gitlab-enabled-feature-flags" => gitlab_enabled_feature_flgs
             })
           end
         end
@@ -515,6 +534,35 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
               ).and_call_original
 
             post_api
+          end
+        end
+
+        context 'when the task raises an DuoNamespaceUnassigned exception' do
+          let(:additional_params) { { project_path: nil } }
+
+          subject(:default_namespace_example_state) do
+            # rubocop:disable RSpec/AnyInstanceOf -- It's a parent and all the children are tested here...
+            allow_any_instance_of(CodeSuggestions::ModelDetails::Base)
+              .to receive(:model_selection_scoped_namespace)
+              .and_return nil
+
+            allow_any_instance_of(CodeSuggestions::ModelDetails::Base)
+              .to receive(:duo_context_not_found?).and_return(true)
+            # rubocop:enable RSpec/AnyInstanceOf
+          end
+
+          it 'responds with an unauthorized request with a special error message' do
+            msg = 'No default Duo group found. Select a default Duo group in your user preferences and try again.'
+            post_api
+
+            expect(response).to have_gitlab_http_status(:unprocessable_entity)
+            expect(response.body).to eq(
+              {
+                'error' => 'missing_default_duo_group',
+                'error_description' => msg,
+                'message' => { error: msg }
+              }.to_json
+            )
           end
         end
 
@@ -675,6 +723,8 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
 
       context 'when user belongs to a namespace with an active code suggestions purchase' do
         let_it_be(:add_on_purchase) { create(:gitlab_subscription_add_on_purchase) }
+        let_it_be(:duo_core_add_on_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_core) }
+        let_it_be(:duo_enterprise_add_on_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_enterprise) }
 
         let(:current_user) { authorized_user }
 
@@ -692,7 +742,6 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
           end
 
           context 'when the task is code generation' do
-            let(:current_user) { authorized_user }
             let(:content_above_cursor) do
               <<~CONTENT_ABOVE_CURSOR
                 def is_even(n: int) ->
@@ -767,16 +816,16 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
               PROMPT
             end
 
-            let(:prompt) do
-              [
-                { role: :system, content: system_prompt },
-                { role: :user, content: 'Generate the best possible code based on instructions.' },
-                { role: :assistant, content: '<new_code>' }
-              ]
-            end
-
             it 'sends requests to the code generation v3 endpoint' do
-              expected_body = body.merge(v3_saas_code_generation_prompt_components)
+              model_selection_body = {
+                "model_metadata" => {
+                  "provider" => "gitlab",
+                  "feature_setting" => "code_generations",
+                  "identifier" => nil
+                }
+              }
+
+              expected_body = body.merge(v3_saas_code_generation_prompt_components, model_selection_body)
               expect(Gitlab::Workhorse)
                 .to receive(:send_url)
                 .with(
@@ -787,16 +836,37 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
               post_api
             end
 
-            it 'includes additional headers for SaaS', :freeze_time do
+            it 'includes additional headers for SaaS with all subscription tiers', :freeze_time do
               group = create(:group)
               group.add_developer(authorized_user)
+
+              create(
+                :gitlab_subscription_user_add_on_assignment,
+                user: authorized_user,
+                add_on_purchase: duo_core_add_on_purchase
+              )
+              create(
+                :gitlab_subscription_user_add_on_assignment,
+                user: authorized_user,
+                add_on_purchase: duo_enterprise_add_on_purchase
+              )
 
               post_api
 
               _, params = workhorse_send_data
+
+              x_gitlab_saas_duo_pro_header = params['Header']['X-Gitlab-Saas-Duo-Pro-Namespace-Ids'].first
+
+              namespace_ids = x_gitlab_saas_duo_pro_header.split(',').map(&:to_i)
+
+              expect(namespace_ids).to contain_exactly(
+                add_on_purchase.namespace.id,
+                duo_core_add_on_purchase.namespace.id,
+                duo_enterprise_add_on_purchase.namespace.id
+              )
+
               expect(params['Header']).to include(
                 'X-Gitlab-Saas-Namespace-Ids' => [''],
-                'X-Gitlab-Saas-Duo-Pro-Namespace-Ids' => [add_on_purchase.namespace.id.to_s],
                 'X-Gitlab-Rails-Send-Start' => [Time.now.to_f.to_s]
               )
             end
@@ -824,7 +894,9 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
             end
           end
 
-          it_behaves_like 'code completions endpoint'
+          it_behaves_like 'code completions endpoint' do
+            let(:gitlab_enabled_feature_flgs) { ["expanded_ai_logging"] }
+          end
 
           it_behaves_like 'an endpoint authenticated with token', :ok
 
@@ -879,6 +951,7 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
         end
 
         context 'when code suggestions feature is self hosted' do
+          let(:top_level_namespace) { nil }
           let(:service_name) { :self_hosted_models }
 
           before do
@@ -956,13 +1029,21 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
             ::Ai::Setting.instance.update!(enabled_instance_verbose_ai_logs: false)
           end
 
+          let(:base_url) { ::Gitlab::AiGateway.url }
+          let(:model_details) do
+            {
+              'model_name' => 'codestral-2501',
+              'model_provider' => 'fireworks_ai'
+            }
+          end
+
           let(:expected_response) do
             {
-              'base_url' => ::Gitlab::AiGateway.url,
+              'base_url' => base_url,
               'expires_at' => expected_expiration,
               'token' => token,
               'headers' => expected_headers,
-              'model_details' => { 'model_name' => 'codestral-2501', 'model_provider' => 'fireworks_ai' }
+              'model_details' => model_details
             }
           end
 
@@ -985,6 +1066,12 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
           end
 
           context 'when code completions is self-hosted' do
+            let(:top_level_namespace) { nil }
+
+            before do
+              allow(::Gitlab::AiGateway).to receive(:self_hosted_url).and_return('http://local-aigw:5052')
+            end
+
             it 'does not include the model metadata in the direct access details' do
               create(:ai_feature_setting, provider: :self_hosted, feature: :code_completions)
 
@@ -1000,6 +1087,26 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
                 post_api
 
                 expect(response).to have_gitlab_http_status(:unauthorized)
+              end
+            end
+
+            context 'when code completions is vendored' do
+              let(:model_details) do
+                {
+                  'model_name' => '',
+                  'model_provider' => 'gitlab'
+                }
+              end
+
+              let(:base_url) { ::Gitlab::AiGateway.cloud_connector_url }
+
+              it 'returns access details' do
+                create(:ai_feature_setting, provider: :vendored, feature: :code_completions)
+
+                post_api
+
+                expect(response).to have_gitlab_http_status(:created)
+                expect(json_response).to match(expected_response)
               end
             end
           end
@@ -1047,7 +1154,11 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
 
       it_behaves_like 'rate limited and tracked endpoint',
         { rate_limit_key: :code_suggestions_direct_access,
-          event_name: 'code_suggestions_direct_access_rate_limit_exceeded' } do
+          event_name: 'code_suggestions_direct_access_rate_limit_exceeded',
+          metrics_names: [
+            'counts.count_total_code_suggestions_direct_access_rate_limit_exceeded_weekly',
+            'counts.count_total_code_suggestions_direct_access_rate_limit_exceeded_monthly'
+          ] } do
         before do
           allow_next_instance_of(Gitlab::Llm::AiGateway::CodeSuggestionsClient) do |client|
             allow(client).to receive(:direct_access_token)
@@ -1236,50 +1347,145 @@ RSpec.describe API::CodeSuggestions, feature_category: :code_suggestions do
     end
   end
 
-  context 'when checking if project has duo features enabled' do
-    let_it_be(:enabled_project) { create(:project, :in_group, :private, :with_duo_features_enabled) }
-    let_it_be(:disabled_project) { create(:project, :in_group, :with_duo_features_disabled) }
+  describe 'POST /code_suggestions/enabled' do
+    context 'when checking if project has duo features enabled' do
+      let_it_be(:enabled_project) { create(:project, :in_group, :private, :with_duo_features_enabled) }
+      let_it_be(:disabled_project) { create(:project, :in_group, :with_duo_features_disabled) }
 
-    let(:current_user) { authorized_user }
+      let(:current_user) { authorized_user }
 
-    subject { post api("/code_suggestions/enabled", current_user), params: { project_path: project_path } }
+      subject { post api("/code_suggestions/enabled", current_user), params: { project_path: project_path } }
 
-    context 'when authorized to view project' do
-      before_all do
-        enabled_project.add_maintainer(authorized_user)
-        disabled_project.add_maintainer(authorized_user)
+      context 'when authorized to view project' do
+        before_all do
+          enabled_project.add_maintainer(authorized_user)
+          disabled_project.add_maintainer(authorized_user)
+        end
+
+        context 'when enabled' do
+          let(:project_path) { enabled_project.full_path }
+
+          it { is_expected.to eq(200) }
+        end
+
+        context 'when disabled' do
+          let(:project_path) { disabled_project.full_path }
+
+          it { is_expected.to eq(403) }
+        end
       end
 
-      context 'when enabled' do
+      context 'when not logged in' do
+        let(:current_user) { nil }
         let(:project_path) { enabled_project.full_path }
 
-        it { is_expected.to eq(200) }
+        it { is_expected.to eq(401) }
       end
 
-      context 'when disabled' do
-        let(:project_path) { disabled_project.full_path }
+      context 'when logged in but not authorized to view project' do
+        let(:project_path) { enabled_project.full_path }
 
-        it { is_expected.to eq(403) }
+        it { is_expected.to eq(404) }
+      end
+
+      context 'when project for project path does not exist' do
+        let(:project_path) { 'not_a_real_project' }
+
+        it { is_expected.to eq(404) }
       end
     end
+  end
 
-    context 'when not logged in' do
-      let(:current_user) { nil }
-      let(:project_path) { enabled_project.full_path }
+  describe 'POST /code_suggestions/connection_details' do
+    subject(:post_api) { post api('/code_suggestions/connection_details', current_user), params: params }
 
-      it { is_expected.to eq(401) }
+    let(:params) { {} }
+    let(:gitlab_host_name) { Gitlab.config.gitlab.host }
+    let(:gitlab_instance_version) { Gitlab.version_info.to_s }
+    let(:enablement_type) { 'duo_pro' }
+
+    context 'when unauthorized' do
+      let(:current_user) { unauthorized_user }
+
+      it_behaves_like 'an unauthorized response'
     end
 
-    context 'when logged in but not authorized to view project' do
-      let(:project_path) { enabled_project.full_path }
+    context 'when authorized' do
+      shared_examples_for 'user request with code suggestions allowed' do
+        let(:expected_response) do
+          {
+            'instance_id' => global_instance_id,
+            'instance_version' => gitlab_instance_version,
+            'realm' => gitlab_realm,
+            'global_user_id' => global_user_id,
+            'host_name' => gitlab_host_name,
+            'feature_enablement_type' => enablement_type,
+            'saas_duo_pro_namespace_ids' => enabled_by_namespace_ids
+          }
+        end
 
-      it { is_expected.to eq(404) }
-    end
+        it 'returns connection details' do
+          post_api
 
-    context 'when project for project path does not exist' do
-      let(:project_path) { 'not_a_real_project' }
+          expect(response).to have_gitlab_http_status(:created)
+          expect(json_response).to match(expected_response)
+        end
+      end
 
-      it { is_expected.to eq(404) }
+      let(:current_user) { authorized_user }
+
+      context 'when rate limited' do
+        include_examples 'rate limited and tracked endpoint',
+          { rate_limit_key: :code_suggestions_connection_details,
+            event_name: 'code_suggestions_connection_details_rate_limit_exceeded',
+            metrics_names: [
+              'counts.count_total_code_suggestions_connection_details_rate_limit_exceeded_weekly',
+              'counts.count_total_code_suggestions_connection_details_rate_limit_exceeded_monthly'
+            ] } do
+          def request
+            post api('/code_suggestions/connection_details', current_user)
+          end
+        end
+      end
+
+      context 'when code completions is disabled' do
+        let(:top_level_namespace) { nil }
+
+        it 'returns unauthorized' do
+          create(:ai_feature_setting, provider: :disabled, feature: :code_completions)
+
+          post_api
+
+          expect(response).to have_gitlab_http_status(:unauthorized)
+        end
+      end
+
+      context 'when SaaS' do
+        it_behaves_like 'user request with code suggestions allowed'
+      end
+
+      context 'when not SaaS' do
+        let(:is_saas) { false }
+        let(:gitlab_realm) { 'self-managed' }
+
+        it_behaves_like 'user request with code suggestions allowed'
+      end
+
+      context 'when user belongs to a namespace with an active code suggestions purchase' do
+        let_it_be(:add_on_purchase) { create(:gitlab_subscription_add_on_purchase) }
+        let_it_be(:enabled_by_namespace_ids) { [add_on_purchase.namespace_id] }
+
+        before do
+          add_on_purchase.namespace.add_reporter(authorized_user)
+          create(
+            :gitlab_subscription_user_add_on_assignment,
+            user: authorized_user,
+            add_on_purchase: add_on_purchase
+          )
+        end
+
+        it_behaves_like 'user request with code suggestions allowed'
+      end
     end
   end
 end

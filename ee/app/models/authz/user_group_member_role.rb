@@ -24,8 +24,15 @@ module Authz
     validates :member_role, presence: true
 
     def self.for_user_in_group_and_shared_groups(user, group)
-      where(user: user)
-        .where('group_id = ? OR shared_with_group_id = ?', group.id, group.id)
+      direct_membership = where(user: user, group: group, shared_with_group: nil)
+      shared_group_membership = where(user: user, shared_with_group: group)
+
+      from(
+        Arel::Nodes::TableAlias.new(
+          Arel::Nodes::UnionAll.new(direct_membership.arel, shared_group_membership.arel),
+          table_name
+        )
+      )
     end
 
     def self.in_shared_group(shared_group, shared_with_group)
@@ -33,7 +40,7 @@ module Authz
     end
 
     def self.delete_all_with_id(ids)
-      where(id: ids).delete_all
+      id_in(ids).delete_all
     end
 
     def self.for_user_in_group(user, group)
@@ -41,6 +48,17 @@ module Authz
       # `shared_with_group: nil` condition is added to exclude member role
       # assigments in the given group through an invited group.
       find_by(user: user, group: group, shared_with_group: nil)
+    end
+
+    def self.with_attrs(attrs, attr_values)
+      # WHERE (attr1, attr2) IN (VALUES (attr1_value, attr2_value), (attr1_value2, attr2_value2))
+      #
+      # E.g. to fetch all records created for group_group_link we could do
+      # .with_attrs([:group_id, :shared_with_group_id], [[1, 2], [3, 4]])
+      attrs = Array(attrs.collect { |a| arel_table[a] })
+      values = Arel::Nodes::ValuesList.new(attr_values)
+
+      where(Arel::Nodes::In.new(Arel::Nodes::Grouping.new(attrs), values))
     end
   end
 end

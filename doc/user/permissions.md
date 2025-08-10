@@ -154,7 +154,7 @@ Group permissions for [group features](group/_index.md):
 | Edit [epic](group/epics/_index.md) comments (posted by any user)                            |       |    ✓    |          |           |     ✓      |   ✓   |
 | Fork project into a group                                                                   |       |         |          |           |     ✓      |   ✓   |
 | View [Billing](../subscriptions/manage_subscription.md#view-subscription) <sup>4</sup>      |       |         |          |           |            |   ✓   |
-| View group [Usage Quotas](storage_usage_quotas.md) page <sup>4</sup>                        |       |         |          |           |            |   ✓   |
+| View group [Usage quotas](storage_usage_quotas.md) page <sup>4</sup>                        |       |         |          |           |            |   ✓   |
 | [Migrate group](group/import/_index.md)                                                     |       |         |          |           |            |   ✓   |
 | Delete group                                                                                |       |         |          |           |            |   ✓   |
 | Manage [subscriptions, storage, and compute minutes](../subscriptions/gitlab_com/_index.md) |       |         |          |           |            |   ✓   |
@@ -364,13 +364,11 @@ Project Owners can perform any listed action, and can delete pipelines:
 | Create [environments](../ci/environments/_index.md)                                                         |            |       |         |          |     ✓     |     ✓      |
 | Delete [environments](../ci/environments/_index.md)                                                         |            |       |         |          |     ✓     |     ✓      |
 | Stop [environments](../ci/environments/_index.md)                                                           |            |       |         |          |     ✓     |     ✓      |
-| Run CI/CD pipeline                                                                                          |            |       |         |          |     ✓     |     ✓      |
-| Run CI/CD pipeline for a protected branch <sup>6</sup>                                                      |            |       |         |          |     ✓     |     ✓      |
-| Run CI/CD job                                                                                               |            |       |         |          |     ✓     |     ✓      |
+| Run, rerun, or retry CI/CD pipeline or job                                                                  |            |       |         |          |     ✓     |     ✓      |
+| Run, rerun, or retry CI/CD pipeline or job for a protected branch <sup>6</sup>                              |            |       |         |          |     ✓     |     ✓      |
 | Delete job logs or job artifacts <sup>7</sup>                                                               |            |       |         |          |     ✓     |     ✓      |
 | Enable [review apps](../ci/review_apps/_index.md)                                                           |            |       |         |          |     ✓     |     ✓      |
 | Cancel jobs <sup>8</sup>                                                                                    |            |       |         |          |     ✓     |     ✓      |
-| Retry jobs                                                                                                  |            |       |         |          |     ✓     |     ✓      |
 | Read [Terraform](infrastructure/_index.md) state                                                            |            |       |         |          |     ✓     |     ✓      |
 | Run [interactive web terminals](../ci/interactive_web_terminal/_index.md)                                   |            |       |         |          |     ✓     |     ✓      |
 | Use pipeline editor                                                                                         |            |       |         |          |     ✓     |     ✓      |
@@ -656,7 +654,7 @@ Project permissions for [project features](project/organize_work_with_projects.m
 | Edit comments posted by other users                                                    |       |         |          |           |     ✓      |   ✓   |
 | Add [deploy keys](project/deploy_keys/_index.md)                                       |       |         |          |           |     ✓      |   ✓   |
 | Manage [project operations](../operations/_index.md)                                   |       |         |          |           |     ✓      |   ✓   |
-| View [Usage Quotas](storage_usage_quotas.md) page                                      |       |         |          |           |     ✓      |   ✓   |
+| View [Usage quotas](storage_usage_quotas.md) page                                      |       |         |          |           |     ✓      |   ✓   |
 | Globally delete [snippets](snippets.md)                                                |       |         |          |           |     ✓      |   ✓   |
 | Globally edit [snippets](snippets.md)                                                  |       |         |          |           |     ✓      |   ✓   |
 | Archive project                                                                        |       |         |          |           |            |   ✓   |

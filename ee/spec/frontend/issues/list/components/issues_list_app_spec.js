@@ -93,7 +93,6 @@ describe('EE IssuesListApp component', () => {
     signInPath: 'sign/in/path',
     groupId: '',
     isGroup: false,
-    commentTemplatePaths: [],
     hasStatusFeature: true,
   };
 
@@ -109,6 +108,7 @@ describe('EE IssuesListApp component', () => {
     iconName: 'status-cancelled',
     id: 'gid://gitlab/WorkItems::Statuses::SystemDefined::Status/4',
     name: "Won't do",
+    description: null,
     position: 0,
     __typename: 'WorkItemStatus',
   };
@@ -289,7 +289,7 @@ describe('EE IssuesListApp component', () => {
         unique: field.fieldType !== CUSTOM_FIELDS_TYPE_MULTI_SELECT,
       }));
 
-      expect(findIssuesListAppCE().props('eeSearchTokens').length).toBe(8);
+      expect(findIssuesListAppCE().props('eeSearchTokens')).toHaveLength(8);
       expect(findIssuesListAppCE().props('eeSearchTokens')[4]).toMatchObject(expectedTokens[0]);
       expect(findIssuesListAppCE().props('eeSearchTokens')[5]).toMatchObject(expectedTokens[1]);
       expect(findIssuesListAppCE().props('eeSearchTokens')[6]).toMatchObject(expectedTokens[2]); // Task type only

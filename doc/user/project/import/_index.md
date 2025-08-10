@@ -167,7 +167,9 @@ This feature is meant to prevent accidental reassignment to users outside your o
 
 {{< alert type="note" >}}
 
-User contribution mapping is not supported when you import projects to a [personal namespace](../../namespace/_index.md#types-of-namespaces).
+When you use a supported method to import projects to a
+[personal namespace](../../namespace/_index.md#types-of-namespaces),
+user contribution mapping is not supported.
 When you import to a personal namespace, all contributions are assigned to
 a single non-functional user called `Import User` and they cannot be reassigned.
 [Issue 525342](https://gitlab.com/gitlab-org/gitlab/-/issues/525342) proposes to map all contributions to the importing user instead.
@@ -334,10 +336,6 @@ If importing to GitLab.com, placeholder users are limited per top-level group on
 | Ultimate and open source | 501 - 1000      | 6000                                      |
 | Ultimate and open source | > 1000          | 8000                                      |
 
-Customers on legacy Bronze, Silver, or Gold plans have the corresponding Free, Premium, or Ultimate limits.
-For Premium customers trying out Ultimate (Ultimate trial paid customer plan), Premium limits apply.
-If these limits are not sufficient for your import, [contact GitLab Support](https://about.gitlab.com/support/).
-
 For GitLab Self-Managed and GitLab Dedicated, no placeholder limits apply by default.
 A GitLab administrator can [set a placeholder limit](../../../administration/instance_limits.md#import-placeholder-user-limits) on their instance.
 
@@ -345,7 +343,7 @@ To view your current placeholder user usage and limits:
 
 1. On the left sidebar, select **Search or go to** and
    find your group. This group must be at the top level.
-1. Select **Settings > Usage Quotas**.
+1. Select **Settings > Usage quotas**.
 1. Select the **Import** tab.
 
 You cannot determine the number of placeholder users you need in advance.

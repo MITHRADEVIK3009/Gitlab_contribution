@@ -26,6 +26,14 @@ RSpec.describe TrialRegistrationsController, :with_current_organization, feature
     end
 
     context 'when user is not authenticated' do
+      let(:trial_duration) { 60 }
+
+      before do
+        allow_next_instance_of(GitlabSubscriptions::TrialDurationService) do |instance|
+          allow(instance).to receive(:execute).and_return(trial_duration)
+        end
+      end
+
       it { is_expected.to have_gitlab_http_status(:ok) }
 
       context 'with tracking' do
@@ -118,6 +126,18 @@ RSpec.describe TrialRegistrationsController, :with_current_organization, feature
         expect(created_user.onboarding_status_email_opt_in).to be(true)
         expect(created_user.onboarding_status_glm_content).to eq('_glm_content_')
         expect(created_user.onboarding_status_glm_source).to eq('_glm_source_')
+      end
+
+      context 'when lightweight_trial_registration_redesign experiment' do
+        before do
+          stub_experiments(lightweight_trial_registration_redesign: :candidate)
+        end
+
+        it 'is candidate redirects to trial welcome path' do
+          post_create
+
+          expect(response).to redirect_to(new_users_sign_up_trial_welcome_path)
+        end
       end
     end
 
@@ -230,6 +250,28 @@ RSpec.describe TrialRegistrationsController, :with_current_organization, feature
             label: 'failed_creating_user'
           )
         end
+      end
+    end
+
+    context 'with experiment lightweight_trial_registration_redesign' do
+      let(:experiment) { instance_double(ApplicationExperiment) }
+
+      before do
+        allow_next_instance_of(described_class) do |controller|
+          # pre login
+          allow(controller).to receive(:experiment).with(:lightweight_trial_registration_redesign,
+            actor: nil).and_return(experiment)
+          # post login
+          allow(controller).to receive(:experiment).with(:lightweight_trial_registration_redesign,
+            actor: instance_of(User)).and_return(experiment)
+        end
+        allow(experiment).to receive(:run)
+      end
+
+      it 'tracks registration completion' do
+        expect(experiment).to receive(:track).with(:completed_trial_registration_form)
+
+        post_create
       end
     end
   end

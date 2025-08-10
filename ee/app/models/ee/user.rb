@@ -15,8 +15,8 @@ module EE
 
     DEFAULT_ROADMAP_LAYOUT = 'months'
     DEFAULT_GROUP_VIEW = 'details'
-    ELASTICSEARCH_TRACKED_FIELDS = %w[id username email public_email name admin state organization
-      timezone external otp_required_for_login].freeze
+    ELASTICSEARCH_TRACKED_FIELDS = %w[id username email public_email name admin state
+      user_detail_organization timezone external otp_required_for_login].freeze
 
     prepended do
       include UsageStatistics
@@ -224,6 +224,13 @@ module EE
           .joins(:members)
           .where(members: { source: projects })
           .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/422405")
+      end
+
+      scope :orphaned_security_policy_bots, -> do
+        security_policy_bot
+        .joins("LEFT OUTER JOIN members ON members.user_id = users.id AND members.type = 'ProjectMember'")
+        .left_outer_joins(:ghost_user_migration)
+        .where(members: { id: nil }, ghost_user_migrations: { id: nil })
       end
 
       accepts_nested_attributes_for :namespace
@@ -442,7 +449,7 @@ module EE
           .execute
           .preload(:projects)
           .joins(:projects)
-          .reorder(nil)
+          .without_order
           .distinct
       else
         params = {
@@ -454,7 +461,7 @@ module EE
           .where(id: found_groups.select(:custom_project_templates_group_id))
           .preload(:projects)
           .joins(:projects)
-          .reorder(nil)
+          .without_order
           .distinct
       end
     end
@@ -545,6 +552,17 @@ module EE
         .active
         .by_namespace(namespace)
         .assigned_to_user(self).exists?
+    end
+
+    def assigned_to_duo_add_ons?(container)
+      namespace = ::Gitlab::Saas.feature_available?(:gitlab_duo_saas_only) ? container.root_ancestor : nil
+
+      GitlabSubscriptions::AddOnPurchase
+        .for_duo_add_ons
+        .active
+        .by_namespace(namespace)
+        .assigned_to_user(self)
+        .exists?
     end
 
     def group_sso?(group)
@@ -713,7 +731,7 @@ module EE
         .where(author_id: self)
         .created_after(Time.current - 1.year)
         .distinct
-        .reorder(nil)
+        .without_order
 
       ::Group.where(id: contributed_group_ids).not_aimed_for_deletion
     end
@@ -724,7 +742,7 @@ module EE
         .where(author_id: self)
         .created_after(Time.current - 1.year)
         .distinct
-        .reorder(nil)
+        .without_order
 
       ::Group.where(id: contributed_group_ids).not_aimed_for_deletion
     end

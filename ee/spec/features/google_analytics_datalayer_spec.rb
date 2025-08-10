@@ -17,6 +17,14 @@ RSpec.describe 'GitLab.com Google Analytics DataLayer', :saas, :js, feature_cate
 
   context 'on account sign up pages' do
     context 'when creating a new trial registration' do
+      let_it_be(:trial_duration) { 60 }
+
+      before do
+        allow_next_instance_of(GitlabSubscriptions::TrialDurationService) do |instance|
+          allow(instance).to receive(:execute).and_return(trial_duration)
+        end
+      end
+
       it 'tracks form submissions in the dataLayer' do
         visit new_trial_registration_path
 
@@ -48,23 +56,6 @@ RSpec.describe 'GitLab.com Google Analytics DataLayer', :saas, :js, feature_cate
         expect(last_event_in_data_layer["accountType"]).to eq("standardSignUp")
         expect(last_event_in_data_layer["accountMethod"]).to eq("form")
       end
-    end
-  end
-
-  context 'on trial group select page' do
-    it 'tracks create group events' do
-      sign_in user
-      visit new_trial_path(step: GitlabSubscriptions::Trials::CreateService::TRIAL)
-
-      prevent_submit_for('.js-saas-trial-group')
-
-      fill_in 'new_group_name', with: group.name
-      click_button 'Activate my trial'
-
-      data_layer = execute_script('return window.dataLayer')
-      last_event_in_data_layer = data_layer[-1]
-
-      expect(last_event_in_data_layer["event"]).to eq("saasTrialGroup")
     end
   end
 

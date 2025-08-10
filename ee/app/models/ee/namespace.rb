@@ -28,6 +28,7 @@ module EE
     prepended do
       include EachBatch
       include Elastic::NamespaceUpdate
+      include ::Security::OrganizationPolicySetting
 
       has_one :elasticsearch_indexed_namespace
       has_one :gitlab_subscription
@@ -179,7 +180,10 @@ module EE
         :lock_duo_features_enabled, :duo_availability,
         to: :namespace_settings, allow_nil: true
       delegate :pipeline_execution_policies_per_configuration_limit,
-        :pipeline_execution_policies_per_configuration_limit=,
+        :pipeline_execution_policies_per_configuration_limit=, :scan_execution_policies_per_configuration_limit,
+        :scan_execution_policies_per_configuration_limit=, :approval_policies_per_configuration_limit,
+        :approval_policies_per_configuration_limit=, :vulnerability_management_policies_per_configuration_limit,
+        :vulnerability_management_policies_per_configuration_limit=,
         to: :namespace_settings, allow_nil: true
       delegate :duo_workflow_mcp_enabled, :duo_workflow_mcp_enabled=, to: :ai_settings,
         allow_nil: true
@@ -220,7 +224,10 @@ module EE
 
       delegate :allow_enterprise_bypass_placeholder_confirmation,
         :allow_enterprise_bypass_placeholder_confirmation=,
-        to: :namespace_settings, allow_nil: true
+        :enterprise_bypass_expires_at,
+        :enterprise_bypass_expires_at=,
+        to: :namespace_settings,
+        allow_nil: true
 
       before_create :sync_membership_lock_with_parent
 
@@ -608,9 +615,15 @@ module EE
     def designated_as_csp?
       return false unless csp_enabled?(self)
 
-      ::Security::PolicySetting.instance.csp_namespace_id == id
+      organization_policy_setting.csp_namespace_id == id
     end
     strong_memoize_attr :designated_as_csp?
+
+    def organization_csp_namespace
+      return unless csp_enabled?(self)
+
+      organization_policy_setting.csp_namespace
+    end
 
     def all_projects_with_csp_in_batches(of: 1000, only_active: false, &block)
       relation = designated_as_csp? ? ::Project.all : all_projects
@@ -627,15 +640,23 @@ module EE
       return self_and_ancestor_ids unless csp_enabled?(self)
 
       # The most top-level group is last
-      [*self_and_ancestor_ids, ::Security::PolicySetting.instance.csp_namespace_id].compact.uniq
+      [*self_and_ancestor_ids, organization_policy_setting.csp_namespace_id].compact.uniq
     end
     strong_memoize_attr :self_and_ancestor_ids_with_csp
+
+    def compliance_framework_ids_with_csp
+      direct_ids = root_ancestor.compliance_management_frameworks.pluck_primary_key
+      return direct_ids if !csp_enabled?(self) || designated_as_csp? || ::Feature.disabled?(:include_csp_frameworks,
+        root_ancestor)
+
+      [*direct_ids, *organization_policy_setting.csp_namespace.compliance_management_frameworks.pluck_primary_key]
+    end
 
     def ancestor_ids_with_csp
       return ancestor_ids unless csp_enabled?(self)
 
       # The most top-level group is last
-      [*ancestor_ids, ::Security::PolicySetting.instance.csp_namespace_id].compact.uniq
+      [*ancestor_ids, organization_policy_setting.csp_namespace_id].compact.uniq
     end
     strong_memoize_attr :ancestor_ids_with_csp
 
@@ -726,8 +747,6 @@ module EE
 
     private
 
-    delegate :csp_enabled?, to: ::Security::PolicySetting
-
     def has_paid_hosted_plan?
       has_subscription? && gitlab_subscription.has_a_paid_hosted_plan?
     end
@@ -802,6 +821,8 @@ module EE
     end
 
     def load_feature_available(feature)
+      return false if user_namespace? && ::GitlabSubscriptions::Features::GROUP_ONLY_LICENSED_FEATURES.include?(feature)
+
       globally_available = License.feature_available?(feature)
 
       if ::Gitlab::CurrentSettings.should_check_namespace_plan?

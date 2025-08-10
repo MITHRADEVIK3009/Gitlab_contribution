@@ -2,41 +2,28 @@
 
 module Groups
   class ObservabilityController < Groups::ApplicationController
-    content_security_policy do |p|
-      next if p.directives.blank? || ENV['O11Y_URL'].blank?
-
-      frame_src_values = Array.wrap(p.directives['frame-src']) | ["'self'", ENV['O11Y_URL'].to_s]
-      p.frame_src(*frame_src_values)
-    end
-
     before_action :authenticate_user!
     before_action :authorize_read_observability!
 
     feature_category :observability
     urgency :low
 
-    VALID_PATHS = %w[
-      services
-      traces-explorer
-      logs/logs-explorer
-      metrics-explorer/summary
-      infrastructure-monitoring/hosts
-      dashboard
-      messaging-queues
-      api-monitoring/explorer
-      alerts
-      exceptions
-      service-map
-      settings
-    ].freeze
+    content_security_policy_with_context do |p|
+      o11y_url = group.observability_group_o11y_setting&.o11y_service_url
+      next unless o11y_url.present?
+
+      existing_frame_src = p.directives['frame-src']
+      frame_src_values = Array.wrap(existing_frame_src) | ["'self'", o11y_url]
+      p.frame_src(*frame_src_values)
+    end
+
+    VALID_PATHS = ::Observability::ObservabilityPresenter::PATHS.keys.freeze
 
     def show
-      @o11y_url = ENV['O11Y_URL']
+      path = permitted_params[:id]
+      return render_404 unless VALID_PATHS.include?(path)
 
-      @path = permitted_params[:id]
-
-      return render_404 unless VALID_PATHS.include?(@path)
-
+      @data = ::Observability::ObservabilityPresenter.new(group, path)
       render
     end
 
@@ -49,7 +36,7 @@ module Groups
     def authorize_read_observability!
       return render_404 unless ::Feature.enabled?(:observability_sass_features, group)
 
-      render_404 unless current_user.can?(:maintainer_access, group)
+      render_404 unless Ability.allowed?(current_user, :read_observability_portal, group)
     end
   end
 end

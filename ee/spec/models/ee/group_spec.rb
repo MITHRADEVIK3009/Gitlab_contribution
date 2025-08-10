@@ -47,6 +47,7 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     it { is_expected.to have_many(:security_exclusions).class_name('Security::GroupSecurityExclusion') }
     it { is_expected.to have_many(:enterprise_users).through(:enterprise_user_details).source(:user) }
     it { is_expected.to have_many(:subscription_seat_assignments).class_name('GitlabSubscriptions::SeatAssignment') }
+    it { is_expected.to have_many(:custom_lifecycles).class_name('WorkItems::Statuses::Custom::Lifecycle') }
 
     it do
       is_expected.to have_many(:ai_feature_settings)
@@ -2979,6 +2980,71 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     end
   end
 
+  describe '#has_active_hooks?' do
+    let_it_be_with_reload(:parent_group) { create(:group) }
+    let_it_be_with_reload(:group) { create(:group, parent: parent_group) }
+    let(:hooks_scope) { :push_hooks }
+
+    subject { group.has_active_hooks?(hooks_scope) }
+
+    context 'when group_webhooks feature is available' do
+      before do
+        stub_licensed_features(group_webhooks: true)
+      end
+
+      context 'when no hooks exist' do
+        it 'returns false' do
+          expect(subject).to be false
+        end
+      end
+
+      context 'when hook exists for the group' do
+        let_it_be_with_reload(:group_hook) { create(:group_hook, group: group, push_events: true) }
+
+        it 'returns true for push_hooks scope' do
+          expect(subject).to be true
+        end
+
+        context 'with different hook scope' do
+          let(:hooks_scope) { :issues_hooks }
+
+          it 'returns false' do
+            expect(subject).to be false
+          end
+        end
+      end
+
+      context 'when hook exists for the ancestor group' do
+        let!(:parent_hook) { create(:group_hook, group: parent_group, push_events: true) }
+
+        it 'returns true when checking group that inherits hooks from ancestor' do
+          expect(subject).to be true
+        end
+      end
+
+      context 'when hook exists for unrelated group' do
+        let!(:unrelated_group) { create(:group) }
+        let!(:unrelated_group_hook) { create(:group_hook, group: unrelated_group, push_events: true) }
+
+        it 'returns false' do
+          expect(subject).to be false
+        end
+      end
+    end
+
+    context 'when group_webhooks feature is not available' do
+      before do
+        stub_licensed_features(group_webhooks: false)
+      end
+
+      let!(:group_hook) { create(:group_hook, group: group, push_events: true) }
+
+      it 'returns false even when hook exists' do
+        expect(subject).to be false
+      end
+    end
+  end
+
   context 'when resource access token hooks for expiry notification' do
     let(:group) { create(:group) }
     let(:group_hook) { create(:group_hook, group: group, resource_access_token_events: true) }
@@ -3039,6 +3105,24 @@ RSpec.describe Group, feature_category: :groups_and_projects do
             end
           end
         end
+      end
+    end
+
+    describe '#hide_email_on_profile?' do
+      it 'returns false by default' do
+        expect(group.hide_email_on_profile?).to be_falsey
+      end
+
+      it 'returns true when enabled' do
+        group.update!(hide_email_on_profile: true)
+        expect(group.hide_email_on_profile?).to be_truthy
+      end
+    end
+
+    describe '#hide_email_on_profile=' do
+      it 'delegates to namespace_settings' do
+        expect(group.namespace_settings).to receive(:hide_email_on_profile=).with(true)
+        group.hide_email_on_profile = true
       end
     end
 
@@ -3921,85 +4005,6 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     end
   end
 
-  describe '#code_suggestions_purchased?', :saas do
-    let(:group) { create(:group) }
-
-    context 'when code suggestions purchase exists' do
-      let!(:active_addon) do
-        create(:gitlab_subscription_add_on_purchase, :duo_pro, :active, namespace: group)
-      end
-
-      it 'returns true' do
-        expect(group.code_suggestions_purchased?).to eq(true)
-      end
-    end
-
-    context 'when code suggestions purchase does not exists' do
-      let!(:expired_addon) do
-        create(:gitlab_subscription_add_on_purchase, :duo_pro, :expired, namespace: group)
-      end
-
-      it 'returns false' do
-        expect(group.code_suggestions_purchased?).to eq(false)
-      end
-    end
-  end
-
-  describe '#enable_auto_assign_gitlab_duo_pro_seats?' do
-    let_it_be(:root_group) { create(:group) }
-    let_it_be(:subgroup) { create(:group, parent: root_group) }
-
-    context 'when the feature flag is globally enabled' do
-      it 'returns false for non-root namespace' do
-        expect(subgroup.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsey
-      end
-
-      it 'returns true when namespace_settings.enable_auto_assign_gitlab_duo_pro_seats is enabled' do
-        root_group.namespace_settings.update!(enable_auto_assign_gitlab_duo_pro_seats: true)
-
-        expect(root_group.enable_auto_assign_gitlab_duo_pro_seats?).to be_truthy
-      end
-
-      it 'returns false when namespace_settings.enable_auto_assign_gitlab_duo_pro_seats is disabled' do
-        root_group.namespace_settings.update!(enable_auto_assign_gitlab_duo_pro_seats: false)
-
-        expect(root_group.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsey
-      end
-    end
-
-    context 'when the feature flag is disabled globally' do
-      before do
-        stub_feature_flags(auto_assign_gitlab_duo_pro_seats: false)
-      end
-
-      it 'returns false' do
-        expect(root_group.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsey
-      end
-    end
-
-    context 'when the feature flag is enabled for a specific group' do
-      before do
-        stub_feature_flags(auto_assign_gitlab_duo_pro_seats: root_group)
-      end
-
-      it 'returns true when namespace_settings.enable_auto_assign_gitlab_duo_pro_seats is enabled' do
-        root_group.namespace_settings.update!(enable_auto_assign_gitlab_duo_pro_seats: true)
-
-        expect(root_group.enable_auto_assign_gitlab_duo_pro_seats?).to be_truthy
-      end
-
-      it 'returns false for non-root namespace' do
-        expect(subgroup.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsey
-      end
-
-      it 'returns false when namespace_settings.enable_auto_assign_gitlab_duo_pro_seats is disabled' do
-        root_group.namespace_settings.update!(enable_auto_assign_gitlab_duo_pro_seats: false)
-
-        expect(root_group.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsey
-      end
-    end
-  end
-
   describe '#share_with_group_lock' do
     let_it_be_with_refind(:group) { create(:group) }
     let(:settings) { group.namespace_settings }
@@ -4363,9 +4368,70 @@ RSpec.describe Group, feature_category: :groups_and_projects do
     end
   end
 
+  describe '#enterprise_user_settings_available?' do
+    let_it_be(:current_user) { create(:user) }
+    let_it_be(:root_group) { create(:group) }
+    let_it_be(:subgroup) { create(:group, parent: root_group) }
+
+    context 'when all conditions are met' do
+      before do
+        allow(root_group).to receive(:domain_verification_available?).and_return(true)
+        allow(Ability).to receive(:allowed?).with(current_user, :owner_access, root_group).and_return(true)
+      end
+
+      it 'returns true for root group' do
+        expect(root_group.enterprise_user_settings_available?(current_user)).to be_truthy
+      end
+
+      it 'returns false for subgroup' do
+        expect(subgroup.enterprise_user_settings_available?(current_user)).to be_falsey
+      end
+    end
+
+    context 'when domain verification is not available' do
+      before do
+        allow(root_group).to receive(:domain_verification_available?).and_return(false)
+        allow(Ability).to receive(:allowed?).with(current_user, :owner_access, root_group).and_return(true)
+      end
+
+      it 'returns false' do
+        expect(root_group.enterprise_user_settings_available?(current_user)).to be_falsey
+      end
+    end
+
+    context 'when user does not have owner access' do
+      before do
+        allow(root_group).to receive(:domain_verification_available?).and_return(true)
+        allow(Ability).to receive(:allowed?).with(current_user, :owner_access, root_group).and_return(false)
+      end
+
+      it 'returns false' do
+        expect(root_group.enterprise_user_settings_available?(current_user)).to be_falsey
+      end
+    end
+  end
+
   describe '#virtual_registry_policy_subject' do
     subject { group.virtual_registry_policy_subject }
 
     it { is_expected.to be_a(::VirtualRegistries::Packages::Policies::Group).and have_attributes(group:) }
+  end
+
+  describe '#lifecycles' do
+    context 'with system-defined lifecycles' do
+      let_it_be(:system_defined_lifecycles) { ::WorkItems::Statuses::SystemDefined::Lifecycle.all }
+
+      it 'returns system-defined lifecycles' do
+        expect(group.lifecycles).to eq(system_defined_lifecycles)
+      end
+    end
+
+    context 'with custom lifecycles' do
+      let!(:custom_lifecycle) { create(:work_item_custom_lifecycle, namespace: group) }
+
+      it 'returns custom lifecycles' do
+        expect(group.lifecycles).to contain_exactly(custom_lifecycle)
+      end
+    end
   end
 end

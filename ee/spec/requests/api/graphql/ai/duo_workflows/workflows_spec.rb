@@ -2,15 +2,21 @@
 
 require 'spec_helper'
 
+# rubocop:disable RSpec/MultipleMemoizedHelpers -- Many cases to deal with here.
 RSpec.describe 'Querying Duo Workflows Workflows', feature_category: :duo_workflow do
   include GraphqlHelpers
 
-  let_it_be(:group) { create(:group) }
+  let_it_be(:ai_settings) { create(:namespace_ai_settings, duo_workflow_mcp_enabled: true) }
+  let_it_be(:group) { create(:group, ai_settings: ai_settings) }
   let_it_be(:project) { create(:project, :public, group: group) }
   let_it_be(:project_2) { create(:project, :public, group: group) }
   let_it_be(:user) { create(:user, developer_of: group) }
+  let_it_be(:another_user) { create(:user, developer_of: group) }
   let_it_be(:workflow_without_environment) do
-    create(:duo_workflows_workflow, project: project, user: user, created_at: 1.day.ago)
+    create(:duo_workflows_workflow, project: project, user: user, created_at: 1.day.ago).tap do |workflow|
+      workload = create(:ci_workload, project: project)
+      workflow.workflows_workloads.create!(workload: workload, project: project)
+    end
   end
 
   let_it_be(:workflow_with_ide_environment) do
@@ -21,10 +27,55 @@ RSpec.describe 'Querying Duo Workflows Workflows', feature_category: :duo_workfl
     create(:duo_workflows_workflow, environment: :web, project: project, user: user, created_at: 1.day.ago)
   end
 
-  let_it_be(:workflows) { [workflow_without_environment, workflow_with_ide_environment, workflow_with_web_environment] }
+  let_it_be(:remote_execution_workflow_another_user) do
+    create(:duo_workflows_workflow, project: project, user: another_user, environment: :web,
+      workflow_definition: :convert_to_gitlab_ci)
+  end
+
+  let_it_be(:archived_workflow) do
+    create(:duo_workflows_workflow,
+      project: project,
+      user: user,
+      created_at: (Ai::DuoWorkflows::CHECKPOINT_RETENTION_DAYS + 1).days.ago)
+  end
+
+  let_it_be(:stalled_workflow) do
+    workflow = create(:duo_workflows_workflow, project: project, user: user)
+    workflow.start!
+    workflow
+  end
+
+  let_it_be(:non_stalled_workflow_with_checkpoint) do
+    workflow = create(:duo_workflows_workflow, project: project, user: user)
+    workflow.start!
+    create(:duo_workflows_checkpoint, workflow: workflow, project: workflow.project)
+    workflow
+  end
+
+  let_it_be(:namespace_level_workflow) do
+    create(:duo_workflows_workflow, :agentic_chat, namespace: group, user: user)
+  end
+
+  let_it_be(:workflows) do
+    [
+      workflow_without_environment,
+      workflow_with_ide_environment,
+      workflow_with_web_environment,
+      archived_workflow,
+      stalled_workflow,
+      non_stalled_workflow_with_checkpoint
+    ]
+  end
+
   let_it_be(:workflows_project_2) { create_list(:duo_workflows_workflow, 2, project: project_2, user: user) }
-  let_it_be(:workflows_for_different_user) { create_list(:duo_workflows_workflow, 4, project: project) }
+
+  let_it_be(:workflows_for_different_user) do
+    create_list(:duo_workflows_workflow, 4, project: project, user: another_user)
+  end
+
   let(:all_project_workflows) { workflows + workflows_project_2 }
+  let(:all_namespace_workflows) { [namespace_level_workflow] }
+
   let(:fields) do
     <<~GRAPHQL
       nodes {
@@ -32,6 +83,11 @@ RSpec.describe 'Querying Duo Workflows Workflows', feature_category: :duo_workfl
         userId,
         projectId,
         project {
+          id
+          name
+        },
+        namespaceId,
+        namespace {
           id
           name
         },
@@ -47,12 +103,15 @@ RSpec.describe 'Querying Duo Workflows Workflows', feature_category: :duo_workfl
         preApprovedAgentPrivilegesNames,
         mcpEnabled
         allowAgentToRequestUser
+        archived
+        stalled
         firstCheckpoint {
           checkpoint
           metadata
           timestamp
           workflowStatus
         }
+        lastExecutorLogsUrl
       }
     GRAPHQL
   end
@@ -68,11 +127,6 @@ RSpec.describe 'Querying Duo Workflows Workflows', feature_category: :duo_workfl
   end
 
   before do
-    # Set up MCP enabled for testing
-    allow_next_instance_of(Namespace) do |instance|
-      allow(instance).to receive(:duo_workflow_mcp_enabled).and_return(true)
-    end
-
     # Allow StageCheck for any project
     allow(::Gitlab::Llm::StageCheck).to receive(:available?).with(any_args).and_return(false)
   end
@@ -116,7 +170,13 @@ RSpec.describe 'Querying Duo Workflows Workflows', feature_category: :duo_workfl
       end
     end
 
-    context 'when the user has access to the project' do
+    context 'when the user has access to the project and is allowed to use duo_agent_platform' do
+      before do
+        # rubocop:disable RSpec/AnyInstanceOf -- not the next instance
+        allow_any_instance_of(User).to receive(:allowed_to_use?).and_return(true)
+        # rubocop:enable RSpec/AnyInstanceOf
+      end
+
       it 'returns the workflows' do
         post_graphql(query, current_user: current_user)
 
@@ -124,27 +184,46 @@ RSpec.describe 'Querying Duo Workflows Workflows', feature_category: :duo_workfl
         expect(graphql_errors).to be_nil
 
         expect(returned_workflows).not_to be_empty
-        expect(returned_workflows.length).to eq(all_project_workflows.length)
-        all_project_workflows_by_id = all_project_workflows.index_by { |w| w.to_global_id.to_s }
+        expect(returned_workflows.length).to eq(all_project_workflows.length + all_namespace_workflows.length)
+        all_workflows_by_id = (all_project_workflows + all_namespace_workflows).index_by { |w| w.to_global_id.to_s }
         returned_workflows.each do |returned_workflow|
-          matching_workflow = all_project_workflows_by_id[returned_workflow['id']]
+          matching_workflow = all_workflows_by_id[returned_workflow['id']]
           expect(matching_workflow).not_to be_nil
           expect(returned_workflow['userId']).to eq(user.to_global_id.to_s)
-          expect(returned_workflow['projectId']).to eq(matching_workflow.project.to_global_id.to_s)
-          expect(returned_workflow['project']['id']).to eq(matching_workflow.project.to_global_id.to_s)
-          expect(returned_workflow['project']['name']).to eq(matching_workflow.project.name)
+
+          if matching_workflow.project_level?
+            expect(returned_workflow['projectId']).to eq(matching_workflow.project.to_global_id.to_s)
+            expect(returned_workflow['project']['id']).to eq(matching_workflow.project.to_global_id.to_s)
+            expect(returned_workflow['project']['name']).to eq(matching_workflow.project.name)
+            expect(returned_workflow['namespaceId']).to be_nil
+            expect(returned_workflow['namespace']).to be_nil
+          elsif matching_workflow.namespace_level?
+            expect(returned_workflow['projectId']).to be_nil
+            expect(returned_workflow['project']).to be_nil
+            expect(returned_workflow['namespaceId'])
+              .to eq("gid://gitlab/Types::Namespace/#{matching_workflow.namespace.id}")
+            expect(returned_workflow['namespace']['id']).to eq(matching_workflow.namespace.to_global_id.to_s)
+            expect(returned_workflow['namespace']['name']).to eq(matching_workflow.namespace.name)
+          end
+
           expect(returned_workflow['humanStatus']).to eq(matching_workflow.human_status_name)
           expect(returned_workflow['createdAt']).to eq(matching_workflow.created_at.iso8601)
           expect(returned_workflow['updatedAt']).to eq(matching_workflow.updated_at.iso8601)
           expect(returned_workflow['goal']).to eq("Fix pipeline")
-          expect(returned_workflow['workflowDefinition']).to eq("software_development")
-          expect(returned_workflow['status']).to eq("CREATED")
+          expect(returned_workflow['workflowDefinition']).to eq(matching_workflow.workflow_definition)
+          expected_status = case matching_workflow
+                            when stalled_workflow, non_stalled_workflow_with_checkpoint
+                              "RUNNING"
+                            else
+                              "CREATED"
+                            end
+          expect(returned_workflow['status']).to eq(expected_status)
           expect(returned_workflow['statusName']).to eq(matching_workflow.status_name.to_s)
           expect(returned_workflow['agentPrivilegesNames']).to eq(["read_write_files"])
           expect(returned_workflow['preApprovedAgentPrivilegesNames']).to eq([])
-          expect(returned_workflow['mcpEnabled']).to eq(
-            matching_workflow.project.root_ancestor.duo_workflow_mcp_enabled)
+          expect(returned_workflow['mcpEnabled']).to eq(matching_workflow.mcp_enabled?)
           expect(returned_workflow['allowAgentToRequestUser']).to eq(matching_workflow.allow_agent_to_request_user)
+          expect(returned_workflow['lastExecutorLogsUrl']).to eq(matching_workflow.last_executor_logs_url)
 
           expect(returned_workflow).to have_key('firstCheckpoint')
         end
@@ -163,6 +242,36 @@ RSpec.describe 'Querying Duo Workflows Workflows', feature_category: :duo_workfl
           returned_workflows.each do |returned_workflow|
             expect(returned_workflow['userId']).to eq(user.to_global_id.to_s)
           end
+        end
+      end
+
+      context 'when scoped under a project' do
+        let_it_be(:project_fields) do
+          <<~GRAPHQL
+            duoWorkflowWorkflows {
+              nodes {
+                id
+              }
+            }
+          GRAPHQL
+        end
+
+        let_it_be(:project_query) { graphql_query_for('project', { full_path: project.full_path }, project_fields) }
+
+        it 'returns .from_pipeline workflows for the project', :aggregate_failures do
+          post_graphql(project_query, current_user: current_user)
+
+          expect(response).to have_gitlab_http_status(:success)
+          expect(graphql_errors).to be_nil
+
+          project_workflows = graphql_data.dig("project", "duoWorkflowWorkflows", "nodes")
+          expect(project_workflows.length).to eq(2)
+
+          expected_workflows = Ai::DuoWorkflows::Workflow.for_project(project).from_pipeline
+          expected_global_ids = expected_workflows.map { |workflow| workflow.to_global_id.to_s }
+          project_workflows_ids = project_workflows.pluck("id")
+
+          expect(expected_global_ids).to match_array(project_workflows_ids)
         end
       end
 
@@ -192,7 +301,7 @@ RSpec.describe 'Querying Duo Workflows Workflows', feature_category: :duo_workfl
             expect(response).to have_gitlab_http_status(:success)
             expect(graphql_errors).to be_nil
 
-            expect(returned_workflows.length).to eq(all_project_workflows.length)
+            expect(returned_workflows.length).to eq(all_project_workflows.length + all_namespace_workflows.length)
           end
         end
       end
@@ -218,6 +327,8 @@ RSpec.describe 'Querying Duo Workflows Workflows', feature_category: :duo_workfl
           expect(returned_workflows.first['projectId']).to eq(specific_workflow.project.to_global_id.to_s)
           expect(returned_workflows.first['project']['id']).to eq(specific_workflow.project.to_global_id.to_s)
           expect(returned_workflows.first['project']['name']).to eq(specific_workflow.project.name)
+          expect(returned_workflows.first['namespaceId']).to be_nil
+          expect(returned_workflows.first['namespace']).to be_nil
           expect(returned_workflows.first['goal']).to eq("Fix pipeline")
           expect(returned_workflows.first['workflowDefinition']).to eq("software_development")
           expect(returned_workflows.first['status']).to eq("CREATED")
@@ -228,6 +339,10 @@ RSpec.describe 'Querying Duo Workflows Workflows', feature_category: :duo_workfl
             specific_workflow.project.root_ancestor.duo_workflow_mcp_enabled)
           expect(returned_workflows.first['allowAgentToRequestUser']).to eq(
             specific_workflow.allow_agent_to_request_user
+          )
+          expect(returned_workflows.first['lastExecutorLogsUrl']).not_to be_nil
+          expect(returned_workflows.first['lastExecutorLogsUrl']).to eq(
+            specific_workflow.last_executor_logs_url
           )
           expect(returned_workflows.first).to have_key('firstCheckpoint')
         end
@@ -257,6 +372,28 @@ RSpec.describe 'Querying Duo Workflows Workflows', feature_category: :duo_workfl
             expect(error_message).to eq('Workflow not found')
           end
         end
+
+        context 'with namespace-level workflow' do
+          let(:variables) { { workflow_id: namespace_level_workflow.to_global_id.to_s } }
+
+          it 'returns only the specified workflow', :aggregate_failures do
+            post_graphql(query, current_user: current_user)
+
+            expect(response).to have_gitlab_http_status(:success)
+            expect(graphql_errors).to be_nil
+
+            expect(returned_workflows.length).to eq(1)
+            expect(returned_workflows.first['id']).to eq(namespace_level_workflow.to_global_id.to_s)
+            expect(returned_workflows.first['userId']).to eq(user.to_global_id.to_s)
+            expect(returned_workflows.first['projectId']).to be_nil
+            expect(returned_workflows.first['project']).to be_nil
+            expect(returned_workflows.first['namespaceId'])
+              .to eq("gid://gitlab/Types::Namespace/#{namespace_level_workflow.namespace.id}")
+            expect(returned_workflows.first['namespace']['id'])
+              .to eq(namespace_level_workflow.namespace.to_global_id.to_s)
+            expect(returned_workflows.first['namespace']['name']).to eq(namespace_level_workflow.namespace.name)
+          end
+        end
       end
 
       context 'with the sort argument' do
@@ -269,7 +406,7 @@ RSpec.describe 'Querying Duo Workflows Workflows', feature_category: :duo_workfl
             expect(response).to have_gitlab_http_status(:success)
             expect(graphql_errors).to be_nil
 
-            expect(returned_workflows.length).to eq(all_project_workflows.length)
+            expect(returned_workflows.length).to eq(all_project_workflows.length + all_namespace_workflows.length)
             expect(returned_workflows.first['createdAt']).to be < returned_workflows.last['createdAt']
           end
         end
@@ -283,9 +420,79 @@ RSpec.describe 'Querying Duo Workflows Workflows', feature_category: :duo_workfl
             expect(response).to have_gitlab_http_status(:success)
             expect(graphql_errors).to be_nil
 
-            expect(returned_workflows.length).to eq(all_project_workflows.length)
+            expect(returned_workflows.length).to eq(all_project_workflows.length + all_namespace_workflows.length)
             expect(returned_workflows.first['createdAt']).to be > returned_workflows.last['createdAt']
           end
+        end
+      end
+
+      context 'with archived and stalled fields' do
+        it 'returns the correct archived and stalled values', :aggregate_failures do
+          post_graphql(query, current_user: current_user)
+
+          expect(response).to have_gitlab_http_status(:success)
+          expect(graphql_errors).to be_nil
+
+          returned_workflows_by_id = returned_workflows.index_by { |w| w['id'] }
+
+          # Check archived workflow
+          archived_result = returned_workflows_by_id[archived_workflow.to_global_id.to_s]
+          expect(archived_result).not_to be_nil
+          expect(archived_result['archived']).to be(true)
+          expect(archived_result['stalled']).to be(false) # archived workflows in created state are not stalled
+
+          # Check stalled workflow (running state with no checkpoints)
+          stalled_result = returned_workflows_by_id[stalled_workflow.to_global_id.to_s]
+          expect(stalled_result).not_to be_nil
+          expect(stalled_result['archived']).to be(false)
+          expect(stalled_result['stalled']).to be(true)
+
+          # Check non-stalled workflow with checkpoint
+          non_stalled_result = returned_workflows_by_id[non_stalled_workflow_with_checkpoint.to_global_id.to_s]
+          expect(non_stalled_result).not_to be_nil
+          expect(non_stalled_result['archived']).to be(false)
+          expect(non_stalled_result['stalled']).to be(false)
+
+          # Check regular workflows (not archived, in created state so not stalled)
+          [workflow_without_environment, workflow_with_ide_environment,
+            workflow_with_web_environment].each do |workflow|
+            result = returned_workflows_by_id[workflow.to_global_id.to_s]
+            expect(result).not_to be_nil
+            expect(result['archived']).to be(false)
+            expect(result['stalled']).to be(false)
+          end
+        end
+      end
+
+      context 'with the workflow_id argument for archived workflow' do
+        let(:variables) { { workflow_id: archived_workflow.to_global_id.to_s } }
+
+        it 'returns the archived workflow with correct archived status', :aggregate_failures do
+          post_graphql(query, current_user: current_user)
+
+          expect(response).to have_gitlab_http_status(:success)
+          expect(graphql_errors).to be_nil
+
+          expect(returned_workflows.length).to eq(1)
+          expect(returned_workflows.first['id']).to eq(archived_workflow.to_global_id.to_s)
+          expect(returned_workflows.first['archived']).to be(true)
+          expect(returned_workflows.first['stalled']).to be(false)
+        end
+      end
+
+      context 'with the workflow_id argument for stalled workflow' do
+        let(:variables) { { workflow_id: stalled_workflow.to_global_id.to_s } }
+
+        it 'returns the stalled workflow with correct stalled status', :aggregate_failures do
+          post_graphql(query, current_user: current_user)
+
+          expect(response).to have_gitlab_http_status(:success)
+          expect(graphql_errors).to be_nil
+
+          expect(returned_workflows.length).to eq(1)
+          expect(returned_workflows.first['id']).to eq(stalled_workflow.to_global_id.to_s)
+          expect(returned_workflows.first['archived']).to be(false)
+          expect(returned_workflows.first['stalled']).to be(true)
         end
       end
     end
@@ -304,3 +511,4 @@ RSpec.describe 'Querying Duo Workflows Workflows', feature_category: :duo_workfl
     end
   end
 end
+# rubocop:enable RSpec/MultipleMemoizedHelpers

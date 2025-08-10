@@ -5,6 +5,7 @@ module Sbom
     LICENSE_COLUMNS = [:spdx_identifier, :name, :url].freeze
     include EachBatch
     include ::Namespaces::Traversal::Traversable
+    include Gitlab::Utils::StrongMemoize
 
     belongs_to :component, optional: false, inverse_of: :occurrences
     belongs_to :component_version, inverse_of: :occurrences
@@ -51,7 +52,11 @@ module Sbom
     scope :order_by_spdx_identifier, ->(direction, depth: 1) do
       order(Gitlab::Pagination::Keyset::Order.build(
         0.upto(depth).map do |index|
-          sql = Arel.sql("(licenses#>'{#{index},spdx_identifier}')::text")
+          sql = Arel.sql(
+            "COALESCE((licenses -> #{index} ->> 'spdx_identifier'), " \
+              "(licenses -> #{index} ->> 'name')) COLLATE \"C\""
+          )
+
           Gitlab::Pagination::Keyset::ColumnOrderDefinition.new(
             attribute_name: "spdx_identifier_#{index}",
             order_expression: direction == "desc" ? sql.desc : sql.asc,
@@ -202,6 +207,21 @@ module Sbom
       .where(occurrences_vulnerabilities: { vulnerability_id: vulnerability_id })
     end
 
+    scope :with_dependency_paths_existence, -> {
+      select(
+        arel_table[Arel.star],
+        Arel::Nodes::As.new(
+          Arel::Nodes::Exists.new(
+            Sbom::GraphPath.arel_table
+              .project(1)
+              .where(Sbom::GraphPath.arel_table[:descendant_id].eq(arel_table[:id]))
+              .take(1)
+          ),
+          Arel.sql('has_dependency_paths')
+        )
+      )
+    }
+
     def self.arel_grouping_by_traversal_ids_and_id
       arel_table.grouping([arel_table['traversal_ids'], arel_table['id']])
     end
@@ -228,9 +248,7 @@ module Sbom
         blob_path: input_file_blob_path,
         path: input_file_path,
         top_level: top_level?,
-        ancestors: ancestors,
-        dependency_paths: dependency_paths,
-        has_dependency_paths: has_dependency_paths?
+        ancestors: ancestors
       }
     end
 
@@ -243,24 +261,18 @@ module Sbom
     end
     # rubocop:enable Performance/AncestorsInclude
 
-    private
-
     def has_dependency_paths?
-      return @has_dependency_paths if defined?(@has_dependency_paths)
-
-      @has_dependency_paths = Feature.enabled?(:dependency_paths, project) && @dependency_paths.any?
+      # has_dependency_paths is added to the model as a calculated attribute
+      # in with_dependency_paths_existence scope
+      if attributes.key?('has_dependency_paths')
+        attributes['has_dependency_paths']
+      else
+        Sbom::GraphPath.exists?(descendant_id: id)
+      end
     end
+    strong_memoize_attr :has_dependency_paths?
 
-    def dependency_paths
-      return @dependency_paths if defined?(@dependency_paths)
-
-      @dependency_paths =
-        if Feature.enabled?(:dependency_paths, project)
-          Sbom::DependencyPath.find(occurrence_id: id, project_id: project.id)
-        else
-          []
-        end
-    end
+    private
 
     def input_file_blob_path
       return unless input_file_path.present?

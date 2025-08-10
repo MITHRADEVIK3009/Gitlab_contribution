@@ -9,7 +9,7 @@ module Mutations
         include Gitlab::InternalEventsTracking
         include ResolvesProject
 
-        authorize :admin_project_secrets_manager
+        authorize :update_project_secrets
 
         argument :project_path, GraphQL::Types::ID,
           required: true,
@@ -35,6 +35,10 @@ module Mutations
           required: false,
           description: 'New branches that can access the secret.'
 
+        argument :metadata_cas, GraphQL::Types::Int,
+          required: false,
+          description: 'This should match the current metadata version of the project secret being updated.'
+
         field :project_secret,
           Types::SecretsManagement::ProjectSecretType,
           null: true,
@@ -43,10 +47,6 @@ module Mutations
         def resolve(project_path:, name:, **args)
           project = authorized_find!(project_path: project_path)
 
-          if Feature.disabled?(:secrets_manager, project)
-            raise_resource_not_available_error!("`secrets_manager` feature flag is disabled.")
-          end
-
           result = ::SecretsManagement::ProjectSecrets::UpdateService
             .new(project, current_user)
             .execute(
@@ -54,7 +54,8 @@ module Mutations
               description: args[:description],
               value: args[:secret],
               environment: args[:environment],
-              branch: args[:branch]
+              branch: args[:branch],
+              metadata_cas: args[:metadata_cas]
             )
 
           if result.success?

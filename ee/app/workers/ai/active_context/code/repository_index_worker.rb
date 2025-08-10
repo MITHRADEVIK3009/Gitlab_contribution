@@ -9,6 +9,8 @@ module Ai
         include Gitlab::ExclusiveLeaseHelpers
         prepend ::Geo::SkipSecondary
 
+        pause_control :active_context
+
         feature_category :global_search
         deduplicate :until_executing
         data_consistency :sticky
@@ -22,14 +24,14 @@ module Ai
         LEASE_TTL = 31.minutes
 
         def perform(id)
-          return false unless ::ActiveContext.indexing?
+          return false unless ::Ai::ActiveContext::Collections::Code.indexing?
 
           repository = Ai::ActiveContext::Code::Repository.find_by_id(id)
 
           return false unless repository&.pending?
 
           in_lock(lease_key(id), ttl: LEASE_TTL, sleep_sec: LEASE_TRY_AFTER, retries: LEASE_RETRIES) do
-            IndexingService.execute(repository)
+            InitialIndexingService.execute(repository)
           end
         rescue Gitlab::ExclusiveLeaseHelpers::FailedToObtainLockError
           self.class.perform_in(RETRY_IN_IF_LOCKED, id)

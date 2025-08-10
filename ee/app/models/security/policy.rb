@@ -34,7 +34,11 @@ module Security
 
     has_many :projects, through: :security_policy_project_links
 
-    has_many :security_pipeline_execution_project_schedules, class_name: 'Security::PipelineExecutionProjectSchedule',
+    has_many :security_pipeline_execution_project_schedules,
+      class_name: 'Security::PipelineExecutionProjectSchedule',
+      foreign_key: :security_policy_id, inverse_of: :security_policy
+    has_many :approval_policy_merge_request_bypass_events,
+      class_name: 'Security::ApprovalPolicyMergeRequestBypassEvent',
       foreign_key: :security_policy_id, inverse_of: :security_policy
 
     enum :type, {
@@ -74,6 +78,10 @@ module Security
       where("content->'actions' @> ?", [{ role_approvers: [custom_role_id] }].to_json)
     end
 
+    scope :with_bypass_settings, -> do
+      where("content->'bypass_settings' IS NOT NULL").where("content->'bypass_settings' <> ?", '{}')
+    end
+
     delegate :namespace?, :namespace, :project?, :project, to: :security_orchestration_policy_configuration
 
     def self.checksum(policy_hash)
@@ -102,8 +110,10 @@ module Security
       policy = policies.find_or_initialize_by(policy_index: policy_index, type: policy_type)
       policy.update!(attributes_from_policy_hash(policy_type, policy_hash, policy_configuration))
 
-      Array.wrap(policy_hash[:rules]).map.with_index do |rule_hash, rule_index|
-        policy.upsert_rule(rule_index, rule_hash)
+      if policy.supports_policy_rules?
+        Array.wrap(policy_hash[:rules]).map.with_index do |rule_hash, rule_index|
+          policy.upsert_rule(rule_index, rule_hash)
+        end
       end
 
       policy.update_pipeline_execution_policy_config_link!
@@ -314,17 +324,23 @@ module Security
       metadata['enforced_scans'] = scans
     end
 
+    def bypass_settings
+      Security::ScanResultPolicies::BypassSettings.new(policy_content[:bypass_settings])
+    end
+    strong_memoize_attr :bypass_settings
+
+    def supports_policy_rules?
+      Security::PolicyRule::SUPPORTED_POLICY_TYPES.include?(type.to_sym)
+    end
+
     private
 
     def content_by_type
       content_hash = content.deep_symbolize_keys.slice(*POLICY_CONTENT_FIELDS[type.to_sym])
 
-      case type
-      when 'approval_policy', 'scan_execution_policy', 'vulnerability_management_policy'
-        content_hash.merge(rules: rules.map(&:typed_content).map(&:deep_symbolize_keys))
-      when 'pipeline_execution_policy', 'pipeline_execution_schedule_policy'
-        content_hash
-      end
+      return content_hash unless supports_policy_rules?
+
+      content_hash.merge(rules: rules.map(&:typed_content).map(&:deep_symbolize_keys))
     end
 
     def link_policy_rules_project!(project, policy_rules = approval_policy_rules.undeleted)

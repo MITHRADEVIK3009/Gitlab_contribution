@@ -1,10 +1,11 @@
 <script>
-import { GlCard, GlToggle, GlButton } from '@gitlab/ui';
+import { GlToggle, GlButton } from '@gitlab/ui';
 import CascadingLockIcon from '~/namespaces/cascading_settings/components/cascading_lock_icon.vue';
 import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { __, s__ } from '~/locale';
 import { duoHelpPath, amazonQHelpPath } from '../constants';
 import ProjectSettingRow from './project_setting_row.vue';
+import ExclusionSettings from './exclusion_settings.vue';
 
 export default {
   i18n: {
@@ -12,11 +13,11 @@ export default {
   },
   name: 'GitlabDuoSettings',
   components: {
-    GlCard,
     GlToggle,
     GlButton,
     ProjectSettingRow,
     CascadingLockIcon,
+    ExclusionSettings,
   },
   mixins: [glFeatureFlagMixin()],
   props: {
@@ -50,11 +51,17 @@ export default {
       required: false,
       default: false,
     },
+    duoContextExclusionSettings: {
+      type: Object,
+      required: false,
+      default: () => ({}),
+    },
   },
   data() {
     return {
       autoReviewEnabled: this.amazonQAutoReviewEnabled,
       duoEnabled: this.duoFeaturesEnabled,
+      exclusionRules: this.duoContextExclusionSettings?.exclusionRules || [],
     };
   },
   computed: {
@@ -76,12 +83,18 @@ export default {
 
       return null;
     },
+    shouldShowExclusionSettings() {
+      return this.licensedAiFeaturesAvailable && this.showDuoContextExclusion;
+    },
     showCascadingButton() {
       return (
         this.duoFeaturesLocked &&
         this.cascadingSettingsData &&
         Object.keys(this.cascadingSettingsData).length
       );
+    },
+    showDuoContextExclusion() {
+      return this.glFeatures.useDuoContextExclusion;
     },
   },
   watch: {
@@ -93,15 +106,19 @@ export default {
       }
     },
   },
+  methods: {
+    handleExclusionRulesUpdate(rules) {
+      this.exclusionRules = rules;
+      this.$nextTick(() => {
+        this.$el.closest('form')?.submit();
+      });
+    },
+  },
 };
 </script>
 
 <template>
-  <gl-card
-    class="project-visibility-setting"
-    body-class="gl-flex gl-flex-col gl-gap-6"
-    data-testid="gitlab-duo-settings-card"
-  >
+  <div class="project-visibility-setting" data-testid="gitlab-duo-settings">
     <project-setting-row
       v-if="duoEnabledSetting"
       data-testid="duo-settings"
@@ -153,15 +170,42 @@ export default {
       </div>
     </project-setting-row>
 
-    <template #footer>
-      <gl-button
-        variant="confirm"
-        type="submit"
-        data-testid="gitlab-duo-save-button"
-        :disabled="duoFeaturesLocked"
-      >
-        {{ $options.i18n.saveChanges }}
-      </gl-button>
-    </template>
-  </gl-card>
+    <exclusion-settings
+      v-if="shouldShowExclusionSettings"
+      class="gl-mt-6"
+      :exclusion-rules="exclusionRules"
+      @update="handleExclusionRulesUpdate"
+    />
+
+    <!-- Hidden inputs for form submission -->
+    <div v-if="exclusionRules.length > 0">
+      <input
+        v-for="(rule, index) in exclusionRules"
+        :key="index"
+        type="hidden"
+        :name="`project[project_setting_attributes][duo_context_exclusion_settings][exclusion_rules][]`"
+        :value="rule"
+      />
+    </div>
+
+    <!-- need to use a null for empty array due to strong params deep_munge -->
+    <div v-if="exclusionRules.length === 0">
+      <input
+        type="hidden"
+        :name="`project[project_setting_attributes][duo_context_exclusion_settings][exclusion_rules]`"
+        data-testid="exclusion-rule-input-null"
+        :value="null"
+      />
+    </div>
+
+    <gl-button
+      variant="confirm"
+      type="submit"
+      class="gl-mt-6"
+      data-testid="gitlab-duo-save-button"
+      :disabled="duoFeaturesLocked"
+    >
+      {{ $options.i18n.saveChanges }}
+    </gl-button>
+  </div>
 </template>

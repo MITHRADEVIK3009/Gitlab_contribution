@@ -4,6 +4,7 @@ module ComplianceManagement
   module Projects
     class ComplianceViolation < ApplicationRecord
       include ::Noteable
+      include ::Todoable
       include ::Mentionable
       include ::Awardable
 
@@ -50,8 +51,29 @@ module ComplianceManagement
         where(arel_table[:id].eq(id_expression))
       }
 
+      scope :including_controls, -> {
+        includes(:compliance_control, compliance_control: { compliance_requirement: :framework })
+      }
+
       def audit_event
         @audit_event ||= audit_event_class&.find_by(id: audit_event_id)
+      end
+
+      # Used by app/policies/todo_policy.rb
+      def readable_by?(user)
+        Ability.allowed?(user, :read_compliance_violations_report, self)
+      end
+
+      def name
+        "Compliance Violation ##{id}"
+      end
+
+      def framework
+        requirement&.framework
+      end
+
+      def requirement
+        compliance_control&.compliance_requirement
       end
 
       private

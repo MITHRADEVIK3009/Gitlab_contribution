@@ -12,6 +12,8 @@ RSpec.describe Ai::DuoWorkflows::Workflow, feature_category: :duo_workflow do
   describe 'associations' do
     it { is_expected.to have_many(:checkpoints).class_name('Ai::DuoWorkflows::Checkpoint') }
     it { is_expected.to have_many(:checkpoint_writes).class_name('Ai::DuoWorkflows::CheckpointWrite') }
+    it { is_expected.to belong_to(:project).optional }
+    it { is_expected.to belong_to(:namespace).optional }
   end
 
   describe '.for_user_with_id!' do
@@ -50,6 +52,24 @@ RSpec.describe Ai::DuoWorkflows::Workflow, feature_category: :duo_workflow do
 
     it 'finds the remote workflows when environment is web' do
       expect(described_class.with_environment(:web)).to eq([web_workflow])
+    end
+  end
+
+  describe '.from_pipeline' do
+    let_it_be(:ide_workflow) do
+      create(:duo_workflows_workflow, environment: :ide, workflow_definition: :software_development)
+    end
+
+    let_it_be(:web_workflow) do
+      create(:duo_workflows_workflow, environment: :web, workflow_definition: :chat)
+    end
+
+    let_it_be(:pipeline_workflow) do
+      create(:duo_workflows_workflow, environment: :web, workflow_definition: :convert_to_gitlab_ci)
+    end
+
+    it 'finds the local workflows when environment is ide' do
+      expect(described_class.from_pipeline).to eq([pipeline_workflow])
     end
   end
 
@@ -254,6 +274,178 @@ RSpec.describe Ai::DuoWorkflows::Workflow, feature_category: :duo_workflow do
       let(:workflow) { build(:duo_workflows_workflow, workflow_definition: 'awesome workflow') }
 
       it { is_expected.to be_falsey }
+    end
+  end
+
+  describe '#last_executor_logs_url' do
+    context 'when workloads exist' do
+      before do
+        workload = create(:ci_workload, project: workflow.project)
+        workflow.workflows_workloads.create!(workload: workload, project: workflow.project)
+        allow(workflow.last_workload).to receive(:logs_url).and_return('url_to_logs')
+      end
+
+      it 'returns the URL to the last workload pipeline' do
+        expect(workflow.last_executor_logs_url).to eq('url_to_logs')
+      end
+    end
+
+    context 'when no workloads exist' do
+      it 'returns nil' do
+        expect(workflow.last_executor_logs_url).to be_nil
+      end
+    end
+  end
+
+  describe '#project_level?' do
+    subject { workflow.project_level? }
+
+    context 'when project is present' do
+      let(:workflow) { create(:duo_workflows_workflow, project: create(:project)) }
+
+      it { is_expected.to be(true) }
+    end
+
+    context 'when namespace is present' do
+      let(:workflow) { build(:duo_workflows_workflow, namespace: create(:group)) }
+
+      it { is_expected.to be(false) }
+    end
+  end
+
+  describe '#namespace_level?' do
+    subject { workflow.namespace_level? }
+
+    context 'when project is present' do
+      let(:workflow) { create(:duo_workflows_workflow, project: create(:project)) }
+
+      it { is_expected.to be(false) }
+    end
+
+    context 'when namespace is present' do
+      let(:workflow) { build(:duo_workflows_workflow, namespace: create(:group)) }
+
+      it { is_expected.to be(true) }
+    end
+  end
+
+  describe '#mcp_enabled?' do
+    subject { workflow.mcp_enabled? }
+
+    let_it_be(:ai_settings) { create(:namespace_ai_settings, duo_workflow_mcp_enabled: true) }
+
+    context 'when project is present' do
+      let(:project) { create(:project) }
+      let(:workflow) { create(:duo_workflows_workflow, project: project) }
+
+      it { is_expected.to be(false) }
+
+      context 'when duo_workflow_mcp_enabled is enabled on root ancestor' do
+        let(:group) { create(:group, ai_settings: ai_settings) }
+        let(:project) { create(:project, group: group) }
+
+        it { is_expected.to be(true) }
+      end
+    end
+
+    context 'when namespace is present' do
+      let(:group) { create(:group) }
+      let(:workflow) { create(:duo_workflows_workflow, namespace: group) }
+
+      it { is_expected.to be(false) }
+
+      context 'when duo_workflow_mcp_enabled is enabled on root ancestor' do
+        let(:group) { create(:group, ai_settings: ai_settings) }
+
+        it { is_expected.to be(true) }
+      end
+    end
+  end
+
+  describe '#archived?' do
+    subject { workflow.archived? }
+
+    context 'when created more than CHECKPOINT_RETENTION_DAYS ago' do
+      let(:workflow) do
+        build(:duo_workflows_workflow, created_at: (Ai::DuoWorkflows::CHECKPOINT_RETENTION_DAYS + 1).days.ago)
+      end
+
+      it { is_expected.to be(true) }
+    end
+
+    context 'when created exactly CHECKPOINT_RETENTION_DAYS ago' do
+      let(:workflow) do
+        build(:duo_workflows_workflow, created_at: Ai::DuoWorkflows::CHECKPOINT_RETENTION_DAYS.days.ago)
+      end
+
+      it { is_expected.to be(true) }
+    end
+
+    context 'when created less than CHECKPOINT_RETENTION_DAYS ago' do
+      let(:workflow) do
+        build(:duo_workflows_workflow, created_at: (Ai::DuoWorkflows::CHECKPOINT_RETENTION_DAYS - 1).days.ago)
+      end
+
+      it { is_expected.to be(false) }
+    end
+
+    context 'when created recently' do
+      let(:workflow) { build(:duo_workflows_workflow, created_at: 1.day.ago) }
+
+      it { is_expected.to be(false) }
+    end
+  end
+
+  describe '#stalled?' do
+    subject { workflow.stalled? }
+
+    context 'when status is created and has no checkpoints' do
+      let(:workflow) { create(:duo_workflows_workflow) }
+
+      it { is_expected.to be(false) }
+    end
+
+    context 'when status is not created and has no checkpoints' do
+      let(:workflow) { create(:duo_workflows_workflow) }
+
+      before do
+        workflow.start! # transitions to :running
+      end
+
+      it { is_expected.to be(true) }
+    end
+
+    context 'when status is not created and has checkpoints' do
+      let(:workflow) { create(:duo_workflows_workflow) }
+
+      before do
+        workflow.start! # transitions to :running
+        create(:duo_workflows_checkpoint, workflow: workflow)
+      end
+
+      it { is_expected.to be(false) }
+    end
+
+    context 'when status is finished and has no checkpoints' do
+      let(:workflow) { create(:duo_workflows_workflow) }
+
+      before do
+        workflow.start! # transitions to :running
+        workflow.finish! # transitions to :finished
+      end
+
+      it { is_expected.to be(true) }
+    end
+
+    context 'when status is failed and has checkpoints' do
+      let(:workflow) { create(:duo_workflows_workflow) }
+
+      before do
+        workflow.drop! # transitions to :failed
+        create(:duo_workflows_checkpoint, workflow: workflow)
+      end
+
+      it { is_expected.to be(false) }
     end
   end
 end

@@ -1,12 +1,15 @@
 <script>
-import { GlLoadingIcon, GlToast } from '@gitlab/ui';
+import { GlLoadingIcon, GlToast, GlAlert } from '@gitlab/ui';
 import Vue from 'vue';
-import { __, sprintf } from '~/locale';
-import { getIdFromGraphQLId } from '~/graphql_shared/utils';
+import { s__, __, sprintf } from '~/locale';
+import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { ComplianceViolationStatusDropdown } from 'ee/vue_shared/compliance';
-import updateComplianceViolationStatus from '../graphql/mutations/update_compliance_violation_status.mutation.graphql';
+import SystemNote from '~/work_items/components/notes/system_note.vue';
+import updateProjectComplianceViolation from '../graphql/mutations/update_project_compliance_violation.mutation.graphql';
 import complianceViolationQuery from '../graphql/compliance_violation.query.graphql';
 import AuditEvent from './audit_event.vue';
+import FixSuggestionSection from './fix_suggestion_section.vue';
+import RelatedIssues from './related_issues.vue';
 import ViolationSection from './violation_section.vue';
 
 Vue.use(GlToast);
@@ -16,8 +19,12 @@ export default {
   components: {
     AuditEvent,
     ComplianceViolationStatusDropdown,
+    FixSuggestionSection,
+    GlAlert,
     GlLoadingIcon,
+    RelatedIssues,
     ViolationSection,
+    SystemNote,
   },
   props: {
     violationId: {
@@ -31,43 +38,78 @@ export default {
   },
   data() {
     return {
-      complianceViolation: {},
+      queryError: false,
+      projectComplianceViolation: {},
       isStatusUpdating: false,
     };
   },
   apollo: {
-    complianceViolation: {
+    projectComplianceViolation: {
       query: complianceViolationQuery,
       variables() {
         return {
-          id: this.violationId,
+          id: this.graphqlViolationId,
         };
+      },
+      update(data) {
+        return data?.projectComplianceViolation;
+      },
+      error(e) {
+        Sentry.captureException(e);
+        this.queryError = true;
       },
     },
   },
   computed: {
+    graphqlViolationId() {
+      return `gid://gitlab/ComplianceManagement::Projects::ComplianceViolation/${this.violationId}`;
+    },
     isLoading() {
-      return this.$apollo.queries.complianceViolation.loading;
+      return this.$apollo.queries.projectComplianceViolation.loading;
+    },
+    hasViolationData() {
+      return this.projectComplianceViolation && this.projectComplianceViolation.id;
     },
     title() {
-      if (!this.complianceViolation) return '';
-      return sprintf(__('Details of vio-%{violationId}'), {
-        violationId: getIdFromGraphQLId(this.complianceViolation.id),
+      if (!this.hasViolationData) return '';
+      return sprintf(__('Details of violation-%{violationId}'), {
+        violationId: this.violationId,
       });
+    },
+    hasNotes() {
+      return this.projectComplianceViolation?.notes?.nodes?.length > 0;
+    },
+    notesNodes() {
+      if (!this.hasNotes) return [];
+      return this.projectComplianceViolation.notes.nodes;
+    },
+    systemNotes() {
+      return this.notesNodes.filter((note) => note.system);
+    },
+    hasSystemNotes() {
+      return this.systemNotes.length > 0;
     },
   },
   methods: {
     async handleStatusChange(newStatus) {
       this.isStatusUpdating = true;
       try {
-        await this.$apollo.mutate({
-          mutation: updateComplianceViolationStatus,
+        const result = await this.$apollo.mutate({
+          mutation: updateProjectComplianceViolation,
           variables: {
             input: {
-              violationId: this.violationId,
-              status: newStatus,
+              id: this.graphqlViolationId,
+              status: newStatus.toUpperCase(),
             },
           },
+        });
+
+        if (result.data?.updateProjectComplianceViolation?.errors?.length > 0) {
+          throw new Error(result.data.updateProjectComplianceViolation.errors.join(', '));
+        }
+
+        this.$toast.show(this.$options.i18n.statusUpdateSuccess, {
+          variant: 'success',
         });
       } catch (error) {
         this.$toast.show(this.$options.i18n.statusUpdateError, {
@@ -79,19 +121,29 @@ export default {
     },
   },
   i18n: {
-    status: __('Status'),
-    location: __('Location'),
-    statusUpdateError: __('Failed to update compliance violation status. Please try again later.'),
+    status: s__('ComplianceReport|Status'),
+    project: s__('ComplianceReport|Project'),
+    queryError: s__(
+      'ComplianceReport|Failed to load the compliance violation. Refresh the page and try again.',
+    ),
+    statusUpdateError: s__(
+      'ComplianceReport|Failed to update compliance violation status. Please try again later.',
+    ),
+    statusUpdateSuccess: s__('ComplianceReport|Violation status updated successfully.'),
+    activity: s__('ComplianceReport|Activity'),
   },
 };
 </script>
 <template>
+  <gl-alert v-if="queryError" variant="danger" class="gl-mt-3" :dismissible="false">
+    {{ $options.i18n.queryError }}
+  </gl-alert>
   <gl-loading-icon
-    v-if="isLoading"
+    v-else-if="isLoading"
     data-testid="compliance-violation-details-loading-status"
     class="gl-mt-5"
   />
-  <div v-else data-testid="compliance-violation-details">
+  <div v-else-if="hasViolationData" data-testid="compliance-violation-details">
     <h1 class="page-title gl-text-size-h-display" data-testid="compliance-violation-title">
       {{ title }}
     </h1>
@@ -99,29 +151,46 @@ export default {
       <span class="gl-font-bold">{{ $options.i18n.status }}:</span>
       <compliance-violation-status-dropdown
         class="gl-ml-3 gl-align-baseline"
-        :value="complianceViolation.status.toLowerCase()"
+        :value="projectComplianceViolation.status.toLowerCase()"
         :loading="isStatusUpdating"
         @change="handleStatusChange"
       />
     </div>
     <div class="gl-mt-4">
-      <span class="gl-font-bold">{{ $options.i18n.location }}:</span>
+      <span class="gl-font-bold">{{ $options.i18n.project }}:</span>
       <a
-        :href="complianceViolation.project.webUrl"
+        :href="projectComplianceViolation.project.webUrl"
         data-testid="compliance-violation-location-link"
       >
-        {{ complianceViolation.project.nameWithNamespace }}
+        {{ projectComplianceViolation.project.nameWithNamespace }}
       </a>
     </div>
     <audit-event
-      v-if="complianceViolation.auditEvent"
+      v-if="projectComplianceViolation.auditEvent"
       class="gl-mt-5"
-      :audit-event="complianceViolation.auditEvent"
+      :audit-event="projectComplianceViolation.auditEvent"
     />
     <violation-section
       class="gl-mt-5"
-      :control="complianceViolation.complianceControl"
+      :control="projectComplianceViolation.complianceControl"
       :compliance-center-path="complianceCenterPath"
     />
+    <fix-suggestion-section
+      class="gl-mt-5"
+      :control-id="projectComplianceViolation.complianceControl.name"
+      :project-path="projectComplianceViolation.project.webUrl"
+    />
+    <related-issues
+      class="gl-mt-5"
+      :issues="projectComplianceViolation.issues.nodes"
+      :violation-id="graphqlViolationId"
+      :project-path="projectComplianceViolation.project.fullPath"
+    />
+    <section v-if="hasSystemNotes" class="issuable-discussion gl-pt-6">
+      <h2 class="gl-mb-4 gl-mt-0 gl-text-size-h1">{{ $options.i18n.activity }}</h2>
+      <ul class="timeline main-notes-list notes">
+        <system-note v-for="note in systemNotes" :key="note.id" :note="note" />
+      </ul>
+    </section>
   </div>
 </template>

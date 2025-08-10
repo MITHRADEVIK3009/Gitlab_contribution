@@ -2,13 +2,15 @@
 import { GlAlert, GlLoadingIcon, GlTable, GlLink, GlToast, GlKeysetPagination } from '@gitlab/ui';
 import Vue from 'vue';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
-import { __, s__ } from '~/locale';
+import { __, s__, sprintf } from '~/locale';
 import { formatDate } from '~/lib/utils/datetime/date_format_utility';
-import { ISO_SHORT_FORMAT } from '~/vue_shared/constants';
+import { LONG_DATE_FORMAT_WITH_TZ } from '~/vue_shared/constants';
 import { ComplianceViolationStatusDropdown } from 'ee/vue_shared/compliance';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
+import ComplianceFrameworkBadge from 'ee/compliance_dashboard/components/shared/framework_badge.vue';
 import groupComplianceViolationsQuery from 'ee/compliance_violations/graphql/compliance_violations.query.graphql';
-import updateComplianceViolationStatus from 'ee/compliance_violations/graphql/mutations/update_compliance_violation_status.mutation.graphql';
+import updateProjectComplianceViolation from 'ee/compliance_violations/graphql/mutations/update_project_compliance_violation.mutation.graphql';
+import { statusesInfo } from '../standards_adherence_report/components/details_drawer/statuses_info';
 
 Vue.use(GlToast);
 
@@ -23,6 +25,7 @@ export default {
     GlLink,
     GlKeysetPagination,
     ComplianceViolationStatusDropdown,
+    ComplianceFrameworkBadge,
   },
   props: {
     groupPath: {
@@ -67,14 +70,22 @@ export default {
     async handleStatusChange(newStatus, violation) {
       this.isStatusUpdating = true;
       try {
-        await this.$apollo.mutate({
-          mutation: updateComplianceViolationStatus,
+        const result = await this.$apollo.mutate({
+          mutation: updateProjectComplianceViolation,
           variables: {
             input: {
-              violationId: violation.id,
-              status: newStatus,
+              id: violation.id,
+              status: newStatus.toUpperCase(),
             },
           },
+        });
+
+        if (result.data?.updateProjectComplianceViolation?.errors?.length > 0) {
+          throw new Error(result.data.updateProjectComplianceViolation.errors.join(', '));
+        }
+
+        this.$toast.show(this.$options.i18n.statusUpdateSuccess, {
+          variant: 'success',
         });
       } catch (error) {
         this.$toast.show(this.$options.i18n.statusUpdateError, {
@@ -85,7 +96,7 @@ export default {
       }
     },
     getFormattedDate(dateString) {
-      return formatDate(dateString, ISO_SHORT_FORMAT, true);
+      return formatDate(dateString, LONG_DATE_FORMAT_WITH_TZ, true);
     },
     getViolationDetailsPath(violation) {
       if (!violation || !violation.id) {
@@ -112,6 +123,66 @@ export default {
         return '#';
       }
     },
+    getProjectPath(project) {
+      if (!project) {
+        return '#';
+      }
+
+      const projectPath = project.fullPath || project.path_with_namespace;
+      if (!projectPath) {
+        return '#';
+      }
+
+      return `/${projectPath}`;
+    },
+    parseCustomMessage(details) {
+      if (!details) return null;
+      if (typeof details === 'string') {
+        try {
+          const parsed = JSON.parse(details);
+          return parsed.custom_message || null;
+        } catch (error) {
+          return null;
+        }
+      }
+
+      return null;
+    },
+    getAuditEventTitle(auditEvent) {
+      if (!auditEvent) {
+        return '';
+      }
+
+      const { targetDetails, eventName } = auditEvent || {};
+      const customMessage = this.parseCustomMessage(auditEvent?.details) || '';
+
+      if (targetDetails || customMessage || eventName) {
+        return `${targetDetails} : ${customMessage || eventName}`;
+      }
+
+      return this.$options.i18n.auditEventGeneric;
+    },
+    getAuditEventAuthor(auditEvent) {
+      if (!auditEvent) {
+        return '';
+      }
+
+      const name = auditEvent.author?.name || auditEvent.author?.username;
+
+      if (name) {
+        return sprintf(this.$options.i18n.auditEventAuthor, { name });
+      }
+
+      return this.$options.i18n.auditEventUnknownAuthor;
+    },
+    getComplianceControlTitle(control) {
+      if (!control || !control.name) {
+        return '';
+      }
+
+      const statusInfo = statusesInfo[control.name];
+      return statusInfo?.title || control.name;
+    },
   },
   apollo: {
     violations: {
@@ -135,44 +206,44 @@ export default {
   fields: [
     {
       key: 'status',
-      label: __('Status'),
-      thClass: 'gl-w-1/6 !gl-p-5',
-      tdClass: '!gl-align-middle',
+      label: s__('ComplianceReport|Status'),
+      thClass: 'gl-w-1/7 !gl-p-5',
+      tdClass: '!gl-align-top',
       sortable: true,
     },
     {
       key: 'complianceControl',
       label: s__('ComplianceReport|Violated control and framework'),
-      thClass: 'gl-w-1/4 !gl-p-5',
-      tdClass: '!gl-align-middle',
+      thClass: 'gl-w-1/5 !gl-p-5',
+      tdClass: '!gl-align-top',
       sortable: true,
     },
     {
       key: 'auditEvent',
       label: s__('ComplianceReport|Audit Event'),
-      thClass: 'gl-w-1/4 !gl-p-5',
-      tdClass: '!gl-align-middle',
+      thClass: 'gl-w-1/3 !gl-p-5',
+      tdClass: '!gl-align-top',
       sortable: false,
     },
     {
       key: 'project',
       label: __('Project'),
       thClass: 'gl-w-1/6 !gl-p-5',
-      tdClass: '!gl-align-middle',
+      tdClass: '!gl-align-top',
       sortable: true,
     },
     {
       key: 'createdAt',
       label: s__('ComplianceReport|Date detected'),
       thClass: 'gl-w-1/8 !gl-p-5',
-      tdClass: '!gl-align-middle',
+      tdClass: '!gl-align-top',
       sortable: true,
     },
     {
       key: 'actions',
       label: s__('ComplianceReport|Action'),
       thClass: 'gl-w-1/8 !gl-p-5',
-      tdClass: '!gl-align-middle',
+      tdClass: '!gl-align-top',
       sortable: false,
     },
   ],
@@ -182,8 +253,13 @@ export default {
     ),
     noViolationsFound: s__('ComplianceReport|No violations found'),
     statusUpdateError: s__('ComplianceReport|Failed to update violation status. Please try again.'),
+    statusUpdateSuccess: s__('ComplianceReport|Violation status updated successfully.'),
     viewDetails: s__('ComplianceReport|Details'),
     changeStatus: s__('ComplianceReport|Change status'),
+    noAuditEvent: s__('ComplianceReport|No audit event available'),
+    auditEventGeneric: s__('ComplianceReport|Generic Audit event'),
+    auditEventAuthor: s__('ComplianceReport|By %{name}'),
+    auditEventUnknownAuthor: s__('ComplianceReport|Unknown author'),
   },
 };
 </script>
@@ -206,9 +282,9 @@ export default {
       class="compliance-violations-table"
     >
       <template #cell(status)="{ item }">
-        <div class="gl-mt-5" data-testid="compliance-violation-status">
+        <div class="" data-testid="compliance-violation-status">
           <compliance-violation-status-dropdown
-            class="gl-ml-3 gl-align-baseline"
+            class="gl-align-baseline"
             :value="item.status.toLowerCase()"
             :loading="isStatusUpdating"
             @change="(newStatus) => handleStatusChange(newStatus, item)"
@@ -217,20 +293,37 @@ export default {
       </template>
 
       <template #cell(complianceControl)="{ item }">
-        <div class="gl-font-weight-semibold">{{ item.complianceControl.name }}</div>
+        <div class="gl-font-weight-semibold gl-mb-2">
+          {{ getComplianceControlTitle(item.complianceControl) }}
+        </div>
+        <compliance-framework-badge
+          v-if="
+            item.complianceControl.complianceRequirement &&
+            item.complianceControl.complianceRequirement.framework
+          "
+          :framework="item.complianceControl.complianceRequirement.framework"
+          popover-mode="details"
+        />
       </template>
 
-      <template #cell(auditEvent)="{}">
-        <div>
+      <template #cell(auditEvent)="{ item }">
+        <div v-if="item.auditEvent">
           <div class="gl-font-weight-semibold gl-mb-2">
-            {{ __('Audit Event Details placeholder') }}
+            {{ getAuditEventTitle(item.auditEvent) }}
           </div>
-          <div class="gl-text-sm gl-text-secondary">{{ __('Audit Event Author Placeholder') }}</div>
+          <div class="gl-text-sm gl-text-secondary">
+            {{ getAuditEventAuthor(item.auditEvent) }}
+          </div>
+        </div>
+        <div v-else class="gl-text-sm gl-text-secondary">
+          {{ $options.i18n.noAuditEvent }}
         </div>
       </template>
 
       <template #cell(project)="{ item }">
-        <div class="gl-font-weight-semibold">{{ item.project.name }}</div>
+        <gl-link :href="getProjectPath(item.project)" class="gl-font-weight-semibold">
+          {{ item.project.name }}
+        </gl-link>
       </template>
 
       <template #cell(createdAt)="{ item }">

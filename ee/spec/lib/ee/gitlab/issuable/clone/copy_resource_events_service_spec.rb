@@ -75,7 +75,8 @@ RSpec.describe Gitlab::Issuable::Clone::CopyResourceEventsService, feature_categ
 
   context 'when a new object is a group entity' do
     context 'when entity is an epic' do
-      let_it_be(:new_epic) { create(:epic, group: group) }
+      let_it_be(:group2) { create(:group) }
+      let_it_be_with_reload(:new_epic) { create(:epic, :with_synced_work_item, group: group2) }
 
       subject { described_class.new(user, original_issue, new_epic) }
 
@@ -88,12 +89,53 @@ RSpec.describe Gitlab::Issuable::Clone::CopyResourceEventsService, feature_categ
           milestone = create(:milestone, title: 'milestone', group: group)
           original_issue.update!(milestone: milestone)
 
-          subject.execute
+          expect do
+            subject.execute
+          end.to change { ResourceStateEvent.count }.by(1)
 
           latest_state_event = ResourceStateEvent.last
           expect(latest_state_event).to be_valid
           expect(latest_state_event.issue_id).to be_nil
           expect(latest_state_event.epic).to eq(new_epic)
+        end
+
+        it 'sets the correct namespace_id on copied events' do
+          expect do
+            subject.execute
+          end.to change { ResourceStateEvent.count }.by(1)
+
+          latest_state_event = ResourceStateEvent.last
+          expect(latest_state_event).to be_valid
+          expect(latest_state_event.epic).to eq(new_epic)
+          expect(latest_state_event.namespace_id).to eq(new_epic.group_id)
+        end
+      end
+
+      context 'when cloning label events' do
+        let_it_be(:label1) { create(:group_label, group: group) }
+        let_it_be(:label2) { create(:group_label, group: group) }
+        let_it_be_with_reload(:original_epic) { create(:epic, :with_synced_work_item, group: group) }
+        let(:original_epic_work_item) { original_epic.work_item }
+        let(:new_epic_work_item) { new_epic.work_item }
+
+        before do
+          create(:resource_label_event, issue: original_epic_work_item, label: label1, action: 'add')
+          create(:resource_label_event, epic: original_epic, label: label2, action: 'add')
+        end
+
+        subject { described_class.new(user, original_epic_work_item, new_epic_work_item) }
+
+        it 'copies resource_label_events, including those associated with the legacy epic', :aggregate_failures do
+          expect do
+            subject.execute
+          end.to change { ResourceLabelEvent.count }.by(2)
+
+          expect(
+            ResourceLabelEvent.where(issue: new_epic_work_item).pluck(:label_id, :namespace_id)
+          ).to contain_exactly(
+            [label1.id, group2.id],
+            [label2.id, group2.id]
+          )
         end
       end
 

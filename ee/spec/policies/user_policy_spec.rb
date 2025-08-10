@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe UserPolicy do
+RSpec.describe UserPolicy, feature_category: :user_management do
   let(:current_user) { create(:user) }
   let(:user) { create(:user) }
 
@@ -137,6 +137,62 @@ RSpec.describe UserPolicy do
         end
       end
     end
+
+    context 'when deleting an enterprise user', :saas do
+      let(:enterprise_group) { create(:group) }
+      let(:enterprise_user) { create(:user, enterprise_group: enterprise_group) }
+
+      let(:current_user) { create(:user) }
+      let(:user) { enterprise_user }
+
+      before do
+        stub_licensed_features(domain_verification: true)
+      end
+
+      context 'when current user is Owner of the enterprise group' do
+        before do
+          enterprise_group.add_owner(current_user)
+        end
+
+        it { is_expected.to be_allowed(:destroy_user) }
+
+        context 'when the GitLab instance is not GitLab.com' do
+          before do
+            allow(::Gitlab).to receive(:com?).and_return(false)
+          end
+
+          it { is_expected.not_to be_allowed(:destroy_user) }
+        end
+
+        context 'when the domain verification feature is not available' do
+          before do
+            stub_licensed_features(domain_verification: false)
+          end
+
+          it { is_expected.not_to be_allowed(:destroy_user) }
+        end
+
+        context 'when the user is not an enterprise user' do
+          let(:user) { create(:user) }
+
+          it { is_expected.not_to be_allowed(:destroy_user) }
+        end
+
+        context 'when the user is an enterprise user of another enterprise group' do
+          let(:user) { create(:enterprise_user) }
+
+          it { is_expected.not_to be_allowed(:destroy_user) }
+        end
+      end
+
+      context 'when current user is not Owner of the enterprise group' do
+        before do
+          enterprise_group.add_maintainer(current_user)
+        end
+
+        it { is_expected.not_to be_allowed(:destroy_user) }
+      end
+    end
   end
 
   describe ':create_user_personal_access_token' do
@@ -248,6 +304,65 @@ RSpec.describe UserPolicy do
       end
 
       it { is_expected.to(allowed? ? be_allowed(:read_user_profile) : be_disallowed(:read_user_profile)) }
+    end
+  end
+
+  describe ':assign_default_duo_group' do
+    let_it_be(:first_group) { create(:group) }
+    let_it_be(:second_group) { create(:group) }
+
+    let_it_be(:duo_pro_add_on) { create(:gitlab_subscription_add_on, :duo_pro) }
+
+    let_it_be(:add_on_purchases) do
+      [
+        create(:gitlab_subscription_add_on_purchase, namespace: first_group, add_on: duo_pro_add_on),
+        create(:gitlab_subscription_add_on_purchase, namespace: second_group, add_on: duo_pro_add_on),
+        create(:gitlab_subscription_add_on_purchase, :duo_enterprise, namespace: second_group)
+      ]
+    end
+
+    before do
+      stub_feature_flags(ai_model_switching: false)
+    end
+
+    context 'with no user assignments' do
+      before do
+        stub_application_setting(duo_features_enabled: true)
+      end
+
+      it { is_expected.to be_disallowed(:assign_default_duo_group) }
+    end
+
+    context 'with duo user assignments' do
+      using RSpec::Parameterized::TableSyntax
+
+      let!(:user_assignments) do
+        add_on_purchases.map do |purchase|
+          create(:gitlab_subscription_user_add_on_assignment, add_on_purchase: purchase, user: current_user)
+        end
+      end
+
+      where(:group_index, :duo_features_enabled, :allowed?) do
+        0 | false | false
+        0 | true | true
+        1 | false | false
+        1 | true | true
+        nil | true | false
+        nil | false | false
+      end
+
+      with_them do
+        before do
+          enabled_namespaces = group_index.nil? ? nil : [first_group, second_group].at(group_index)
+
+          stub_feature_flags(ai_model_switching: enabled_namespaces || false)
+          stub_application_setting(duo_features_enabled: duo_features_enabled)
+        end
+
+        it 'allows the user accordingly' do
+          is_expected.to(allowed? ? be_allowed(:assign_default_duo_group) : be_disallowed(:assign_default_duo_group))
+        end
+      end
     end
   end
 end

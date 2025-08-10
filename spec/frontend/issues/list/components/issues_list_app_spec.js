@@ -144,8 +144,8 @@ describe('CE IssuesListApp component', () => {
     showNewIssueLink: true,
     signInPath: 'sign/in/path',
     groupId: '',
-    commentTemplatePaths: [],
     timeTrackingLimitToHours: false,
+    hasStatusFeature: true,
   };
 
   let defaultQueryResponse = getIssuesQueryResponse;
@@ -164,6 +164,7 @@ describe('CE IssuesListApp component', () => {
       iconName: 'status-cancelled',
       id: 'gid://gitlab/WorkItems::Statuses::SystemDefined::Status/4',
       name: "Won't do",
+      description: '',
       position: 0,
       __typename: 'WorkItemStatus',
     };

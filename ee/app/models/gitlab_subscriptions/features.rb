@@ -41,7 +41,6 @@ module GitlabSubscriptions
       seat_usage_quotas
       pipelines_usage_quotas
       transfer_usage_quotas
-      product_analytics_usage_quotas
       zoekt_code_search
       disable_private_profiles
       observability_alerts
@@ -75,7 +74,6 @@ module GitlabSubscriptions
       seat_usage_quotas
       pipelines_usage_quotas
       transfer_usage_quotas
-      product_analytics_usage_quotas
       wip_limits
       zoekt_code_search
       seat_control
@@ -83,6 +81,7 @@ module GitlabSubscriptions
 
     PREMIUM_FEATURES = %i[
       ai_chat
+      ai_workflows
       admin_audit_log
       agent_managed_resources
       agentic_chat
@@ -209,7 +208,6 @@ module GitlabSubscriptions
       ai_agents
       ai_config_chat
       ai_features
-      ai_workflows
       amazon_q
       api_discovery
       api_fuzzing
@@ -233,7 +231,6 @@ module GitlabSubscriptions
       external_audit_events
       experimental_features
       generate_test_file
-      ai_generate_cube_query
       git_abuse_rate_limit
       group_ci_cd_analytics
       group_level_compliance_adherence_report
@@ -274,10 +271,10 @@ module GitlabSubscriptions
       sast_custom_rulesets
       sast_fp_reduction
       secret_detection
+      security_attributes
       security_configuration_in_ui
       security_dashboard
       security_inventory
-      security_labels
       security_on_demand_scans
       security_orchestration_policies
       security_training
@@ -296,6 +293,7 @@ module GitlabSubscriptions
       security_scans_api
       observability_alerts
       measure_comment_temperature
+      license_information_source
     ].freeze
 
     STARTER_FEATURES_WITH_USAGE_PING = %i[
@@ -374,6 +372,16 @@ module GitlabSubscriptions
       'GitLab_FileLocks' => :file_locks,
       'GitLab_Geo' => :geo
     }.freeze
+
+    # These features require configuration at the group level
+    # and should not be available for personal namespaces.
+    GROUP_ONLY_LICENSED_FEATURES = [
+      :custom_fields,
+      :iterations,
+      :board_iteration_lists,
+      :work_item_status,
+      :board_status_lists
+    ].freeze
 
     class << self
       def features(plan:, add_ons:)

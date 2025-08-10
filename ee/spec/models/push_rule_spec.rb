@@ -24,6 +24,28 @@ RSpec.describe PushRule, :saas, feature_category: :source_code_management do
   end
 
   describe "Validations" do
+    subject { build(:push_rule) }
+
+    context 'uniqueness' do
+      it { is_expected.to validate_uniqueness_of(:project_id).allow_nil.on(:create) }
+
+      it 'prevents creating duplicate push rules for the same project' do
+        create(:push_rule, project: project)
+
+        duplicate_rule = build(:push_rule, project: project)
+
+        expect(duplicate_rule).not_to be_valid
+        expect(duplicate_rule.errors[:project_id]).to include('has already been taken')
+      end
+
+      it 'allows multiple push rules with nil project_id' do
+        create(:push_rule, project: nil)
+        duplicate_rule = build(:push_rule, project: nil)
+
+        expect(duplicate_rule).to be_valid
+      end
+    end
+
     it 'validates RE2 regex syntax' do
       push_rule = build(:push_rule, branch_name_regex: '(ee|ce).*\1')
 
@@ -32,61 +54,37 @@ RSpec.describe PushRule, :saas, feature_category: :source_code_management do
     end
   end
 
-  it 'defaults regexp_uses_re2 to true' do
+  it 'always sets regexp_uses_re2 to true' do
     push_rule = create(:push_rule)
-
     expect(push_rule.regexp_uses_re2).to eq(true)
+
+    push_rule.regexp_uses_re2 = false
+    expect(push_rule.regexp_uses_re2).to eq(true)
+
+    push_rule.save!
+    expect(push_rule.reload.regexp_uses_re2).to eq(true)
   end
 
-  it 'updates regexp_uses_re2 to true on edit' do
-    push_rule = create(:push_rule, regexp_uses_re2: nil)
+  it 'cannot set regexp_uses_re2 to false' do
+    push_rule = create(:push_rule)
 
-    expect do
-      push_rule.update!(branch_name_regex: '.*')
-    end.to change(push_rule, :regexp_uses_re2).to true
+    push_rule.regexp_uses_re2 = false
+    expect(push_rule.regexp_uses_re2).to eq(true)
+
+    push_rule.update_column(:regexp_uses_re2, false)
+    push_rule.reload
+
+    push_rule.save!
+    expect(push_rule.reload.regexp_uses_re2).to eq(true)
   end
 
   describe '#branch_name_allowed?' do
     subject(:push_rule) { create(:push_rule, branch_name_regex: '\d+\-.*') }
 
-    it 'uses RE2 regex engine' do
+    it 'always uses RE2 regex engine' do
       expect_any_instance_of(Gitlab::UntrustedRegexp).to receive(:===)
 
       subject.branch_name_allowed?('123-feature')
-    end
-
-    context 'with legacy regex' do
-      before do
-        push_rule.update_column(:regexp_uses_re2, nil)
-      end
-
-      it 'attempts to use safe RE2 regex engine' do
-        expect_any_instance_of(Gitlab::UntrustedRegexp).to receive(:===)
-
-        subject.branch_name_allowed?('ee-feature-ee')
-      end
-
-      context 'when unsafe regexps are available' do
-        it 'falls back to ruby regex engine' do
-          stub_feature_flags(disable_unsafe_regexp: false)
-
-          push_rule.update_column(:branch_name_regex, '(ee|ce).*\1')
-
-          expect(subject.branch_name_allowed?('ee-feature-ee')).to be true
-          expect(subject.branch_name_allowed?('ee-feature-ce')).to be false
-        end
-      end
-
-      context 'when unsafe regexps are disabled' do
-        it 'raises an exception' do
-          stub_feature_flags(disable_unsafe_regexp: true)
-
-          push_rule.update_column(:branch_name_regex, '(ee|ce).*\1')
-
-          expect { subject.branch_name_allowed?('ee-feature-ee') }
-            .to raise_error(described_class::MatchError)
-        end
-      end
     end
   end
 
@@ -219,7 +217,10 @@ RSpec.describe PushRule, :saas, feature_category: :source_code_management do
     let(:push_rule_second) { create(:push_rule) }
 
     it 'memoizes the right push rules' do
-      expect(described_class).to receive(:global).twice.and_return(global_push_rule)
+      finder_double = instance_double(PushRuleFinder, execute: global_push_rule)
+
+      allow(PushRuleFinder).to receive(:new).and_return(finder_double)
+
       expect(global_push_rule).to receive(:public_send).with(:commit_committer_check).and_return(false)
       expect(global_push_rule).to receive(:public_send).with(:reject_unsigned_commits).and_return(true)
 

@@ -73,6 +73,8 @@ module EE
               before { check_agent_token }
 
               namespace 'modules/remote_development' do
+                before  { set_agent_on_context(agent: agent) }
+
                 desc 'GET remote development prerequisites request' do
                   detail 'Remote development prerequisites request'
                 end
@@ -84,10 +86,9 @@ module EE
                   end
 
                   unless agent.unversioned_latest_workspaces_agent_config
-                    render_api_error!(
+                    not_acceptable!(
                       'The remote development workspaces config for the agent is invalid. ' \
-                        'Please see https://docs.gitlab.com/user/workspace/settings/#configuration-reference',
-                      406
+                        'Please see https://docs.gitlab.com/user/workspace/settings/#configuration-reference'
                     )
                   end
 

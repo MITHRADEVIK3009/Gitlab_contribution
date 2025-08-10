@@ -148,7 +148,7 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
 
     resources :comment_templates, only: [:index, :show], action: :index
 
-    resources :epics, concerns: :awardable, constraints: { id: /\d+/ } do
+    resources :epics, concerns: :awardable, constraints: { id: /\d+/ }, except: [:create] do
       member do
         get '/descriptions/:version_id/diff', action: :description_diff, as: :description_diff
         delete '/descriptions/:version_id', action: :delete_description_version, as: :delete_description_version
@@ -157,12 +157,8 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
         post :toggle_subscription
       end
 
-      resources :epic_issues, only: [:index, :create, :destroy, :update], as: 'issues', path: 'issues'
-
       scope module: :epics do
         resources :notes, only: [:index, :create, :destroy, :update], concerns: :awardable, constraints: { id: /\d+/ }
-        resources :epic_links, only: [:index, :create, :destroy, :update], as: 'links', path: 'links'
-        resources :related_epic_links, only: [:index, :create, :destroy]
       end
 
       collection do
@@ -210,6 +206,7 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
 
         namespace :exports do
           get :compliance_status_report, constraints: { format: :csv }
+          get :violations_report, constraints: { format: :csv }
         end
       end
       resource :compliance_dashboard, path: 'compliance_dashboard(/*vueroute)', only: [:show]

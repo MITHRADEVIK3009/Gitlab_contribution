@@ -144,10 +144,31 @@ exports[`AI impact Dashboard utils generateDateRanges returns the expected date 
 exports[`AI impact Dashboard utils generateSkeletonTableData returns the skeleton based on the table fields 1`] = `
 [
   {
+    "invertTrendColor": undefined,
+    "metric": {
+      "identifier": "deployment_frequency",
+      "value": "Deployment frequency",
+    },
+  },
+  {
     "invertTrendColor": true,
     "metric": {
-      "identifier": "cycle_time",
-      "value": "Cycle time",
+      "identifier": "lead_time_for_changes",
+      "value": "Lead time for changes",
+    },
+  },
+  {
+    "invertTrendColor": true,
+    "metric": {
+      "identifier": "time_to_restore_service",
+      "value": "Time to restore service",
+    },
+  },
+  {
+    "invertTrendColor": true,
+    "metric": {
+      "identifier": "change_failure_rate",
+      "value": "Change failure rate",
     },
   },
   {
@@ -160,22 +181,29 @@ exports[`AI impact Dashboard utils generateSkeletonTableData returns the skeleto
   {
     "invertTrendColor": true,
     "metric": {
-      "identifier": "median_time_to_merge",
-      "value": "Median time to merge",
+      "identifier": "cycle_time",
+      "value": "Cycle time",
     },
   },
   {
     "invertTrendColor": undefined,
     "metric": {
-      "identifier": "deployment_frequency",
-      "value": "Deployment frequency",
+      "identifier": "issues",
+      "value": "Issues created",
     },
   },
   {
-    "invertTrendColor": true,
+    "invertTrendColor": undefined,
     "metric": {
-      "identifier": "change_failure_rate",
-      "value": "Change failure rate",
+      "identifier": "issues_completed",
+      "value": "Issues closed",
+    },
+  },
+  {
+    "invertTrendColor": undefined,
+    "metric": {
+      "identifier": "deploys",
+      "value": "Deploys",
     },
   },
   {
@@ -188,8 +216,8 @@ exports[`AI impact Dashboard utils generateSkeletonTableData returns the skeleto
   {
     "invertTrendColor": true,
     "metric": {
-      "identifier": "vulnerability_critical",
-      "value": "Critical vulnerabilities over time",
+      "identifier": "median_time_to_merge",
+      "value": "Median time to merge",
     },
   },
   {
@@ -200,31 +228,45 @@ exports[`AI impact Dashboard utils generateSkeletonTableData returns the skeleto
     },
   },
   {
+    "invertTrendColor": true,
+    "metric": {
+      "identifier": "vulnerability_critical",
+      "value": "Critical vulnerabilities over time",
+    },
+  },
+  {
+    "invertTrendColor": true,
+    "metric": {
+      "identifier": "vulnerability_high",
+      "value": "High vulnerabilities over time",
+    },
+  },
+  {
     "invertTrendColor": undefined,
     "metric": {
       "identifier": "code_suggestions_usage_rate",
-      "value": "Code Suggestions usage",
+      "value": "Code Suggestions: Usage",
     },
   },
   {
     "invertTrendColor": undefined,
     "metric": {
       "identifier": "code_suggestions_acceptance_rate",
-      "value": "Code Suggestions acceptance rate",
+      "value": "Code Suggestions: Acceptance rate",
     },
   },
   {
     "invertTrendColor": undefined,
     "metric": {
       "identifier": "duo_chat_usage_rate",
-      "value": "Duo Chat: Unique users",
+      "value": "Duo Chat: Usage",
     },
   },
   {
     "invertTrendColor": undefined,
     "metric": {
       "identifier": "duo_rca_usage_rate",
-      "value": "Duo RCA: Unique users",
+      "value": "Duo RCA: Usage",
     },
   },
 ]
@@ -454,6 +496,31 @@ exports[`AI impact Dashboard utils generateTableRows returns the data formatted 
     "change": {
       "value": -0.15730337078651688,
     },
+    "chart": {
+      "data": [
+        [
+          "Oct 1 – 31",
+          8.9,
+        ],
+        [
+          "Nov 1 – 30",
+          5.6,
+        ],
+        [
+          "Dec 1 – 31",
+          0,
+        ],
+        [
+          "Jan 1 – 31",
+          0,
+        ],
+        [
+          "Feb 1 – 29",
+          7.5,
+        ],
+      ],
+      "tooltipLabel": "%",
+    },
     "this-month": {
       "tooltip": undefined,
       "value": "4.0%",
@@ -484,6 +551,31 @@ exports[`AI impact Dashboard utils generateTableRows returns the data formatted 
       "tooltip": "Value can't be calculated due to division by zero.",
       "value": "n/a",
     },
+    "chart": {
+      "data": [
+        [
+          "Oct 1 – 31",
+          0,
+        ],
+        [
+          "Nov 1 – 30",
+          100,
+        ],
+        [
+          "Dec 1 – 31",
+          20,
+        ],
+        [
+          "Jan 1 – 31",
+          90.9,
+        ],
+        [
+          "Feb 1 – 29",
+          50,
+        ],
+      ],
+      "tooltipLabel": "%",
+    },
     "this-month": {
       "tooltip": "8/9",
       "value": "88.9%",
@@ -513,6 +605,31 @@ exports[`AI impact Dashboard utils generateTableRows returns the data formatted 
     "change": {
       "tooltip": "Value can't be calculated due to insufficient data.",
       "value": "n/a",
+    },
+    "chart": {
+      "data": [
+        [
+          "Oct 1 – 31",
+          10,
+        ],
+        [
+          "Nov 1 – 30",
+          15,
+        ],
+        [
+          "Dec 1 – 31",
+          0,
+        ],
+        [
+          "Jan 1 – 31",
+          30,
+        ],
+        [
+          "Feb 1 – 29",
+          null,
+        ],
+      ],
+      "tooltipLabel": "/day",
     },
     "this-month": {
       "tooltip": undefined,

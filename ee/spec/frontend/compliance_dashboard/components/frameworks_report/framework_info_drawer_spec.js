@@ -137,7 +137,6 @@ describe('FrameworkInfoDrawer component', () => {
       provide: {
         groupSecurityPoliciesPath: '/group-policies',
         canAccessRootAncestorComplianceCenter: true,
-        adherenceV2Enabled: true,
         ...provide,
       },
       mocks: {
@@ -429,25 +428,6 @@ describe('FrameworkInfoDrawer component', () => {
       const accordion = findRequirementsAccordion();
       expect(accordion.props('items')).toEqual(mockRequirements);
     });
-
-    it('does not show requirements section when adherenceV2Enabled is false', () => {
-      createComponent({
-        props: {
-          groupPath: GROUP_PATH,
-          rootAncestor: {
-            path: GROUP_PATH,
-          },
-          framework: defaultFramework,
-        },
-        provide: {
-          groupSecurityPoliciesPath: '/group-policies',
-          canAccessRootAncestorComplianceCenter: true,
-          adherenceV2Enabled: false,
-        },
-      });
-
-      expect(findRequirementsSection().exists()).toBe(false);
-    });
   });
 
   describe('requirements with controls', () => {
@@ -491,8 +471,8 @@ describe('FrameworkInfoDrawer component', () => {
     });
 
     it('displays internal controls correctly', () => {
-      expect(findExternalControlBadges().length).toBe(1);
-      expect(findCopyControlIdButton().length).toBe(1);
+      expect(findExternalControlBadges()).toHaveLength(1);
+      expect(findCopyControlIdButton()).toHaveLength(1);
     });
   });
 

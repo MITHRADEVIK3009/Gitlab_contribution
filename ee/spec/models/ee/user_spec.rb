@@ -563,6 +563,64 @@ RSpec.describe User, feature_category: :system_access do
       it { is_expected.to contain_exactly(security_policy_bot_1, security_policy_bot_2) }
     end
 
+    describe '.security_policy_bot_users_without_project_membership' do
+      let_it_be(:security_policy_bot_with_project) { create(:user, :security_policy_bot) }
+      let_it_be(:security_policy_bot_orphaned) { create(:user, :security_policy_bot) }
+      let_it_be(:regular_user) { create(:user) }
+      let_it_be(:project) { create(:project) }
+
+      before_all do
+        project.add_guest(security_policy_bot_with_project)
+      end
+
+      subject { described_class.orphaned_security_policy_bots }
+
+      it 'returns security policy bots without project memberships' do
+        expect(subject).to contain_exactly(security_policy_bot_orphaned)
+      end
+
+      it 'excludes security policy bots with project memberships' do
+        expect(subject).not_to include(security_policy_bot_with_project)
+      end
+
+      it 'excludes regular users' do
+        expect(subject).not_to include(regular_user)
+      end
+
+      context 'when security policy bot has ghost user migration' do
+        let_it_be(:security_policy_bot_with_migration) { create(:user, :security_policy_bot) }
+        let_it_be(:ghost_user_migration) { create(:ghost_user_migration, user: security_policy_bot_with_migration) }
+
+        it 'excludes security policy bots with ghost user migrations' do
+          expect(subject).not_to include(security_policy_bot_with_migration)
+        end
+      end
+
+      context 'when security policy bot has both project membership and ghost user migration' do
+        let_it_be(:security_policy_bot_both) { create(:user, :security_policy_bot) }
+        let_it_be(:project_2) { create(:project) }
+
+        before_all do
+          project_2.add_guest(security_policy_bot_both)
+          create(:ghost_user_migration, user: security_policy_bot_both)
+        end
+
+        it 'excludes security policy bots with both project membership and ghost user migration' do
+          expect(subject).not_to include(security_policy_bot_both)
+        end
+      end
+
+      context 'with various bot types' do
+        let_it_be(:automation_bot) { create(:user, user_type: :automation_bot) }
+        let_it_be(:project_bot) { create(:user, :project_bot) }
+        let_it_be(:alert_bot) { create(:user, user_type: :alert_bot) }
+
+        it 'only includes security policy bots' do
+          expect(subject).not_to include(automation_bot, project_bot, alert_bot)
+        end
+      end
+    end
+
     describe '.with_admin_role' do
       let_it_be(:user_1) { create(:user) }
       let_it_be(:user_2) { create(:user) }
@@ -1983,8 +2041,8 @@ RSpec.describe User, feature_category: :system_access do
   end
 
   describe '#using_gitlab_com_seat?' do
-    let(:user) { create(:user) }
-    let(:namespace) { create(:group) }
+    let_it_be_with_refind(:user) { create(:user) }
+    let_it_be_with_refind(:namespace) { create(:group) }
 
     subject { user.using_gitlab_com_seat?(namespace) }
 
@@ -1997,7 +2055,9 @@ RSpec.describe User, feature_category: :system_access do
     end
 
     context 'when user is not active' do
-      let(:user) { create(:user, :blocked) }
+      before do
+        user.block!
+      end
 
       it { is_expected.to be_falsey }
     end
@@ -2014,8 +2074,10 @@ RSpec.describe User, feature_category: :system_access do
       end
 
       context 'when namespace is on a ultimate plan' do
+        let_it_be(:ultimate_plan, freeze: true) { create(:ultimate_plan) }
+
         before do
-          create(:gitlab_subscription, namespace: namespace.root_ancestor, hosted_plan: create(:ultimate_plan))
+          create(:gitlab_subscription, namespace: namespace.root_ancestor, hosted_plan: ultimate_plan)
         end
 
         context 'user is a guest' do
@@ -2035,23 +2097,15 @@ RSpec.describe User, feature_category: :system_access do
         end
 
         context 'when user is within project' do
-          let(:group) { create(:group) }
-          let(:namespace) { create(:project, namespace: group) }
-
-          before do
-            namespace.add_developer(user)
-          end
+          let_it_be(:group) { create(:group) }
+          let_it_be(:namespace) { create(:project, namespace: group, developers: user) }
 
           it { is_expected.to be_truthy }
         end
 
         context 'when user is within subgroup' do
-          let(:group) { create(:group) }
-          let(:namespace) { create(:group, parent: group) }
-
-          before do
-            namespace.add_developer(user)
-          end
+          let_it_be(:group) { create(:group) }
+          let_it_be(:namespace) { create(:group, parent: group, developers: user) }
 
           it { is_expected.to be_truthy }
         end
@@ -2193,6 +2247,86 @@ RSpec.describe User, feature_category: :system_access do
             add_on_purchase: subscription_purchase
           )
         end
+
+        it { is_expected.to eq(true) }
+      end
+    end
+  end
+
+  describe '#assigned_to_duo_add_ons?' do
+    let_it_be(:namespace) { create(:group) }
+    let_it_be(:user) { create(:user) }
+    let(:subscription_purchase) { nil }
+
+    subject { user.assigned_to_duo_add_ons?(namespace) }
+
+    before do
+      if subscription_purchase.present?
+        create(
+          :gitlab_subscription_user_add_on_assignment,
+          user: user,
+          add_on_purchase: subscription_purchase
+        )
+      end
+    end
+
+    context 'on SaaS', :saas do
+      it { is_expected.to eq(false) }
+
+      context 'when user is assigned to a duo core seat on namespace' do
+        let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_core, namespace: namespace) }
+
+        it { is_expected.to eq(true) }
+      end
+
+      context 'when user is assigned to a duo pro seat on namespace' do
+        let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_pro, namespace: namespace) }
+
+        it { is_expected.to eq(true) }
+      end
+
+      context 'when user is assigned to a duo enterprise seat on namespace' do
+        let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_enterprise, namespace: namespace) }
+
+        it { is_expected.to eq(true) }
+      end
+
+      context 'when user is assigned to a duo amazon q seat on namespace' do
+        let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_amazon_q, namespace: namespace) }
+
+        it { is_expected.to eq(true) }
+      end
+    end
+
+    context 'on self-managed' do
+      it { is_expected.to eq(false) }
+
+      context 'when user is assigned to a duo self-hosted seat on instance' do
+        let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_self_hosted, :self_managed) }
+
+        it { is_expected.to eq(true) }
+      end
+
+      context 'when user is assigned to a duo core seat on instance' do
+        let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_core, :self_managed) }
+
+        it { is_expected.to eq(true) }
+      end
+
+      context 'when user is assigned to a duo pro seat on instance' do
+        let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_pro, :self_managed) }
+
+        it { is_expected.to eq(true) }
+      end
+
+      context 'when user is assigned to a duo enterprise seat on instance' do
+        let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_enterprise, :self_managed) }
+
+        it { is_expected.to eq(true) }
+      end
+
+      context 'when user is assigned to a duo amazon q seat on instance' do
+        let(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_amazon_q, :self_managed) }
 
         it { is_expected.to eq(true) }
       end
@@ -3334,11 +3468,13 @@ RSpec.describe User, feature_category: :system_access do
   describe '#delete_async', :saas do
     context 'when target user is the same as deleted_by' do
       let_it_be(:user) { create(:user) }
+      let_it_be(:delay_user_account_self_deletion_enabled) { true }
 
       subject { user.delete_async(deleted_by: user) }
 
       before do
         allow(user).to receive(:has_possible_spam_contributions?).and_return(true)
+        stub_application_setting(delay_user_account_self_deletion: delay_user_account_self_deletion_enabled)
       end
 
       context 'when user is not a member of a namespace with a paid plan subscription (excluding trials)' do
@@ -3760,10 +3896,10 @@ RSpec.describe User, feature_category: :system_access do
     end
   end
 
-  describe '#ci_owned_runners' do
+  describe '#ci_available_runners' do
     using RSpec::Parameterized::TableSyntax
 
-    subject(:runners) { user.ci_owned_runners }
+    subject(:ci_available_runners) { user.ci_available_runners }
 
     let_it_be(:user, refind: true) { create(:user) }
     let_it_be(:group_a) { create(:group, name: "group-a") }

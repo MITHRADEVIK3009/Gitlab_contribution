@@ -567,10 +567,8 @@ offers a method to retry the operations with different `lock_timeout` settings
 and wait time between the attempts. Multiple shorter attempts to acquire the necessary
 lock allow the database to process other statements.
 
-Lock retries are controlled by two different helpers:
-
-1. `enable_lock_retries!`: enabled by default for all `transactional` migrations.
-1. `with_lock_retries`: enabled manually for a block within `non-transactional` migrations.
+When working with `non_transactional` migrations, the `with_lock_retries` method enables explicit control over lock
+acquisition retries and timeout configuration for code blocks executed within the migration.
 
 ### Transactional migrations
 
@@ -1277,7 +1275,7 @@ By default hash keys will be strings. Optionally you can add a custom data type 
 
 ```ruby
 class BuildMetadata
-  attribute :config_options, ::Gitlab::Database::Type::IndifferentJsonb.new # for indifferent accesss or ::Gitlab::Database::Type::SymbolizedJsonb.new if you need symbols only as keys.
+  attribute :config_options, ::Gitlab::Database::Type::IndifferentJsonb.new # for indifferent access or ::Gitlab::Database::Type::SymbolizedJsonb.new if you need symbols only as keys.
 end
 ```
 
@@ -1342,7 +1340,7 @@ efficient:
 ```ruby
 class AddSecretToSomething < Gitlab::Database::Migration[2.1]
   def change
-    add_column :something, :secret, :jsonb
+    add_column :something, :secret, :jsonb, null: true
   end
 end
 ```
@@ -1357,6 +1355,32 @@ class Something < ApplicationRecord
   validates :secret, length: { maximum: 510 }
 end
 ```
+
+## Enhanced validation with type safety
+
+For additional data integrity, validate both the format and type of the plain value before encryption:
+
+```ruby
+class Something < ApplicationRecord
+  encrypts :secret
+
+  validates :secret,
+            length: { maximum: 510 },
+            format: { with: /\A[a-zA-Z]+\z/, allow_nil: true }
+
+  validate :ensure_string_type
+
+  private
+
+  def ensure_string_type
+    unless secret.is_a?(String) || secret.nil?
+      errors.add(:secret, "must be a string")
+    end
+  end
+end
+```
+
+This approach validates the plain value (not the underlying JSONB value) using Rails' format validator and ensures type safety by asserting that the attribute is a `String` or `nil`.
 
 ## Testing
 

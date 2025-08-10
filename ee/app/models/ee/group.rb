@@ -114,10 +114,12 @@ module EE
       delegate :user_cap_enabled?, to: :namespace_settings
 
       delegate :disable_personal_access_tokens=, to: :namespace_settings
+      delegate :hide_email_on_profile=, to: :namespace_settings
+      delegate :hide_email_on_profile?, to: :namespace_settings
+
       delegate :enterprise_users_extensions_marketplace_enabled=, to: :namespace_settings
 
       delegate :wiki_access_level, :wiki_access_level=, to: :group_feature, allow_nil: true
-      delegate :enable_auto_assign_gitlab_duo_pro_seats, :enable_auto_assign_gitlab_duo_pro_seats=, :enable_auto_assign_gitlab_duo_pro_seats_human_readable, :enable_auto_assign_gitlab_duo_pro_seats_human_readable=, to: :namespace_settings, allow_nil: true
 
       delegate :extended_grat_expiry_webhooks_execute, :extended_grat_expiry_webhooks_execute=, to: :namespace_settings
 
@@ -713,7 +715,7 @@ module EE
         if has_parent?
           parent.predefined_push_rule
         else
-          PushRule.global
+          PushRuleFinder.new.execute
         end
       end
     end
@@ -808,6 +810,12 @@ module EE
                     end
 
       execute_async_hooks(group_hooks, hooks_scope, data)
+    end
+
+    override :has_active_hooks?
+    def has_active_hooks?(hooks_scope = :push_hooks)
+      feature_available?(:group_webhooks) &&
+        GroupHook.where(group_id: self_and_ancestors).hooks_for(hooks_scope).any?
     end
 
     override :git_transfer_in_progress?
@@ -1035,13 +1043,9 @@ module EE
       return false if current_user.can_admin_all_resources?
       return false unless access_level
 
-      current_user_role = max_member_access(current_user)
+      max_access_level = max_member_access(current_user)
 
-      access_level > current_user_role
-    end
-
-    def code_suggestions_purchased?
-      ::GitlabSubscriptions::AddOnPurchase.active_duo_add_ons_exist?(self)
+      !Authz::Role.access_level_encompasses?(current_access_level: max_access_level, level_to_assign: access_level)
     end
 
     def can_manage_extensions_marketplace_for_enterprise_users?
@@ -1080,16 +1084,16 @@ module EE
       end
     end
 
-    def enable_auto_assign_gitlab_duo_pro_seats?
-      return false unless ::Feature.enabled?(:auto_assign_gitlab_duo_pro_seats, self) && root?
-
-      namespace_settings.enable_auto_assign_gitlab_duo_pro_seats? if namespace_settings
-    end
-
     def groups_for_extended_webhook_execution_on_token_expiry
       self_and_ancestors
         .joins(:namespace_settings)
         .where(namespace_settings: { extended_grat_expiry_webhooks_execute: true })
+    end
+
+    def enterprise_user_settings_available?(user = nil)
+      root? &&
+        domain_verification_available? &&
+        Ability.allowed?(user, :owner_access, self)
     end
 
     def virtual_registry_policy_subject

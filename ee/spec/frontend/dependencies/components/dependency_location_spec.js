@@ -11,7 +11,10 @@ describe('Dependency Location component', () => {
 
   const createComponent = ({ propsData, ...options } = {}) => {
     wrapper = shallowMount(DependencyLocation, {
-      propsData: { ...propsData },
+      propsData: {
+        hasDependencyPaths: false,
+        ...propsData,
+      },
       stubs: { GlLink, DirectDescendantViewer, GlIntersperse },
       provide: {
         glFeatures: {
@@ -49,7 +52,8 @@ describe('Dependency Location component', () => {
     beforeEach(() => {
       createComponent({
         propsData: {
-          location: { hasDependencyPaths: true },
+          location: {},
+          hasDependencyPaths: true,
         },
       });
     });
@@ -64,7 +68,7 @@ describe('Dependency Location component', () => {
     it('emits event on click', () => {
       expect(wrapper.emitted('click-dependency-path')).toBeUndefined();
       findButton().vm.$emit('click');
-      expect(wrapper.emitted('click-dependency-path').length).toBe(1);
+      expect(wrapper.emitted('click-dependency-path')).toHaveLength(1);
     });
   });
 
@@ -139,7 +143,8 @@ describe('Dependency Location component', () => {
       beforeEach(() => {
         createComponent({
           propsData: {
-            location: { hasDependencyPaths: true },
+            location: {},
+            hasDependencyPaths: true,
           },
           provide: {
             glFeatures: {

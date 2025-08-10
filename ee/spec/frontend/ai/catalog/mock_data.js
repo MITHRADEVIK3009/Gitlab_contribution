@@ -1,52 +1,250 @@
 const TYPENAME_AI_CATALOG_ITEM = 'AiCatalogItem';
 const TYPENAME_AI_CATALOG_ITEM_CONNECTION = 'AiCatalogItemConnection';
+const TYPENAME_AI_CATALOG_AGENT_CREATE = 'AiCatalogAgentCreatePayload';
+const TYPENAME_AI_CATALOG_AGENT_UPDATE = 'AiCatalogAgentUpdatePayload';
+const TYPENAME_AI_CATALOG_AGENT_DELETE = 'AiCatalogAgentDeletePayload';
+const TYPENAME_AI_CATALOG_AGENT_VERSION = 'AiCatalogAgentVersion';
+const TYPENAME_AI_CATALOG_FLOW_VERSION = 'AiCatalogFlowVersion';
+const TYPENAME_AI_CATALOG_FLOW_CREATE = 'AiCatalogFlowCreatePayload';
+const TYPENAME_AI_CATALOG_FLOW_DELETE = 'AiCatalogFlowDeletePayload';
+const TYPENAME_PROJECT = 'Project';
 
-export const mockAgent = {
+const mockProject = {
+  id: 'gid://gitlab/Project/1',
+  __typename: TYPENAME_PROJECT,
+};
+
+export const mockPageInfo = {
+  hasNextPage: true,
+  hasPreviousPage: false,
+  startCursor: 'eyJpZCI6IjUxIn0',
+  endCursor: 'eyJpZCI6IjM1In0',
+  __typename: 'PageInfo',
+};
+
+/* AGENTS */
+
+const mockAgentFactory = (overrides = {}) => ({
   id: 'gid://gitlab/Ai::Catalog::Item/1',
   name: 'Test AI Agent 1',
   itemType: 'AGENT',
   description: 'A helpful AI assistant for testing purposes',
   createdAt: '2024-01-15T10:30:00Z',
+  public: true,
   __typename: TYPENAME_AI_CATALOG_ITEM,
+  ...overrides,
+});
+
+const mockAgentVersion = {
+  id: 'gid://gitlab/Ai::Catalog::ItemVersion/1',
+  versionName: 'v1.0.0-draft',
+  __typename: TYPENAME_AI_CATALOG_AGENT_VERSION,
+  systemPrompt: 'The system prompt',
+  userPrompt: 'The user prompt',
 };
 
+export const mockBaseAgent = mockAgentFactory();
+
+export const mockAgent = mockAgentFactory({
+  project: mockProject,
+  latestVersion: mockAgentVersion,
+});
+
 export const mockAgents = [
-  mockAgent,
-  {
+  mockBaseAgent,
+  mockAgentFactory({
     id: 'gid://gitlab/Ai::Catalog::Item/2',
     name: 'Test AI Agent 2',
-    itemType: 'AGENT',
     description: 'Another AI assistant',
     createdAt: '2024-02-10T14:20:00Z',
-    __typename: TYPENAME_AI_CATALOG_ITEM,
-  },
-  {
+  }),
+  mockAgentFactory({
     id: 'gid://gitlab/Ai::Catalog::Item/3',
     name: 'Test AI Agent 3',
-    itemType: 'AGENT',
-    createdAt: '2024-02-10T14:20:00Z',
     description: 'Another AI assistant',
-    __typename: TYPENAME_AI_CATALOG_ITEM,
-  },
+    createdAt: '2024-02-10T14:20:00Z',
+  }),
 ];
 
 export const mockCatalogItemsResponse = {
   data: {
     aiCatalogItems: {
       nodes: mockAgents,
+      pageInfo: mockPageInfo,
       __typename: TYPENAME_AI_CATALOG_ITEM_CONNECTION,
     },
   },
 };
 
-export const mockCatalogItemResponse = {
+export const mockAiCatalogAgentResponse = {
   data: {
     aiCatalogItem: mockAgent,
   },
 };
 
-export const mockCatalogItemNullResponse = {
+export const mockAiCatalogAgentNullResponse = {
   data: {
     aiCatalogItem: null,
+  },
+};
+
+export const mockCatalogAgentDeleteResponse = {
+  data: {
+    aiCatalogAgentDelete: {
+      errors: [],
+      success: true,
+      __typename: TYPENAME_AI_CATALOG_AGENT_DELETE,
+    },
+  },
+};
+
+export const mockCatalogAgentDeleteErrorResponse = {
+  data: {
+    aiCatalogAgentDelete: {
+      errors: ['You do not have permission to delete this AI agent.'],
+      success: false,
+      __typename: TYPENAME_AI_CATALOG_AGENT_DELETE,
+    },
+  },
+};
+
+export const mockCreateAiCatalogAgentSuccessMutation = {
+  data: {
+    aiCatalogAgentCreate: {
+      errors: [],
+      item: mockBaseAgent,
+      __typename: TYPENAME_AI_CATALOG_AGENT_CREATE,
+    },
+  },
+};
+
+export const mockCreateAiCatalogAgentErrorMutation = {
+  data: {
+    aiCatalogAgentCreate: {
+      errors: ['Some error'],
+      item: null,
+    },
+  },
+};
+
+export const mockUpdateAiCatalogAgentSuccessMutation = {
+  data: {
+    aiCatalogAgentUpdate: {
+      errors: [],
+      item: mockAgent,
+      __typename: TYPENAME_AI_CATALOG_AGENT_UPDATE,
+    },
+  },
+};
+
+export const mockUpdateAiCatalogAgentErrorMutation = {
+  data: {
+    aiCatalogAgentUpdate: {
+      errors: ['Some error'],
+      item: null,
+    },
+  },
+};
+
+/* FLOWS */
+
+const mockFlowVersion = {
+  id: 'gid://gitlab/Ai::Catalog::ItemVersion/1',
+  versionName: 'v1.0.0-draft',
+  __typename: TYPENAME_AI_CATALOG_FLOW_VERSION,
+};
+
+const mockFlowFactory = (overrides = {}) => ({
+  id: 'gid://gitlab/Ai::Catalog::Item/4',
+  name: 'Test AI Flow 1',
+  itemType: 'FLOW',
+  description: 'A helpful AI flow for testing purposes',
+  createdAt: '2024-01-15T10:30:00Z',
+  public: true,
+  __typename: TYPENAME_AI_CATALOG_ITEM,
+  ...overrides,
+});
+
+export const mockFlow = mockFlowFactory({
+  project: mockProject,
+  latestVersion: mockFlowVersion,
+});
+
+export const mockBaseFlow = mockFlowFactory();
+
+export const mockFlows = [
+  mockBaseFlow,
+  mockFlowFactory({
+    id: 'gid://gitlab/Ai::Catalog::Item/5',
+    name: 'Test AI Flow 2',
+    description: 'Another AI flow',
+    createdAt: '2024-02-10T14:20:00Z',
+  }),
+  mockFlowFactory({
+    id: 'gid://gitlab/Ai::Catalog::Item/6',
+    name: 'Test AI Flow 3',
+    description: 'Another AI flow',
+    createdAt: '2024-02-10T14:20:00Z',
+  }),
+];
+
+export const mockCatalogFlowsResponse = {
+  data: {
+    aiCatalogItems: {
+      nodes: mockFlows,
+      pageInfo: mockPageInfo,
+      __typename: TYPENAME_AI_CATALOG_ITEM_CONNECTION,
+    },
+  },
+};
+
+export const mockCreateAiCatalogFlowSuccessMutation = {
+  data: {
+    aiCatalogFlowCreate: {
+      errors: [],
+      item: mockBaseFlow,
+      __typename: TYPENAME_AI_CATALOG_FLOW_CREATE,
+    },
+  },
+};
+
+export const mockCreateAiCatalogFlowErrorMutation = {
+  data: {
+    aiCatalogFlowCreate: {
+      errors: ['Some error'],
+      item: null,
+    },
+  },
+};
+
+export const mockAiCatalogFlowResponse = {
+  data: {
+    aiCatalogItem: mockFlow,
+  },
+};
+
+export const mockAiCatalogFlowNullResponse = {
+  data: {
+    aiCatalogItem: null,
+  },
+};
+
+export const mockCatalogFlowDeleteResponse = {
+  data: {
+    aiCatalogFlowDelete: {
+      errors: [],
+      success: true,
+      __typename: TYPENAME_AI_CATALOG_FLOW_DELETE,
+    },
+  },
+};
+
+export const mockCatalogFlowDeleteErrorResponse = {
+  data: {
+    aiCatalogFlowDelete: {
+      errors: ['You do not have permission to delete this AI flow.'],
+      success: false,
+      __typename: TYPENAME_AI_CATALOG_FLOW_DELETE,
+    },
   },
 };

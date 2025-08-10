@@ -50,7 +50,8 @@ module Security
           setting_type = TYPE_MAPPINGS[@analyzer_type][:setting_type]
 
           aggregated_status =
-            build_aggregated_type_status(project, TYPE_MAPPINGS[@analyzer_type][:setting_type], setting_status)
+            build_aggregated_type_status(project, TYPE_MAPPINGS[@analyzer_type][:setting_type],
+              { status: setting_status })
 
           memo[project] = {
             setting_type => build_analyzer_status_hash(project, setting_type, setting_status)
@@ -65,6 +66,7 @@ module Security
         return unless statuses_array.present?
 
         AnalyzerProjectStatus.upsert_all(statuses_array, unique_by: [:project_id, :analyzer_type])
+        InventoryFilters::AnalyzerStatusUpdateService.execute(projects, analyzers_statuses.values)
       end
 
       def status_to_symbol(status)
@@ -83,7 +85,7 @@ module Security
         # Validate the feature flag once per root ancestor
         projects
           .group_by(&:root_ancestor)
-          .select { |root_ancestor, _| Feature.enabled?(:post_pipeline_analyzer_status_updates, root_ancestor) }
+          .select { |root_ancestor, _| Feature.enabled?(:group_settings_based_update_worker, root_ancestor) }
           .values.flatten
       end
     end

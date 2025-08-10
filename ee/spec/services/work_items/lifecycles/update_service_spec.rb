@@ -4,6 +4,7 @@ require 'spec_helper'
 
 RSpec.describe WorkItems::Lifecycles::UpdateService, feature_category: :team_planning do
   let_it_be(:group) { create(:group) }
+  let_it_be(:other_group) { create(:group) }
   let(:user) { create(:user, maintainer_of: group) }
 
   let_it_be(:system_defined_lifecycle) { WorkItems::Statuses::SystemDefined::Lifecycle.all.first }
@@ -31,7 +32,7 @@ RSpec.describe WorkItems::Lifecycles::UpdateService, feature_category: :team_pla
   end
 
   before do
-    stub_licensed_features(work_item_status: true)
+    stub_licensed_features(work_item_status: true, board_status_lists: true)
   end
 
   RSpec.shared_examples 'creates custom lifecycle' do
@@ -142,6 +143,118 @@ RSpec.describe WorkItems::Lifecycles::UpdateService, feature_category: :team_pla
         it 'preserves the status mapping' do
           expect(lifecycle.statuses.pluck(:converted_from_system_defined_status_identifier))
             .to contain_exactly(1, 3, 5)
+        end
+
+        it 'tracks deletion events for the missing statuses' do
+          expect { result }
+            .to trigger_internal_events('delete_custom_status_in_group_settings')
+            .with(user: user, namespace: group, additional_properties: { label: eq('in_progress').or(eq('canceled')) })
+            .exactly(2).times
+        end
+
+        context 'when some system-defined status params are changed' do
+          let(:updated_status_params) { params[:statuses][1] }
+
+          shared_examples 'triggers events for converted statuses with changes' do
+            it 'tracks update events for the updated statuses' do
+              expect { result }
+                .to trigger_internal_events('update_custom_status_in_group_settings')
+                .with(user: user, namespace: group, additional_properties: {
+                  label: updated_status_params[:category].to_s
+                })
+            end
+          end
+
+          context 'when name is changed' do
+            before do
+              updated_status_params[:name] = 'New name'
+            end
+
+            it_behaves_like 'triggers events for converted statuses with changes'
+          end
+
+          context 'when color is changed' do
+            before do
+              updated_status_params[:color] = '#000000'
+            end
+
+            it_behaves_like 'triggers events for converted statuses with changes'
+          end
+
+          context 'when description is changed' do
+            before do
+              updated_status_params[:description] = 'Some description'
+            end
+
+            it_behaves_like 'triggers events for converted statuses with changes'
+          end
+
+          context 'when description is set to empty string' do
+            before do
+              updated_status_params[:description] = ''
+            end
+
+            it 'does not trigger update event' do
+              expect { result }
+                .not_to trigger_internal_events('update_custom_status_in_group_settings')
+            end
+          end
+        end
+
+        context 'when there are board lists using the system-defined status' do
+          let_it_be(:subgroup) { create(:group, parent: group) }
+          let_it_be(:project) { create(:project, group: group) }
+
+          let!(:group_list) do
+            create(
+              :status_list,
+              board: create(:board, group: group),
+              system_defined_status_identifier: build(:work_item_system_defined_status, :in_progress).id
+            )
+          end
+
+          let!(:subgroup_list) do
+            create(
+              :status_list,
+              board: create(:board, group: subgroup),
+              system_defined_status_identifier: build(:work_item_system_defined_status, :in_progress).id
+            )
+          end
+
+          let!(:project_list) do
+            create(
+              :status_list,
+              board: create(:board, project: project),
+              system_defined_status_identifier: build(:work_item_system_defined_status, :in_progress).id
+            )
+          end
+
+          let!(:other_system_defined_list) do
+            create(
+              :status_list,
+              board: create(:board, project: project),
+              system_defined_status_identifier: build(:work_item_system_defined_status, :to_do).id
+            )
+          end
+
+          let!(:other_project_list) do
+            create(
+              :status_list,
+              board: create(:board, group: other_group),
+              system_defined_status_identifier: build(:work_item_system_defined_status, :in_progress).id
+            )
+          end
+
+          it 'removes board lists using the omitted statuses' do
+            expect { result }.to change { List.count }.by(-3)
+
+            expect { group_list.reload }.to raise_error(ActiveRecord::RecordNotFound)
+            expect { subgroup_list.reload }.to raise_error(ActiveRecord::RecordNotFound)
+            expect { project_list.reload }.to raise_error(ActiveRecord::RecordNotFound)
+
+            expect(other_system_defined_list.reload).to be_present
+            expect(other_project_list.reload).to be_present
+          end
         end
 
         context 'when trying to exclude a status in use' do
@@ -265,6 +378,13 @@ RSpec.describe WorkItems::Lifecycles::UpdateService, feature_category: :team_pla
             expect(lifecycle.statuses.count).to eq(5)
           end
 
+          it 'tracks creation events for the new statuses' do
+            expect { result }
+              .to trigger_internal_events('create_custom_status_in_group_settings')
+              .with(user: user, namespace: group, additional_properties: { label: eq('to_do').or(eq('done')) })
+              .exactly(2).times
+          end
+
           it 'reorders statuses correctly' do
             expect(lifecycle.ordered_statuses.pluck(:name)).to eq([
               custom_lifecycle.default_open_status.name,
@@ -273,6 +393,57 @@ RSpec.describe WorkItems::Lifecycles::UpdateService, feature_category: :team_pla
               'Complete',
               custom_lifecycle.default_duplicate_status.name
             ])
+          end
+
+          context 'when other root namespace exists' do
+            let!(:other_custom_lifecycle) do
+              create(:work_item_custom_lifecycle, name: system_defined_lifecycle.name, namespace: other_group)
+            end
+
+            let(:params) do
+              {
+                id: custom_lifecycle.to_gid,
+                statuses: [
+                  status_params_for(custom_lifecycle.default_open_status),
+                  status_params_for(custom_lifecycle.default_closed_status),
+                  status_params_for(custom_lifecycle.default_duplicate_status),
+                  status_params_for(other_custom_lifecycle.default_open_status)
+                ],
+                default_open_status_index: 0,
+                default_closed_status_index: 1,
+                default_duplicate_status_index: 2
+              }
+            end
+
+            shared_examples 'returns error and does not change data' do
+              it_behaves_like 'returns validation error'
+
+              it 'does not add status from other lifecycle' do
+                expect { result }.not_to change { WorkItems::Statuses::Custom::Status.count }
+
+                expect(custom_lifecycle.statuses.count).to eq(3)
+              end
+            end
+
+            context 'when provided lifecycle belongs to other root namespace' do
+              before do
+                params[:id] = other_custom_lifecycle.to_gid
+              end
+
+              let(:expected_error_message) do
+                "You don't have permission to update this lifecycle."
+              end
+
+              it_behaves_like 'returns error and does not change data'
+            end
+
+            context 'when provided status belongs to other root namespace' do
+              let(:expected_error_message) do
+                "Status '#{other_custom_lifecycle.default_open_status.name}' doesn't belong to this namespace."
+              end
+
+              it_behaves_like 'returns error and does not change data'
+            end
           end
         end
 
@@ -300,6 +471,12 @@ RSpec.describe WorkItems::Lifecycles::UpdateService, feature_category: :team_pla
               description: 'Updated description',
               updated_by: user
             )
+          end
+
+          it 'tracks update events for the updated statuses' do
+            expect { result }
+              .to trigger_internal_events('update_custom_status_in_group_settings')
+              .with(user: user, namespace: group, additional_properties: { label: 'to_do' })
           end
 
           it 'preserves the status mapping' do
@@ -436,6 +613,63 @@ RSpec.describe WorkItems::Lifecycles::UpdateService, feature_category: :team_pla
 
             it_behaves_like 'removes custom statuses'
             it_behaves_like 'reorders custom statuses'
+
+            context 'when there are board lists using the mapped status' do
+              let_it_be(:subgroup) { create(:group, parent: group) }
+              let_it_be(:project) { create(:project, group: group) }
+
+              let!(:group_list) do
+                create(
+                  :status_list,
+                  board: create(:board, group: group),
+                  system_defined_status_identifier: custom_status.converted_from_system_defined_status_identifier
+                )
+              end
+
+              let!(:subgroup_list) do
+                create(
+                  :status_list,
+                  board: create(:board, group: subgroup),
+                  system_defined_status_identifier: custom_status.converted_from_system_defined_status_identifier
+                )
+              end
+
+              let!(:project_list) do
+                create(
+                  :status_list,
+                  board: create(:board, project: project),
+                  system_defined_status_identifier: custom_status.converted_from_system_defined_status_identifier
+                )
+              end
+
+              let!(:custom_status_list) do
+                create(
+                  :status_list,
+                  :with_custom_status,
+                  board: create(:board, project: project),
+                  custom_status: create(:work_item_custom_status, :triage, namespace: group)
+                )
+              end
+
+              let!(:other_project_list) do
+                create(
+                  :status_list,
+                  board: create(:board, group: other_group),
+                  system_defined_status_identifier: custom_status.converted_from_system_defined_status_identifier
+                )
+              end
+
+              it 'removes the mapped board lists' do
+                expect { result }.to change { List.count }.by(-3)
+
+                expect { group_list.reload }.to raise_error(ActiveRecord::RecordNotFound)
+                expect { subgroup_list.reload }.to raise_error(ActiveRecord::RecordNotFound)
+                expect { project_list.reload }.to raise_error(ActiveRecord::RecordNotFound)
+
+                expect(custom_status_list.reload).to be_present
+                expect(other_project_list.reload).to be_present
+              end
+            end
 
             context 'when trying to remove a status in explicit use' do
               let(:work_item) { create(:work_item, namespace: group) }

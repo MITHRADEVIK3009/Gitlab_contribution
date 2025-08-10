@@ -1,4 +1,5 @@
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
+import { joinPaths } from '~/lib/utils/url_utility';
 import { availableGraphQLGroupActions } from './utils';
 
 export const formatGraphQLGroups = (groups, callback = () => {}) =>
@@ -6,14 +7,11 @@ export const formatGraphQLGroups = (groups, callback = () => {}) =>
     ({
       id,
       fullName,
-      webUrl,
       parent,
-      markedForDeletion,
-      isSelfDeletionInProgress,
       maxAccessLevel: accessLevel,
-      userPermissions,
       descendantGroupsCount,
       children,
+      fullPath,
       ...group
     }) => {
       const baseGroup = {
@@ -21,20 +19,15 @@ export const formatGraphQLGroups = (groups, callback = () => {}) =>
         id: getIdFromGraphQLId(id),
         avatarLabel: fullName,
         fullName,
-        webUrl,
         parent: parent?.id || null,
-        markedForDeletion,
-        isSelfDeletionInProgress,
         accessLevel,
-        availableActions: availableGraphQLGroupActions({
-          userPermissions,
-          markedForDeletion,
-          isSelfDeletionInProgress,
-        }),
+        availableActions: availableGraphQLGroupActions(group),
         descendantGroupsCount,
         children: children?.length ? formatGraphQLGroups(children, callback) : [],
         childrenLoading: false,
         hasChildren: Boolean(descendantGroupsCount),
+        fullPath,
+        relativeWebUrl: joinPaths('/', gon.relative_url_root, fullPath),
       };
 
       return {

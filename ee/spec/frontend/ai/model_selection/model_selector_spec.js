@@ -9,7 +9,8 @@ import ModelSelectDropdown from 'ee/ai/shared/feature_settings/model_select_drop
 import updateAiNamespaceFeatureSettingsMutation from 'ee/ai/model_selection/graphql/update_ai_namespace_feature_settings.mutation.graphql';
 import getAiNamespaceFeatureSettingsQuery from 'ee/ai/model_selection/graphql/get_ai_namepace_feature_settings.query.graphql';
 import { extendedWrapper } from 'helpers/vue_test_utils_helper';
-import { mockDuoChatFeatureSettings } from '../shared/feature_settings/mock_data';
+
+import { mockDuoChatFeatureSettings } from './mock_data';
 
 Vue.use(VueApollo);
 
@@ -100,7 +101,7 @@ describe('ModelSelector', () => {
         { value: 'claude_sonnet_3_7_20250219', text: 'Claude Sonnet 3.7 - Anthropic' },
         { value: 'claude_3_5_sonnet_20240620', text: 'Claude Sonnet 3.5 - Anthropic' },
         { value: 'claude_3_haiku_20240307', text: 'Claude Haiku 3 - Anthropic' },
-        { value: '', text: 'GitLab Default' },
+        { value: '', text: 'GitLab Default (Claude Sonnet 3.7 - Anthropic)' },
       ]);
     });
   });
@@ -139,7 +140,7 @@ describe('ModelSelector', () => {
 
         expect(modelSelectionDropdown.props('selectedOption')).toStrictEqual({
           value: '',
-          text: 'GitLab Default',
+          text: 'GitLab Default (Claude Sonnet 3.7 - Anthropic)',
         });
 
         modelSelectionDropdown.vm.$emit('select', mockSelectedModelId);
@@ -198,7 +199,7 @@ describe('ModelSelector', () => {
 
         expect(modelSelectionDropdown.props('selectedOption')).toStrictEqual({
           value: '',
-          text: 'GitLab Default',
+          text: 'GitLab Default (Claude Sonnet 3.7 - Anthropic)',
         });
       });
 

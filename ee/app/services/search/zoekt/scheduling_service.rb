@@ -55,7 +55,9 @@ module Search
           dispatch: { event: IndexMarkedAsReadyEvent }
         },
         remove_expired_subscriptions: {
-          if: -> { ::Gitlab::Saas.feature_available?(:exact_code_search) },
+          if: -> {
+            !Rails.env.development? && ::Gitlab::Saas.feature_available?(:exact_code_search)
+          },
           execute: -> { EnabledNamespace.destroy_namespaces_with_expired_subscriptions! }
         },
         repo_should_be_marked_as_orphaned_check: {
@@ -66,6 +68,10 @@ module Search
         repo_to_index_check: {
           if: -> { Repository.should_be_indexed.exists? },
           dispatch: { event: RepoToIndexEvent }
+        },
+        repo_to_reindex_check: {
+          if: -> { Repository.should_be_reindexed.exists? },
+          dispatch: { event: RepoToReindexEvent }
         },
         repo_to_delete_check: {
           if: -> { ::Search::Zoekt::Repository.should_be_deleted.exists? },

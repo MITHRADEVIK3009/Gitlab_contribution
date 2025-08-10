@@ -466,9 +466,9 @@ RSpec.describe Ci::JobsFinder, '#execute', feature_category: :continuous_integra
   end
 
   context 'when with_expired_artifacts is true' do
-    let(:current_user) { create(:user) }
-    let(:project) { create(:project) }
-    let(:pipeline) { create(:ci_pipeline, project: project) }
+    let_it_be(:current_user) { create(:user) }
+    let_it_be(:project) { create(:project) }
+    let_it_be(:pipeline) { create(:ci_pipeline, project: project) }
 
     before do
       project.add_developer(current_user)

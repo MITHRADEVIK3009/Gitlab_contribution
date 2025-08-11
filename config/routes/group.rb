@@ -181,7 +181,6 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
 
     resources :achievements, only: [:index, :new, :edit]
 
-    get :work_items, to: 'work_items#calendar', constraints: ->(req) { req.format == :ics }
     resources :work_items, only: [:index, :show], param: :iid
 
     resource :import_history, only: [:show]

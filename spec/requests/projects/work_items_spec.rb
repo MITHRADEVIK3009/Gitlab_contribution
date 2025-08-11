@@ -36,7 +36,7 @@ RSpec.describe 'Work Items', feature_category: :team_planning do
   end
 
   describe 'GET /:namespace/:project/-/work_items' do
-    context 'when the user can read the group' do
+    context 'when the user can read the project' do
       before do
         sign_in(current_user)
       end
@@ -88,7 +88,7 @@ RSpec.describe 'Work Items', feature_category: :team_planning do
       end
     end
 
-    context 'when the user cannot read the group' do
+    context 'when the user cannot read the project' do
       before do
         sign_in(current_user)
         work_item.project.team.truncate
@@ -109,11 +109,11 @@ RSpec.describe 'Work Items', feature_category: :team_planning do
       let(:url) { work_items_path }
 
       before_all do
-        group.add_maintainer(user)
+        work_item.project.add_maintainer(user)
       end
     end
 
-    context 'when the user can read the group' do
+    context 'when the user can read the project' do
       before do
         sign_in(current_user)
       end
@@ -127,7 +127,7 @@ RSpec.describe 'Work Items', feature_category: :team_planning do
       end
     end
 
-    context 'when the user cannot read the group' do
+    context 'when the user cannot read the project' do
       before do
         sign_in(current_user)
         work_item.project.team.truncate

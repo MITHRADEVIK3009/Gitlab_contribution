@@ -74,7 +74,8 @@ module Gitlab
                   @logger.puts "Skipping change: #{change.identifiers} due to not matching filter."
                 end
 
-                @logger.puts "Modified files have been committed to branch #{AmazingPrint::Colors.yellowish(branch_name)}," \
+                @logger.puts "Modified files have been committed to branch " \
+                             "#{AmazingPrint::Colors.yellowish(branch_name)}," \
                              "but will not be pushed."
                 @logger.puts
 

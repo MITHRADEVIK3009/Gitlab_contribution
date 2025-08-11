@@ -45,15 +45,15 @@ module Gitlab
           items.first
         end
         command :unlink do |issue|
-        link = IssueLink.for_items(quick_action_target, issue).first
+          link = IssueLink.for_items(quick_action_target, issue).first
 
-        if link
-          user = current_user
-          call_link_service(proc { IssueLinks::DestroyService.new(link, user).execute })
-        else
-          @execution_message[:unlink] = _('No linked item matches the provided parameter.')
+          if link
+            user = current_user
+            call_link_service(proc { IssueLinks::DestroyService.new(link, user).execute })
+          else
+            @execution_message[:unlink] = _('No linked item matches the provided parameter.')
+          end
         end
-      end
 
         private
 

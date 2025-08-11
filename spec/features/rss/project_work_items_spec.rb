@@ -33,8 +33,10 @@ RSpec.describe 'Project Work Items RSS Feed', feature_category: :team_planning d
           visit project_work_items_path(project, :atom)
 
           expect(response_headers['Content-Type']).to have_content('application/atom+xml')
-          expect(body).to have_text("#{project.name} work items")
-          expect(body).to have_text(work_item.title)
+          expect(body).to include('<?xml version="1.0" encoding="UTF-8"?>')
+          expect(body).to include('<feed xmlns="http://www.w3.org/2005/Atom"')
+          expect(body).to include("<title>#{project.name} work items</title>")
+          expect(body).to include("<title>#{work_item.title}</title>")
         end
       end
 
@@ -45,8 +47,9 @@ RSpec.describe 'Project Work Items RSS Feed', feature_category: :team_planning d
           visit project_work_items_path(project, :atom)
 
           expect(response_headers['Content-Type']).to have_content('application/atom+xml')
-          expect(body).to have_text("#{project.name} work items")
-          expect(body).to have_text(work_item.title)
+          expect(body).to include('<feed xmlns="http://www.w3.org/2005/Atom"')
+          expect(body).to include("<title>#{project.name} work items</title>")
+          expect(body).to include("<title>#{work_item.title}</title>")
         end
       end
     end
@@ -58,8 +61,9 @@ RSpec.describe 'Project Work Items RSS Feed', feature_category: :team_planning d
         visit project_work_items_path(project, :atom, private_token: personal_access_token.token)
 
         expect(response_headers['Content-Type']).to have_content('application/atom+xml')
-        expect(body).to have_text("#{project.name} work items")
-        expect(body).to have_text(work_item.title)
+        expect(body).to include('<feed xmlns="http://www.w3.org/2005/Atom"')
+        expect(body).to include("<title>#{project.name} work items</title>")
+        expect(body).to include("<title>#{work_item.title}</title>")
       end
     end
 
@@ -68,8 +72,9 @@ RSpec.describe 'Project Work Items RSS Feed', feature_category: :team_planning d
         visit project_work_items_path(project, :atom, feed_token: user.feed_token)
 
         expect(response_headers['Content-Type']).to have_content('application/atom+xml')
-        expect(body).to have_text("#{project.name} work items")
-        expect(body).to have_text(work_item.title)
+        expect(body).to include('<feed xmlns="http://www.w3.org/2005/Atom"')
+        expect(body).to include("<title>#{project.name} work items</title>")
+        expect(body).to include("<title>#{work_item.title}</title>")
       end
     end
 
@@ -87,11 +92,12 @@ RSpec.describe 'Project Work Items RSS Feed', feature_category: :team_planning d
       it 'renders work item fields' do
         visit project_work_items_path(project, :atom, feed_token: user.feed_token)
 
-        expect(body).to have_text('test work item title')
-        expect(body).to have_text('test work item desc')
-        expect(body).to have_text("#{project.name} work items")
-        expect(body).to have_text('Issue')
-        expect(body).to have_text('opened')
+        expect(body).to include('<title>test work item title</title>')
+        expect(body).to include('<summary>test work item title</summary>')
+        expect(body).to include('<content>test work item desc</content>')
+        expect(body).to include("<title>#{project.name} work items</title>")
+        expect(body).to include('<work_item_type>Issue</work_item_type>')
+        expect(body).to include('<state>opened</state>')
       end
     end
 
@@ -117,9 +123,9 @@ RSpec.describe 'Project Work Items RSS Feed', feature_category: :team_planning d
       it 'includes all work items' do
         visit project_work_items_path(project, :atom, feed_token: user.feed_token)
 
-        expect(body).to have_text('first work item')
-        expect(body).to have_text('second work item')
-        expect(body.scan(/work item/).count).to be >= 2
+        expect(body).to include('<title>first work item</title>')
+        expect(body).to include('<title>second work item</title>')
+        expect(body.scan(/<entry>/).count).to eq(3)
       end
     end
 
@@ -137,8 +143,8 @@ RSpec.describe 'Project Work Items RSS Feed', feature_category: :team_planning d
       it 'includes assignee information' do
         visit project_work_items_path(project, :atom, feed_token: user.feed_token)
 
-        expect(body).to have_text(assignee.name)
-        expect(body).to have_text(assignee.public_email)
+        expect(body).to include("<name>#{assignee.name}</name>")
+        expect(body).to include("<email>#{assignee.public_email}</email>")
       end
     end
 
@@ -157,7 +163,7 @@ RSpec.describe 'Project Work Items RSS Feed', feature_category: :team_planning d
       it 'includes label information' do
         visit project_work_items_path(project, :atom, feed_token: user.feed_token)
 
-        expect(body).to have_text('bug')
+        expect(body).to include('<label>bug</label>')
       end
     end
 
@@ -176,7 +182,7 @@ RSpec.describe 'Project Work Items RSS Feed', feature_category: :team_planning d
       it 'includes milestone information' do
         visit project_work_items_path(project, :atom, feed_token: user.feed_token)
 
-        expect(body).to have_text('v1.0')
+        expect(body).to include('<milestone>v1.0</milestone>')
       end
     end
 
@@ -194,7 +200,7 @@ RSpec.describe 'Project Work Items RSS Feed', feature_category: :team_planning d
       it 'includes due date' do
         visit project_work_items_path(project, :atom, feed_token: user.feed_token)
 
-        expect(body).to have_text(Date.tomorrow.to_s)
+        expect(body).to include("<due_date>#{Date.tomorrow}</due_date>")
       end
     end
 
@@ -203,8 +209,9 @@ RSpec.describe 'Project Work Items RSS Feed', feature_category: :team_planning d
         visit project_work_items_path(project, :atom, sort: 'priority', feed_token: user.feed_token)
 
         expect(response_headers['Content-Type']).to have_content('application/atom+xml')
-        expect(body).to have_text("#{project.name} work items")
-        expect(body).to have_text(work_item.title)
+        expect(body).to include('<feed xmlns="http://www.w3.org/2005/Atom"')
+        expect(body).to include("<title>#{project.name} work items</title>")
+        expect(body).to include("<title>#{work_item.title}</title>")
       end
     end
 

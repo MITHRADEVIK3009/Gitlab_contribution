@@ -45,11 +45,27 @@ module Gitlab
           items.first
         end
         command :unlink do |issue|
+          # Try to find and remove IssueLink first
           link = IssueLink.for_items(quick_action_target, issue).first
-
           if link
             user = current_user
             call_link_service(proc { IssueLinks::DestroyService.new(link, user).execute })
+            return
+          end
+
+          # If not found, try to find and remove RelatedWorkItemLink
+          source_work_item = respond_to?(:find_work_item) ? find_work_item(quick_action_target) : quick_action_target
+          target_work_item = respond_to?(:find_work_item) ? find_work_item(issue) : issue
+          related_link = ::WorkItems::RelatedWorkItemLink.for_items(source_work_item, target_work_item).first
+          if related_link
+            user = current_user
+            call_link_service(proc do
+              ::WorkItems::RelatedWorkItemLinks::DestroyService.new(
+                source_work_item,
+                user,
+                { item_ids: [target_work_item.id] }
+              ).execute
+            end)
           else
             @execution_message[:unlink] = _('No linked item matches the provided parameter.')
           end

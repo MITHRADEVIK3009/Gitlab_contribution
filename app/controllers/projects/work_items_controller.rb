@@ -49,7 +49,6 @@ class Projects::WorkItemsController < Projects::ApplicationController
 
   def rss
     @work_items = work_items_collection
-                    .non_archived
                     .preload_for_rss
 
     respond_to do |format|

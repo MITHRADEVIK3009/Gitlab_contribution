@@ -140,12 +140,6 @@ configure_license(){
   fi
 }
 
-fix_mise_config(){
-  # This will be fixed in https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/2803
-  mise trust "${GDK_ROOT_DIR}"/mise.toml
-  mise use -g yq
-}
-
 configure_gdk_env() {
   echo "$GDK_CONFIG" | yq eval '.' -P | yq eval-all '. as $item ireduce ({}; . * $item)' -i gdk.yml -
   gdk config set gitlab.rails.hostname "${GDK_URL}"

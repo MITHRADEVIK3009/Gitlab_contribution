@@ -54,7 +54,6 @@ build-gitlab-remote-workspace-base-image:
   script:
     - DEPENDENCY_FILES=".tool-versions mise.toml packages_debian.txt support/bootstrap support/bootstrap-common.sh support/docker-build support/gitlab-remote-development/Dockerfile.base"
     - export DEPENDENCY_HASH=$(cat $DEPENDENCY_FILES | sha256sum | awk '{ print $1 }')
-    - echo "Dependency hash is $DEPENDENCY_HASH"
     - ./support/docker-build -f Dockerfile.base ./support/gitlab-remote-development "$GITLAB_REMOTE_WORKSPACE_BASE_IMAGE:$CI_COMMIT_REF_SLUG"
 
 build-gitlab-remote-workspace-image:
@@ -67,7 +66,6 @@ build-gitlab-remote-workspace-image:
   script:
     - DEPENDENCY_FILES="support/docker-build $(find support/gitlab-remote-development -type f | xargs)"
     - export DEPENDENCY_HASH=$(cat $DEPENDENCY_FILES | sha256sum | awk '{ print $1 }')
-    - echo "Dependency hash is $DEPENDENCY_HASH"
     - |
       if docker manifest inspect "${CI_REGISTRY_IMAGE}/$GITLAB_REMOTE_WORKSPACE_BASE_IMAGE:$CI_COMMIT_REF_SLUG" >/dev/null 2>&1; then
         BASE_IMAGE="${CI_REGISTRY_IMAGE}/$GITLAB_REMOTE_WORKSPACE_BASE_IMAGE:$CI_COMMIT_REF_SLUG"

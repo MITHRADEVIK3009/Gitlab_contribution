@@ -212,6 +212,8 @@
     - <<: *if-release-image
     - <<: *if-merge-request-expedited
       when: never
+    - <<: *if-default-branch-refs
+      changes: *gitlab-remote-workspace-base-changes
     - <<: *if-merge-request
       changes: *gitlab-remote-code-changes
 

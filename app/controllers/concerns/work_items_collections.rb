@@ -14,13 +14,7 @@ module WorkItemsCollections
   private
 
   def work_items_collection
-    finder
-      .execute
-      .preload_namespace_routables
-      .preload_routables
-      .non_archived
-      .with_due_date
-      .limit(100)
+    finder.execute
   end
 
   # rubocop:disable Gitlab/ModuleWithInstanceVariables -- we need to use params in the finder

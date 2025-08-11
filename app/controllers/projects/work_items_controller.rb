@@ -20,10 +20,11 @@ class Projects::WorkItemsController < Projects::ApplicationController
   end
 
   before_action :check_search_rate_limit!, if: ->(c) {
-    c.action_name.to_sym == :calendar
+    c.action_name.to_sym == :calendar || c.action_name.to_sym == :rss
   }
 
   prepend_before_action(only: [:calendar]) { authenticate_sessionless_user!(:ics) }
+  prepend_before_action(only: [:rss]) { authenticate_sessionless_user!(:rss) }
 
   feature_category :team_planning
   urgency :high, [:authorize]
@@ -46,6 +47,16 @@ class Projects::WorkItemsController < Projects::ApplicationController
     not_found unless ::Feature.enabled?(:work_item_planning_view, project&.group, type: :wip)
   end
 
+  def rss
+    @work_items = work_items_collection
+                    .non_archived
+                    .preload_for_rss
+
+    respond_to do |format|
+      format.atom { render layout: 'xml' }
+    end
+  end
+
   def show
     return if show_params[:iid] == 'new'
 
@@ -54,6 +65,10 @@ class Projects::WorkItemsController < Projects::ApplicationController
 
   def calendar
     @work_items = work_items_collection
+                    .preload_for_calendar
+                    .non_archived
+                    .with_due_date
+                    .limit(100)
 
     respond_to do |format|
       format.ics do

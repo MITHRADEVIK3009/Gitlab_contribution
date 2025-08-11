@@ -41,40 +41,21 @@ module Gitlab
         types Issue
         condition { can_admin_link? }
         parse_params do |issue_param|
-          items =
-            extract_references(issue_param, :issue) +
-            extract_references(issue_param, :work_item) +
-            extract_references(issue_param, :epic)
+          items = extract_references(issue_param, :issue) + extract_references(issue_param, :work_item)
           items.first
         end
         command :unlink do |issue|
-          target_work_item = find_work_item(issue)
-          source_work_item = find_work_item(quick_action_target)
+        link = IssueLink.for_items(quick_action_target, issue).first
 
-          if work_item_link_exists?(source_work_item, target_work_item)
-            user = current_user
-            call_link_service(proc do
-              ::WorkItems::RelatedWorkItemLinks::DestroyService.new(
-                source_work_item,
-                user,
-                { item_ids: [target_work_item.id] }
-              ).execute
-            end)
-          else
-            @execution_message[:unlink] = _('No linked item matches the provided parameter.')
-          end
-        def find_work_item(issue)
-          ::WorkItem.find_by_id(issue.id)
+        if link
+          user = current_user
+          call_link_service(proc { IssueLinks::DestroyService.new(link, user).execute })
+        else
+          @execution_message[:unlink] = _('No linked item matches the provided parameter.')
         end
-        end
+      end
 
         private
-
-        def work_item_link_exists?(source, target)
-          source &&
-            target &&
-            ::WorkItems::RelatedWorkItemLink.for_items(source, target).exists?
-        end
 
         def can_admin_link?
           current_user.can?(:admin_issue_link, quick_action_target)

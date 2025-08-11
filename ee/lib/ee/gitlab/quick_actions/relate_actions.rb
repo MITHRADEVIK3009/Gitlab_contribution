@@ -1,3 +1,7 @@
+        def find_work_item(issue_or_epic)
+          return issue_or_epic.sync_object if issue_or_epic.is_a?(Epic)
+          issue_or_epic
+        end
 # frozen_string_literal: true
 
 module EE

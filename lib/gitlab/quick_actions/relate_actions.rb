@@ -48,9 +48,8 @@ module Gitlab
           items.first
         end
         command :unlink do |issue|
-          work_item_id = issue.is_a?(Epic) ? issue.issue_id : issue.id
-          target_work_item = ::WorkItem.find_by_id(work_item_id)
-          source_work_item = ::WorkItem.find_by_id(quick_action_target.id)
+          target_work_item = find_work_item(issue)
+          source_work_item = find_work_item(quick_action_target)
 
           if work_item_link_exists?(source_work_item, target_work_item)
             user = current_user
@@ -64,6 +63,9 @@ module Gitlab
           else
             @execution_message[:unlink] = _('No linked item matches the provided parameter.')
           end
+        def find_work_item(issue)
+          ::WorkItem.find_by_id(issue.id)
+        end
         end
 
         private

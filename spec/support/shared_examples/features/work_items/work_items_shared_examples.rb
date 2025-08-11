@@ -1198,14 +1198,14 @@ RSpec.shared_examples 'work items change type' do |selected_type, expected_selec
 end
 
 RSpec.shared_examples 'work items dates widget' do
-  let(:work_item_dates_selector) { '[data-testid="work-item-dates"]' }
+  let(:work_item_dates_selector) { '[data-testid="work-item-due-dates"]' }
 
   it 'passes axe automated accessibility testing in closed state' do
     expect(page).to be_axe_clean.within(work_item_dates_selector)
   end
 
   it 'passes axe automated accessibility testing in open state' do
-    within_testid 'work-item-dates' do
+    within_testid 'work-item-due-dates' do
       click_button 'Edit'
 
       expect(page).to be_axe_clean.within(work_item_dates_selector)
@@ -1214,7 +1214,7 @@ RSpec.shared_examples 'work items dates widget' do
 
   context 'when in default state' do
     it 'displays correctly with no dates set', :aggregate_failures do
-      within_testid 'work-item-dates' do
+      within_testid 'work-item-due-dates' do
         expect(page).to have_text('None')
         expect(page).to have_button 'Edit'
         expect(page).not_to have_text(/\w{3} \d{1,2}, \d{4}/) # No formatted dates should be present
@@ -1224,7 +1224,7 @@ RSpec.shared_examples 'work items dates widget' do
 
   context 'when interacting with the date picker' do
     it 'allows setting start and due dates through date pickers', :aggregate_failures do
-      within_testid 'work-item-dates' do
+      within_testid 'work-item-due-dates' do
         click_button 'Edit'
 
         # Test start date picker
@@ -1256,7 +1256,7 @@ RSpec.shared_examples 'work items dates widget' do
 
     it 'allows clearing dates', :aggregate_failures do
       # First set some dates
-      within_testid 'work-item-dates' do
+      within_testid 'work-item-due-dates' do
         click_button 'Edit'
 
         within '[data-testid="start-date-picker"]' do
@@ -1268,7 +1268,7 @@ RSpec.shared_examples 'work items dates widget' do
       end
 
       # Then clear them
-      within_testid 'work-item-dates' do
+      within_testid 'work-item-due-dates' do
         click_button 'Edit'
 
         within '[data-testid="start-date-picker"]' do
@@ -1285,7 +1285,7 @@ RSpec.shared_examples 'work items dates widget' do
     end
 
     it 'ensures both start and due date pickers function properly', :aggregate_failures do
-      within_testid 'work-item-dates' do
+      within_testid 'work-item-due-dates' do
         click_button 'Edit'
 
         # Ensure both date pickers are present and functional
@@ -1305,7 +1305,7 @@ RSpec.shared_examples 'work items dates widget' do
   context 'with user preference formatting' do
     it 'displays dates according to user preferred format', :aggregate_failures do
       # Set dates first
-      within_testid 'work-item-dates' do
+      within_testid 'work-item-due-dates' do
         click_button 'Edit'
 
         within '[data-testid="start-date-picker"]' do

@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-module WorkItemsForCalendar
+module WorkItemsCollections
   extend ActiveSupport::Concern
   include SearchRateLimitable
   include SortingHelper
@@ -13,7 +13,7 @@ module WorkItemsForCalendar
 
   private
 
-  def work_items_for_calendar
+  def work_items_collection
     finder
       .execute
       .preload_namespace_routables
@@ -71,4 +71,4 @@ module WorkItemsForCalendar
   end
 end
 
-WorkItemsForCalendar.prepend_mod_with('WorkItemsForCalendar')
+WorkItemsCollections.prepend_mod_with('WorkItemsCollections')

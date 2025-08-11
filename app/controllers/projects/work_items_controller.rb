@@ -3,7 +3,7 @@
 class Projects::WorkItemsController < Projects::ApplicationController
   include WorkhorseAuthorization
   include SearchRateLimitable
-  include WorkItemsForCalendar
+  include WorkItemsCollections
   extend Gitlab::Utils::Override
 
   EXTENSION_ALLOWLIST = %w[csv].map(&:downcase).freeze
@@ -53,7 +53,7 @@ class Projects::WorkItemsController < Projects::ApplicationController
   end
 
   def calendar
-    @work_items = work_items_for_calendar
+    @work_items = work_items_collection
 
     respond_to do |format|
       format.ics do

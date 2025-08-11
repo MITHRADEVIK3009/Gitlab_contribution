@@ -20,7 +20,6 @@ module Ai
       :generate_commit_message,
       :glab_ask_git_command,
       :resolve_vulnerability,
-      :review_merge_request,
       :summarize_comments,
       :troubleshoot_job
     ].freeze

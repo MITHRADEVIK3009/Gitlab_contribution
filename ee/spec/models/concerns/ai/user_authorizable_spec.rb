@@ -405,15 +405,16 @@ RSpec.describe Ai::UserAuthorizable, feature_category: :ai_abstraction_layer do
 
     using RSpec::Parameterized::TableSyntax
 
-    where(:amazon_q_connected, :ai_feature, :expected_enablement_type) do
-      true  | :duo_chat | 'duo_amazon_q'
-      true  | :code_suggestions | 'duo_amazon_q'
-      true  | :troubleshoot_job | 'duo_amazon_q'
-      true  | :explain_vulnerability | 'duo_amazon_q'
-      true  | :glab_ask_git_command | 'duo_amazon_q'
-      true  | :resolve_vulnerability | 'duo_amazon_q'
-      true  | :summarize_comments | 'duo_amazon_q'
-      true  | :generate_commit_message | 'duo_amazon_q'
+    where(:amazon_q_connected, :ai_feature, :expected_enablement_type, :expected_allowed) do
+      true | :duo_chat | 'duo_amazon_q' | true
+      true | :code_suggestions | 'duo_amazon_q' | true
+      true | :troubleshoot_job | 'duo_amazon_q' | true
+      true | :explain_vulnerability | 'duo_amazon_q' | true
+      true | :glab_ask_git_command | 'duo_amazon_q' | true
+      true | :resolve_vulnerability | 'duo_amazon_q' | true
+      true | :review_merge_request | nil | false
+      true | :summarize_comments | 'duo_amazon_q' | true
+      true | :generate_commit_message | 'duo_amazon_q' | true
     end
 
     with_them do

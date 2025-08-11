@@ -302,9 +302,9 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
             apache_and_mit_occurrence.licenses,
             apache_and_mpl_occurrence.licenses,
             apache_occurrence.licenses,
+            occurrence_license_without_spdx_id.licenses,
             mit_and_mpl_occurrence.licenses,
-            mit_occurrence.licenses,
-            occurrence_license_without_spdx_id.licenses
+            mit_occurrence.licenses
           ])
         end
       end
@@ -314,9 +314,9 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
 
         it 'returns the sorted records' do
           expect(relation.map(&:licenses)).to eq([
-            occurrence_license_without_spdx_id.licenses,
             mit_occurrence.licenses,
             mit_and_mpl_occurrence.licenses,
+            occurrence_license_without_spdx_id.licenses,
             apache_occurrence.licenses,
             apache_and_mpl_occurrence.licenses,
             apache_and_mit_occurrence.licenses
@@ -888,8 +888,7 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
             blob_path: "/#{occurrence.project.full_path}/-/blob/#{occurrence.commit_sha}/#{occurrence.input_file_path}",
             path: occurrence.input_file_path,
             top_level: false,
-            ancestors: [],
-            has_dependency_paths: false
+            ancestors: []
           }
         )
       end
@@ -927,8 +926,7 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
                          "#{occurrence.input_file_path}",
               path: occurrence.input_file_path,
               top_level: false,
-              ancestors: [],
-              has_dependency_paths: false
+              ancestors: []
             }
           )
         end
@@ -943,8 +941,7 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
               blob_path: nil,
               path: nil,
               top_level: false,
-              ancestors: [],
-              has_dependency_paths: false
+              ancestors: []
             }
           )
         end

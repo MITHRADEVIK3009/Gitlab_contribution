@@ -165,8 +165,6 @@ module Gitlab
             query FilterEligibleNamespaces($customerUid: Int!, $namespaces: [GitlabNamespaceInput!]!, $planId: ID, $eligibleForPurchase: Boolean) {
               namespaceEligibility(customerUid: $customerUid, namespaces: $namespaces, planId: $planId, eligibleForPurchase: $eligibleForPurchase) {
                 id
-                accountId: zuoraAccountId
-                subscription { name }
               }
             }
             GQL
@@ -193,7 +191,9 @@ module Gitlab
               } }
             )[:data]
 
-            if response['errors'].blank? && (data = response.dig('data', 'namespaceEligibility'))
+            data = response.dig('data', 'namespaceEligibility')
+
+            if response['errors'].blank? && data.present?
               { success: true, data: data }
             else
               track_error(query, response)
@@ -332,28 +332,6 @@ module Gitlab
 
               error(response['errors'])
             end
-          end
-
-          def get_billing_account_details(user)
-            query = <<~GQL
-            query getBillingAccount {
-              billingAccount {
-                zuoraAccountName
-              }
-            }
-            GQL
-
-            response = http_post('graphql',
-              user_auth_headers(user),
-              { query: query }
-            )
-
-            parse_errors(response, query_name: 'getBillingAccount').presence ||
-              { success: true, billing_account_details: response.dig(:data, 'data') }
-          rescue *RESCUABLE_HTTP_ERRORS => e
-            Gitlab::ErrorTracking.log_exception(e)
-
-            error(CONNECTIVITY_ERROR)
           end
 
           private

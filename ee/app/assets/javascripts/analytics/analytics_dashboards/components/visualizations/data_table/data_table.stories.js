@@ -1,5 +1,4 @@
-import GridstackDashboard from 'storybook_helpers/dashboards/gridstack_dashboard.vue';
-import GridstackPanel from 'storybook_helpers/dashboards/gridstack_panel.vue';
+import DashboardLayout from 'storybook_helpers/dashboards/dashboard_layout.vue';
 import DataTable from './data_table.vue';
 
 export default {
@@ -8,19 +7,26 @@ export default {
 };
 
 const Template = (args, { argTypes }) => ({
-  components: { DataTable, GridstackDashboard, GridstackPanel },
+  components: { DataTable, DashboardLayout },
   props: Object.keys(argTypes),
   template: `<data-table :data="data" :options="options" />`,
 });
 
-const WithGridstack = (args, { argTypes }) => ({
-  components: { DataTable, GridstackDashboard, GridstackPanel },
+const WithDashboard = (args, { argTypes }) => ({
+  components: { DataTable, DashboardLayout },
   props: Object.keys(argTypes),
   template: `
-      <gridstack-dashboard :panels="panelsConfig">
+      <dashboard-layout :panels="panelsConfig">
         <data-table :data="data" :options="options" />
-      </gridstack-dashboard>`,
+      </dashboard-layout>`,
 });
+
+const changePercentData = [
+  { value: 0 },
+  { value: -0.4 },
+  { value: 0.12 },
+  { value: 0.14, invertTrendColor: true },
+];
 
 const data = {
   nodes: [
@@ -70,7 +76,7 @@ WithPagination.args = {
   },
 };
 
-export const InDashboardPanel = WithGridstack.bind({});
+export const InDashboardPanel = WithDashboard.bind({});
 InDashboardPanel.args = {
   ...defaultArgs,
   panelsConfig: [
@@ -97,9 +103,10 @@ CustomFields.parameters = {
     },
   },
 };
+
 CustomFields.args = {
   data: {
-    nodes: data.nodes.map(({ title, additions, deletions }) => ({
+    nodes: data.nodes.map(({ title, additions, deletions }, idx) => ({
       title,
       assignees: {
         nodes: [
@@ -115,6 +122,7 @@ CustomFields.args = {
         additions,
         deletions,
       },
+      change: changePercentData[idx] ?? changePercentData[0],
     })),
   },
   options: {
@@ -122,6 +130,7 @@ CustomFields.args = {
       { key: 'title' },
       { key: 'assignees', label: 'Assignees', component: 'AssigneeAvatars' },
       { key: 'changes', label: 'Diff', component: 'DiffLineChanges' },
+      { key: 'change', label: '+/- %', component: 'ChangePercentageIndicator' },
     ],
   },
 };

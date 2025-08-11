@@ -60,10 +60,19 @@ module EE
 
       after_create :create_security_setting, unless: :security_setting
 
+      after_commit :update_security_inventory_filters, if: :saved_change_to_name?
+
       belongs_to :mirror_user, class_name: 'User'
 
       has_one :wiki_repository, class_name: 'Projects::WikiRepository', inverse_of: :project
-      has_one :push_rule, ->(project) { project&.feature_available?(:push_rules) ? all : none }, inverse_of: :project
+      has_one :push_rule, ->(project) {
+        if project&.feature_available?(:push_rules)
+          ::Feature.enabled?(:push_rule_ordered_by_id, project) ? order(:id) : all
+        else
+          none
+        end
+      }, inverse_of: :project
+
       has_one :index_status
 
       has_one :github_integration, class_name: 'Integrations::Github'
@@ -231,6 +240,7 @@ module EE
       has_many :analyzer_statuses, class_name: 'Security::AnalyzerProjectStatus'
 
       has_many :configured_ai_catalog_items, class_name: '::Ai::Catalog::ItemConsumer', inverse_of: :project
+      has_many :ai_flow_triggers, class_name: '::Ai::FlowTrigger', inverse_of: :project
 
       has_one :ready_active_context_code_repository,
         -> { ready_with_active_connection },
@@ -1544,6 +1554,10 @@ module EE
     end
     strong_memoize_attr :has_container_registry_immutable_tag_rules?
 
+    def csp_namespace
+      organization_policy_setting.csp_namespace
+    end
+
     private
 
     def path_locks_changed_epoch_cache_key
@@ -1622,11 +1636,13 @@ module EE
     def load_licensed_feature_available(feature)
       globally_available = License.feature_available?(feature)
 
+      return false unless globally_available
+      return false if ::GitlabSubscriptions::Features::GROUP_ONLY_LICENSED_FEATURES.include?(feature) && namespace&.user_namespace?
+
       if ::Gitlab::CurrentSettings.should_check_namespace_plan? && namespace
-        globally_available &&
-          (namespace.feature_available_in_plan?(feature) || open_source_license_granted?)
+        namespace.feature_available_in_plan?(feature) || open_source_license_granted?
       else
-        globally_available
+        true
       end
     end
 
@@ -1663,6 +1679,10 @@ module EE
           errors.add(:url, _("must be inside the fork network"))
         end
       end
+    end
+
+    def update_security_inventory_filters
+      Security::InventoryFilter.by_project_id(self.id).update(project_name: self.name)
     end
   end
 end

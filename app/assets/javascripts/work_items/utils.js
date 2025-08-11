@@ -29,6 +29,7 @@ import {
   WIDGET_TYPE_ITERATION,
   WIDGET_TYPE_LABELS,
   WIDGET_TYPE_LINKED_ITEMS,
+  WIDGET_TYPE_LINKED_RESOURCES,
   WIDGET_TYPE_MILESTONE,
   WIDGET_TYPE_NOTES,
   WIDGET_TYPE_START_AND_DUE_DATE,
@@ -93,6 +94,9 @@ export const findLabelsWidget = (workItem) =>
 
 export const findLinkedItemsWidget = (workItem) =>
   workItem?.widgets?.find((widget) => widget.type === WIDGET_TYPE_LINKED_ITEMS);
+
+export const findLinkedResourcesWidget = (workItem) =>
+  workItem?.widgets?.find((widget) => widget.type === WIDGET_TYPE_LINKED_RESOURCES);
 
 export const findMilestoneWidget = (workItem) =>
   workItem?.widgets?.find((widget) => widget.type === WIDGET_TYPE_MILESTONE);
@@ -177,7 +181,14 @@ const autocompleteSourcesPath = ({ autocompleteType, fullPath, iid, workItemType
   return `${domain}/${basePath}/-/autocomplete_sources/${autocompleteType}?type=WorkItem&${typeId}`;
 };
 
-export const autocompleteDataSources = ({ fullPath, iid, workItemTypeId, isGroup = false }) => {
+export const autocompleteDataSources = ({
+  fullPath,
+  iid,
+  workItemTypeId,
+  isGroup = false,
+  markdownPaths = {},
+}) => {
+  const fetchedPaths = markdownPaths;
   const sources = {
     labels: autocompleteSourcesPath({
       autocompleteType: 'labels',
@@ -249,29 +260,50 @@ export const autocompleteDataSources = ({ fullPath, iid, workItemTypeId, isGroup
       isGroup,
       workItemTypeId,
     }),
+    ...fetchedPaths,
   };
+
+  const enableExtensibleReferenceFilters = gon.features?.extensibleReferenceFilters ?? false;
+  const extensibleReferenceFilters = enableExtensibleReferenceFilters
+    ? {
+        issuesAlternative: autocompleteSourcesPath({
+          autocompleteType: 'issues',
+          fullPath,
+          iid,
+          isGroup,
+          workItemTypeId,
+        }),
+        workItems: autocompleteSourcesPath({
+          autocompleteType: 'issues',
+          fullPath,
+          iid,
+          isGroup,
+          workItemTypeId,
+        }),
+      }
+    : {};
 
   // contacts and snippets are only available in project scope
-  const projectOnlySources = {
-    contacts: autocompleteSourcesPath({
-      autocompleteType: 'contacts',
-      fullPath,
-      iid,
-      isGroup,
-      workItemTypeId,
-    }),
-    snippets: autocompleteSourcesPath({
-      autocompleteType: 'snippets',
-      fullPath,
-      iid,
-      isGroup,
-      workItemTypeId,
-    }),
-  };
+  const projectOnlySources = !isGroup
+    ? {
+        contacts: autocompleteSourcesPath({
+          autocompleteType: 'contacts',
+          fullPath,
+          iid,
+          isGroup,
+          workItemTypeId,
+        }),
+        snippets: autocompleteSourcesPath({
+          autocompleteType: 'snippets',
+          fullPath,
+          iid,
+          isGroup,
+          workItemTypeId,
+        }),
+      }
+    : {};
 
-  if (isGroup) return sources;
-
-  return { ...sources, ...projectOnlySources };
+  return { ...sources, ...extensibleReferenceFilters, ...projectOnlySources };
 };
 
 export const markdownPreviewPath = ({ fullPath, iid, isGroup = false }) => {

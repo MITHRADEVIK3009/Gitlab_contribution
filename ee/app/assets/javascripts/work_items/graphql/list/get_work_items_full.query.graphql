@@ -26,6 +26,8 @@ query getWorkItemsFullEE(
   $types: [IssueType!]
   $updatedAfter: Time
   $updatedBefore: Time
+  $crmOrganizationId: String
+  $crmContactId: String
   $in: [IssuableSearchableField!]
   $not: NegatedWorkItemFilterInput
   $or: UnionedWorkItemFilterInput
@@ -36,6 +38,10 @@ query getWorkItemsFullEE(
   $customField: [WorkItemWidgetCustomFieldFilterInputType!]
   $weight: String
   $weightWildcardId: WeightWildcardId
+  $healthStatusFilter: HealthStatusFilter
+  $status: WorkItemWidgetStatusFilterInput
+  $releaseTag: [String!]
+  $releaseTagWildcardId: ReleaseTagWildcardId
 ) {
   namespace(fullPath: $fullPath) {
     id
@@ -64,6 +70,8 @@ query getWorkItemsFullEE(
       types: $types
       updatedAfter: $updatedAfter
       updatedBefore: $updatedBefore
+      crmOrganizationId: $crmOrganizationId
+      crmContactId: $crmContactId
       in: $in
       not: $not
       or: $or
@@ -74,6 +82,10 @@ query getWorkItemsFullEE(
       customField: $customField
       weight: $weight
       weightWildcardId: $weightWildcardId
+      healthStatusFilter: $healthStatusFilter
+      status: $status
+      releaseTag: $releaseTag
+      releaseTagWildcardId: $releaseTagWildcardId
     ) {
       pageInfo {
         ...PageInfo
@@ -105,6 +117,7 @@ query getWorkItemsFullEE(
         webUrl
         widgets(
           onlyTypes: [
+            STATUS
             ASSIGNEES
             AWARD_EMOJI
             MILESTONE
@@ -115,6 +128,7 @@ query getWorkItemsFullEE(
             LINKED_ITEMS
             ITERATION
             DEVELOPMENT
+            STATUS
           ]
         ) {
           type

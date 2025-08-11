@@ -77,6 +77,21 @@ RSpec.describe Sbom::PathFinder, feature_category: :dependency_management do
       Sbom::BuildDependencyGraph.execute(project)
     end
 
+    context 'when there is a timestamp in cache', :freeze_time do
+      let(:timestamp) { DateTime.now }
+      let(:expected_cache_key) { Sbom::LatestGraphTimestampCacheKey.new(project: project).cache_key }
+
+      before do
+        Rails.cache.write(expected_cache_key, timestamp)
+      end
+
+      it 'attempts to reads timestamp from cache' do
+        expect(Rails.cache).to receive(:read).with(expected_cache_key).and_return(timestamp)
+
+        described_class.execute(grandgrandchild)
+      end
+    end
+
     context 'without pagination (unscoped mode)' do
       it "returns proper paths structure with pagination info" do
         result = described_class.execute(grandgrandchild)
@@ -484,7 +499,7 @@ RSpec.describe Sbom::PathFinder, feature_category: :dependency_management do
     describe "metric collection" do
       it 'records execution time metrics' do
         expect(Gitlab::Metrics).to receive(:measure)
-              .with(:build_dependency_paths)
+              .with(:find_dependency_paths)
               .and_call_original
 
         described_class.execute(deep_one)
@@ -493,7 +508,10 @@ RSpec.describe Sbom::PathFinder, feature_category: :dependency_management do
       it 'records metrics on paths' do
         counter_double = instance_double(Prometheus::Client::Counter)
         expect(Gitlab::Metrics).to receive(:counter)
-          .with(:dependency_paths_found, 'Count of Dependency Paths found')
+          .with(
+            :gitlab_dependency_paths_found_total,
+            'Counts the number of ancestor dependency paths found for a given dependency.'
+          )
           .and_return(counter_double)
 
         expect(counter_double).to receive(:increment)

@@ -3,6 +3,7 @@ stage: GitLab Delivery
 group: Self Managed
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 title: GitLab application limits
+description: Configure limits on an instance.
 ---
 
 {{< details >}}
@@ -110,7 +111,7 @@ requests per user. For more information, read
 
 ### Files API
 
-This setting limits the request rate on the Packages API per user or IP address. For more information, read
+This setting limits the request rate on the Files API per user or IP address. For more information, read
 [Files API rate limits](settings/files_api_rate_limits.md).
 
 - **Default rate limit**: Disabled by default.
@@ -1092,36 +1093,6 @@ Prometheus alert payloads sent to the `notify.json` endpoint are limited to 1 MB
 ### Generic Alert JSON payloads
 
 Alert payloads sent to the `notify.json` endpoint are limited to 1 MB in size.
-
-### Metrics dashboard YAML files
-
-The memory occupied by a parsed metrics dashboard YAML file cannot exceed 1 MB.
-
-The maximum depth of each YAML file is limited to 100. The maximum depth of a YAML
-file is the amount of nesting of its most nested key. Each hash and array on the
-path of the most nested key counts towards its depth. For example, the depth of the
-most nested key in the following YAML is 7:
-
-```yaml
-dashboard: 'Test dashboard'
-links:
-- title: Link 1
-  url: https://gitlab.com
-panel_groups:
-- group: Group A
-  priority: 1
-  panels:
-  - title: "Super Chart A1"
-    type: "area-chart"
-    y_label: "y_label"
-    weight: 1
-    max_value: 1
-    metrics:
-    - id: metric_a1
-      query_range: 'query'
-      unit: unit
-      label: Legend Label
-```
 
 ## Environment Dashboard limits
 

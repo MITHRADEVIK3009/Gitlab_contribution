@@ -21,8 +21,12 @@ The following models are currently available to GitLab team members for developm
 - `Llama 3.1 70b` on AWS Bedrock
 - `Mistral Small` on FireworksAI
 - `Mixtral 8x22b` on FireworksAI
+- `Codestral 22b v0.1` on FireworksAI
 - `Llama 3.1 70b` on FireworksAI
+- `Llama 3.1 8b` on FireworksAI
 - `Llama 3.3 70b` on FireworksAI
+
+Development environments provide access to a limited set of models for cost optimization. The [complete model catalog](../../administration/gitlab_duo_self_hosted/supported_models_and_hardware_requirements.md#supported-models) is available in production deployments.
 
 ### Gaining access to models on FireworksAI
 
@@ -94,9 +98,9 @@ To use the hosted models, set the following environment variables on your AI gat
    export GITLAB_SIMULATE_SAAS=0
    ```
 
-1. Seed your Duo self-hosted models using `bundle exec gitlab:duo:seed_self_hosted_models`.
+1. Seed your Duo self-hosted models using `bundle exec rake gitlab:duo:seed_self_hosted_models`.
 
-1. Running `bundle exec gitlab:duo:list_self_hosted_models` should output the list of created models
+1. Running `bundle exec rake gitlab:duo:list_self_hosted_models` should output the list of created models
 
 1. Restart your GDK for the changes to take effect using `gdk restart`.
 

@@ -34,9 +34,16 @@ module EE
       scope :non_owners, -> { where("members.access_level < ?", ::Gitlab::Access::OWNER) }
       scope :by_user_id, ->(user_id) { where(user_id: user_id) }
 
-      scope :eligible_approvers_by_groups, ->(groups) do
+      scope :eligible_approvers_ids_by_groups, ->(groups) do
         where(source_id: groups.pluck(:id), access_level: ::Gitlab::Access::DEVELOPER...)
+          .select(:user_id)
           .limit(::Security::ScanResultPolicy::APPROVERS_LIMIT)
+      end
+
+      scope :eligible_approvers_ids_by_group_ids_and_custom_roles, ->(group_ids, custom_roles) do
+        where(source_id: group_ids, member_role_id: custom_roles)
+          .select(:user_id)
+          .limit(Security::ScanResultPolicy::APPROVERS_LIMIT)
       end
 
       attr_accessor :ignore_user_limits
@@ -81,9 +88,11 @@ module EE
       # first we need to check if there are possibly more custom abilities than current user has
       return true if custom_role_abilities_too_high?(current_user, member_role_id)
 
-      # it is awlays allowed to downgrade member access level
-      # if there are not more custom abilities than current user has
-      return false if current_access_level && assigning_access_level < current_access_level
+      # check if it's a valid downgrade, if the member's current access level encompasses the target level
+      return false if Authz::Role.access_level_encompasses?(
+        current_access_level: current_access_level,
+        level_to_assign: assigning_access_level
+      )
 
       # prevent assignement in case the role access level is higher than current user's role
       group.assigning_role_too_high?(current_user, assigning_access_level)

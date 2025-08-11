@@ -5,6 +5,11 @@ module Ai
     class Connection < ApplicationRecord
       self.table_name = :ai_active_context_connections
 
+      ADAPTERS_FOR_ADVANCED_SEARCH = [
+        ::ActiveContext::Databases::Elasticsearch::Adapter,
+        ::ActiveContext::Databases::Opensearch::Adapter
+      ].freeze
+
       has_many :collections, class_name: 'Ai::ActiveContext::Collection'
 
       encrypts :options
@@ -27,12 +32,31 @@ module Ai
       end
 
       def activate!
-        return true if active?
+        return if active?
 
         self.class.transaction do
-          self.class.active&.update!(active: false)
+          self.class.active&.deactivate!
           update!(active: true)
         end
+      end
+
+      def deactivate!
+        return unless active?
+
+        update!(active: false)
+      end
+
+      def options
+        if use_advanced_search_config?
+          ::Gitlab::CurrentSettings.elasticsearch_config
+        else
+          super
+        end
+      end
+
+      def use_advanced_search_config?
+        ADAPTERS_FOR_ADVANCED_SEARCH.include?(adapter_class&.safe_constantize) &&
+          read_attribute(:options)['use_advanced_search_config'] == true
       end
 
       private

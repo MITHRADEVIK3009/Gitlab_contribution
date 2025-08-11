@@ -24,7 +24,7 @@ import AiMetricsQuery from '../graphql/ai_metrics.query.graphql';
 import MergeRequestsQuery from '../../graphql/merge_requests.query.graphql';
 import ContributorCountQuery from '../../graphql/contributor_count.query.graphql';
 import { MERGE_REQUESTS_STATE_MERGED } from '../../graphql/constants';
-import MetricTableCell from '../../components/metric_table_cell.vue';
+import MetricLabel from '../../../analytics_dashboards/components/visualizations/data_table/metric_label.vue';
 import TrendIndicator from '../../components/trend_indicator.vue';
 import {
   SUPPORTED_DORA_METRICS,
@@ -34,15 +34,12 @@ import {
   SUPPORTED_FLOW_METRICS,
   DASHBOARD_LOADING_FAILURE,
   RESTRICTED_METRIC_ERROR,
-  CHART_LOADING_FAILURE,
   CHART_GRADIENT,
   CHART_GRADIENT_INVERTED,
 } from '../../constants';
 import {
   mergeTableData,
   generateValueStreamDashboardStartDate,
-  generateChartTimePeriods,
-  generateSparklineCharts,
   getRestrictedTableMetrics,
   formatMetric,
 } from '../../utils';
@@ -56,7 +53,6 @@ import {
 import {
   SUPPORTED_AI_METRICS,
   HIDE_METRIC_DRILL_DOWN,
-  AI_IMPACT_TABLE_METRICS,
   AI_IMPACT_DATA_NOT_AVAILABLE_TOOLTIPS,
 } from '../constants';
 import {
@@ -78,7 +74,7 @@ export default {
     GlLink,
     GlSkeletonLoader,
     GlSparklineChart,
-    MetricTableCell,
+    MetricLabel,
     TrendIndicator,
   },
   directives: {
@@ -111,9 +107,6 @@ export default {
     },
     dashboardTimePeriods() {
       return generateDateRanges(this.dashboardStartDate);
-    },
-    chartTimePeriods() {
-      return generateChartTimePeriods(this.dashboardStartDate);
     },
     dashboardTableFields() {
       return generateTableColumns(this.dashboardStartDate);
@@ -150,13 +143,9 @@ export default {
   },
   async mounted() {
     const failedTableMetrics = await this.resolveQueries(this.fetchTableMetrics);
-    const failedChartMetrics = await this.resolveQueries(this.fetchSparklineCharts);
 
     const alerts = generateTableAlerts([[RESTRICTED_METRIC_ERROR, this.restrictedMetrics]]);
-    const warnings = generateTableAlerts([
-      [DASHBOARD_LOADING_FAILURE, failedTableMetrics],
-      [CHART_LOADING_FAILURE, failedChartMetrics],
-    ]);
+    const warnings = generateTableAlerts([[DASHBOARD_LOADING_FAILURE, failedTableMetrics]]);
 
     if (alerts.length > 0 || warnings.length > 0) {
       this.$emit('set-alerts', { alerts, warnings, canRetry: warnings.length > 0 });
@@ -207,18 +196,6 @@ export default {
       try {
         const data = await fetchMetricsForTimePeriods(this.dashboardTimePeriods, queryFn);
         this.tableData = mergeTableData(this.tableData, generateTableRows(data));
-      } catch (error) {
-        throw metrics;
-      }
-    },
-
-    async fetchSparklineCharts({ metrics, queryFn }) {
-      try {
-        const data = await fetchMetricsForTimePeriods(this.chartTimePeriods, queryFn);
-        this.tableData = mergeTableData(
-          this.tableData,
-          generateSparklineCharts(data, AI_IMPACT_TABLE_METRICS),
-        );
       } catch (error) {
         throw metrics;
       }
@@ -366,7 +343,7 @@ export default {
     </template>
 
     <template #cell(metric)="{ value: { identifier } }">
-      <metric-table-cell
+      <metric-label
         :identifier="identifier"
         :request-path="requestPath(identifier)"
         :is-project="isProject"

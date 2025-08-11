@@ -99,8 +99,16 @@ RSpec.describe Onboarding::StatusCreateService, feature_category: :onboarding do
             stub_experiments(lightweight_trial_registration_redesign: :candidate)
           end
 
-          it "sets onboarding_status_version" do
-            expect(execute[:user].onboarding_status_version).to eq(1)
+          it 'places the user into onboarding' do
+            expect(execute[:user]).to be_onboarding_in_progress
+          end
+
+          context 'with trial' do
+            let(:params) { { trial: 'true' } }
+
+            it 'does not enter the user into onboarding' do
+              expect(execute[:user]).not_to be_onboarding_in_progress
+            end
           end
         end
 

@@ -23,6 +23,7 @@ export default () => {
     frameworkImportUrl,
     mergeCommitsCsvExportPath,
     violationsCsvExportPath,
+    complianceViolationsCsvExportPath,
     projectFrameworksCsvExportPath,
     complianceStatusReportExportPath,
     adherencesCsvExportPath,
@@ -47,18 +48,17 @@ export default () => {
     featureViolationsReportEnabled,
     featureProjectsReportEnabled,
     featureSecurityPoliciesEnabled,
-    adherenceV2Enabled,
     violationsV2Enabled,
-    groupDashboardEnabled,
     policyDisplayLimit,
     activeComplianceFrameworks,
+    designatedAsCsp,
   } = el.dataset;
 
   Vue.use(VueApollo);
   Vue.use(VueRouter);
 
   const routes = Object.entries({
-    [ROUTE_DASHBOARD]: parseBoolean(groupDashboardEnabled) && !projectId,
+    [ROUTE_DASHBOARD]: !projectId,
     [ROUTE_STANDARDS_ADHERENCE]: parseBoolean(featureAdherenceReportEnabled),
     [ROUTE_VIOLATIONS]: parseBoolean(featureViolationsReportEnabled),
     [ROUTE_FRAMEWORKS]: true,
@@ -102,6 +102,7 @@ export default () => {
       disableScanPolicyUpdate: parseBoolean(disableScanPolicyUpdate),
       mergeCommitsCsvExportPath,
       violationsCsvExportPath,
+      complianceViolationsCsvExportPath,
       projectFrameworksCsvExportPath,
       complianceStatusReportExportPath,
       adherencesCsvExportPath,
@@ -111,10 +112,10 @@ export default () => {
       groupSecurityPoliciesPath,
       frameworkImportUrl,
       featureSecurityPoliciesEnabled: parseBoolean(featureSecurityPoliciesEnabled),
-      adherenceV2Enabled: parseBoolean(adherenceV2Enabled),
       violationsV2Enabled: parseBoolean(violationsV2Enabled),
       policyDisplayLimit: Number(policyDisplayLimit),
       activeComplianceFrameworks: parseBoolean(activeComplianceFrameworks),
+      designatedAsCsp: parseBoolean(designatedAsCsp),
     },
 
     render: (createElement) => createElement('router-view'),

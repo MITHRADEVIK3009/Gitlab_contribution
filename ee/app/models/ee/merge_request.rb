@@ -92,6 +92,8 @@ module EE
         'Security::ScanResultPolicyViolation', inverse_of: :merge_request
 
       has_many :merge_request_stage_events, class_name: 'Analytics::CycleAnalytics::MergeRequestStageEvent'
+      has_many :approval_policy_merge_request_bypass_events,
+        class_name: 'Security::ApprovalPolicyMergeRequestBypassEvent', inverse_of: :merge_request
 
       # WIP v2 approval rules as part of https://gitlab.com/groups/gitlab-org/-/epics/12955
       has_many :v2_approval_rules_merge_requests, class_name: 'MergeRequests::ApprovalRulesMergeRequest',
@@ -372,7 +374,11 @@ module EE
     end
 
     def has_container_scanning_reports?
-      !!diff_head_pipeline&.complete_or_manual_and_has_reports?(::Ci::JobArtifact.of_report_type(:container_scanning))
+      if ::Feature.enabled?(:show_child_reports_in_mr_page, project)
+        !!diff_head_pipeline&.complete_or_manual? && pipeline_has_report_in_self_or_descendants?(:container_scanning)
+      else
+        !!diff_head_pipeline&.complete_or_manual_and_has_reports?(::Ci::JobArtifact.of_report_type(:container_scanning))
+      end
     end
 
     def compare_container_scanning_reports(current_user)
@@ -692,7 +698,22 @@ module EE
         .note_starting_with(Security::ScanResultPolicies::PolicyViolationComment::MESSAGE_HEADER).first
     end
 
+    def approval_rules_editable_by?(user)
+      return unless user
+
+      user.can_admin_all_resources? ||
+        (project.can_override_approvers? &&
+         (assigned_or_authored_by_with_access?(user) ||
+          project.team.member?(user, ::Gitlab::Access::MAINTAINER)))
+    end
+
     private
+
+    def assigned_or_authored_by_with_access?(user)
+      assignee_or_author?(user) &&
+        (project.member?(user) ||
+         project.project_feature.merge_requests_access_level == ::Featurable::PUBLIC)
+    end
 
     def security_comparison?(service_class)
       service_class == ::Ci::CompareSecurityReportsService

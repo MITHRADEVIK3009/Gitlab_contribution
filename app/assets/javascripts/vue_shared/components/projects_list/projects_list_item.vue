@@ -109,9 +109,8 @@ export default {
       return this.accessLevel !== undefined && this.accessLevel !== ACCESS_LEVEL_NO_ACCESS_INTEGER;
     },
     storageSize() {
-      if (!this.hasStatistics) {
-        return null;
-      }
+      if (!this.hasStatistics) return null;
+      if (!this.project.statistics) return s__('StorageSize|Unknown');
 
       return numberToHumanSize(this.project.statistics.storageSize || 0, 1);
     },
@@ -149,7 +148,10 @@ export default {
       );
     },
     hasTopics() {
-      return this.project.topics.length;
+      return this.project.topics?.length || 0;
+    },
+    hasStarData() {
+      return this.project.starCount !== undefined;
     },
     starCount() {
       return numberToMetricPrefix(this.project.starCount);
@@ -300,8 +302,9 @@ export default {
     <template #stats>
       <ci-icon v-if="pipelineStatus" :status="pipelineStatus" />
       <project-list-item-inactive-badge :project="project" />
-      <gl-badge v-if="storageSize" data-testid="storage-size">{{ storageSize }}</gl-badge>
+      <gl-badge v-if="hasStatistics" data-testid="storage-size">{{ storageSize }}</gl-badge>
       <list-item-stat
+        v-if="hasStarData"
         :href="starsHref"
         :tooltip-text="$options.i18n.stars"
         :a11y-text="starA11yText"

@@ -2,18 +2,17 @@
 import { camelCase } from 'lodash';
 import { GlForm } from '@gitlab/ui';
 import { createAlert } from '~/alert';
-import { getIdFromGraphQLId } from '~/graphql_shared/utils';
-import axios from '~/lib/utils/axios_utils';
 import { __, s__ } from '~/locale';
 import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import {
-  BULK_UPDATE_UNASSIGNED,
+  BULK_EDIT_NO_VALUE,
   WIDGET_TYPE_ASSIGNEES,
   WIDGET_TYPE_HEALTH_STATUS,
   WIDGET_TYPE_HIERARCHY,
   WIDGET_TYPE_ITERATION,
   WIDGET_TYPE_LABELS,
   WIDGET_TYPE_MILESTONE,
+  WIDGET_TYPE_STATUS,
 } from '../../constants';
 import workItemBulkUpdateMutation from '../../graphql/list/work_item_bulk_update.mutation.graphql';
 import getAvailableBulkEditWidgets from '../../graphql/list/get_available_bulk_edit_widgets.query.graphql';
@@ -22,9 +21,12 @@ import WorkItemBulkEditDropdown from './work_item_bulk_edit_dropdown.vue';
 import WorkItemBulkEditLabels from './work_item_bulk_edit_labels.vue';
 import WorkItemBulkEditMilestone from './work_item_bulk_edit_milestone.vue';
 import WorkItemBulkEditParent from './work_item_bulk_edit_parent.vue';
+import WorkItemBulkMove from './work_item_bulk_move.vue';
 
 const WorkItemBulkEditIteration = () =>
   import('ee_component/work_items/components/list/work_item_bulk_edit_iteration.vue');
+const WorkItemBulkEditStatus = () =>
+  import('ee_component/work_items/components/work_item_bulk_edit/work_item_bulk_edit_status.vue');
 
 export default {
   name: 'WorkItemBulkEditSidebar',
@@ -51,11 +53,13 @@ export default {
     WorkItemBulkEditDropdown,
     WorkItemBulkEditLabels,
     WorkItemBulkEditIteration,
+    WorkItemBulkEditStatus,
     WorkItemBulkEditMilestone,
     WorkItemBulkEditParent,
+    WorkItemBulkMove,
   },
   mixins: [glFeatureFlagsMixin()],
-  inject: ['hasIssuableHealthStatusFeature', 'hasIterationsFeature'],
+  inject: ['hasIssuableHealthStatusFeature', 'hasIterationsFeature', 'hasStatusFeature'],
   props: {
     checkedItems: {
       type: Array,
@@ -85,6 +89,7 @@ export default {
       healthStatus: undefined,
       removeLabelIds: [],
       state: undefined,
+      statusId: undefined,
       subscription: undefined,
       iterationId: undefined,
       milestoneId: undefined,
@@ -109,16 +114,25 @@ export default {
     },
   },
   computed: {
-    legacyBulkEditEndpoint() {
-      const domain = gon.relative_url_root || '';
-      const basePath = this.isGroup ? `groups/${this.fullPath}` : this.fullPath;
-      return `${domain}/${basePath}/-/issues/bulk_update`;
+    hasAttributeValuesSelected() {
+      return [
+        this.addLabelIds.length > 0,
+        this.removeLabelIds.length > 0,
+        this.assigneeId !== undefined,
+        this.confidentiality !== undefined,
+        this.healthStatus !== undefined,
+        this.state !== undefined,
+        this.statusId !== undefined,
+        this.subscription !== undefined,
+        this.iterationId !== undefined,
+        this.milestoneId !== undefined,
+        this.parentId !== undefined,
+      ].includes(true);
     },
-    shouldUseGraphQLBulkEdit() {
-      return this.isEpicsList || this.glFeatures.workItemsBulkEdit;
-    },
-    isEditableUnlessEpicList() {
-      return !this.shouldUseGraphQLBulkEdit || (this.shouldUseGraphQLBulkEdit && !this.isEpicsList);
+    showStatusDropdown() {
+      return (
+        this.hasStatusFeature && !this.isEpicsList && this.glFeatures.workItemStatusFeatureFlag
+      );
     },
     workItemTypeIds() {
       return [...new Set(this.checkedItems.map((item) => item.workItemType.id))];
@@ -138,23 +152,25 @@ export default {
     canEditIteration() {
       return this.availableWidgets.includes(WIDGET_TYPE_ITERATION);
     },
+    canEditStatus() {
+      return this.availableWidgets.includes(WIDGET_TYPE_STATUS);
+    },
     canEditMilestone() {
       return this.availableWidgets.includes(WIDGET_TYPE_MILESTONE);
     },
     canEditParent() {
       return this.availableWidgets.includes(WIDGET_TYPE_HIERARCHY);
     },
+    shouldDisableMove() {
+      return !this.hasItemsSelected || this.hasAttributeValuesSelected;
+    },
   },
   methods: {
     async handleFormSubmitted() {
       this.$emit('start');
 
-      const executeBulkEdit = this.shouldUseGraphQLBulkEdit
-        ? this.performBulkEdit
-        : this.performLegacyBulkEdit;
-
       try {
-        await executeBulkEdit();
+        await this.performBulkEdit();
         this.$emit('success', { refetchCounts: Boolean(this.state) });
       } catch (error) {
         createAlert({
@@ -168,7 +184,7 @@ export default {
     },
     performBulkEdit() {
       let assigneeIds;
-      if (this.assigneeId === BULK_UPDATE_UNASSIGNED) {
+      if (this.assigneeId === BULK_EDIT_NO_VALUE) {
         assigneeIds = [null];
       } else if (this.assigneeId) {
         assigneeIds = [this.assigneeId];
@@ -192,40 +208,34 @@ export default {
                 }
               : undefined,
             confidential: this.confidentiality ? this.confidentiality === 'true' : undefined,
-            healthStatusWidget: this.healthStatus
-              ? {
-                  healthStatus: camelCase(this.healthStatus),
-                }
-              : undefined,
-            iterationWidget: this.iterationId ? { iterationId: this.iterationId } : undefined,
-            milestoneWidget: this.milestoneId ? { milestoneId: this.milestoneId } : undefined,
+            healthStatusWidget: this.formatValue({
+              name: 'healthStatus',
+              value: this.healthStatus,
+            }),
+            iterationWidget: this.formatValue({ name: 'iterationId', value: this.iterationId }),
+            milestoneWidget: this.formatValue({ name: 'milestoneId', value: this.milestoneId }),
+            statusWidget: this.formatValue({ name: 'status', value: this.statusId }),
             stateEvent: this.state && this.state.toUpperCase(),
             subscriptionEvent: this.subscription && this.subscription.toUpperCase(),
-            hierarchyWidget: this.parentId ? { parentId: this.parentId } : undefined,
+            hierarchyWidget: this.formatValue({ name: 'parentId', value: this.parentId }),
           },
         },
       });
     },
-    performLegacyBulkEdit() {
-      let assigneeIds;
-      if (this.assigneeId === BULK_UPDATE_UNASSIGNED) {
-        assigneeIds = [0];
-      } else if (this.assigneeId) {
-        assigneeIds = [getIdFromGraphQLId(this.assigneeId)];
+    formatValue({ name, value }) {
+      if (!value) {
+        return undefined;
       }
-
-      const update = {
-        add_label_ids: this.addLabelIds.map(getIdFromGraphQLId),
-        assignee_ids: assigneeIds,
-        confidential: this.confidentiality,
-        health_status: this.healthStatus,
-        issuable_ids: this.checkedItems.map((item) => getIdFromGraphQLId(item.id)).join(','),
-        remove_label_ids: this.removeLabelIds.map(getIdFromGraphQLId),
-        state_event: this.state,
-        subscription_event: this.subscription,
-      };
-
-      return axios.post(this.legacyBulkEditEndpoint, { update });
+      if (value === BULK_EDIT_NO_VALUE) {
+        return { [name]: null };
+      }
+      if (name === 'healthStatus') {
+        return { [name]: camelCase(value) };
+      }
+      return { [name]: value };
+    },
+    handleMoveSuccess({ toastMessage }) {
+      this.$emit('success', { refetchCounts: true, toastMessage });
     },
   },
 };
@@ -234,7 +244,7 @@ export default {
 <template>
   <gl-form id="work-item-list-bulk-edit" class="gl-p-5" @submit.prevent="handleFormSubmitted">
     <work-item-bulk-edit-dropdown
-      v-if="isEditableUnlessEpicList"
+      v-if="!isEpicsList"
       v-model="state"
       :header-text="__('Select state')"
       :items="$options.stateItems"
@@ -242,8 +252,14 @@ export default {
       :disabled="!hasItemsSelected"
       data-testid="bulk-edit-state"
     />
+    <work-item-bulk-edit-status
+      v-if="showStatusDropdown"
+      v-model="statusId"
+      :full-path="fullPath"
+      :checked-items="checkedItems"
+      :disabled="!hasItemsSelected || !canEditStatus"
+    />
     <work-item-bulk-edit-assignee
-      v-if="isEditableUnlessEpicList"
       v-model="assigneeId"
       :full-path="fullPath"
       :is-group="isGroup"
@@ -269,16 +285,16 @@ export default {
       @select="removeLabelIds = $event"
     />
     <work-item-bulk-edit-dropdown
-      v-if="hasIssuableHealthStatusFeature && isEditableUnlessEpicList"
+      v-if="hasIssuableHealthStatusFeature"
       v-model="healthStatus"
       :header-text="__('Select health status')"
       :items="$options.healthStatusItems"
       :label="__('Health status')"
+      :no-value-text="s__('WorkItem|No health status')"
       :disabled="!hasItemsSelected || !canEditHealthStatus"
       data-testid="bulk-edit-health-status"
     />
     <work-item-bulk-edit-dropdown
-      v-if="isEditableUnlessEpicList"
       v-model="subscription"
       :header-text="__('Select subscription')"
       :items="$options.subscriptionItems"
@@ -287,7 +303,6 @@ export default {
       data-testid="bulk-edit-subscription"
     />
     <work-item-bulk-edit-dropdown
-      v-if="isEditableUnlessEpicList"
       v-model="confidentiality"
       :header-text="__('Select confidentiality')"
       :items="$options.confidentialityItems"
@@ -296,25 +311,35 @@ export default {
       data-testid="bulk-edit-confidentiality"
     />
     <work-item-bulk-edit-iteration
-      v-if="shouldUseGraphQLBulkEdit && !isEpicsList && hasIterationsFeature"
+      v-if="!isEpicsList && hasIterationsFeature"
       v-model="iterationId"
       :full-path="fullPath"
       :is-group="isGroup"
       :disabled="!hasItemsSelected || !canEditIteration"
     />
     <work-item-bulk-edit-milestone
-      v-if="shouldUseGraphQLBulkEdit && !isEpicsList"
       v-model="milestoneId"
       :full-path="fullPath"
       :is-group="isGroup"
       :disabled="!hasItemsSelected || !canEditMilestone"
     />
     <work-item-bulk-edit-parent
-      v-if="shouldUseGraphQLBulkEdit && !isEpicsList"
+      v-if="!isEpicsList"
       v-model="parentId"
       :full-path="fullPath"
       :is-group="isGroup"
       :disabled="!hasItemsSelected || !canEditParent"
     />
+    <template v-if="!isEpicsList">
+      <hr />
+      <work-item-bulk-move
+        :checked-items="checkedItems"
+        :full-path="fullPath"
+        :disabled="shouldDisableMove"
+        @moveStart="$emit('start')"
+        @moveSuccess="handleMoveSuccess"
+        @moveFinish="$emit('finish')"
+      />
+    </template>
   </gl-form>
 </template>

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'getting an AI catalog item', feature_category: :workflow_catalog do
+RSpec.describe 'getting an AI catalog item', :with_current_organization, feature_category: :workflow_catalog do
   include GraphqlHelpers
 
   let_it_be(:project) { create(:project) }
@@ -19,8 +19,18 @@ RSpec.describe 'getting an AI catalog item', feature_category: :workflow_catalog
         id
         updatedAt
         createdAt
-        publishedAt
+        releasedAt
+        released
         versionName
+        ... on AiCatalogFlowVersion {
+          steps {
+            nodes {
+              agent {
+                name
+              }
+            }
+          }
+        }
         ... on AiCatalogAgentVersion {
           systemPrompt
           tools {
@@ -82,7 +92,8 @@ RSpec.describe 'getting an AI catalog item', feature_category: :workflow_catalog
                   )
                 },
                 'updatedAt' => latest_version.updated_at.iso8601,
-                'publishedAt' => latest_version.release_date&.iso8601,
+                'releasedAt' => latest_version.release_date&.iso8601,
+                'released' => latest_version.released?,
                 'versionName' => latest_version.human_version,
                 'createdAt' => latest_version.created_at.iso8601
               )
@@ -166,11 +177,31 @@ RSpec.describe 'getting an AI catalog item', feature_category: :workflow_catalog
     )
   end
 
-  it 'returns an empty array when definition.tools is nil' do
-    latest_version.update!(definition: latest_version.definition.except('tools'))
+  context 'when item is a flow' do
+    let_it_be(:flow) { create(:ai_catalog_flow, project: project, public: true) }
+    let(:params) { { id: flow.to_global_id } }
 
-    post_graphql(query, current_user: nil)
+    it 'resolves flow steps agents' do
+      create(:ai_catalog_flow_version, item: flow, definition: {
+        triggers: [],
+        steps: [
+          { agent_id: catalog_item.id, current_version_id: catalog_item.latest_version.id, pinned_version_prefix: nil }
+        ]
+      })
 
-    expect(graphql_dig_at(data, :latest_version, :tools, :nodes)).to be_empty
+      post_graphql(query, current_user: nil)
+
+      expect(graphql_data_at(:ai_catalog_item, :latest_version, :steps, :nodes)).to include(a_hash_including(
+        'agent' => { 'name' => catalog_item.name }
+      ))
+    end
+  end
+
+  context 'when item belongs to another organization' do
+    before do
+      catalog_item.update!(organization: create(:organization))
+    end
+
+    it_behaves_like 'an unsuccessful query'
   end
 end

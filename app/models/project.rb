@@ -243,6 +243,7 @@ class Project < ApplicationRecord
   has_one :jenkins_integration, class_name: 'Integrations::Jenkins'
   has_one :jira_integration, class_name: 'Integrations::Jira'
   has_one :jira_cloud_app_integration, class_name: 'Integrations::JiraCloudApp'
+  has_one :linear_integration, class_name: 'Integrations::Linear'
   has_one :mattermost_integration, class_name: 'Integrations::Mattermost'
   has_one :mattermost_slash_commands_integration, class_name: 'Integrations::MattermostSlashCommands'
   has_one :matrix_integration, class_name: 'Integrations::Matrix'
@@ -535,10 +536,11 @@ class Project < ApplicationRecord
   accepts_nested_attributes_for :incident_management_setting, update_only: true
   accepts_nested_attributes_for :error_tracking_setting, update_only: true
   accepts_nested_attributes_for :grafana_integration, update_only: true, allow_destroy: true
-  accepts_nested_attributes_for :prometheus_integration, update_only: true
-  accepts_nested_attributes_for :alerting_setting, update_only: true
 
-  delegate :deletion_schedule, to: :project_namespace, allow_nil: true
+  with_options to: :project_namespace, allow_nil: true do
+    delegate :deletion_schedule
+    delegate :archived_ancestor
+  end
   delegate :merge_requests_access_level, :forking_access_level, :issues_access_level, :wiki_access_level, :snippets_access_level, :builds_access_level, :repository_access_level, :package_registry_access_level, :pages_access_level, :metrics_dashboard_access_level, :analytics_access_level, :operations_access_level, :security_and_compliance_access_level, :container_registry_access_level, :environments_access_level, :feature_flags_access_level, :monitor_access_level, :releases_access_level, :infrastructure_access_level, :model_experiments_access_level, :model_registry_access_level, to: :project_feature, allow_nil: true
   delegate :name, to: :owner, allow_nil: true, prefix: true
   delegate :jira_dvcs_server_last_sync_at, to: :feature_usage
@@ -645,7 +647,7 @@ class Project < ApplicationRecord
   validates :star_count, numericality: { greater_than_or_equal_to: 0 }
   validate :check_personal_projects_limit, on: :create
   validate :check_repository_path_availability, on: :update, if: ->(project) { project.renamed? }
-  validate :visibility_level_allowed_by_group, if: :should_validate_visibility_level?
+  validate :visibility_level_allowed_by_namespace, if: :should_validate_visibility_level?
   validate :visibility_level_allowed_as_fork, if: :should_validate_visibility_level?
   validate :validate_pages_https_only, if: -> { changes.has_key?(:pages_https_only) }
   validate :changing_shared_runners_enabled_is_allowed
@@ -866,6 +868,10 @@ class Project < ApplicationRecord
       .where('rs.path LIKE ?', "#{sanitize_sql_like(path)}/%")
       .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/421843')
   end
+  scope :inside_path_preloaded, ->(path) do
+    preload(:topics, :project_topics, :route)
+      .inside_path(path)
+  end
 
   scope :with_jira_installation, ->(installation_id) do
     joins(namespace: :jira_connect_subscriptions)
@@ -936,6 +942,10 @@ class Project < ApplicationRecord
 
   scope :with_api_commit_entity_associations, -> {
     preload(:project_feature, :route, namespace: [:route, :owner])
+  }
+
+  scope :with_group_child_entity_associations, -> {
+    with_route.preload(namespace: [:namespace_settings_with_ancestors_inherited_settings])
   }
 
   scope :with_name, ->(name) { where(name: name) }
@@ -1029,9 +1039,20 @@ class Project < ApplicationRecord
       where(
         'EXISTS (?) OR projects.visibility_level IN (?)',
         user.authorizations_for_projects(min_access_level: min_access_level),
-        Gitlab::VisibilityLevel.levels_for_user(user)
+        self.visibility_levels_for_user(user)
       )
     end
+  end
+
+  # Auditors can :read_all_resources while admins can :read_all_resources and
+  # read_admin_projects. In EE, a regular user can read_admin_projects through
+  # custom admin roles.
+  def self.visibility_levels_for_user(user)
+    can_read_all_projects = user&.can_read_all_resources? || user&.can?(:read_admin_projects)
+
+    return ::Gitlab::VisibilityLevel::LEVELS_FOR_ADMINS if can_read_all_projects
+
+    Gitlab::VisibilityLevel.levels_for_user(user)
   end
 
   # Define two instance methods:
@@ -1306,10 +1327,6 @@ class Project < ApplicationRecord
 
   def certificate_based_clusters_enabled?
     !!namespace&.certificate_based_clusters_enabled?
-  end
-
-  def prometheus_integration_active?
-    !!prometheus_integration&.active?
   end
 
   def jenkins_integration_active?
@@ -1825,12 +1842,14 @@ class Project < ApplicationRecord
     new_record? || changes.has_key?(:visibility_level)
   end
 
-  def visibility_level_allowed_by_group
-    return if visibility_level_allowed_by_group?
+  def visibility_level_allowed_by_namespace
+    return if visibility_level_allowed_by_namespace?
 
     level_name = Gitlab::VisibilityLevel.level_name(self.visibility_level).downcase
-    group_level_name = Gitlab::VisibilityLevel.level_name(self.group.visibility_level).downcase
-    self.errors.add(:visibility_level, _("%{level_name} is not allowed in a %{group_level_name} group.") % { level_name: level_name, group_level_name: group_level_name })
+    # Use group visibility level directly when available to avoid stale association issues
+    namespace_visibility = group ? group.visibility_level : namespace.visibility_level
+    namespace_level_name = Gitlab::VisibilityLevel.level_name(namespace_visibility).downcase
+    self.errors.add(:visibility_level, _("%{level_name} is not allowed in a %{namespace_level_name} namespace.") % { level_name: level_name, namespace_level_name: namespace_level_name })
   end
 
   def visibility_level_allowed_as_fork
@@ -2505,14 +2524,17 @@ class Project < ApplicationRecord
     level <= original_project.visibility_level
   end
 
-  def visibility_level_allowed_by_group?(level = self.visibility_level)
-    return true unless group
+  def visibility_level_allowed_by_namespace?(level = self.visibility_level)
+    return true unless group || namespace
+    return level <= group.visibility_level if group
 
-    level <= group.visibility_level
+    return true unless Feature.enabled?(:user_namespace_allowed_visibility, namespace)
+
+    level <= namespace.visibility_level
   end
 
   def visibility_level_allowed?(level = self.visibility_level)
-    visibility_level_allowed_as_fork?(level) && visibility_level_allowed_by_group?(level)
+    visibility_level_allowed_as_fork?(level) && visibility_level_allowed_by_namespace?(level)
   end
 
   def runners_token
@@ -2726,6 +2748,7 @@ class Project < ApplicationRecord
     end
   end
 
+  # rubocop: disable Metrics/AbcSize -- TODO: Method size will be reduced in follow-up MR, see https://gitlab.com/gitlab-org/gitlab/-/merge_requests/199182#note_2655958320
   def predefined_project_variables
     strong_memoize(:predefined_project_variables) do
       Gitlab::Ci::Variables::Collection.new
@@ -2734,6 +2757,7 @@ class Project < ApplicationRecord
         .append(key: 'CI_PROJECT_NAME', value: path)
         .append(key: 'CI_PROJECT_TITLE', value: title)
         .append(key: 'CI_PROJECT_DESCRIPTION', value: description)
+        .append(key: 'CI_PROJECT_TOPICS', value: topic_list.first(20).join(',').downcase)
         .append(key: 'CI_PROJECT_PATH', value: full_path)
         .append(key: 'CI_PROJECT_PATH_SLUG', value: full_path_slug)
         .append(key: 'CI_PROJECT_NAMESPACE', value: namespace.full_path)
@@ -2749,6 +2773,7 @@ class Project < ApplicationRecord
         .append(key: 'CI_CONFIG_PATH', value: ci_config_path_or_default)
     end
   end
+  # rubocop: enable Metrics/AbcSize
 
   def predefined_ci_server_variables
     Gitlab::Ci::Variables::Collection.new
@@ -2978,6 +3003,10 @@ class Project < ApplicationRecord
     else
       :merge
     end
+  end
+
+  def can_create_new_ref_commits?
+    merge_method != :merge
   end
 
   def merge_method=(method)
@@ -3261,18 +3290,6 @@ class Project < ApplicationRecord
     ids
   end
 
-  def package_already_taken?(package_name, package_version, package_type:)
-    Packages::Package.with_name(package_name)
-      .with_version(package_version)
-      .with_package_type(package_type)
-      .not_pending_destruction
-      .for_projects(
-        root_ancestor.all_projects
-          .id_not_in(id)
-          .select(:id)
-      ).exists?
-  end
-
   def default_branch_or_main
     return default_branch if default_branch
 
@@ -3463,10 +3480,6 @@ class Project < ApplicationRecord
 
   def glql_load_on_click_feature_flag_enabled?
     group&.glql_load_on_click_feature_flag_enabled? || Feature.enabled?(:glql_load_on_click, self, type: :ops)
-  end
-
-  def work_items_bulk_edit_feature_flag_enabled?
-    group&.work_items_bulk_edit_feature_flag_enabled? || Feature.enabled?(:work_items_bulk_edit, self, type: :wip)
   end
 
   def markdown_placeholders_feature_flag_enabled?

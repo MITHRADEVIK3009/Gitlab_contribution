@@ -11,10 +11,22 @@ export const mockTokens = [
 ];
 
 export const mockAccounts = [
-  { name: 'project-account-1', username: 'project-account-1-username' },
-  { name: 'project-account-2', username: 'project-account-2-username' },
-  { name: 'project-account-3', username: 'project-account-3-username' },
+  { id: 1, name: 'project-account-1', username: 'project-account-1-username' },
+  { id: 2, name: 'project-account-2', username: 'project-account-2-username' },
+  { id: 3, name: 'project-account-3', username: 'project-account-3-username' },
 ];
+
+export const mockGroups = [
+  { name: 'group-1', id: '1' },
+  { name: 'group-2', id: '2' },
+];
+
+export const mockUsers = [
+  { id: 'user-1', username: 'user-1' },
+  { id: 'user-2', username: 'user-2' },
+];
+
+export const mockRoles = ['maintainer', 'developer'];
 
 export const mockServiceAccounts = [
   { id: 1, name: 'service-account-1', username: 'sa1' },

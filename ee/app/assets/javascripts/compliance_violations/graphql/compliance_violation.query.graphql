@@ -20,6 +20,17 @@ query getComplianceViolation($id: ComplianceManagementProjectsComplianceViolatio
         }
       }
     }
+    issues {
+      nodes {
+        id
+        iid
+        reference
+        referencePath: reference(full: true)
+        state
+        title
+        webUrl
+      }
+    }
     project {
       id
       nameWithNamespace

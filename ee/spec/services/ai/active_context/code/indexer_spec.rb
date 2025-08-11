@@ -67,11 +67,10 @@ RSpec.describe Ai::ActiveContext::Code::Indexer, feature_category: :global_searc
             partition_name: collection.name,
             partition_number: collection.partition_for(project.id),
             gitaly_config: {
-              address: Gitlab::GitalyClient.address(project.repository_storage),
               storage: project.repository_storage,
               relative_path: project.repository.relative_path,
               project_path: project.full_path
-            },
+            }.merge(Gitlab::GitalyClient.connection_data(project.repository_storage)),
             timeout: described_class::TIMEOUT
           }
         end
@@ -80,9 +79,13 @@ RSpec.describe Ai::ActiveContext::Code::Indexer, feature_category: :global_searc
           [
             Gitlab.config.elasticsearch.indexer_path,
             '-adapter', 'elasticsearch',
-            '-connection', ::Gitlab::Json.generate(connection.options),
+            '-connection', expected_connection_command_arg,
             '-options', ::Gitlab::Json.generate(expected_options)
           ]
+        end
+
+        let(:expected_connection_command_arg) do
+          ::Gitlab::Json.generate(connection.options)
         end
 
         it 'calls the indexer with the correct command' do
@@ -91,6 +94,72 @@ RSpec.describe Ai::ActiveContext::Code::Indexer, feature_category: :global_searc
             .and_return(0)
 
           run
+        end
+
+        describe 'gitaly_config' do
+          it 'includes address and authentication data from connection_data' do
+            expect(Gitlab::GitalyClient).to receive(:connection_data)
+              .with(project.repository_storage)
+              .and_return(address: 'unix:/tmp/gitaly.socket', token: 'test-token')
+
+            expect(Gitlab::Popen).to receive(:popen_with_streaming) do |command, _dir, _env|
+              # Find the -options flag and get the JSON that follows it
+              options_index = command.find_index('-options')
+              options_json = command[options_index + 1]
+              options = Gitlab::Json.parse(options_json)
+              gitaly_config = options['gitaly_config']
+
+              expect(gitaly_config).to include('address' => 'unix:/tmp/gitaly.socket')
+              expect(gitaly_config).to include('token' => 'test-token')
+              expect(gitaly_config).to include('storage' => project.repository_storage)
+              expect(gitaly_config).to include('relative_path' => project.repository.relative_path)
+              expect(gitaly_config).to include('project_path' => project.full_path)
+
+              0
+            end
+
+            run
+          end
+        end
+
+        describe 'connection option' do
+          context 'when elasticsearch adapter' do
+            before do
+              connection.reload.update!(
+                adapter_class: 'ActiveContext::Databases::Elasticsearch::Adapter',
+                options: {
+                  url: [
+                    { scheme: "http", host: "localhost", port: 9200 },
+                    { scheme: "http", host: "localhost", port: 9200, user: 'dummy', password: 'pass123' }
+                  ]
+                }
+              )
+            end
+
+            let(:adapter) do
+              ::ActiveContext::Databases::Elasticsearch::Adapter.new(
+                connection,
+                options: connection.options
+              )
+            end
+
+            let(:expected_connection_command_arg) do
+              ::Gitlab::Json.generate({
+                url: [
+                  'http://localhost:9200/',
+                  'http://dummy:pass123@localhost:9200/'
+                ]
+              })
+            end
+
+            it 'ensures that the only connection option is `url` as array of strings' do
+              expect(Gitlab::Popen).to receive(:popen_with_streaming)
+                .with(expected_command, nil, env_vars)
+                .and_return(0)
+
+              run
+            end
+          end
         end
       end
 

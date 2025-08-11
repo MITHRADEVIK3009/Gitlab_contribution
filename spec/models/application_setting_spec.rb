@@ -83,7 +83,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
         default_projects_limit: Settings.gitlab['default_projects_limit'],
         default_snippet_visibility: Settings.gitlab.default_projects_features['visibility_level'],
         default_syntax_highlighting_theme: 1,
-        deletion_adjourned_period: 7,
+        deletion_adjourned_period: 30,
         deny_all_requests_except_allowed: false,
         dependency_proxy_ttl_group_policy_worker_capacity: 2,
         diagramsnet_enabled: true,
@@ -1731,6 +1731,18 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       it 'allows inactive_resource_access_tokens_delete_after_days with integer greater than 0' do
         is_expected.to allow_value({ inactive_resource_access_tokens_delete_after_days: 1 })
           .for(:resource_access_tokens_settings)
+      end
+
+      it 'allows inactive_resource_access_tokens_delete_after_days with maximum integer value' do
+        is_expected.to allow_value(
+          { inactive_resource_access_tokens_delete_after_days: Gitlab::Database::MAX_INT_VALUE }
+        ).for(:resource_access_tokens_settings)
+      end
+
+      it 'does not allow inactive_resource_access_tokens_delete_after_days with greater than maximum integer value' do
+        is_expected.not_to allow_value(
+          { inactive_resource_access_tokens_delete_after_days: Gitlab::Database::MAX_INT_VALUE + 1 }
+        ).for(:resource_access_tokens_settings)
       end
     end
   end

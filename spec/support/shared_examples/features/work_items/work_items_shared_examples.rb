@@ -1317,7 +1317,10 @@ RSpec.shared_examples 'work items dates widget' do
         # Test that both can be interacted with
         find('[data-testid="start-date-picker"] input[id="start-date-input"]').click
         expect(page).to have_css('.gl-datepicker')
-
+        
+        # Close the first datepicker before opening the second
+        send_keys(:escape)
+        
         find('[data-testid="due-date-picker"] input[id="due-date-input"]').click
         expect(page).to have_css('.gl-datepicker')
       end

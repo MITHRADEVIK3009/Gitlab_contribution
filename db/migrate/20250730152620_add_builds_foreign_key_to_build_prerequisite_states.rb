@@ -3,7 +3,7 @@
 class AddBuildsForeignKeyToBuildPrerequisiteStates < Gitlab::Database::Migration[2.3]
   include Gitlab::Database::PartitioningMigrationHelpers
 
-  milestone '18.2'
+  milestone '18.4'
   disable_ddl_transaction!
 
   def up

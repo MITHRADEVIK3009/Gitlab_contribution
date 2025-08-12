@@ -35,6 +35,8 @@ class WorkItem < Issue
     )
   }
 
+  scope :without_order, -> { reorder(nil) }
+
   scope :within_timeframe, ->(start_date, due_date, with_namespace_cte: false) do
     date_filtered_issue_ids = ::WorkItems::DatesSource
                                 .select('issue_id')

@@ -91,7 +91,7 @@ RSpec.describe 'Project Work Items Calendar Feed', feature_category: :team_plann
           ' ')
         expect(body).to have_text(expected_description)
         expect(body).to have_text("DTSTART;VALUE=DATE:#{Date.tomorrow.strftime('%Y%m%d')}")
-        expect(body).to have_text("URI:#{project_work_item_url(project, work_item)}")
+        expect(body).to have_text("URL;VALUE=URI:#{project_work_item_url(project, work_item)}")
         expect(body).to have_text('TRANSP:TRANSPARENT')
       end
     end

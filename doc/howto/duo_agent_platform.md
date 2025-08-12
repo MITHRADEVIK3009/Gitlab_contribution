@@ -1,13 +1,13 @@
 ---
-title: Duo Workflow
+title: Duo Agent Platform
 ---
 
-This guide will help you set up a local copy of Duo Workflow, within the GDK environment. For more information, see [development of GitLab Duo Workflow](https://docs.gitlab.com/development/duo_workflow/).
+This guide will help you set up a local copy of Duo Agent Platform, within the GDK environment. For more information, see [development of GitLab Duo Agent Platform](https://docs.gitlab.com/development/duo_agent_platform/).
 
-## Set up Duo Workflow
+## Set up Duo Agent Platform
 
 1. Set up [AI Gateway](gitlab_ai_gateway.md) locally.
-   1. When you run the setup script, ensure you select SaaS mode; Duo Workflow is only available for GitLab.com
+   1. When you run the setup script, ensure you select SaaS mode; Duo Agent Platform is only available for GitLab.com
 
 1. Create an Ultimate group and project with experimental features and GitLab Duo turned on by running the following [Rake task](https://docs.gitlab.com/ee/development/ai_features) in your GitLab repository directory:
 
@@ -24,16 +24,16 @@ This guide will help you set up a local copy of Duo Workflow, within the GDK env
    gdk restart duo-workflow-service rails
    ```
 
-   The source code of Duo Workflow Service is located at `<gdk-dir>/gitlab-ai-gateway/duo_workflow_service`.
+   The source code of Duo Agent Platform Service is located at `<gdk-dir>/gitlab-ai-gateway/duo_workflow_service`.
 
 ## Environment Setup 1: IDE Execution
 
-Follow these instructions if you are developing Duo Workflow in [Local (IDE) Execution](https://handbook.gitlab.com/handbook/engineering/architecture/design-documents/duo_workflow/#with-local-ide-execution).
+Follow these instructions if you are developing Duo Agent Platform in [Local (IDE) Execution](https://handbook.gitlab.com/handbook/engineering/architecture/design-documents/duo_workflow/#with-local-ide-execution).
 
 1. Clone the Ultimate, Duo-enabled project in VS Code.
    1. The project added by the `gitlab:duo:setup` Rake task is located at `$GDK_BASE_URL/gitlab-duo/test` or can be cloned manually. 
    
-      **Important**: Run `git remote -v` to verify the remote origin uses `http` (not `https` or `ssh`). The Duo Workflow extension with GDK auth only works with `http`.
+      **Important**: Run `git remote -v` to verify the remote origin uses `http` (not `https` or `ssh`). The GitLab Workflow extension with GDK auth only works with `http`.
    1. Tip 1: to avoid issues related to switching between GitLab.com and GDK
       auth in VS Code, create a new [VS Code profile](https://code.visualstudio.com/docs/configure/profiles) and log into
       the GitLab Workflow extension at the GDK URL in the new profile.
@@ -42,7 +42,7 @@ Follow these instructions if you are developing Duo Workflow in [Local (IDE) Exe
 
 ## Environment Setup 2: Remote Execution
 
-Follow these instructions if you are developing Duo Workflow in [Remote (CI Pipeline) Execution](https://handbook.gitlab.com/handbook/engineering/architecture/design-documents/duo_workflow/#with-remote-ci-pipeline-execution).
+Follow these instructions if you are developing Duo Agent Platform in [Remote (CI Pipeline) Execution](https://handbook.gitlab.com/handbook/engineering/architecture/design-documents/duo_workflow/#with-remote-ci-pipeline-execution).
 
 [Remote Execution](https://gitlab.com/groups/gitlab-org/-/epics/16050) tasks are executed in pipeline jobs in Rails. In the back end, these are identified/triggered by the parameter `start_workflow = true`.
 
@@ -50,7 +50,7 @@ To set up Remote Execution:
 
 1. Follow the steps to [create and register a local runner](https://gitlab.com/gitlab-org/gitlab-development-kit/blob/main/doc/howto/runner.md#create-and-register-a-local-runner) to your GDK. Follow the instructions for [executing a runner from within `docker`](https://gitlab.com/gitlab-org/gitlab-development-kit/blob/main/doc/howto/runner.md#executing-a-runner-from-within-docker). For the image name, enter the name of an [Ubuntu image](https://hub.docker.com/_/ubuntu), for example `ubuntu:22.04`.
 1. Ensure the runner you created in step 1 is the one that will used for Remote Execution. You can manage runners by going to **Admin > CI/CD > Runners**.
-1. Optional. To view workflow execution logs in CI job logs, enable debug logging:
+1. Optional. To view flow execution logs in CI job logs, enable debug logging:
 
    ```shell
    gdk config set duo_workflow.debug true
@@ -59,12 +59,12 @@ To set up Remote Execution:
 
 ### Testing Remote Execution
 
-#### Option 1 - Start a Remote Execution Workflow via API Call
+#### Option 1 - Start a Remote Execution flow via API Call
 
 1. Get an `api` scoped personal access token in your local GDK.
-1. Start a Remote Execution workflow with the API.
-   Replace `<PROJECT_ID>` in the example below with the ID of a project in your GDK that passes all [the required Duo Workflow access checks](https://gitlab.com/gitlab-org/gitlab/-/blob/65f9a1f7b2a8d6a90189dc155e52ea4ae5661236/ee/lib/api/ai/duo_workflows/workflows.rb#L228) otherwise you will get a `403` response.
-   If you [ran the `rake gitlab:duo:setup` task](#set-up-duo-workflow), you will have a project with full path `gitlab-duo/test` that you can use, and can
+1. Start a Remote Execution flow with the API.
+   Replace `<PROJECT_ID>` in the example below with the ID of a project in your GDK that passes all [the required Duo Agent Platform access checks](https://gitlab.com/gitlab-org/gitlab/-/blob/65f9a1f7b2a8d6a90189dc155e52ea4ae5661236/ee/lib/api/ai/duo_workflows/workflows.rb#L228) otherwise you will get a `403` response.
+   If you [ran the `rake gitlab:duo:setup` task](#set-up-duo-agent-platform), you will have a project with full path `gitlab-duo/test` that you can use, and can
    replace `<PROJECT_ID>` with `gitlab-duo%2Ftest`:
 
    ```shell
@@ -79,7 +79,7 @@ _Note: Currently, JenkinsFile to GitLab CI only works on the `main` branch. This
 
 1. Have a `Jenkinsfile` in your project. For examples, see [migrating from Jenkins](https://docs.gitlab.com/ci/migration/jenkins/#configuration-file).
 1. Go to the `Jenkinsfile` in your browser, and select **Convert to GitLab CI/CD**. You should see a `Workflow started successfully` message.
-1. Go to **Build > Jobs** to view the jobs, or go to your merge requests to view the merge request created by GitLab Duo Workflow.
+1. Go to **Build > Jobs** to view the jobs, or go to your merge requests to view the merge request created by GitLab Duo Agent Platform.
 
 ### Debugging Issues with Remote Execution
 
@@ -96,15 +96,15 @@ _Note: Currently, JenkinsFile to GitLab CI only works on the `main` branch. This
 
 - If your `workflow` CI job (under **Build > Jobs**) for your project failed with `Failed to connect to gdk.test port 3000`, follow the steps to [create a loopback interface](local_network.md#create-loopback-interface).
 
-- If you need to test out the OAuth token that Duo Workflow Executor is given, set the environment variable `DUO_WORKFLOW_SKIP_TOKEN_REVOCATION=true`. Executor will not revoke the token, allowing you to test it out.
+- If you need to test out the OAuth token that Duo Agent Platform Executor is given, set the environment variable `DUO_WORKFLOW_SKIP_TOKEN_REVOCATION=true`. Executor will not revoke the token, allowing you to test it out.
   - Note: This needs to be set in the environment that the Executor is run in. For Remote Execution, set environment variables for the Duo Workflow Executor in [start_workflow_service.rb](https://gitlab.com/gitlab-org/gitlab/-/blob/master/ee/app/services/ai/duo_workflows/start_workflow_service.rb).
 - If you see a `server is unavailable` error associated with the `duo_workflow_executor` make sure that the `service_url` field is set to `<gdk-url>:50052` under `duo_workflow` in `<gdk-dir>/gitlab/config/gitlab.yml`.
 
-## Optional: Run a different branch of Duo Workflow Service
+## Optional: Run a different branch of Duo Agent Platform Service
 
-See [Run a different branch of AI Gateway and Duo Workflow Service](gitlab_ai_gateway.md#optional-run-a-different-branch-of-ai-gateway-and-duo-workflow-service).
+See [Run a different branch of AI Gateway and Duo Agent Platform Service](gitlab_ai_gateway.md#optional-run-a-different-branch-of-ai-gateway-and-duo-agent-platform-service).
 
-## Optional: Run a different branch of Duo Workflow Executor
+## Optional: Run a different branch of Duo Agent Platform Executor
 
 The [`duo-workflow-executor` repository](https://gitlab.com/gitlab-org/duo-workflow/duo-workflow-executor) is
 cloned into `<gdk-dir>/duo-workflow-executor` and compiled every time you run
@@ -123,7 +123,7 @@ To change the version used:
 ## Optional: Configure LLM Cache
 
 LLMs are slow and expensive. If you are doing lots of repetitive development
-with Duo Workflow you may wish to enable
+with Duo Agent Platform you may wish to enable
 [LLM caching](https://gitlab.com/gitlab-org/duo-workflow/duo-workflow-service#llm-caching)
 to speed up iteration and save money. To enable the cache:
 

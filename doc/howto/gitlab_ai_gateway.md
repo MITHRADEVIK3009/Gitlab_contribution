@@ -179,7 +179,7 @@ For example, you can watch the log file with the following command when in the
 tail -f ai-gateway.log | fblog -a prefix -a suffix -a current_file_name -a suggestion -a language -a input -a parameters -a score -a exception
 ```
 
-### Optional: Run a different branch of AI Gateway and Duo Workflow Service
+### Optional: Run a different branch of AI Gateway and Duo Agent Platform Service
 
 The
 [AI Gateway repository](https://gitlab.com/gitlab-org/modelops/applied-ml/code-suggestions/ai-assist)

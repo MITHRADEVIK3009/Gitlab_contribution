@@ -85,19 +85,14 @@ ensure_gdk_in_default_gems() {
 # ------------------
 
 mise_config_enabled() {
-  # TOOL_VERSION_MANAGER is used when building Docker images because gdk.yml isn't available
-  # at the time the support/bootstrap script runs.
-  if [[ "${TOOL_VERSION_MANAGER:-}" == "mise" ]]; then
-    echo "INFO: TOOL_VERSION_MANAGER is set to mise. Forcing mise to be enabled."
-    return 0
+  if gdk_command_enabled; then
+    config_enabled=$(gdk config get mise.enabled 2> /dev/null)
+  else
+    config_enabled=$(awk '/mise/{ getline; print $2 }' "${ROOT_PATH}/gdk.yml" 2> /dev/null)
   fi
 
-  # Otherwise, check the gdk.yml and ensure mise is available.
-  if ! gdk_command_enabled; then
-    config_enabled=$(awk '/mise/{ getline; print $2 }' "${ROOT_PATH}/gdk.yml" 2> /dev/null)
-  else
-    config_enabled=$(gdk config get mise.enabled 2> /dev/null)
-  fi
+  # Default to true if gdk command fails or awk returns empty
+  config_enabled=${config_enabled:-true}
 
   [[ "${config_enabled}" == "true" ]]
 }
@@ -107,6 +102,7 @@ mise_is_available() {
 }
 
 mise_enabled() {
+  # Check the gdk.yml and ensure mise is available.
   mise_config_enabled && mise_is_available
 }
 

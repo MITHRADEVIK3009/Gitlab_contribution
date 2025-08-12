@@ -129,7 +129,5 @@ and giving a run through of our SAML codebase. This can be found at
 Because SAML is a browser based protocol with base64 encoded messages it can be
 useful to use a tool that decodes these messages on the fly. Tools such as:
 
-- [SAML tracer for Firefox](https://addons.mozilla.org/en-US/firefox/addon/saml-tracer/)
-- [Chrome SAML Panel](https://chrome.google.com/webstore/detail/saml-chrome-panel/paijfdbeoenhembfhkhllainmocckace?hl=en)
-
-![SAML debugging tools](img/saml_debugging_tools.jpg)
+- [SAML-tracer for Firefox](https://addons.mozilla.org/en-US/firefox/addon/saml-tracer/)
+- [SAML-tracer for Chrome](https://chromewebstore.google.com/detail/saml-tracer/mpdajninpobndbfcldcmbpnnbhibjmch)

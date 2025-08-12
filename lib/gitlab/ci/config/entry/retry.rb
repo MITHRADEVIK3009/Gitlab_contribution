@@ -17,7 +17,7 @@ module Gitlab
             validations do
               validates :config, numericality: { only_integer: true,
                                                  greater_than_or_equal_to: 0,
-                                                 less_than_or_equal_to: 2 }
+                                                 less_than_or_equal_to: 20 }
             end
 
             def value
@@ -44,7 +44,7 @@ module Gitlab
               with_options allow_nil: true do
                 validates :max, numericality: { only_integer: true,
                                                 greater_than_or_equal_to: 0,
-                                                less_than_or_equal_to: 2 }
+                                                less_than_or_equal_to: 20 }
 
                 validates :when, array_of_strings_or_string: true
                 validates :when,

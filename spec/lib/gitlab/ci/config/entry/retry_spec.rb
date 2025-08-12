@@ -206,11 +206,11 @@ RSpec.describe Gitlab::Ci::Config::Entry::Retry do
         end
 
         context 'when the value is too high' do
-          let(:max) { 10 }
+          let(:max) { 21 }
 
           it 'returns error about value too high' do
             expect(entry).not_to be_valid
-            expect(entry.errors).to include 'retry config must be less than or equal to 2'
+            expect(entry.errors).to include 'retry config must be less than or equal to 20'
           end
         end
       end
@@ -248,11 +248,11 @@ RSpec.describe Gitlab::Ci::Config::Entry::Retry do
         end
 
         context 'with max too high' do
-          let(:max) { 10 }
+          let(:max) { 21 }
 
           it 'returns error about value too high' do
             expect(entry).not_to be_valid
-            expect(entry.errors).to include 'retry max must be less than or equal to 2'
+            expect(entry.errors).to include 'retry max must be less than or equal to 20'
           end
         end
 

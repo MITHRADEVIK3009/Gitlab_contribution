@@ -4509,7 +4509,7 @@ to select which failures to retry on.
 
 **Supported values**:
 
-- `0` (default), `1`, or `2`.
+- `0` (default), or any non-negative integer less than or equal to `20`
 
 **Example of `retry`**:
 
@@ -4537,7 +4537,7 @@ a runner system failure.
 
 Use `retry:when` with `retry:max` to retry jobs for only specific failure cases.
 `retry:max` is the maximum number of retries, like [`retry`](#retry), and can be
-`0`, `1`, or `2`.
+any non-negative integer less than or equal to `20`.
 
 **Keyword type**: Job keyword. You can use it only as part of a job or in the
 [`default` section](#default).
@@ -4608,7 +4608,7 @@ test:
 
 Use `retry:exit_codes` with `retry:max` to retry jobs for only specific failure cases.
 `retry:max` is the maximum number of retries, like [`retry`](#retry), and can be
-`0`, `1`, or `2`.
+any non-negative integer less than or equal to `20`.
 
 **Keyword type**: Job keyword. You can use it only as part of a job or in the
 [`default` section](#default).

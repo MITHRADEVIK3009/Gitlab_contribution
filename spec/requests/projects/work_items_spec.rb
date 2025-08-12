@@ -105,11 +105,32 @@ RSpec.describe 'Work Items', feature_category: :team_planning do
   describe 'GET /:namespace/:project/-/work_items.ics' do
     let(:work_items_path) { project_work_items_url(work_item.project, format: :ics) }
 
-    it_behaves_like 'authenticates sessionless user for the request spec', 'calendar ics', public_resource: false do
-      let(:url) { work_items_path }
+    context 'when using token access' do
+      context 'on public projects' do
+        let(:public_project) { create(:project, :public) }
 
-      before_all do
-        work_item.project.add_maintainer(user)
+        it_behaves_like 'authenticates sessionless user for the request spec', 'calendar ics', public_resource: true do
+          let(:url) { project_work_items_url(public_project, format: :ics) }
+
+          before do
+            public_project.add_maintainer(user)
+          end
+        end
+      end
+
+      context 'on private projects' do
+        let(:private_project) { create(:project, :private) }
+
+        it_behaves_like 'authenticates sessionless user for the request spec',
+          'calendar ics',
+          public_resource: false,
+          ignore_metrics: true do
+            let(:url) { project_work_items_url(private_project, format: :ics) }
+
+            before do
+              private_project.add_maintainer(user)
+            end
+          end
       end
     end
 

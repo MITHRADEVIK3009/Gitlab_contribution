@@ -8,6 +8,10 @@ class Projects::WorkItemsController < Projects::ApplicationController
 
   EXTENSION_ALLOWLIST = %w[csv].map(&:downcase).freeze
 
+  prepend_before_action(only: [:calendar]) do
+    authenticate_sessionless_user!(:ics)
+  end
+
   before_action :authorize_import_access!, only: [:import_csv, :authorize] # rubocop:disable Rails/LexicallyScopedActionFilter
   before_action do
     push_frontend_feature_flag(:notifications_todos_buttons, current_user)
@@ -19,11 +23,8 @@ class Projects::WorkItemsController < Projects::ApplicationController
     push_frontend_feature_flag(:work_item_planning_view, project&.group)
   end
 
-  before_action :check_search_rate_limit!, if: ->(c) {
-    c.action_name.to_sym == :calendar
-  }
-
-  prepend_before_action(only: [:calendar]) { authenticate_sessionless_user!(:ics) }
+  before_action :check_search_rate_limit!,
+    if: ->(c) { c.action_name.to_sym == :calendar && params[:search].present? }
 
   feature_category :team_planning
   urgency :high, [:authorize]
@@ -57,6 +58,10 @@ class Projects::WorkItemsController < Projects::ApplicationController
 
     respond_to do |format|
       format.ics do
+        # NOTE: with text/calendar as Content-Type, the browser always downloads
+        #       the content as a file (even ignoring the Content-Disposition
+        #       header). We want to display the content inline when accessed
+        #       from GitLab, similarly to the RSS feed.
         response.headers['Content-Type'] = 'text/plain' if request.referer&.start_with?(::Settings.gitlab.base_url)
       end
     end
@@ -104,8 +109,8 @@ class Projects::WorkItemsController < Projects::ApplicationController
 
   def issuable
     @issuable ||= ::WorkItems::WorkItemsFinder.new(current_user, project_id: project.id)
-                    .execute.with_work_item_type
-                    .find_by_iid(show_params[:iid])
+      .execute.with_work_item_type
+      .find_by_iid(show_params[:iid])
   end
 end
 

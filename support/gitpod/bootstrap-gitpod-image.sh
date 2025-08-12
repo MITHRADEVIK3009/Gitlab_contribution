@@ -2,7 +2,6 @@
 
 set -xeuo pipefail
 IFS=$'\n\t'
-TOOL_VERSION_MANAGER=${TOOL_VERSION_MANAGER:-mise}
 
 clone_gdk() {
   echo "# --- Clone GDK ---"
@@ -14,18 +13,13 @@ clone_gdk() {
 
 configure_dependency_tooling() {
   echo "# --- Configure dependency tooling ---"
-  if [[ "${TOOL_VERSION_MANAGER}" == "mise" ]]; then
-    cat << EOF > "./gdk.yml"
+  cat << EOF > "./gdk.yml"
 ---
 asdf:
   opt_out: true
 mise:
   enabled: true
 EOF
-  else
-    echo "Error: asdf is no longer supported. Please use TOOL_VERSION_MANAGER=mise instead."
-    exit 1
-  fi
 }
 
 configure_gdk() {

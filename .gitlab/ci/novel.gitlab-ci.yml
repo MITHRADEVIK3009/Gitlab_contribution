@@ -26,13 +26,12 @@ novel macos-m1:
   variables:
     MISE_HTTP_TIMEOUT: "60s"
     MISE_FETCH_REMOTE_VERSIONS_TIMEOUT: "60s"
-    TOOL_VERSION_MANAGER: "mise"
   script:
     # install prerequisites
     - brew install make moreutils
     # install the GDK
     - echo "installing GDK from https://gitlab.com/gitlab-org/gitlab-development-kit/-/raw/${CI_COMMIT_REF_NAME}/support/install"
-    - curl --fail "https://gitlab.com/gitlab-org/gitlab-development-kit/-/raw/${CI_COMMIT_REF_NAME}/support/install" | bash -s - gdk "${CI_COMMIT_REF_NAME}" "${TOOL_VERSION_MANAGER}" "true" | ts -s -m > gdk-install.log 2>&1
+    - curl --fail "https://gitlab.com/gitlab-org/gitlab-development-kit/-/raw/${CI_COMMIT_REF_NAME}/support/install" | bash -s - gdk "${CI_COMMIT_REF_NAME}" "true" | ts -s -m > gdk-install.log 2>&1
   after_script:
     - tail -100 gdk-install.log
   artifacts:

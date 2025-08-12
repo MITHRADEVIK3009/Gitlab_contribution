@@ -35,11 +35,9 @@ RUN du -smx ${GITLAB_CI_CACHE_DIR}/* || true
 RUN echo "yarn-offline-mirror ${NODE_PATH}/.yarn-cache/" >> ${HOME}/.yarnrc
 RUN echo "yarn-offline-mirror-pruning true" >> ${HOME}/.yarnrc
 
-RUN if [ "$TOOL_VERSION_MANAGER" = "mise" ]; then \
-      eval "$(mise activate bash --shims)"; \
-      mise settings add idiomatic_version_file_enable_tools "[]"; \
-    fi && \
-    curl --fail "${PROJECT_URL}/-/raw/${SHA}/support/install" | bash -s - gdk "${SHA}" "${TOOL_VERSION_MANAGER}" "true" && \
+RUN eval "$(mise activate bash --shims)" && \
+    mise settings add idiomatic_version_file_enable_tools "[]" && \
+    curl --fail "${PROJECT_URL}/-/raw/${SHA}/support/install" | bash -s - gdk "${SHA}" "true" && \
     (cd gdk && GDK_KILL_CONFIRM=true gdk kill) && \
     (du -smx ${GITLAB_CI_CACHE_DIR}/* || true) && \
     (sudo rm -rf ${GITLAB_CI_CACHE_DIR}/nodejs || true) && \

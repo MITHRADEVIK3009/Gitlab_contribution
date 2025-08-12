@@ -10,12 +10,11 @@
 #
 # 1 = directory in which to clone into, default is gdk (GDK_INSTALL_DIR)
 # 2 = git SHA/branch to checkout once cloned, default is main (GDK_CLONE_BRANCH)
-# 3 = which tool version manager to use, default is mise (TOOL_VERSION_MANAGER)
-# 4 = enable telemetry, default is false (ENABLE_TELEMETRY)
+# 3 = enable telemetry, default is false (ENABLE_TELEMETRY)
 #
 # Example usage with arguments:
 #
-#   curl "https://gitlab.com/gitlab-org/gitlab-development-kit/-/raw/main/support/install" | bash -s gdk my-gdk-branch-name mise true
+#   curl "https://gitlab.com/gitlab-org/gitlab-development-kit/-/raw/main/support/install" | bash -s gdk my-gdk-branch-name true
 #
 _() {
 
@@ -24,7 +23,6 @@ set -eo pipefail
 DEFAULT_GDK_INSTALL_DIR="gdk"
 DEFAULT_GDK_REPO_URL="https://gitlab.com/gitlab-org/gitlab-development-kit.git"
 DEFAULT_GITLAB_REPO_URL="https://gitlab.com/gitlab-org/gitlab.git"
-DEFAULT_TOOL_VERSION_MANAGER="mise"
 
 REQUIRED_COMMANDS=(git make)
 
@@ -65,22 +63,17 @@ ensure_gdk_clone_branch_checked_out() {
 setup_tool_version_manager() {
   local gdk_yml="${PWD}/gdk.yml"
 
-  echo "INFO: Setting up tool version manager: ${TOOL_VERSION_MANAGER}"
+  echo "INFO: Configuring mise as tool version manager."
 
   mkdir -p "$(dirname "${gdk_yml}")"
 
-  if [[ "${TOOL_VERSION_MANAGER}" == "mise" ]]; then
-    cat << EOF > "${gdk_yml}"
+  cat << EOF > "${gdk_yml}"
 ---
 asdf:
   opt_out: true
 mise:
   enabled: true
 EOF
-  else
-    echo "Error: asdf is no longer supported. Please use TOOL_VERSION_MANAGER=mise instead."
-    exit 1
-  fi
 
   local full_path
   full_path=$(readlink -f "${gdk_yml}")
@@ -94,16 +87,8 @@ bootstrap() {
 }
 
 gdk_install() {
-  install_prefix=""
-
-  if [[ "$TOOL_VERSION_MANAGER" == "mise" ]]; then
-    echo "Running 'gdk install' using mise.."
-    install_prefix="mise exec --"
-  else
-    echo "Running 'gdk install' without mise.."
-  fi
-
-  $install_prefix gdk install gitlab_repo="$GITLAB_REPO_URL" telemetry_enabled="$ENABLE_TELEMETRY"
+  echo "Running 'gdk install' using mise.."
+  mise exec -- gdk install gitlab_repo="$GITLAB_REPO_URL" telemetry_enabled="$ENABLE_TELEMETRY"
 }
 
 echo
@@ -138,14 +123,12 @@ else
   # If you're running this manually, don't rely on the argument order as it may change.
   GDK_INSTALL_DIR="${2-gdk}"
   GDK_CLONE_BRANCH="${3-main}"
-  TOOL_VERSION_MANAGER="${4-mise}"
-  ENABLE_TELEMETRY="${5-false}"
+  ENABLE_TELEMETRY="${4-false}"
 fi
 
 # Set defaults for any unset variables.
 GDK_INSTALL_DIR=${GDK_INSTALL_DIR:-${DEFAULT_GDK_INSTALL_DIR}}
 GDK_CLONE_BRANCH=${GDK_CLONE_BRANCH:-main}
-TOOL_VERSION_MANAGER=${TOOL_VERSION_MANAGER:-${DEFAULT_TOOL_VERSION_MANAGER}}
 GITLAB_REPO_URL=${GITLAB_REPO_URL:-${DEFAULT_GITLAB_REPO_URL}}
 GDK_REPO_URL=${GDK_REPO_URL:-${DEFAULT_GDK_REPO_URL}}
 

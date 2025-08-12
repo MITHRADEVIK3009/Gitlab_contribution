@@ -152,21 +152,10 @@ class GeoSecondaryAdder
   def configure_secondary
     configure_secondary_gdk_yml
     run_command_arr(secondary_gdk, %w[make bootstrap])
-    run_command_arr(secondary_gdk, %W[#{install_prefix} gdk install gitlab_repo=#{primary_gitlab}]) unless secondary_gitlab.exist?
+    run_command_arr(secondary_gdk, %W[mise exec -- gdk install gitlab_repo=#{primary_gitlab}]) unless secondary_gitlab.exist?
     run_command_arr(secondary_gdk, %w[make geo-secondary-setup])
     copy_db_key_base_to_secondary
     setup_pg_replication
-  end
-
-  def install_prefix
-    # Determine the appropriate install prefix based on the tool version manager
-    if ENV['TOOL_VERSION_MANAGER'] == 'mise'
-      'mise exec --'
-    elsif ENV['TOOL_VERSION_MANAGER'] == 'asdf'
-      'asdf exec'
-    else
-      ''
-    end
   end
 
   def configure_primary_gdk_yml
@@ -182,15 +171,8 @@ class GeoSecondaryAdder
     gdk_set(secondary_gdk, 'sshd.enabled', true)
     gdk_set(secondary_gdk, 'gdk.runit_wait_secs', 40)
     gdk_set(secondary_gdk, 'port_offset', 10_000)
-
-    if ENV['TOOL_VERSION_MANAGER'] && ENV['TOOL_VERSION_MANAGER'] != 'mise'
-      gdk_set(secondary_gdk, 'asdf.opt_out', false)
-      gdk_set(secondary_gdk, 'mise.enabled', false)
-    else
-      # Default to mise
-      gdk_set(secondary_gdk, 'asdf.opt_out', true)
-      gdk_set(secondary_gdk, 'mise.enabled', true)
-    end
+    gdk_set(secondary_gdk, 'asdf.opt_out', true)
+    gdk_set(secondary_gdk, 'mise.enabled', true)
   end
 
   def gdk_set(pathname, key, value)

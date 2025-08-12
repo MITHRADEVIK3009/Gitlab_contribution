@@ -19,12 +19,11 @@
 # 1 = directory in which to clone into, default is gdk (GDK_PRIMARY_INSTALL_DIR)
 # 2 = directory in which to clone into, default is gdk2 (GDK_SECONDARY_INSTALL_DIR)
 # 3 = git SHA/branch to checkout once cloned, default is main (GDK_CLONE_BRANCH)
-# 4 = which tool version manager to use, default is mise (TOOL_VERSION_MANAGER)
-# 5 = enable telemetry, default is false (ENABLE_TELEMETRY)
+# 4 = enable telemetry, default is false (ENABLE_TELEMETRY)
 #
 # Example usage with arguments:
 #
-#   curl "https://gitlab.com/gitlab-org/gitlab-development-kit/-/raw/main/support/geo-install" | bash -s gdk-a gdk-b my-gdk-branch-name mise true
+#   curl "https://gitlab.com/gitlab-org/gitlab-development-kit/-/raw/main/support/geo-install" | bash -s gdk-a gdk-b my-gdk-branch-name true
 #
 _() {
 
@@ -34,7 +33,6 @@ DEFAULT_GDK_PRIMARY_INSTALL_DIR="gdk"
 DEFAULT_GDK_SECONDARY_INSTALL_DIR="gdk2"
 DEFAULT_GDK_REPO_URL="https://gitlab.com/gitlab-org/gitlab-development-kit.git"
 DEFAULT_GITLAB_REPO_URL="https://gitlab.com/gitlab-org/gitlab.git"
-DEFAULT_TOOL_VERSION_MANAGER="mise"
 
 REQUIRED_COMMANDS=(git make)
 REQUIRED_ENV_VARS=(GITLAB_LICENSE_KEY)
@@ -92,22 +90,17 @@ ensure_gdk_clone_branch_checked_out() {
 setup_tool_version_manager() {
   local gdk_yml="${PWD}/gdk.yml"
 
-  echo "INFO: Setting up tool version manager: ${TOOL_VERSION_MANAGER}"
+  echo "INFO: Configuring mise as tool version manager."
 
   mkdir -p "$(dirname "${gdk_yml}")"
 
-  if [[ "${TOOL_VERSION_MANAGER}" == "mise" ]]; then
-    cat << EOF > "${gdk_yml}"
+  cat << EOF > "${gdk_yml}"
 ---
 asdf:
   opt_out: true
 mise:
   enabled: true
 EOF
-  else
-    echo "Error: asdf is no longer supported. Please use TOOL_VERSION_MANAGER=mise instead."
-    exit 1
-  fi
 
   local full_path
   full_path=$(readlink -f "${gdk_yml}")
@@ -182,15 +175,13 @@ else
   GDK_PRIMARY_INSTALL_DIR="${2-gdk}"
   GDK_SECONDARY_INSTALL_DIR="${3-gdk2}"
   GDK_CLONE_BRANCH="${4-main}"
-  TOOL_VERSION_MANAGER="${5-mise}"
-  ENABLE_TELEMETRY="${6-false}"
+  ENABLE_TELEMETRY="${5-false}"
 fi
 
 # Set defaults for any unset variables.
 GDK_PRIMARY_INSTALL_DIR=${GDK_PRIMARY_INSTALL_DIR:-${DEFAULT_GDK_PRIMARY_INSTALL_DIR}}
 GDK_SECONDARY_INSTALL_DIR=${GDK_SECONDARY_INSTALL_DIR:-${DEFAULT_GDK_SECONDARY_INSTALL_DIR}}
 GDK_CLONE_BRANCH=${GDK_CLONE_BRANCH:-main}
-TOOL_VERSION_MANAGER=${TOOL_VERSION_MANAGER:-${DEFAULT_TOOL_VERSION_MANAGER}}
 GITLAB_REPO_URL=${GITLAB_REPO_URL:-${DEFAULT_GITLAB_REPO_URL}}
 GDK_REPO_URL=${GDK_REPO_URL:-${DEFAULT_GDK_REPO_URL}}
 
@@ -201,14 +192,8 @@ fi
 ensure_required_commands_exist
 ensure_required_env_vars_exist
 
-INSTALL_PREFIX=""
-
-if [[ "$TOOL_VERSION_MANAGER" == "mise" ]]; then
-  echo "Using mise for command execution..."
-  INSTALL_PREFIX="mise exec --"
-else
-  echo "Running without mise..."
-fi
+echo "Using mise for command execution..."
+INSTALL_PREFIX="mise exec --"
 
 # Collapsible section for geo-install CI job. See https://docs.gitlab.com/ee/ci/jobs/index.html#custom-collapsible-sections
 echo -e "\e[0Ksection_start:$(date +%s):set_up_primary_gdk\r\e[0KSet up primary GDK"

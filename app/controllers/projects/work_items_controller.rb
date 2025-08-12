@@ -24,7 +24,7 @@ class Projects::WorkItemsController < Projects::ApplicationController
   end
 
   before_action :check_search_rate_limit!,
-    if: ->(c) { c.action_name.to_sym == :calendar && params[:search].present? }
+    if: ->(c) { c.action_name.to_sym == :calendar }
 
   feature_category :team_planning
   urgency :high, [:authorize]

@@ -207,6 +207,8 @@ class Issue < ApplicationRecord
 
   scope :preload_awardable, -> { preload(:award_emoji) }
   scope :preload_namespace, -> { preload(:namespace) }
+  scope :preload_routables, -> { preload(project: [:route, { namespace: :route }]) }
+
   scope :preload_for_rss, -> { preload(:author, :assignees, :labels, :milestone, :work_item_type, :project, { project: :namespace }) }
   scope :preload_for_calendar, -> { preload(project: [:route, { namespace: :route }], namespace: [:route, { parent: :route }]) }
 

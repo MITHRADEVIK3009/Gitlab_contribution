@@ -706,10 +706,13 @@ RSpec.describe NamespaceSetting, feature_category: :groups_and_projects, type: :
   describe '#step_up_auth_required_oauth_provider' do
     subject { namespace_settings }
 
-    it { is_expected.to validate_presence_of(:step_up_auth_required_oauth_provider).allow_nil }
-    it { is_expected.to validate_inclusion_of(:step_up_auth_required_oauth_provider).in_array([]).allow_nil }
+    context 'without omniauth provider configured for step-up authentication' do
+      it { is_expected.to validate_presence_of(:step_up_auth_required_oauth_provider).allow_nil }
+      it { is_expected.to validate_inclusion_of(:step_up_auth_required_oauth_provider).in_array([]).allow_nil }
+      it { is_expected.to nullify_if_blank(:step_up_auth_required_oauth_provider) }
+    end
 
-    context 'with oauth providers configured for step up authentication' do
+    context 'with omniauth providers configured for step-up authentication' do
       let(:ommiauth_provider_config_with_step_up_auth) do
         GitlabSettings::Options.new(
           name: "openid_connect",

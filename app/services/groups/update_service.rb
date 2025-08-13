@@ -109,7 +109,7 @@ module Groups
 
     # overridden in EE
     def remove_unallowed_params
-      if Feature.disabled?(:omniauth_step_up_auth_for_namespace, current_user)
+      if Feature.disabled?(:omniauth_step_up_auth_for_namespace, group)
         params.delete(:step_up_auth_required_oauth_provider)
       end
 

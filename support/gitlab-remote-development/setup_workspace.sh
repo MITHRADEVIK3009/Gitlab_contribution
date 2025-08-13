@@ -150,7 +150,6 @@ configure_gdk_env() {
 
 setup() {
   measure_time check_inotify
-  measure_time fix_mise_config
   measure_time clone_gitlab
   measure_time copy_items_from_bootstrap
   measure_time configure_gdk_env

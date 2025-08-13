@@ -84,11 +84,12 @@ generic_install_tools() {
 mise_install() {
   if [[ "${OSTYPE}" == "darwin"* ]] && ! command -v mise &> /dev/null; then
     error "mise is not installed. Run the following commands:
-      rm $PWD/.cache/.gdk_platform_setup $PWD/.cache/.gdk_bootstrapped\n
+      rm ${ROOT_PATH}/.cache/.gdk_platform_setup ${ROOT_PATH}/.cache/.gdk_bootstrapped\n
       make bootstrap"
   elif ! [[ -x "$MISE_INSTALL_PATH" ]]; then
     header_print "Installing mise..."
-    export MISE_VERSION=v2025.8.4
+    MISE_VERSION=$(grep -E "^min_version\s*=" "${ROOT_PATH}/mise.toml" | cut -d'"' -f2)
+    export MISE_VERSION
     curl -fsSL https://mise.run | bash
   fi
 
@@ -111,7 +112,7 @@ mise_activate() {
     eval "$($MISE_INSTALL_PATH activate bash --shims)"
   fi
 
-  "${MISE_INSTALL_PATH}" trust "${ROOT_PATH}/.mise.toml"
+  "${MISE_INSTALL_PATH}" trust "${ROOT_PATH}/mise.toml"
 }
 
 mise_install_tools() {

@@ -8,7 +8,7 @@ module GDK
       end
 
       def command
-        "support/exec-cd gitlab-topology-service go run . serve"
+        "support/exec-cd gitlab-topology-service go run ./cmd/topology-service serve"
       end
 
       def ready_message

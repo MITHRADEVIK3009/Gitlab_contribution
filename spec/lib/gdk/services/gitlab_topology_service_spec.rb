@@ -7,7 +7,7 @@ RSpec.describe GDK::Services::GitlabTopologyService do
 
   describe '#command' do
     it 'returns the necessary command to run gitlab-topology-service' do
-      expect(subject.command).to eq('support/exec-cd gitlab-topology-service go run . serve')
+      expect(subject.command).to eq('support/exec-cd gitlab-topology-service go run ./cmd/topology-service serve')
     end
   end
 

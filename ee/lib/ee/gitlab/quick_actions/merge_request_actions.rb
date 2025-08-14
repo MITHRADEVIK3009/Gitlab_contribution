@@ -31,6 +31,13 @@ module EE
             next users if users.empty?
 
             duo_bot = ::Users::Internal.duo_code_review_bot
+            amazon_q_bot = ::Users::Internal.amazon_q_bot
+
+            if users.include?(amazon_q_bot)
+              # Set flag to use in execution_message and flash message in controller
+              quick_action_target.amazon_q_review_attempted = true
+              users -= [amazon_q_bot]
+            end
 
             next users unless users.include?(duo_bot)
             next users if quick_action_target.ai_review_merge_request_allowed?(current_user)
@@ -44,6 +51,9 @@ module EE
 
         override :process_reviewer_users_message
         def process_reviewer_users_message
+          return s_("AmazonQ|Amazon Q cannot be assigned as a reviewer.") \
+            if quick_action_target.amazon_q_review_attempted
+
           return unless quick_action_target.duo_code_review_attempted
 
           s_("DuoCodeReview|Your account doesn't have GitLab Duo access. " \

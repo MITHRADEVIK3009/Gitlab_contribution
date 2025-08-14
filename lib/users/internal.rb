@@ -9,7 +9,7 @@ module Users
 
       def_delegators :new, :bot_avatar, :ghost, :support_bot, :alert_bot,
         :migration_bot, :security_bot, :automation_bot, :llm_bot,
-        :duo_code_review_bot, :admin_bot
+        :duo_code_review_bot, :admin_bot, :amazon_q_bot
 
       def for_organization(organization)
         new(organization: organization)
@@ -129,6 +129,18 @@ module Users
         u.bio = 'GitLab Duo bot for handling AI tasks'
         u.name = 'GitLab Duo'
         u.avatar = bot_avatar(image: 'duo-bot.png')
+        u.confirmed_at = Time.zone.now
+        u.private_profile = true
+      end
+    end
+
+    def amazon_q_bot
+      email_pattern = "amazon-q%s@#{Settings.gitlab.host}"
+
+      unique_internal(User.where(user_type: :service_account), 'amazon-q', email_pattern) do |u|
+        u.bio = 'Amazon Q bot for handling AI tasks'
+        u.name = 'Amazon Q Service'
+        u.avatar = bot_avatar(image: 'q_avatar.png')
         u.confirmed_at = Time.zone.now
         u.private_profile = true
       end

@@ -202,6 +202,9 @@ module EE
 
       # Used to show warning messages when Duo Code Review is attempted without a seat
       attr_accessor :duo_code_review_attempted
+
+      # Used to show warning messages when Amazon Q review is attempted
+      attr_accessor :amazon_q_review_attempted
     end
 
     class_methods do

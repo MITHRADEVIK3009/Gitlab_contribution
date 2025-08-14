@@ -98,6 +98,11 @@
   - "support/gitlab-remote-development/Dockerfile.base"
 
 .gitlab-remote-code-changes: &gitlab-remote-code-changes
+  - ".tool-versions"
+  - "mise.toml"
+  - "packages_debian.txt"
+  - "support/bootstrap"
+  - "support/bootstrap-common.sh"
   - "support/docker-build"
   - "support/gitlab-remote-development/**/*"
 

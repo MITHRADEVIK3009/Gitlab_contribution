@@ -28,6 +28,8 @@ RUN echo "Dependency hash: $DEPENDENCY_HASH"
 RUN apt-get update && \
     apt-get upgrade -yqq && \
     apt-get install -yqq bash-completion build-essential curl git locales make openssh-server software-properties-common sudo && \
+    wget -qO /usr/local/bin/yq https://github.com/mikefarah/yq/releases/latest/download/yq_linux_amd64 && \
+    chmod +x /usr/local/bin/yq && \
     sed -i "s|# en_US.UTF-8 UTF-8|en_US.UTF-8 UTF-8|" /etc/locale.gen && \
     sed -i "s|# C.UTF-8 UTF-8|C.UTF-8 UTF-8|" /etc/locale.gen && \
     locale-gen C.UTF-8 en_US.UTF-8

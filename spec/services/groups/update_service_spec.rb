@@ -3,10 +3,12 @@
 require 'spec_helper'
 
 RSpec.describe Groups::UpdateService, feature_category: :groups_and_projects do
-  let!(:user) { create(:user) }
-  let!(:private_group) { create(:group, :private) }
-  let!(:internal_group) { create(:group, :internal) }
-  let!(:public_group) { create(:group, :public) }
+  let_it_be(:user) { create(:user) }
+  let_it_be_with_reload(:private_group, freeze: true) { create(:group, :private) }
+  let_it_be_with_reload(:internal_group) { create(:group, :internal) }
+  let_it_be_with_reload(:public_group) { create(:group, :public) }
+
+  # let(:service) { described_class.new(group, user, params) }
 
   describe "#execute" do
     context 'with project' do
@@ -30,7 +32,7 @@ RSpec.describe Groups::UpdateService, feature_category: :groups_and_projects do
 
     context "project visibility_level validation" do
       context "public group with public projects" do
-        let!(:service) { described_class.new(public_group, user, visibility_level: Gitlab::VisibilityLevel::INTERNAL) }
+        let(:service) { described_class.new(public_group, user, visibility_level: Gitlab::VisibilityLevel::INTERNAL) }
 
         before do
           public_group.add_member(user, Gitlab::Access::OWNER)
@@ -59,7 +61,7 @@ RSpec.describe Groups::UpdateService, feature_category: :groups_and_projects do
           subject { described_class.new(public_group, user, params).execute }
 
           context 'within group' do
-            let(:project) { create(:project, group: public_group) }
+            let_it_be(:project) { create(:project, group: public_group) }
 
             context 'with path updates' do
               it 'does not allow the update' do
@@ -88,8 +90,8 @@ RSpec.describe Groups::UpdateService, feature_category: :groups_and_projects do
           end
 
           context 'within subgroup' do
-            let(:subgroup) { create(:group, parent: public_group) }
-            let(:project) { create(:project, group: subgroup) }
+            let_it_be(:subgroup) { create(:group, parent: public_group) }
+            let_it_be(:project) { create(:project, group: subgroup) }
 
             it 'does not allow path updates' do
               expect(subject).to be false
@@ -100,7 +102,7 @@ RSpec.describe Groups::UpdateService, feature_category: :groups_and_projects do
       end
 
       context "internal group with internal project" do
-        let!(:service) { described_class.new(internal_group, user, visibility_level: Gitlab::VisibilityLevel::PRIVATE) }
+        let(:service) { described_class.new(internal_group, user, visibility_level: Gitlab::VisibilityLevel::PRIVATE) }
 
         before do
           internal_group.add_member(user, Gitlab::Access::OWNER)
@@ -116,7 +118,7 @@ RSpec.describe Groups::UpdateService, feature_category: :groups_and_projects do
       end
 
       context "internal group with private project" do
-        let!(:service) { described_class.new(internal_group, user, visibility_level: Gitlab::VisibilityLevel::PRIVATE) }
+        let(:service) { described_class.new(internal_group, user, visibility_level: Gitlab::VisibilityLevel::PRIVATE) }
 
         before do
           internal_group.add_member(user, Gitlab::Access::OWNER)
@@ -297,9 +299,10 @@ RSpec.describe Groups::UpdateService, feature_category: :groups_and_projects do
         end
 
         context 'when issues do have contacts' do
-          let!(:issue) { create(:issue, project: create(:project, group: public_group)) }
-          let!(:contact) { create(:contact, group: public_group) }
-          let!(:issue_contact) { create(:issue_customer_relations_contact, issue: issue, contact: contact) }
+          let_it_be(:project) { create(:project, group: public_group) }
+          let_it_be(:issue) { create(:issue, project: project) }
+          let_it_be(:contact) { create(:contact, group: public_group) }
+          let_it_be(:issue_contact) { create(:issue_customer_relations_contact, issue: issue, contact: contact) }
 
           it 'returns an error and does not update crm_group' do
             described_class.new(public_group, user, params).execute
@@ -314,7 +317,7 @@ RSpec.describe Groups::UpdateService, feature_category: :groups_and_projects do
   end
 
   context "unauthorized visibility_level validation" do
-    let!(:service) { described_class.new(internal_group, user, visibility_level: 99) }
+    let(:service) { described_class.new(internal_group, user, visibility_level: 99) }
 
     before do
       internal_group.add_member(user, Gitlab::Access::MAINTAINER)
@@ -435,7 +438,7 @@ RSpec.describe Groups::UpdateService, feature_category: :groups_and_projects do
     end
 
     context 'when group is public' do
-      before do
+      before_all do
         public_group.add_maintainer(user)
       end
 
@@ -497,7 +500,7 @@ RSpec.describe Groups::UpdateService, feature_category: :groups_and_projects do
       described_class.new(internal_group, user, **params)
     end
 
-    before do
+    before_all do
       internal_group.add_owner(user)
     end
 
@@ -517,15 +520,15 @@ RSpec.describe Groups::UpdateService, feature_category: :groups_and_projects do
   end
 
   context 'when updating #allow_runner_registration_token' do
-    let(:params) { { allow_runner_registration_token: false } }
-    let!(:internal_group) { create(:group, :internal, :allow_runner_registration_token) }
+    let_it_be_with_reload(:internal_group) { create(:group, :internal, :allow_runner_registration_token) }
 
+    let(:params) { { allow_runner_registration_token: false } }
     let(:service) do
       described_class.new(internal_group, user, **params)
     end
 
     context 'for users who have the ability to update allow_runner_registration_token' do
-      before do
+      before_all do
         internal_group.add_owner(user)
       end
 
@@ -631,7 +634,7 @@ RSpec.describe Groups::UpdateService, feature_category: :groups_and_projects do
 
   context 'rename group' do
     let(:new_path) { SecureRandom.hex }
-    let!(:service) { described_class.new(internal_group, user, path: new_path) }
+    let(:service) { described_class.new(internal_group, user, path: new_path) }
 
     before do
       internal_group.add_member(user, Gitlab::Access::MAINTAINER)
@@ -644,7 +647,7 @@ RSpec.describe Groups::UpdateService, feature_category: :groups_and_projects do
   end
 
   context 'for a subgroup' do
-    let(:subgroup) { create(:group, :private, parent: private_group) }
+    let_it_be(:subgroup) { create(:group, :private, parent: private_group) }
 
     context 'when the parent group share_with_group_lock is enabled' do
       before do
@@ -678,12 +681,12 @@ RSpec.describe Groups::UpdateService, feature_category: :groups_and_projects do
   end
 
   context 'change shared Runners config' do
-    let(:group) { create(:group) }
-    let(:project) { create(:project, shared_runners_enabled: true, group: group) }
+    let_it_be(:group) { create(:group) }
+    let_it_be(:project) { create(:project, shared_runners_enabled: true, group: group) }
 
     subject { described_class.new(group, user, shared_runners_setting: Namespace::SR_DISABLED_AND_UNOVERRIDABLE).execute }
 
-    before do
+    before_all do
       group.add_owner(user)
     end
 
@@ -703,7 +706,7 @@ RSpec.describe Groups::UpdateService, feature_category: :groups_and_projects do
   end
 
   context 'changes allowing subgroups to establish own 2FA' do
-    let(:group) { create(:group) }
+    let_it_be(:group) { create(:group) }
     let(:params) { { allow_mfa_for_subgroups: false } }
 
     subject { described_class.new(group, user, params).execute }

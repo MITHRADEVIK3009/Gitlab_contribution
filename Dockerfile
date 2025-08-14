@@ -14,7 +14,6 @@ RUN apt-get update && \
       libssl-dev \
       locales \
       locales-all \
-      lsof \
       pkg-config \
       software-properties-common \
       sudo && \

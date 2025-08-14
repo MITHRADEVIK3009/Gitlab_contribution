@@ -22,6 +22,7 @@ libsqlite3-dev
 libssl-dev
 libyaml-dev
 lsb-release
+lsof
 meson
 net-tools
 ninja-build

@@ -6,6 +6,7 @@ git-lfs
 go
 graphicsmagick
 lychee
+lsof
 meson
 minio
 ninja

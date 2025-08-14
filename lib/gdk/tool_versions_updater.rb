@@ -40,17 +40,59 @@ module GDK
       GDK::Output.info('Skipping tool versions update since neither mise nor asdf is enabled')
     end
 
-    def update_mise!
-      current_version = GDK::Shellout.new(%w[mise --version]).execute.read_stdout
+    def mise_version_output
+      @mise_version_output ||= begin
+        output = GDK::Shellout.new(%w[mise version --json]).execute(display_output: false).read_stdout
+        JSON.parse(output)
+      rescue Errno::ENOENT, JSON::ParserError
+        {}
+      end
+    end
 
-      if current_version.include?(EXPECTED_MISE_VERSION)
-        GDK::Output.info("mise is already at expected version #{EXPECTED_MISE_VERSION}, skipping update")
+    def current_mise_version
+      mise_version_output['version']&.split&.first
+    end
+
+    def mise_update_command
+      if GDK::Machine.macos?
+        'brew update && brew upgrade mise'
+      elsif GDK::Machine.linux?
+        'apt update && apt upgrade mise'
+      end
+    end
+
+    def mise_update_required?
+      return false unless current_mise_version
+
+      begin
+        current_version = Gem::Version.new(current_mise_version)
+        expected_version = Gem::Version.new(EXPECTED_MISE_VERSION)
+
+        current_version < expected_version
+      rescue ArgumentError
+        false
+      end
+    end
+
+    def update_mise!
+      unless mise_update_required?
+        GDK::Output.info("mise is already at version #{current_mise_version}, skipping update")
         return
       end
 
-      sh = GDK::Shellout.new(%w[mise self-update -y]).execute(display_error: false)
+      GDK::Output.info("Attempting to update mise")
 
-      GDK::Output.info('mise self-update failed but this is expected') if !sh.success? && sh.read_stderr.include?('installed via a package manager')
+      update_result = GDK::Shellout.new(%w[mise self-update -y]).execute(display_error: false)
+      unless update_result.success?
+        GDK::Output.info("mise self-update failed, attempting to update via package manager")
+        update_result = GDK::Shellout.new(mise_update_command).execute(display_output: false)
+      end
+
+      if update_result.success?
+        GDK::Output.info("mise update successful")
+      else
+        GDK::Output.info("mise update unsuccessful. Please manually update mise to the latest version")
+      end
     end
 
     def collect_tool_versions

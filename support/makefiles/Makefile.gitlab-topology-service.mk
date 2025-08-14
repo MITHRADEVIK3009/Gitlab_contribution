@@ -34,7 +34,6 @@ ifeq ($(asdf_opt_out),false)
 	@echo "${DIVIDER}"
 	@echo "Installing asdf tools from ${gitlab_topology_service_dir}/.tool-versions"
 	@echo "${DIVIDER}"
-	$(Q). support/bootstrap-common.sh; cd ${gitlab_topology_service_dir}; asdf_install_update_plugins
 	$(Q)cd ${gitlab_topology_service_dir} && ASDF_DEFAULT_TOOL_VERSIONS_FILENAME="${gitlab_topology_service_dir}/.tool-versions" $(ASDF_INSTALL)
 else ifeq ($(mise_enabled),true)
 	@echo

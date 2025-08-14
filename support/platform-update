@@ -7,14 +7,6 @@ parent_path=$(dirname "$0")
 # shellcheck source=support/bootstrap-common.sh
 source "${parent_path}"/bootstrap-common.sh
 
-asdf_update() {
-  header_print "Configuring asdf with $HOME/.default-gems"
-
-  if ! asdf_install_update_plugins; then
-    error "Failed to update some asdf plugins." >&2
-  fi
-}
-
 mise_update() {
   header_print "Updating mise plugins"
   if ! mise_update_plugins; then
@@ -37,9 +29,7 @@ if ! ensure_gdk_in_default_gems; then
   error "Failed to ensure gdk is in default gems." >&2
 fi
 
-if asdf_enabled; then
-  asdf_update
-elif mise_enabled; then
+if mise_enabled; then
   mise_update
 fi
 

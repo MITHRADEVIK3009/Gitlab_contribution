@@ -41,18 +41,27 @@ module Gitlab
         types Issue
         condition { can_admin_link? }
         parse_params do |issue_param|
-          items = extract_references(issue_param, :issue) + extract_references(issue_param, :work_item)
+          # Extract references similar to WorkItemReferencesResolver
+          epic_refs, issue_refs = [issue_param].partition { |r| r.match?(/epics|&/) }
+
+          # Extract regular issue and work item references
+          items = extract_references(issue_refs.join(' '),
+            :issue) + extract_references(issue_refs.join(' '), :work_item)
+
+          # Extract epic references and convert to work items via issue_id
+          items += extract_references(epic_refs.join(' '), :epic) if epic_refs.any?
+
           items.first
         end
         command :unlink do |issue|
           source_work_item = respond_to?(:find_work_item) ? find_work_item(quick_action_target) : quick_action_target
           target_work_item = respond_to?(:find_work_item) ? find_work_item(issue) : issue
 
-          # Try to find and remove IssueLink first
+          # Try to find and remove IssueLink first (this handles both issues and epic sync_objects)
           link = IssueLink.for_items(source_work_item, target_work_item).first
           call_link_service(proc { IssueLinks::DestroyService.new(link, current_user).execute }) if link
 
-          # Try to find and remove RelatedWorkItemLink
+          # Try to find and remove RelatedWorkItemLink (this handles work items/epics)
           related_link = ::WorkItems::RelatedWorkItemLink.for_items(source_work_item, target_work_item).first
           if related_link
             call_link_service(proc do

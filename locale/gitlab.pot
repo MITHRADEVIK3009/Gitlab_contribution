@@ -31607,6 +31607,9 @@ msgstr ""
 msgid "GroupSettings|Disable user invitations to groups and projects within %{group}"
 msgstr ""
 
+msgid "GroupSettings|Disabled"
+msgstr ""
+
 msgid "GroupSettings|Emails are not encrypted. Concerned administrators may want to disable diff previews."
 msgstr ""
 
@@ -31751,6 +31754,9 @@ msgstr ""
 msgid "GroupSettings|Settings that apply only to enterprise users associated with this group."
 msgstr ""
 
+msgid "GroupSettings|Step-up Authentication"
+msgstr ""
+
 msgid "GroupSettings|The Auto DevOps pipeline runs if no alternative CI configuration file is found."
 msgstr ""
 
@@ -31796,7 +31802,13 @@ msgstr ""
 msgid "GroupSettings|What is Insights?"
 msgstr ""
 
+msgid "GroupSettings|What is step-up authentication?"
+msgstr ""
+
 msgid "GroupSettings|When disabled, members cannot use runner registration tokens to register runners. Members can use runner authentication tokens instead as the more secure registration method."
+msgstr ""
+
+msgid "GroupSettings|When enabled, users must complete step-up authentication to access this group and its resources."
 msgstr ""
 
 msgid "GroupSettings|You must have the Owner role in the target group"

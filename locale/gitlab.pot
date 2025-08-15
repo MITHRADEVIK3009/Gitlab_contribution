@@ -31644,9 +31644,6 @@ msgstr ""
 msgid "GroupSettings|Include diff previews"
 msgstr ""
 
-msgid "GroupSettings|Learn more about step-up authentication."
-msgstr ""
-
 msgid "GroupSettings|Members cannot invite groups outside of %{group} and its subgroups"
 msgstr ""
 
@@ -31710,9 +31707,6 @@ msgstr ""
 msgid "GroupSettings|Step-up Authentication"
 msgstr ""
 
-msgid "GroupSettings|Step-up authentication is currently enabled for this group."
-msgstr ""
-
 msgid "GroupSettings|The Auto DevOps pipeline runs if no alternative CI configuration file is found."
 msgstr ""
 
@@ -31756,6 +31750,9 @@ msgid "GroupSettings|What is Analytics Dashboards?"
 msgstr ""
 
 msgid "GroupSettings|What is Insights?"
+msgstr ""
+
+msgid "GroupSettings|What is step-up authentication?"
 msgstr ""
 
 msgid "GroupSettings|When disabled, members cannot use runner registration tokens to register runners. Members can use runner authentication tokens instead as the more secure registration method."

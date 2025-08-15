@@ -1415,7 +1415,7 @@ To configure a custom duration for your ID tokens:
 
 {{< /tabs >}}
 
-## Step-up authentication for Admin Mode
+## Step-up authentication
 
 {{< details >}}
 
@@ -1424,12 +1424,6 @@ To configure a custom duration for your ID tokens:
 - Status: Experiment
 
 {{< /details >}}
-
-{{< history >}}
-
-- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/474650) in GitLab 17.11 [with a flag](../feature_flags/_index.md) named `omniauth_step_up_auth_for_admin_mode`. Disabled by default.
-
-{{< /history >}}
 
 {{< alert type="flag" >}}
 
@@ -1454,6 +1448,11 @@ This feature is an [experiment](../../policy/development_stages_support.md) and 
 
 ### Enable step-up authentication for Admin Mode
 
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/474650) in GitLab 17.11 [with a flag](../feature_flags/_index.md) named `omniauth_step_up_auth_for_admin_mode`. Disabled by default.
+
+{{< /history >}}
 To enable step-up authentication for Admin Mode:
 
 1. Edit your GitLab configuration file (`gitlab.yml` or `/etc/gitlab/gitlab.rb`) to enable
@@ -1628,6 +1627,82 @@ To configure step-up authentication for Admin Mode in GitLab using Microsoft Ent
            },
          }
        }
+   ```
+
+1. Save the configuration file and restart GitLab for the changes to take effect.
+
+### Enable step-up authentication for groups
+
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/556943) in GitLab 18.4 [with a flag](../feature_flags/_index.md) named `omniauth_step_up_auth_for_namespace`. Disabled by default.
+
+{{< /history >}}
+
+You can also enable step-up authentication for every group in your instance.
+
+To enable step-up authentication for groups:
+
+1. Edit your GitLab configuration file (`gitlab.yml` or `/etc/gitlab/gitlab.rb`) to enable
+   step-up authentication for an specific OmniAuth provider.
+
+   In contrast to [the step-up authentication configuration for Admin Mode](#enable-step-up-authentication-for-admin-mode),
+   the step-up authentication configuration for groups expects the `namespace` object to be defined
+   in the `step_up_auth` configuration. This is because the step-up authentication for groups
+   is not limited to Admin Mode, but applies to all groups in your instance. The rest of the configuration
+   is similar to the Admin Mode configuration.
+
+   ```yaml
+   production: &base
+     omniauth:
+       providers:
+       - { name: 'openid_connect',
+           label: 'Provider name',
+           args: {
+             name: 'openid_connect',
+             # ...
+             allow_authorize_params: ["claims"], # Match this to the parameters defined in `step_up_auth => admin_mode => params`
+           },
+           step_up_auth: {
+             namespace : {
+               # The `id_token` field defines the claims that must be included with the token.
+               # You can specify claims in one or both of the `required` or `included` fields.
+               # The token must include matching values for every claim you define in these fields.
+               id_token: {
+                 # The `required` field defines key-value pairs that must be included with the ID token.
+                 # The values must match exactly what is defined.
+                 # In this example, the 'acr' (Authentication Context Class Reference) claim
+                 # must have the value 'gold' to pass the step-up authentication challenge.
+                 # This ensures a specific level of authentication assurance.
+                 required: {
+                   acr: 'gold'
+                 },
+                 # The `included` field also defines key-value pairs that must be included with the ID token.
+                 # Multiple accepted values can be defined in an array. If an array is not used, the value must match exactly.
+                 # In this example, the 'amr' (Authentication Method References) claim 
+                 # must have a value of either 'mfa' or 'fpt' to pass the step-up authentication challenge.
+                 # This is useful for scenarios where the user must provide additional authentication factors.
+                 included: {
+                   amr: ['mfa', 'fpt']
+                 },
+               },
+               # The `params` field defines any additional parameters that are sent during the authentication process.
+               # In this example, the `claims` parameter is added to the authorization request and instructs the
+               # identity provider to include an 'acr' claim with the value 'gold' in the ID token.
+               # The 'essential: true' indicates that this claim is required for successful authentication.
+               params: {
+                 claims: {
+                   id_token: {
+                     acr: {
+                       essential: true,
+                       values: ['gold']
+                     }
+                   }
+                 }
+               }
+             },
+           }
+         }
    ```
 
 1. Save the configuration file and restart GitLab for the changes to take effect.

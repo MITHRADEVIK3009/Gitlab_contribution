@@ -1,0 +1,9 @@
+#!/bin/sh
+set -e
+
+exec 2>&1
+cd <%= gdk_root %>
+
+gdk send-telemetry service_finish '<%= service_instance.name %>' \
+  --extra='command:<%= redacted_command.gsub(/'/, "''") %>' \
+  --extra="exit_code:$1" &

@@ -69,12 +69,20 @@ module Runit
       end
     end
 
-    # Create runit `run` executable
+    # Create runit `run` and `finish` executable
     def create_runit_service(service)
-      run = render_template('runit/run.sh.erb', service_instance: service)
+      files = %w[run finish]
 
-      run_path = sv_dir(service).join('run')
-      write_executable_file(run_path, run)
+      files.each do |file|
+        template_path = "runit/#{file}.sh.erb"
+        template_content = render_template(
+          template_path,
+          service_instance: service,
+          redacted_command: GDK::ConfigRedactor.new.redact_logfile(service.command)
+        )
+        file_path = sv_dir(service).join(file)
+        write_executable_file(file_path, template_content)
+      end
     end
 
     # Create runit `down` file so that `runsvdir` won't boot this service

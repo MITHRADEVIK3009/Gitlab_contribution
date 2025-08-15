@@ -573,6 +573,90 @@ RSpec.describe Groups::UpdateService, feature_category: :groups_and_projects do
     end
   end
 
+  describe 'when updating namespace setting #step_up_auth_required_oauth_provider' do
+    let!(:group) { private_group }
+
+    let(:ommiauth_provider_config_oidc) do
+      GitlabSettings::Options.new(
+        name: 'openid_connect',
+        step_up_auth: {
+          namespace: {
+            id_token: {
+              required: {
+                acr: 'gold'
+              }
+            }
+          }
+        }
+      )
+    end
+
+    let(:ommiauth_provider_config_oidc_aad) do
+      GitlabSettings::Options.new(
+        name: 'openid_connect_aad',
+        step_up_auth: {
+          namespace: {
+            id_token: {
+              required: {
+                acr: 'gold'
+              }
+            }
+          }
+        }
+      )
+    end
+
+    before do
+      group.add_owner(user)
+
+      stub_omniauth_setting(enabled: true, providers: [ommiauth_provider_config_oidc, ommiauth_provider_config_oidc_aad])
+      allow(Devise).to receive(:omniauth_providers).and_return([ommiauth_provider_config_oidc.name, ommiauth_provider_config_oidc_aad.name])
+    end
+
+    context 'when updating with valid provider' do
+      it 'successfully updates the setting' do
+        result = update_group(group, user, { step_up_auth_required_oauth_provider: 'openid_connect' })
+
+        expect(result).to be_truthy
+        expect(group.reload.namespace_settings.step_up_auth_required_oauth_provider).to eq('openid_connect')
+      end
+    end
+
+    context 'when updating to disabled (nil)' do
+      before do
+        group.namespace_settings.update!(step_up_auth_required_oauth_provider: 'openid_connect')
+      end
+
+      it 'successfully disables step-up auth' do
+        result = update_group(group, user, { step_up_auth_required_oauth_provider: nil })
+
+        expect(result).to be_truthy
+        expect(group.reload.namespace_settings.step_up_auth_required_oauth_provider).to be_nil
+      end
+    end
+
+    context 'when updating to disabled (empty string)' do
+      before do
+        group.namespace_settings.update!(step_up_auth_required_oauth_provider: 'openid_connect')
+      end
+
+      it 'successfully disables step-up auth' do
+        result = update_group(group, user, { step_up_auth_required_oauth_provider: '' })
+
+        expect(result).to be_truthy
+        expect(group.reload.namespace_settings.step_up_auth_required_oauth_provider).to be_nil
+      end
+    end
+
+    context 'when updating with invalid provider' do
+      it 'fails to update with validation error' do
+        result = update_group(group, user, { step_up_auth_required_oauth_provider: 'invalid_provider' })
+
+        expect(result).to be_falsey
+      end
+    end
+  end
+
   context 'updating default_branch_protection' do
     let(:service) do
       described_class.new(internal_group, user, default_branch_protection: Gitlab::Access::PROTECTION_DEV_CAN_PUSH)

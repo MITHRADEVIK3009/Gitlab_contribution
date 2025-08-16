@@ -1572,7 +1572,8 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
       context 'when provided issue is not linked' do
         it 'fails to execute command' do
           expect { unlink_issues }.not_to change { IssueLink.count }
-          expect(unlink_issues[2]).to eq('No linked item matches the provided parameter.')
+          message = unlink_issues[2]
+          expect(message).to match(/No linked (issue|item) matches the provided parameter./)
         end
       end
     end

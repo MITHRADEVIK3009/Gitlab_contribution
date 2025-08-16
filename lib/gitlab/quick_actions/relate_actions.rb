@@ -41,33 +41,38 @@ module Gitlab
         types Issue
         condition { can_admin_link? }
         parse_params do |issue_param|
-          items = extract_references(issue_param, :issue) + extract_references(issue_param, :work_item)
+          items =
+            extract_references(issue_param, :issue) +
+            extract_references(issue_param, :work_item) +
+            extract_references(issue_param, :epic)
           items.first
         end
         command :unlink do |issue|
-          source_work_item = respond_to?(:find_work_item) ? find_work_item(quick_action_target) : quick_action_target
-          target_work_item = respond_to?(:find_work_item) ? find_work_item(issue) : issue
+          work_item_id = issue.is_a?(Epic) ? issue.issue_id : issue.id
+          target_work_item = ::WorkItem.find_by_id(work_item_id)
+          source_work_item = ::WorkItem.find_by_id(quick_action_target.id)
 
-          # Try to find and remove IssueLink first (this handles both issues and epic sync_objects)
-          link = IssueLink.for_items(source_work_item, target_work_item).first
-          call_link_service(proc { IssueLinks::DestroyService.new(link, current_user).execute }) if link
-
-          # Try to find and remove RelatedWorkItemLink (this handles work items/epics)
-          related_link = ::WorkItems::RelatedWorkItemLink.for_items(source_work_item, target_work_item).first
-          if related_link
+          if work_item_link_exists?(source_work_item, target_work_item)
+            user = current_user
             call_link_service(proc do
               ::WorkItems::RelatedWorkItemLinks::DestroyService.new(
-                source_work_item,
-                current_user,
+                ::WorkItem.find(quick_action_target.id),
+                user,
                 { item_ids: [target_work_item.id] }
               ).execute
             end)
+          else
+            @execution_message[:unlink] = _('No linked item matches the provided parameter.')
           end
-
-          @execution_message[:unlink] = _('No linked item matches the provided parameter.') if !link && !related_link
         end
 
         private
+
+        def work_item_link_exists?(source, target)
+          source &&
+            target &&
+            ::WorkItems::RelatedWorkItemLink.for_items(source, target).exists?
+        end
 
         def can_admin_link?
           current_user.can?(:admin_issue_link, quick_action_target)

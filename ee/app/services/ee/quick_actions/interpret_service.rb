@@ -17,6 +17,21 @@ module EE
         include EE::Gitlab::QuickActions::AmazonQActions
         # rubocop: enable Cop/InjectEnterpriseEditionModule
       end
+
+      # Override extract_references to handle epic URLs by returning their corresponding work items
+      def extract_references(text, type)
+        return super unless type == :work_item
+
+        # Get regular work items and issues first
+        items = super
+
+        # Also extract epic references and convert them to work items
+        extractor = Gitlab::ReferenceExtractor.new(project, current_user)
+        extractor.analyze(text)
+        epic_work_items = extractor.epics.map(&:sync_object).compact
+
+        items + epic_work_items
+      end
     end
   end
 end

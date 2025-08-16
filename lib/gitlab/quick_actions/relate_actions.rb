@@ -41,16 +41,7 @@ module Gitlab
         types Issue
         condition { can_admin_link? }
         parse_params do |issue_param|
-          # Extract references similar to WorkItemReferencesResolver
-          epic_refs, issue_refs = [issue_param].partition { |r| r.match?(/epics|&/) }
-
-          # Extract regular issue and work item references
-          items = extract_references(issue_refs.join(' '),
-            :issue) + extract_references(issue_refs.join(' '), :work_item)
-
-          # Extract epic references and convert to work items via issue_id
-          items += extract_references(epic_refs.join(' '), :epic) if epic_refs.any?
-
+          items = extract_references(issue_param, :issue) + extract_references(issue_param, :work_item)
           items.first
         end
         command :unlink do |issue|

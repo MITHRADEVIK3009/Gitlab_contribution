@@ -1,54 +1,86 @@
 # frozen_string_literal: true
 
-module ReleaseHighlights
-  class Validator
-    attr_reader :errors, :file
+require 'spec_helper'
 
-    def initialize(file:)
-      @file = file
-      @errors = []
+RSpec.describe ReleaseHighlights::Validator, feature_category: :activation do
+  let(:fixtures_path) { 'spec/fixtures/whats_new' }
+  let(:yaml_path) { File.join(fixtures_path, 'valid.yml') }
+  let(:invalid_yaml_path) { File.join(fixtures_path, 'invalid.yml') }
+
+  shared_context 'with file paths' do |paths|
+    before do
+      allow(ReleaseHighlight).to receive(:file_paths).and_return(paths)
+    end
+  end
+
+  describe '#valid?' do
+    subject { validator.valid? }
+
+    let(:validator) { described_class.new(file: yaml_path) }
+
+    context 'with a valid file' do
+      it 'passes entries to entry validator and returns true' do
+        expect(ReleaseHighlights::Validator::Entry).to receive(:new).exactly(:twice).and_call_original
+        expect(subject).to be true
+        expect(validator.errors).to be_empty
+      end
     end
 
-    def valid?
-      document = YAML.parse(File.read(file))
+    context 'with an invalid file' do
+      let(:yaml_path) { invalid_yaml_path }
 
-      document.root.children.each do |entry|
-        entry = ReleaseHighlights::Validator::Entry.new(entry)
-
-        errors.push(entry.errors.full_messages) unless entry.valid?
+      it 'returns false and has errors' do
+        expect(subject).to be false
+        expect(validator.errors).not_to be_empty
       end
+    end
+  end
 
-      errors.none?
+  describe '.validate_all!' do
+    subject { described_class.validate_all! }
+
+    context 'with valid files' do
+      include_context 'with file paths', -> { [yaml_path, yaml_path] }.call
+
+      it { is_expected.to be true }
     end
 
-    def self.validate_all!
-      @all_errors = []
+    context 'with an invalid file' do
+      include_context 'with file paths', -> { [invalid_yaml_path, yaml_path] }.call
 
-      ReleaseHighlight.file_paths.each do |file_path|
-        instance = self.new(file: file_path)
+      it { is_expected.to be false }
+    end
+  end
 
-        @all_errors.push([instance.errors, instance.file]) unless instance.valid?
-      end
-
-      @all_errors.none?
+  describe '.error_message' do
+    subject do
+      described_class.validate_all!
+      described_class.error_message
     end
 
-    def self.error_message
-      io = StringIO.new
+    context 'with a valid file' do
+      include_context 'with file paths', -> { [yaml_path] }.call
 
-      @all_errors.each do |errors, file|
-        message = "Validation failed for #{file}"
-        line = -> { io.puts "-" * message.length }
+      it { is_expected.to be_empty }
+    end
 
-        line.call
-        io.puts message
-        line.call
+    context 'with an invalid file' do
+      include_context 'with file paths', -> { [invalid_yaml_path] }.call
 
-        errors.flatten.each { |error| io.puts "* #{error}" }
-        io.puts
+      it 'returns a nice error message' do
+        expect(subject).to include("Validation failed for #{invalid_yaml_path}")
+        expect(subject).to include('Available in must be one of ["Free", "Premium", "Ultimate"]')
       end
+    end
+  end
 
-      io.string
+  describe 'when validating all files' do
+    include_context 'with file paths', -> { [yaml_path] }.call
+
+    it 'they should have no errors', :permit_dns, :slow do
+      described_class.instance_variable_set(:@parsed_files_cache, {})
+
+      expect(described_class.validate_all!).to be_truthy, described_class.error_message
     end
   end
 end

@@ -28,7 +28,7 @@ module EE
         # Also extract epic references and convert them to work items
         extractor = Gitlab::ReferenceExtractor.new(project, current_user)
         extractor.analyze(text)
-        epic_work_items = extractor.epics.map(&:sync_object).compact
+        epic_work_items = extractor.epics.filter_map(&:sync_object)
 
         items + epic_work_items
       end

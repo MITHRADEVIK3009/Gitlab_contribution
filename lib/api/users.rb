@@ -283,6 +283,43 @@ module API
         present user.status || {}, with: Entities::UserStatus
       end
 
+      desc 'Download a user avatar' do
+        detail 'This feature allows downloading a user avatar'
+        tags %w[user_avatar]
+        success code: 200
+      end
+      params do
+        requires :user_id, type: String, desc: 'The ID or username of the user'
+      end
+      get ":user_id/avatar", requirements: API::USER_REQUIREMENTS, feature_category: :user_profile do
+        forbidden!('Not authorized!') unless current_user
+
+        user = find_user(params[:user_id])
+
+        not_found!('User') unless user
+
+        avatar = user.avatar
+        if avatar.file.nil?
+          # When user doesn't have an uploaded avatar then avatar_url
+          # always falls back to Gravatar or similar service
+          if user.avatar_url.present?
+            not_found!('Avatar not found. User has Gravatar which cannot be downloaded through this endpoint.')
+          else
+            not_found!('Avatar')
+          end
+        end
+
+        header(
+          'Content-Disposition',
+          ActionDispatch::Http::ContentDisposition.format(
+            disposition: 'attachment',
+            filename: avatar.filename
+          )
+        )
+
+        present_carrierwave_file!(avatar)
+      end
+
       desc 'Follow a user' do
         success Entities::User
       end

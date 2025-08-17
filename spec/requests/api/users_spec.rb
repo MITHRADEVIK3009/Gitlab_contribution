@@ -1130,6 +1130,89 @@ RSpec.describe API::Users, :with_current_organization, :aggregate_failures, feat
     end
   end
 
+  describe 'GET /users/:id_or_username/avatar' do
+    let(:user_with_avatar) { create(:user, :with_avatar) }
+    let(:private_user) { create(:user, :with_avatar, private_profile: true) }
+    let(:banned_user) { create(:user, :with_avatar, state: 'banned') }
+    let(:path) { "/users/#{user_with_avatar.id}/avatar" }
+    let(:username_path) { "/users/#{user_with_avatar.username}/avatar" }
+
+    context 'when authenticated' do
+      it 'retrieves avatar successfully by user ID' do
+        get api(path, user)
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(response.headers['Content-Disposition']).to include('attachment', 'filename=')
+      end
+
+      it 'retrieves avatar successfully by username' do
+        get api(username_path, user)
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(response.headers['Content-Disposition']).to include('attachment', 'filename=')
+      end
+
+      it 'redirects to object storage when avatar is stored remotely' do
+        stub_uploads_object_storage(AvatarUploader)
+        user_with_avatar.avatar.migrate!(ObjectStorage::Store::REMOTE)
+        get api(path, user)
+        expect(response).to have_gitlab_http_status(:found)
+        expect(response.headers['Content-Disposition']).to include('attachment')
+      end
+
+      it 'retrieves avatar for private profile when user has permission' do
+        get api("/users/#{private_user.id}/avatar", user)
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(response.headers['Content-Disposition']).to include('attachment')
+      end
+
+      it 'returns 404 when user has no avatar and no Gravatar URL' do
+        user_without_avatar = create(:user)
+
+        # Mock the UserFinder to return our user, then mock avatar_url to return nil
+        finder = instance_double(UserFinder)
+        allow(UserFinder).to receive(:new).with(user_without_avatar.id.to_s).and_return(finder)
+        allow(finder).to receive(:find_by_id_or_username).and_return(user_without_avatar)
+        allow(user_without_avatar).to receive(:avatar_url).and_return(nil)
+
+        get api("/users/#{user_without_avatar.id}/avatar", user)
+        expect(response).to have_gitlab_http_status(:not_found)
+        expect(json_response['message']).to eq('404 Avatar Not Found')
+      end
+
+      it 'returns 404 with Gravatar message when user has Gravatar but no uploaded avatar' do
+        user_with_gravatar = create(:user, email: 'user@example.com')
+
+        # Mock the UserFinder to return our user, then mock avatar_url to return a Gravatar URL
+        finder = instance_double(UserFinder)
+        allow(UserFinder).to receive(:new).with(user_with_gravatar.id.to_s).and_return(finder)
+        allow(finder).to receive(:find_by_id_or_username).and_return(user_with_gravatar)
+        allow(user_with_gravatar).to receive(:avatar_url).and_return('http://gravatar.com/avatar/hash')
+
+        get api("/users/#{user_with_gravatar.id}/avatar", user)
+        expect(response).to have_gitlab_http_status(:not_found)
+        expect(json_response['message']).to eq('404 Avatar not found. User has Gravatar which cannot be downloaded through this endpoint. Not Found')
+      end
+
+      it 'returns 404 for non-existent user' do
+        get api('/users/nonexistent/avatar', user)
+        expect(response).to have_gitlab_http_status(:not_found)
+        expect(json_response['message']).to eq('404 User Not Found')
+      end
+
+      it 'returns 404 for invalid user ID' do
+        get api('/users/1ASDF/avatar', user)
+        expect(response).to have_gitlab_http_status(:not_found)
+      end
+    end
+
+    context 'when not authenticated' do
+      it 'returns 403 for unauthenticated request' do
+        get api(username_path)
+        expect(response).to have_gitlab_http_status(:forbidden)
+        expect(json_response['message']).to eq('403 Forbidden - Not authorized!')
+      end
+    end
+  end
+
   describe 'POST /users/:id/follow' do
     let(:followee) { create(:user) }
     let(:path) { "/users/#{followee.id}/follow" }

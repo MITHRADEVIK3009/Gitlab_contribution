@@ -966,6 +966,42 @@ Example response:
 }
 ```
 
+## Download a user's avatar
+
+Download a user's avatar.
+
+Prerequisites:
+
+- You must be authenticated.
+
+```plaintext
+GET /users/:user_id/avatar
+```
+
+Supported attributes:
+
+| Attribute | Type   | Required | Description |
+|:----------|:-------|:---------|:------------|
+| `user_id` | string | yes      | ID or username of the user to download the avatar of |
+
+Example request:
+
+```shell
+curl --header "PRIVATE-TOKEN: <your_access_token>" \
+  --output avatar.png \
+  --url "https://gitlab.example.com/api/v4/users/<username>/avatar"
+```
+
+Returns:
+
+- `200 OK` on success with the avatar file as response body.
+- `404 Not Found` if the user doesn't exist or has no avatar.
+- `403 Forbidden` if not authenticated.
+
+The response includes appropriate headers for file download:
+
+- `Content-Disposition: attachment; filename="<filename>"`
+
 ## Set your user status
 
 Set your user status.

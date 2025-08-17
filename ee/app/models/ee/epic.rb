@@ -276,16 +276,27 @@ module EE
       #
       # The parent of epic is group instead of project and therefore we have to define new patterns
       def reference_pattern
-        @reference_pattern ||= begin
+        if ::Feature.enabled?(:extensible_reference_filters, ::Feature.current_request)
           combined_prefix = Regexp.union(Regexp.escape(reference_prefix), Regexp.escape(reference_prefix_escaped))
           group_regexp = %r{
             (?<!\w)
             (?<group>#{::Gitlab::PathRegex::FULL_NAMESPACE_FORMAT_REGEX})
           }xo
           %r{
-            (#{group_regexp})?
-            (?:#{combined_prefix})#{::Gitlab::Regex.epic}
-          }x
+            ((#{group_regexp})?(?:#{combined_prefix})#{::Gitlab::Regex.epic}) |
+          (#{Regexp.escape(alternative_reference_prefix)}(#{group_regexp}/)?#{::Gitlab::Regex.epic(reference_postfix)})
+        }x
+        else
+          @reference_pattern ||= begin
+            combined_prefix = Regexp.union(Regexp.escape(reference_prefix), Regexp.escape(reference_prefix_escaped))
+            group_regexp = %r{
+              (?<!\w)
+              (?<group>#{::Gitlab::PathRegex::FULL_NAMESPACE_FORMAT_REGEX})
+            }xo
+            %r{
+              (#{group_regexp})?(?:#{combined_prefix})#{::Gitlab::Regex.epic}
+            }x
+          end
         end
       end
 

@@ -503,6 +503,16 @@
   :idempotent: true
   :tags: []
   :queue_namespace: :cronjob
+- :name: cronjob:gitlab_subscriptions_add_on_purchases_ldap_all_add_on_seat_sync
+  :worker_name: GitlabSubscriptions::AddOnPurchases::LdapAllAddOnSeatSyncWorker
+  :feature_category: :seat_cost_management
+  :has_external_dependencies: true
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace: :cronjob
 - :name: cronjob:gitlab_subscriptions_add_on_purchases_offline_cloud_license_provision
   :worker_name: GitlabSubscriptions::AddOnPurchases::OfflineCloudLicenseProvisionWorker
   :feature_category: :add-on_provisioning
@@ -3324,6 +3334,16 @@
   :idempotent: true
   :tags: []
   :queue_namespace:
+- :name: search_zoekt_project_features_changed_event
+  :worker_name: Search::Zoekt::ProjectFeaturesChangedEventWorker
+  :feature_category: :global_search
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
 - :name: search_zoekt_project_marked_as_archived_event
   :worker_name: Search::Zoekt::ProjectMarkedAsArchivedEventWorker
   :feature_category: :global_search
@@ -3339,6 +3359,16 @@
   :feature_category: :global_search
   :has_external_dependencies: false
   :urgency: :throttled
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
+- :name: search_zoekt_project_visibility_changed_event
+  :worker_name: Search::Zoekt::ProjectVisibilityChangedEventWorker
+  :feature_category: :global_search
+  :has_external_dependencies: false
+  :urgency: :low
   :resource_boundary: :unknown
   :weight: 1
   :idempotent: true

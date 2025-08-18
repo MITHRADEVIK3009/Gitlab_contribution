@@ -614,63 +614,6 @@ RSpec.describe MergeRequests::UpdateService, :mailer, feature_category: :code_re
 
           update_merge_request(opts)
         end
-
-        context 'with feature disabled' do
-          before do
-            stub_feature_flags(merge_request_approval_policies_inapplicable_rule_evaluation: false)
-          end
-
-          it 'does not schedule policy synchronization' do
-            expect(merge_request).not_to receive(:schedule_policy_synchronization)
-
-            update_merge_request(opts)
-          end
-        end
-      end
-    end
-
-    describe '#sync_any_merge_request_approval_rules' do
-      let(:opts) { { target_branch: 'feature-2' } }
-      let!(:scan_result_policy_read) { create(:scan_result_policy_read, :targeting_commits, project: project) }
-
-      subject(:execute) { update_merge_request(opts) }
-
-      it 'enqueues SyncAnyMergeRequestApprovalRulesWorker' do
-        expect(Security::ScanResultPolicies::SyncAnyMergeRequestApprovalRulesWorker).to(
-          receive(:perform_async).with(merge_request.id)
-        )
-
-        execute
-      end
-
-      context 'when target_branch is not changing' do
-        let(:opts) { {} }
-
-        it 'does not enqueue SyncAnyMergeRequestApprovalRulesWorker' do
-          expect(Security::ScanResultPolicies::SyncAnyMergeRequestApprovalRulesWorker).not_to receive(:perform_async)
-
-          execute
-        end
-      end
-
-      context 'when scan_result_policy_read does not target commits' do
-        let!(:scan_result_policy_read) { create(:scan_result_policy_read, project: project) }
-
-        it 'does not enqueue SyncAnyMergeRequestApprovalRulesWorker' do
-          expect(Security::ScanResultPolicies::SyncAnyMergeRequestApprovalRulesWorker).not_to receive(:perform_async)
-
-          execute
-        end
-      end
-
-      context 'without scan_result_policy_read' do
-        let!(:scan_result_policy_read) { nil }
-
-        it 'does not enqueue SyncAnyMergeRequestApprovalRulesWorker' do
-          expect(Security::ScanResultPolicies::SyncAnyMergeRequestApprovalRulesWorker).not_to receive(:perform_async)
-
-          execute
-        end
       end
     end
 
@@ -837,7 +780,11 @@ RSpec.describe MergeRequests::UpdateService, :mailer, feature_category: :code_re
       let(:duo_enabled_project_setting) { true }
       let(:duo) { ::Users::Internal.duo_code_review_bot }
       let(:old_title) { 'Draft: Awesome merge_request' }
-      let(:duo_add_on) { create(:gitlab_subscription_add_on, :duo_enterprise) }
+      let!(:duo_add_on) { create(:gitlab_subscription_add_on, :duo_enterprise) }
+
+      let!(:gitlab_subscription_add_on_purchase) do
+        create(:gitlab_subscription_add_on_purchase, :self_managed, add_on: duo_add_on)
+      end
 
       let(:merge_request) do
         create(
@@ -853,11 +800,6 @@ RSpec.describe MergeRequests::UpdateService, :mailer, feature_category: :code_re
       before do
         allow(project).to receive(:auto_duo_code_review_enabled).and_return(auto_duo_code_review)
         allow(project.project_setting).to receive(:duo_features_enabled?).and_return(duo_enabled_project_setting)
-
-        create(:gitlab_subscription_add_on_purchase,
-          namespace: project.namespace,
-          add_on: duo_add_on)
-
         allow(merge_request).to receive(:ai_review_merge_request_allowed?)
           .with(user)
           .and_return(ai_review_allowed)
@@ -928,7 +870,7 @@ RSpec.describe MergeRequests::UpdateService, :mailer, feature_category: :code_re
 
       context 'duo enterprise add on expired' do
         before do
-          project.namespace.subscription_add_on_purchases.for_duo_enterprise.update!(expires_on: 1.day.ago)
+          gitlab_subscription_add_on_purchase.update!(expires_on: 1.day.ago)
         end
 
         it 'does not add Duo as a reviewer' do

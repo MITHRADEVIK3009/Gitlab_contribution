@@ -9,7 +9,7 @@ RSpec.describe ::Gitlab::Ci::Pipeline::Chain::Config::Content, feature_category:
   let(:pipeline) { build(:ci_pipeline, project: project) }
   let(:content) { nil }
   let(:source) { :push }
-  let(:command) { Gitlab::Ci::Pipeline::Chain::Command.new(project: project, content: content, source: source) }
+  let(:command) { Gitlab::Ci::Pipeline::Chain::Command.new(project: project, origin_ref: project.default_branch_or_main, content: content, source: source) }
   let(:content_result) do
     <<~EOY
     ---
@@ -66,7 +66,7 @@ RSpec.describe ::Gitlab::Ci::Pipeline::Chain::Config::Content, feature_category:
         it_behaves_like 'does include compliance pipeline configuration content'
 
         context 'when pipeline is downstream of a bridge' do
-          let(:command) { Gitlab::Ci::Pipeline::Chain::Command.new(project: project, content: content, source: source, bridge: create(:ci_bridge)) }
+          let(:command) { Gitlab::Ci::Pipeline::Chain::Command.new(project: project, origin_ref: project.default_branch_or_main, content: content, source: source, bridge: create(:ci_bridge)) }
 
           it_behaves_like 'does include compliance pipeline configuration content'
 
@@ -138,10 +138,15 @@ RSpec.describe ::Gitlab::Ci::Pipeline::Chain::Config::Content, feature_category:
     let(:apply_config_override) { false }
 
     before do
-      command.pipeline_policy_context = instance_double(
-        Gitlab::Ci::Pipeline::ExecutionPolicies::PipelineContext,
+      pipeline_execution_context = instance_double(
+        Gitlab::Ci::Pipeline::PipelineExecutionPolicies::PipelineContext,
         has_execution_policy_pipelines?: true,
         applying_config_override?: apply_config_override
+      )
+
+      command.pipeline_policy_context = instance_double(
+        Gitlab::Ci::Pipeline::ExecutionPolicies::PipelineContext,
+        pipeline_execution_context: pipeline_execution_context
       )
     end
 

@@ -50,6 +50,15 @@ export default {
     agentFlowCheckpoint() {
       return this.agentFlow?.latestCheckpoint?.checkpoint || '';
     },
+    executorUrl() {
+      return this.agentFlow?.lastExecutorLogsUrl || '';
+    },
+    createdAt() {
+      return this.agentFlow?.createdAt || '';
+    },
+    updatedAt() {
+      return this.agentFlow?.updatedAt || '';
+    },
   },
 };
 </script>
@@ -59,5 +68,8 @@ export default {
     :status="status"
     :agent-flow-definition="agentFlowDefinition"
     :agent-flow-checkpoint="agentFlowCheckpoint"
+    :executor-url="executorUrl"
+    :created-at="createdAt"
+    :updated-at="updatedAt"
   />
 </template>

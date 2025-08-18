@@ -39,7 +39,7 @@ module EE
       has_one :insight, foreign_key: :namespace_id
       has_one :value_stream_dashboard_aggregation, class_name: 'Analytics::ValueStreamDashboard::Aggregation', foreign_key: :namespace_id
       accepts_nested_attributes_for :insight, allow_destroy: true
-      has_one :analytics_dashboards_pointer, class_name: 'Analytics::DashboardsPointer', foreign_key: :namespace_id
+      has_one :analytics_dashboards_pointer, class_name: 'Analytics::Dashboards::DashboardsPointer', foreign_key: :namespace_id
       accepts_nested_attributes_for :analytics_dashboards_pointer, allow_destroy: true
       accepts_nested_attributes_for :value_stream_dashboard_aggregation, update_only: true
       has_one :analytics_dashboards_configuration_project, through: :analytics_dashboards_pointer, source: :target_project
@@ -70,8 +70,6 @@ module EE
       # We cannot simply set `has_many :audit_events, as: :entity, dependent: :destroy`
       # here since Group inherits from Namespace, the entity_type would be set to `Namespace`.
       has_many :audit_events, -> { where(entity_type: ::Group.name) }, foreign_key: 'entity_id'
-
-      has_many :project_templates, through: :projects, foreign_key: 'custom_project_templates_group_id'
 
       has_many :managed_users, class_name: 'User', foreign_key: 'managing_group_id', inverse_of: :managing_group
       has_many :enterprise_user_details, class_name: 'UserDetail', foreign_key: 'enterprise_group_id', inverse_of: :enterprise_group
@@ -307,10 +305,6 @@ module EE
 
     def work_item_epics_enabled?
       licensed_feature_available?(:epics)
-    end
-
-    def work_item_epics_ssot_enabled?
-      ::Feature.enabled?(:work_item_epics_ssot, root_ancestor)
     end
 
     def allow_group_items_in_project_autocompletion?

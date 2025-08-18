@@ -4,6 +4,7 @@ require 'spec_helper'
 
 RSpec.describe 'Admin::AuditLogs', :js, feature_category: :audit_events do
   include AdminModeHelper
+  include ListboxHelpers
 
   let(:user) { create(:user) }
   let(:admin) { create(:admin, name: 'Bruce Wayne') }
@@ -226,6 +227,9 @@ RSpec.describe 'Admin::AuditLogs', :js, feature_category: :audit_events do
 
         fill_in(:project_name, with: 'Gotham City')
 
+        click_on 'Pick a group or namespace'
+        select_listbox_item user.username
+
         page.within('#content-body') do
           click_button('Create project')
         end
@@ -245,8 +249,8 @@ RSpec.describe 'Admin::AuditLogs', :js, feature_category: :audit_events do
 
     find(filter_container).click
     within filter_container do
-      click_link type
-      click_link name
+      click_button type
+      click_button name
 
       find('button[type="button"]:not([name="clear"]):not([aria-label="Remove"]').click
     end

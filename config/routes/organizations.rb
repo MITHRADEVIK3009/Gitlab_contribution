@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+get '/o', to: 'organizations/organizations#index', as: 'organizations_scope'
+
 scope(
   path: '/o/:organization_path',
   constraints: { organization_path: Gitlab::PathRegex.organization_route_regex },
@@ -14,6 +16,12 @@ scope(
     resources :projects, only: [:index] do
       collection do
         get :contributed, :starred, :personal, :member, :inactive, to: 'projects#index'
+      end
+    end
+
+    resources :groups, only: [:index] do
+      collection do
+        get :member, :inactive, to: 'groups#index'
       end
     end
   end

@@ -28,6 +28,11 @@ export default {
       required: false,
       default: '',
     },
+    filters: {
+      type: Object,
+      required: false,
+      default: () => ({}),
+    },
   },
   computed: {
     chartStartDate() {
@@ -59,6 +64,7 @@ export default {
     },
     chartOptions() {
       return {
+        animation: false,
         // Note: This is a workaround to remove the extra whitespace when the chart has no title
         // Once https://gitlab.com/gitlab-org/gitlab-services/design.gitlab.com/-/issues/2199 has been fixed, this can be removed
         grid: {
@@ -98,6 +104,7 @@ export default {
         securityVulnerabilitiesPath: this.securityVulnerabilitiesPath,
         seriesId,
         filterKey: this.groupedBy,
+        additionalFilters: this.filters,
       });
     },
   },

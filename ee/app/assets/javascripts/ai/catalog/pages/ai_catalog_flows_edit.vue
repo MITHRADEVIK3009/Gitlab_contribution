@@ -73,7 +73,7 @@ export default {
           });
         }
       } catch (error) {
-        this.errorMessages = [s__('AICatalog|The flow could not be added. Please try again.')];
+        this.errorMessages = [s__('AICatalog|The flow could not be updated. Please try again.')];
         Sentry.captureException(error);
       } finally {
         this.isSubmitting = false;
@@ -88,10 +88,13 @@ export default {
 
 <template>
   <div>
-    <page-heading :heading="pageTitle" />
-    <p>
-      {{ s__('AICatalog|Modify the flow settings and configuration.') }}
-    </p>
+    <page-heading :heading="pageTitle">
+      <template #description>
+        <div class="gl-border-b gl-pb-3">
+          {{ s__('AICatalog|Modify the flow settings and configuration.') }}
+        </div>
+      </template>
+    </page-heading>
     <ai-catalog-flow-form
       mode="edit"
       :initial-values="initialValues"

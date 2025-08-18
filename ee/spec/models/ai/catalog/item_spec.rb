@@ -33,6 +33,34 @@ RSpec.describe Ai::Catalog::Item, feature_category: :workflow_catalog do
     it { is_expected.to validate_length_of(:name).is_at_most(255) }
     it { is_expected.to validate_length_of(:description).is_at_most(1_024) }
 
+    describe 'project belongs to same organization' do
+      let_it_be(:default_organization) { create(:organization) }
+      let_it_be(:different_organization) { create(:organization) }
+
+      let_it_be(:project_with_default_organization) { create(:project, organization: default_organization) }
+      let_it_be(:project_with_different_organization) { create(:project, organization: different_organization) }
+
+      where(:project, :expected_validity) do
+        [
+          [ref(:project_with_default_organization), true],
+          [nil, true],
+          [ref(:project_with_different_organization), false]
+        ]
+      end
+
+      with_them do
+        subject(:item) { build(:ai_catalog_item, organization: default_organization, project: project) }
+
+        it 'validates the project belongs to the same organization if present' do
+          expect(item.valid?).to eq(expected_validity)
+
+          unless expected_validity
+            expect(item.errors[:project]).to include("organization must match the item's organization")
+          end
+        end
+      end
+    end
+
     describe 'changing from public to private' do
       let_it_be(:project) { create(:project) }
       let_it_be_with_refind(:item) { create(:ai_catalog_item, public: true, project: project) }
@@ -108,6 +136,46 @@ RSpec.describe Ai::Catalog::Item, feature_category: :workflow_catalog do
 
       it 'returns not deleted items' do
         expect(described_class.not_deleted).to match_array(items)
+      end
+    end
+
+    describe '.public_only' do
+      let_it_be(:public_item) { create(:ai_catalog_item, public: true) }
+      let_it_be(:private_item) { create(:ai_catalog_item, public: false) }
+
+      it 'returns the public items' do
+        expect(described_class.public_only).to contain_exactly(public_item)
+      end
+    end
+
+    describe '.public_or_visible_to_user' do
+      let_it_be(:user) { create(:user) }
+
+      let_it_be(:reporter_project) { create(:project, reporters: user) }
+      let_it_be(:developer_project) { create(:project, developers: user) }
+
+      let_it_be(:public_item) { create(:ai_catalog_item, public: true) }
+      let_it_be(:private_item) { create(:ai_catalog_item, public: false) }
+
+      let_it_be(:private_item_in_reporter_project) do
+        create(:ai_catalog_item, public: false, project: reporter_project)
+      end
+
+      let_it_be(:private_item_in_developer_project) do
+        create(:ai_catalog_item, public: false, project: developer_project)
+      end
+
+      it 'returns only public items when user is nil' do
+        expect(described_class.public_or_visible_to_user(nil)).to contain_exactly(
+          public_item
+        )
+      end
+
+      it 'returns public items, and items belonging to projects user is developer+ of' do
+        expect(described_class.public_or_visible_to_user(user)).to contain_exactly(
+          public_item,
+          private_item_in_developer_project
+        )
       end
     end
 

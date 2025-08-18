@@ -4,8 +4,10 @@ const TYPENAME_AI_CATALOG_AGENT_CREATE = 'AiCatalogAgentCreatePayload';
 const TYPENAME_AI_CATALOG_AGENT_UPDATE = 'AiCatalogAgentUpdatePayload';
 const TYPENAME_AI_CATALOG_AGENT_DELETE = 'AiCatalogAgentDeletePayload';
 const TYPENAME_AI_CATALOG_AGENT_VERSION = 'AiCatalogAgentVersion';
+const TYPENAME_AI_CATALOG_AGENT_TOOLS_CONNECTION = 'AiCatalogBuiltInToolConnection';
 const TYPENAME_AI_CATALOG_FLOW_VERSION = 'AiCatalogFlowVersion';
 const TYPENAME_AI_CATALOG_FLOW_CREATE = 'AiCatalogFlowCreatePayload';
+const TYPENAME_AI_CATALOG_FLOW_UPDATE = 'AiCatalogFlowUpdatePayload';
 const TYPENAME_AI_CATALOG_FLOW_DELETE = 'AiCatalogFlowDeletePayload';
 const TYPENAME_PROJECT = 'Project';
 
@@ -22,6 +24,22 @@ export const mockPageInfo = {
   __typename: 'PageInfo',
 };
 
+export const toolTitles = ['Gitlab Blob Search', 'Ci Linter', 'Run Git Command'];
+
+const aiCatalogBuiltInToolsNodes = [0, 1, 2].map((number) => ({
+  id: `gid://gitlab/Ai::Catalog::BuiltInTool/${number}`,
+  title: toolTitles[number],
+}));
+
+export const mockToolQueryResponse = {
+  data: {
+    aiCatalogBuiltInTools: {
+      nodes: aiCatalogBuiltInToolsNodes,
+      __typename: TYPENAME_AI_CATALOG_AGENT_TOOLS_CONNECTION,
+    },
+  },
+};
+
 /* AGENTS */
 
 const mockAgentFactory = (overrides = {}) => ({
@@ -31,16 +49,23 @@ const mockAgentFactory = (overrides = {}) => ({
   description: 'A helpful AI assistant for testing purposes',
   createdAt: '2024-01-15T10:30:00Z',
   public: true,
+  userPermissions: {
+    adminAiCatalogItem: true,
+  },
   __typename: TYPENAME_AI_CATALOG_ITEM,
   ...overrides,
 });
 
-const mockAgentVersion = {
+export const mockAgentVersion = {
   id: 'gid://gitlab/Ai::Catalog::ItemVersion/1',
   versionName: 'v1.0.0-draft',
   __typename: TYPENAME_AI_CATALOG_AGENT_VERSION,
   systemPrompt: 'The system prompt',
   userPrompt: 'The user prompt',
+  tools: {
+    nodes: [],
+    __typename: TYPENAME_AI_CATALOG_AGENT_TOOLS_CONNECTION,
+  },
 };
 
 export const mockBaseAgent = mockAgentFactory();
@@ -70,6 +95,16 @@ export const mockCatalogItemsResponse = {
   data: {
     aiCatalogItems: {
       nodes: mockAgents,
+      pageInfo: mockPageInfo,
+      __typename: TYPENAME_AI_CATALOG_ITEM_CONNECTION,
+    },
+  },
+};
+
+export const mockCatalogEmptyItemsResponse = {
+  data: {
+    aiCatalogItems: {
+      nodes: [],
       pageInfo: mockPageInfo,
       __typename: TYPENAME_AI_CATALOG_ITEM_CONNECTION,
     },
@@ -161,6 +196,9 @@ const mockFlowFactory = (overrides = {}) => ({
   description: 'A helpful AI flow for testing purposes',
   createdAt: '2024-01-15T10:30:00Z',
   public: true,
+  userPermissions: {
+    adminAiCatalogItem: true,
+  },
   __typename: TYPENAME_AI_CATALOG_ITEM,
   ...overrides,
 });
@@ -211,6 +249,25 @@ export const mockCreateAiCatalogFlowSuccessMutation = {
 export const mockCreateAiCatalogFlowErrorMutation = {
   data: {
     aiCatalogFlowCreate: {
+      errors: ['Some error'],
+      item: null,
+    },
+  },
+};
+
+export const mockUpdateAiCatalogFlowSuccessMutation = {
+  data: {
+    aiCatalogFlowUpdate: {
+      errors: [],
+      item: mockFlow,
+      __typename: TYPENAME_AI_CATALOG_FLOW_UPDATE,
+    },
+  },
+};
+
+export const mockUpdateAiCatalogFlowErrorMutation = {
+  data: {
+    aiCatalogFlowUpdate: {
       errors: ['Some error'],
       item: null,
     },

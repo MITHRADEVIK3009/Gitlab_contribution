@@ -145,7 +145,21 @@ export default {
     DuoWorkflowAction,
   },
   mixins: [glFeatureFlagMixin(), trackingMixin],
-  inject: ['groupPath', 'hasSubepicsFeature', 'hasLinkedItemsEpicsFeature'],
+  inject: {
+    groupPath: {
+      from: 'groupPath',
+    },
+    hasSubepicsFeature: {
+      from: 'hasSubepicsFeature',
+    },
+    hasLinkedItemsEpicsFeature: {
+      from: 'hasLinkedItemsEpicsFeature',
+    },
+    duoRemoteFlowsEnabled: {
+      from: 'duoRemoteFlowsEnabled',
+      default: false,
+    },
+  },
   props: {
     isModal: {
       type: Boolean,
@@ -577,7 +591,7 @@ export default {
       return !this.isSaving && !this.isAddingNotes && !this.editMode && !this.activeChildItem;
     },
     isDuoWorkflowEnabled() {
-      return this.glFeatures.duoWorkflowInCi;
+      return this.duoRemoteFlowsEnabled && this.glFeatures.duoWorkflowInCi;
     },
     projectIdAsNumber() {
       return getIdFromGraphQLId(this.workItemProjectId);
@@ -1161,20 +1175,6 @@ export default {
                     @emoji-updated="$emit('work-item-emoji-updated', $event)"
                   />
                   <div class="gl-mt-2 gl-flex gl-flex-wrap gl-gap-3 gl-gap-y-3">
-                    <div class="sm:gl-ml-auto">
-                      <duo-workflow-action
-                        v-if="isDuoWorkflowEnabled"
-                        :project-id="projectIdAsNumber"
-                        :project-path="workItemFullPath"
-                        :title="__('Generate MR with Duo')"
-                        :hover-message="__('Generate merge request with Duo')"
-                        :goal="workItem.webUrl"
-                        workflow-definition="issue_to_merge_request"
-                        :agent-privileges="agentPrivileges"
-                        :duo-workflow-invoke-path="agentInvokePath"
-                        size="medium"
-                      />
-                    </div>
                     <gl-intersection-observer
                       v-if="showUploadDesign"
                       @appear="isDesignUploadButtonInViewport = true"
@@ -1196,6 +1196,20 @@ export default {
                       :is-confidential-work-item="workItem.confidential"
                       :project-id="workItemProjectId"
                     />
+                    <div>
+                      <duo-workflow-action
+                        v-if="isDuoWorkflowEnabled"
+                        :project-id="projectIdAsNumber"
+                        :project-path="workItemFullPath"
+                        :title="__('Generate MR with Duo')"
+                        :hover-message="__('Generate merge request with Duo')"
+                        :goal="workItem.webUrl"
+                        workflow-definition="issue_to_merge_request"
+                        :agent-privileges="agentPrivileges"
+                        :duo-workflow-invoke-path="agentInvokePath"
+                        size="medium"
+                      />
+                    </div>
                   </div>
                 </div>
               </section>

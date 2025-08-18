@@ -11,7 +11,17 @@ describe('AgentFlowInfo', () => {
         isLoading: false,
         status: 'RUNNING',
         agentFlowDefinition: 'software_development',
+        executorUrl: 'https://gitlab.com/gitlab-org/gitlab/-/pipelines/123',
+        createdAt: '2023-01-01T00:00:00Z',
+        updatedAt: '2024-01-01T00:00:00Z',
         ...props,
+      },
+      mocks: {
+        $route: {
+          params: {
+            id: '4545',
+          },
+        },
       },
     });
   };
@@ -23,17 +33,15 @@ describe('AgentFlowInfo', () => {
     beforeEach(() => {
       createComponent({
         isLoading: true,
-        status: 'RUNNING',
-        agentFlowDefinition: 'software_development',
       });
     });
 
     it('renders UI copy as usual', () => {
-      expect(findListItems()).toHaveLength(2);
+      expect(findListItems()).toHaveLength(7);
     });
 
     it('displays the skeleton loaders', () => {
-      expect(findSkeletonLoaders()).toHaveLength(2);
+      expect(findSkeletonLoaders()).toHaveLength(7);
     });
 
     it('does not display placeholder N/A values', () => {
@@ -42,21 +50,17 @@ describe('AgentFlowInfo', () => {
   });
 
   describe('info data', () => {
-    it.each`
-      status       | agentFlowDefinition       | expectedStatus | expectedType
-      ${'STOPPED'} | ${'software_development'} | ${'STOPPED'}   | ${'software_development'}
-      ${'STARTED'} | ${'testing'}              | ${'STARTED'}   | ${'testing'}
-      ${''}        | ${'something_else'}       | ${'N/A'}       | ${'something_else'}
-      ${'RUNNING'} | ${''}                     | ${'RUNNING'}   | ${'N/A'}
-      ${''}        | ${''}                     | ${'N/A'}       | ${'N/A'}
-    `(
-      'renders expected values when status is $status and definition is `$workflowDefinition`',
-      ({ status, agentFlowDefinition, expectedStatus, expectedType }) => {
-        createComponent({ status, agentFlowDefinition });
+    beforeEach(() => {
+      createComponent();
+    });
 
-        expect(findListItems().at(0).text()).toContain(`Status: ${expectedStatus}`);
-        expect(findListItems().at(1).text()).toContain(`Type: ${expectedType}`);
-      },
-    );
+    it('renders all expected data', () => {
+      expect(findListItems().at(0).text()).toContain('RUNNING');
+      expect(findListItems().at(1).text()).toContain('Jan 01, 2023 - 00:00:00');
+      expect(findListItems().at(2).text()).toContain('Jan 01, 2024 - 00:00:00');
+      expect(findListItems().at(3).text()).toContain('Flow');
+      expect(findListItems().at(4).text()).toContain('software_development');
+      expect(findListItems().at(5).text()).toContain('4545');
+    });
   });
 });

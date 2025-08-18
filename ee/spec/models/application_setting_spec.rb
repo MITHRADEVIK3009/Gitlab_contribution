@@ -1071,10 +1071,10 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
     end
 
     describe 'package_metadata_purl_types', feature_category: :software_composition_analysis do
+      it { is_expected.to allow_value(0).for(:package_metadata_purl_types) }
       it { is_expected.to allow_value(1).for(:package_metadata_purl_types) }
-      it { is_expected.to allow_value(Enums::Sbom::PURL_TYPES.length).for(:package_metadata_purl_types) }
-      it { is_expected.not_to allow_value(Enums::Sbom::PURL_TYPES.length + 1).for(:package_metadata_purl_types) }
-      it { is_expected.not_to allow_value(0).for(:package_metadata_purl_types) }
+      it { is_expected.to allow_value(Enums::Sbom::PURL_TYPES.values.last).for(:package_metadata_purl_types) }
+      it { is_expected.not_to allow_value(Enums::Sbom::PURL_TYPES.values.last + 1).for(:package_metadata_purl_types) }
     end
 
     describe 'import_sources', feature_category: :importers do
@@ -1222,6 +1222,12 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
           expect(setting.valid?).to eq(is_valid)
         end
       end
+    end
+
+    describe 'auto_duo_code_review_enabled validations' do
+      it { is_expected.to allow_value(true).for(:auto_duo_code_review_enabled) }
+      it { is_expected.to allow_value(false).for(:auto_duo_code_review_enabled) }
+      it { is_expected.not_to allow_value(nil).for(:auto_duo_code_review_enabled) }
     end
   end
 

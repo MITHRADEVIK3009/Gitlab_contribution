@@ -3297,13 +3297,6 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
         it_behaves_like 'admin custom roles abilities'
       end
-
-      context 'for an admin member role with read_admin_projects true' do
-        let(:member_role_abilities) { [:read_admin_projects] }
-        let(:allowed_abilities) { %i[read_project_metadata] }
-
-        it_behaves_like 'admin custom roles abilities'
-      end
     end
 
     describe 'permissions for suggested reviewers bot', :saas do
@@ -5383,24 +5376,47 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
       end
 
       describe 'trigger_ai_flow permission' do
-        where(:role, :allowed) do
-          :guest      | false
-          :planner    | false
-          :reporter   | false
-          :developer  | true
-          :maintainer | true
-          :owner      | true
-          :admin      | true
-        end
-
-        with_them do
-          let(:current_user) { public_send(role) }
-
-          before do
-            enable_admin_mode!(current_user) if role == :admin
+        context 'with general roles' do
+          where(:role, :allowed) do
+            :guest      | false
+            :planner    | false
+            :reporter   | false
+            :developer  | true
+            :maintainer | true
+            :owner      | true
+            :admin      | true
           end
 
-          it { is_expected.to(allowed ? be_allowed(:trigger_ai_flow) : be_disallowed(:trigger_ai_flow)) }
+          with_them do
+            let(:current_user) { public_send(role) }
+
+            before do
+              enable_admin_mode!(current_user) if role == :admin
+            end
+
+            it { is_expected.to(allowed ? be_allowed(:trigger_ai_flow) : be_disallowed(:trigger_ai_flow)) }
+          end
+        end
+
+        context 'with project that allows collaboration' do
+          let(:project) { public_project }
+
+          where(:role, :allowed) do
+            :reporter   | false
+            :developer  | true
+          end
+
+          with_them do
+            let(:current_user) { public_send(role) }
+
+            before do
+              allow(project).to receive(:merge_requests_allowing_push_to_user).and_return(
+                [instance_double(MergeRequest)]
+              )
+            end
+
+            it { is_expected.to(allowed ? be_allowed(:trigger_ai_flow) : be_disallowed(:trigger_ai_flow)) }
+          end
         end
       end
     end
@@ -5419,6 +5435,31 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
         it { is_expected.to be_disallowed(:manage_ai_flow_triggers) }
         it { is_expected.to be_disallowed(:trigger_ai_flow) }
+      end
+
+      context 'when Amazon Q is enabled' do
+        where(:role, :allowed, :allowed_to_manage) do
+          :guest      | false | false
+          :planner    | false | false
+          :reporter   | false | false
+          :developer  | true  | false
+          :maintainer | true  | true
+          :owner      | true  | true
+          :admin      | true  | true
+        end
+
+        with_them do
+          let(:current_user) { public_send(role) }
+
+          before do
+            enable_admin_mode!(current_user) if role == :admin
+
+            allow(::Ai::AmazonQ).to receive(:enabled?).and_return(true)
+          end
+
+          it { is_expected.to(allowed ? be_allowed(:trigger_ai_flow) : be_disallowed(:trigger_ai_flow)) }
+          it { is_expected.to(allowed_to_manage ? be_allowed(:manage_ai_flow_triggers) : be_disallowed(:manage_ai_flow_triggers)) }
+        end
       end
     end
 

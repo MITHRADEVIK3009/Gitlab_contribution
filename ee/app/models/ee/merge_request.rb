@@ -17,8 +17,6 @@ module EE
       include UsageStatistics
       include IterationEventable
 
-      belongs_to :iteration, foreign_key: 'sprint_id', inverse_of: :merge_requests
-
       has_many :approvers, as: :target, dependent: :delete_all # rubocop:disable Cop/ActiveRecordDependent -- legacy usage
       has_many :approver_users, through: :approvers, source: :user
       has_many :approver_groups, as: :target, dependent: :delete_all # rubocop:disable Cop/ActiveRecordDependent -- legacy usage
@@ -374,7 +372,7 @@ module EE
     end
 
     def has_container_scanning_reports?
-      if ::Feature.enabled?(:show_child_reports_in_mr_page, project)
+      if ::Feature.enabled?(:show_child_security_reports_in_mr_widget, project)
         !!diff_head_pipeline&.complete_or_manual? && pipeline_has_report_in_self_or_descendants?(:container_scanning)
       else
         !!diff_head_pipeline&.complete_or_manual_and_has_reports?(::Ci::JobArtifact.of_report_type(:container_scanning))

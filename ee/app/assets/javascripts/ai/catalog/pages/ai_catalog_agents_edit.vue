@@ -39,6 +39,7 @@ export default {
         systemPrompt: this.aiCatalogAgent.latestVersion?.systemPrompt,
         userPrompt: this.aiCatalogAgent.latestVersion?.userPrompt,
         public: this.aiCatalogAgent.public,
+        tools: this.aiCatalogAgent.latestVersion?.tools?.nodes.map((t) => t.id) || [],
       };
     },
   },
@@ -47,18 +48,13 @@ export default {
       this.isSubmitting = true;
       this.resetErrorMessages();
       try {
-        const { name, description, userPrompt, systemPrompt } = formValues;
-
         const { data } = await this.$apollo.mutate({
           mutation: updateAiCatalogAgent,
           variables: {
             input: {
+              ...formValues,
               id: this.aiCatalogAgent.id,
-              name,
-              description,
-              userPrompt,
-              systemPrompt,
-              public: formValues.public,
+              projectId: undefined,
             },
           },
         });
@@ -92,10 +88,13 @@ export default {
 
 <template>
   <div>
-    <page-heading :heading="pageTitle" />
-    <p>
-      {{ s__('AICatalog|Modify the agent settings and configuration.') }}
-    </p>
+    <page-heading :heading="pageTitle">
+      <template #description>
+        <div class="gl-border-b gl-pb-3">
+          {{ s__('AICatalog|Modify the agent settings and configuration.') }}
+        </div>
+      </template>
+    </page-heading>
     <ai-catalog-agent-form
       mode="edit"
       :error-messages="errorMessages"

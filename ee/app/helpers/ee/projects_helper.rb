@@ -49,7 +49,8 @@ module EE
         amazonQAvailable: Ai::AmazonQ.connected?,
         amazonQAutoReviewEnabled: project.amazon_q_integration&.auto_review_enabled.present?,
         duoFeaturesLocked: project.project_setting.duo_features_enabled_locked?,
-        duoContextExclusionSettings: project.project_setting.duo_context_exclusion_settings || {}
+        duoContextExclusionSettings: project.project_setting.duo_context_exclusion_settings || {},
+        initialDuoFlowEnabled: project.duo_remote_flows_enabled
       })
     end
 
@@ -212,6 +213,7 @@ module EE
         has_vulnerabilities: 'false',
         has_jira_vulnerabilities_integration_enabled: project.configured_to_create_issues_from_vulnerabilities?.to_s,
         empty_state_svg_path: image_path('illustrations/empty-state/empty-secure-md.svg'),
+        project_security_vulnerabilities_path: project_security_vulnerability_report_index_path(project),
         security_dashboard_empty_svg_path: image_path('illustrations/empty-state/empty-secure-md.svg'),
         no_vulnerabilities_svg_path: image_path('illustrations/empty-state/empty-search-md.svg'),
         project: { id: project.id, name: project.name },

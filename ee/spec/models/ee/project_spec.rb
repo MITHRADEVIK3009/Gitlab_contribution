@@ -23,6 +23,8 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     it { is_expected.to delegate_method(:security_policy_management_project).to(:security_orchestration_policy_configuration) }
     it { is_expected.to delegate_method(:auto_duo_code_review_enabled).to(:project_setting) }
     it { is_expected.to delegate_method(:auto_duo_code_review_enabled=).to(:project_setting).with_arguments(true) }
+    it { is_expected.to delegate_method(:duo_remote_flows_enabled).to(:project_setting) }
+    it { is_expected.to delegate_method(:duo_remote_flows_enabled=).to(:project_setting).with_arguments(true) }
 
     it { is_expected.to have_one(:import_state).class_name('ProjectImportState') }
     it { is_expected.to have_one(:wiki_repository).class_name('Projects::WikiRepository').inverse_of(:project) }
@@ -96,7 +98,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
 
     it { is_expected.to have_one(:analytics_dashboards_pointer) }
     it { is_expected.to have_one(:analytics_dashboards_configuration_project) }
-    it { is_expected.to have_many(:targeting_dashboards_pointers).class_name('Analytics::DashboardsPointer') }
+    it { is_expected.to have_many(:targeting_dashboards_pointers).class_name('Analytics::Dashboards::DashboardsPointer') }
     it { is_expected.to have_many(:targeting_dashboards_pointer_projects).through(:targeting_dashboards_pointers).source(:project) }
 
     it { is_expected.to have_many(:custom_software_licenses) }
@@ -135,6 +137,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
           'id_token_sub_claim_components' => 'ci_',
           'delete_pipelines_in_seconds' => 'ci_',
           'job_token_scope_enabled' => 'ci_outbound_',
+          'display_pipeline_variables' => 'ci_',
           # EE only
           'auto_rollback_enabled' => '',
           'merge_pipelines_enabled' => '',
@@ -5449,37 +5452,61 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     let(:namespace) { create(:group, parent: parent) }
     let!(:duo_add_on) { create(:gitlab_subscription_add_on, :duo_enterprise) }
 
-    context "duo_feature enabled" do
+    context "on saas instance" do
       before do
-        allow(project.project_setting).to receive(:duo_features_enabled?).and_return(true)
+        allow(Gitlab).to receive(:com?).and_return(true)
       end
 
-      context "duo_enterprise purchased" do
+      context "duo_feature enabled" do
         before do
-          create(:gitlab_subscription_add_on_purchase,
-            namespace: parent,
-            add_on: duo_add_on)
+          allow(project.project_setting).to receive(:duo_features_enabled?).and_return(true)
         end
 
-        it 'enables duo_enterprise_features_available?' do
-          expect(project).to be_duo_enterprise_features_available
+        context "duo_enterprise purchased" do
+          before do
+            create(:gitlab_subscription_add_on_purchase,
+              namespace: parent,
+              add_on: duo_add_on)
+          end
+
+          it 'enables duo_enterprise_features_available?' do
+            expect(project).to be_duo_enterprise_features_available
+          end
+        end
+
+        context "duo_enterprise not purchased" do
+          it 'disables duo_enterprise_features_available?' do
+            expect(project).not_to be_duo_enterprise_features_available
+          end
         end
       end
 
-      context "duo_enterprise not purchased" do
+      context "duo_feature not enabled" do
+        before do
+          allow(project.project_setting).to receive(:duo_features_enabled?).and_return(false)
+        end
+
         it 'disables duo_enterprise_features_available?' do
           expect(project).not_to be_duo_enterprise_features_available
         end
       end
     end
 
-    context "duo_feature not enabled" do
-      before do
-        allow(project.project_setting).to receive(:duo_features_enabled?).and_return(false)
-      end
+    context "on self-managed instance" do
+      context "duo_feature enabled" do
+        before do
+          allow(project.project_setting).to receive(:duo_features_enabled?).and_return(true)
+        end
 
-      it 'disables duo_enterprise_features_available?' do
-        expect(project).not_to be_duo_enterprise_features_available
+        context "duo_enterprise purchased" do
+          before do
+            create(:gitlab_subscription_add_on_purchase, :self_managed, add_on: duo_add_on)
+          end
+
+          it 'enables duo_enterprise_features_available?' do
+            expect(project).to be_duo_enterprise_features_available
+          end
+        end
       end
     end
   end
@@ -5628,26 +5655,52 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     end
   end
 
-  describe '.public_or_visible_to_user' do
-    let_it_be(:user) { create(:user) }
-    let_it_be(:role) { create(:admin_member_role, :read_admin_projects, user: user) }
+  describe 'auto_duo_code_review_enabled cascading' do
+    let_it_be(:group) { create(:group) }
+    let_it_be(:project) { create(:project, group: group) }
 
-    let_it_be(:private_authorized_project) { create(:project, :private, creator: user) }
-    let_it_be(:private_unauthorized_project) { create(:project, :private) } # project the user is not a member of
-    let_it_be(:internal_project) { create(:project, :internal) }
-    let_it_be(:public_project) { create(:project, :public) }
+    context 'with application setting enabled' do
+      before do
+        stub_application_setting(auto_duo_code_review_enabled: true)
+      end
 
-    subject(:projects) { described_class.all.public_or_visible_to_user(user) }
+      it 'inherits from application setting' do
+        expect(project.auto_duo_code_review_enabled).to be_truthy
+      end
 
-    before do
-      stub_licensed_features(custom_roles: true)
-      enable_admin_mode!(user)
+      context 'when group overrides to false' do
+        before do
+          group.namespace_settings.update!(auto_duo_code_review_enabled: false)
+        end
+
+        it 'uses group setting' do
+          expect(project.reload.auto_duo_code_review_enabled).to be_falsey
+        end
+      end
     end
 
-    it 'returns all projects' do
-      expect(projects).to match_array(
-        [private_authorized_project, private_unauthorized_project, internal_project, public_project]
-      )
+    context 'with cascading hierarchy' do
+      let_it_be(:parent_group) { create(:group) }
+      let_it_be(:child_group) { create(:group, parent: parent_group) }
+      let_it_be(:project) { create(:project, group: child_group) }
+
+      before do
+        parent_group.namespace_settings.update!(auto_duo_code_review_enabled: true)
+      end
+
+      it 'inherits from parent group' do
+        expect(project.auto_duo_code_review_enabled).to be_truthy
+      end
+
+      context 'when child group overrides' do
+        before do
+          child_group.namespace_settings.update!(auto_duo_code_review_enabled: false)
+        end
+
+        it 'uses child group setting' do
+          expect(project.reload.auto_duo_code_review_enabled).to be_falsey
+        end
+      end
     end
   end
 end

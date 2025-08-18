@@ -19,6 +19,8 @@ module Ai
       belongs_to :organization, class_name: 'Organizations::Organization', optional: false
       belongs_to :project
 
+      validate :organization_match
+
       has_many :versions, class_name: 'Ai::Catalog::ItemVersion', foreign_key: :ai_catalog_item_id, inverse_of: :item
       has_one :latest_version, -> { order(id: :desc) }, class_name: 'Ai::Catalog::ItemVersion',
         foreign_key: :ai_catalog_item_id, inverse_of: :item
@@ -26,6 +28,7 @@ module Ai
 
       scope :for_organization, ->(organization) { where(organization: organization) }
       scope :not_deleted, -> { where(deleted_at: nil) }
+      scope :public_only, -> { where(public: true) }
       scope :search, ->(query) { fuzzy_search(query, [:name, :description]) }
       scope :with_ids, ->(ids) { where(id: ids) }
       scope :with_item_type, ->(item_type) { where(item_type: item_type) }
@@ -39,6 +42,16 @@ module Ai
         AGENT_TYPE => 1,
         FLOW_TYPE => 2
       }
+
+      class << self
+        def public_or_visible_to_user(current_user)
+          return public_only if current_user.nil?
+
+          public_only.or(
+            where(project: current_user.authorized_projects(Gitlab::Access::DEVELOPER))
+          )
+        end
+      end
 
       def deleted?
         deleted_at.present?
@@ -81,6 +94,12 @@ module Ai
 
         errors.add(:base, 'Cannot delete an item that has consumers')
         throw :abort # rubocop:disable Cop/BanCatchThrow -- We handle soft deleting in `ee/app/services/ai/catalog/agents/destroy_service.rb`
+      end
+
+      def organization_match
+        return if project_id.nil? || project.organization_id == organization_id
+
+        errors.add(:project, _("organization must match the item's organization"))
       end
 
       def validate_public_item_cannot_become_private

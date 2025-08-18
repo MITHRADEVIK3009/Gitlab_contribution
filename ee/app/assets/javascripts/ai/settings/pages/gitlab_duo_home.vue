@@ -75,6 +75,13 @@ export default {
        */
       return this.isSaaS && !this.isAdminInstanceDuoHome;
     },
+    shouldShowDuoAgentPlatformSettings() {
+      if (!this.isSaaS) {
+        // Disabled in self-managed instances, will be released in a future milestone
+        return false;
+      }
+      return this.isAdminInstanceDuoHome;
+    },
   },
   methods: {
     shouldShowDuoCoreUpgradeCard(activeDuoTier) {
@@ -93,7 +100,6 @@ export default {
       v-if="shouldShowCodeSuggestionsUsage"
       :title="$options.i18n.gitlabDuoHomeTitle"
       :subtitle="$options.i18n.gitlabDuoHomeSubtitle"
-      :force-hide-title="false"
       v-bind="$attrs"
     >
       <template #health-check>
@@ -104,12 +110,16 @@ export default {
           <duo-core-upgrade-card v-if="shouldShowDuoCoreUpgradeCard(activeDuoTier)" />
           <duo-seat-utilization-info-card
             v-if="shouldShowSeatUtilizationInfoCard(activeDuoTier)"
+            data-testid="duo-seat-utilization-info-card"
             :total-value="totalValue"
             :usage-value="usageValue"
             :active-duo-tier="activeDuoTier"
             :add-on-purchases="addOnPurchases"
           />
-          <duo-configuration-settings-info-card :active-duo-tier="activeDuoTier" />
+          <duo-configuration-settings-info-card
+            data-testid="duo-configuration-settings-info-card"
+            :active-duo-tier="activeDuoTier"
+          />
         </section>
         <duo-models-configuration-info-card
           v-if="isModelSwitchingEnabled || isSelfHostedModelsEnabled"
@@ -117,6 +127,11 @@ export default {
         />
       </template>
     </code-suggestions-usage>
-    <duo-workflow-settings v-if="isAdminInstanceDuoHome" />
+    <duo-workflow-settings
+      v-if="shouldShowDuoAgentPlatformSettings"
+      :title="$options.i18n.gitlabDuoHomeTitle"
+      :subtitle="$options.i18n.gitlabDuoHomeSubtitle"
+      :display-page-heading="!shouldShowCodeSuggestionsUsage"
+    />
   </div>
 </template>

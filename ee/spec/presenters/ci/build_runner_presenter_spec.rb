@@ -277,16 +277,6 @@ RSpec.describe Ci::BuildRunnerPresenter, feature_category: :secrets_management d
           presenter.secrets_configuration.dig('DATABASE_PASSWORD', 'aws_secrets_manager', 'server')
         end
 
-        context 'when feature flag aws_secret_manager is disabled' do
-          before do
-            stub_feature_flags(ci_aws_secrets_manager: false)
-          end
-
-          it 'does not include the server configuration' do
-            expect(aws_secrets_manager_server).to be_nil
-          end
-        end
-
         context 'Secrets Manager Region' do
           context 'AWS_REGION CI variable is present' do
             it 'returns the Region' do
@@ -528,39 +518,6 @@ RSpec.describe Ci::BuildRunnerPresenter, feature_category: :secrets_management d
             expect(gitlab_secrets_manager_server.fetch('auth')['path']).to eq("#{ci_build.project.namespace.type.downcase}_#{ci_build.project.namespace.id}/pipeline_jwt")
             expect(gitlab_secrets_manager_server.fetch('auth')['data']['role']).to eq("project_#{ci_build.project.id}")
             expect(gitlab_secrets_manager_server.fetch('auth')['data']['jwt']).not_to be_empty
-          end
-        end
-      end
-
-      context 'with akeyless secret manager' do
-        let(:secrets) do
-          {
-            DATABASE_PASSWORD: {
-              akeyless: {
-                name: 'key'
-              },
-              token: '$AKEYLESS_JWT'
-            }
-          }
-        end
-
-        let(:akeyless_server) { presenter.secrets_configuration.dig('DATABASE_PASSWORD', 'akeyless', 'server') }
-
-        context 'when feature flag ci_akeyless_secret is disabled' do
-          before do
-            stub_feature_flags(ci_akeyless_secret: false)
-          end
-
-          it { expect(akeyless_server).to be_nil }
-        end
-
-        context 'AKEYLESS_ACCESS_ID CI variable is present' do
-          before do
-            create(:ci_variable, project: ci_build.project, key: 'AKEYLESS_ACCESS_ID', value: 'test')
-          end
-
-          it 'returns the ACCESS_ID' do
-            expect(akeyless_server.fetch('access_id')).to eq('test')
           end
         end
       end

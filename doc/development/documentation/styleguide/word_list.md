@@ -192,14 +192,14 @@ The token generated when you create an agent for Kubernetes. Use **agent access 
 - secret token
 - authentication token
 
-## Agentic Chat, GitLab Duo Agentic Chat
+## Agentic Chat, GitLab Duo Chat (Agentic)
 
-GitLab Duo Agentic Chat is an experimental, enhanced version of [GitLab Duo Chat](#chat-gitlab-duo-chat).
+GitLab Duo Chat (Agentic) is an enhanced version of [GitLab Duo Chat (Classic)](#chat-gitlab-duo-chat-classic).
 
-Use **Agentic Chat** with a capital `a` and `c` for **Agentic Chat** or **GitLab Duo Agentic Chat**.
+For capitalization, use **Agentic Chat**.
 
-On first use on a page, use **GitLab Duo Agentic Chat**.
-Thereafter, use **Agentic Chat** by itself.
+On first use, use **GitLab Duo Chat (Agentic)**.
+Thereafter, use **Chat** or **GitLab Duo Chat**.
 
 Do not use **Duo Agentic Chat**.
 
@@ -443,17 +443,14 @@ Instead of:
 
 - On the **Seat utilization** card, select **Assign seats**.
 
-## Chat, GitLab Duo Chat
+## Chat, GitLab Duo Chat (Classic)
 
-GitLab Duo Chat is an AI-native assistant that helps developers with contextual,
-conversational code explanations, troubleshooting, and guidance.
+GitLab Duo Chat (Classic) differs from [GitLab Duo Chat (Agentic)](#agentic-chat-gitlab-duo-chat-agentic).
 
-It is different from [GitLab Duo Agentic Chat](#agentic-chat-gitlab-duo-agentic-chat).
+For capitalization, use **Classic Chat** or **GitLab Duo Chat (Classic)**.
 
-Use **Chat** with a capital `c` for **Chat** or **GitLab Duo Chat**.
-
-On first use on a page, use **GitLab Duo Chat**.
-Thereafter, use **Chat** by itself.
+On first use, use **GitLab Duo Chat (Classic)**.
+Thereafter, use **Chat** or **GitLab Duo Chat**.
 
 Do not use **Duo Chat**.
 
@@ -2733,6 +2730,19 @@ Pay attention to spacing by the letter **v**. In semantic versioning, no space e
 ## via
 
 Do not use Latin abbreviations. Use **with**, **through**, or **by using** instead. ([Vale](../testing/vale.md) rule: [`LatinTerms.yml`](https://gitlab.com/gitlab-org/gitlab/-/blob/master/doc/.vale/gitlab_base/LatinTerms.yml))
+
+## virtual registry
+
+Use lowercase for **virtual registry**.
+
+On first mention on a page, use **GitLab virtual registry**.
+Thereafter, use **virtual registry** by itself.
+
+Use:
+
+- The GitLab virtual registry supports A, B, and C.
+- You can configure your applications to use one virtual registry instead
+of multiple upstream registries.
 
 ## VS Code user interface
 

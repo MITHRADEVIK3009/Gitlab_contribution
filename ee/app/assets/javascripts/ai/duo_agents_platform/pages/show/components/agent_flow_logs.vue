@@ -37,35 +37,34 @@ export default {
     logs() {
       return this.parsedCheckpoint?.channel_values?.ui_chat_log || [];
     },
+    messageMapCustomStyles() {
+      return {
+        '--duo-chat-message-color': 'var(--white, #ffffff)',
+        '--duo-chat-message-heading-color': 'var(--white, #ffffff)',
+        '--duo-chat-message-pre-color': 'var(--black, #000000)',
+      };
+    },
   },
 };
 </script>
 <template>
-  <div class="gl-w-2/3">
-    <div class="gl-bg-gray-50 gl-p-3 gl-text-gray-500">{{ s__('DuoAgentsPlatform|Output') }}</div>
+  <div class="gl-w-full">
+    <div class="gl-bg-gray-50 gl-p-3 gl-text-gray-500">
+      {{ s__('DuoAgentsPlatform|Output') }}
+    </div>
     <div class="gl-h-62 gl-overflow-y-auto gl-bg-gray-950 gl-p-6 gl-text-gray-100">
       <template v-if="isLoading">{{ s__('DuoAgentsPlatform|Fetching logs...') }}</template>
       <template v-else-if="!hasLogs">{{
         s__('DuoAgentsPlatform|No logs available yet.')
       }}</template>
       <template v-else>
-        <message-map v-for="log in logs" :key="log.id" :message="log" />
+        <message-map
+          v-for="log in logs"
+          :key="log.id"
+          :message="log"
+          :custom-styles="messageMapCustomStyles"
+        />
       </template>
     </div>
   </div>
 </template>
-<style scoped>
-/* FIXME: This is temporary. Since we may well get rid of AgentMessage component,
-* we want to fix the styling only here and not upstream in the component.
-* https://gitlab.com/gitlab-org/gitlab/-/issues/553412
-*/
-
-.duo-chat-message {
-  color: var(--white, #ffffff);
-  --gl-text-color-heading: var(--white, #ffffff);
-}
-
-.duo-chat-message pre {
-  color: var(--black, #000000);
-}
-</style>

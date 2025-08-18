@@ -32,6 +32,10 @@ module Ai
 
     FEATURES = STABLE_FEATURES.merge(FLAGGED_FEATURES)
 
+    FEATURES_UNDER_FLAGS = {
+      duo_agent_platform: :agent_platform_model_selection
+    }.freeze
+
     belongs_to :self_hosted_model, foreign_key: :ai_self_hosted_model_id, inverse_of: :feature_settings
 
     validates :self_hosted_model, presence: true, if: :self_hosted?
@@ -46,8 +50,9 @@ module Ai
     enum :provider, {
       disabled: 0,
       vendored: 1,
-      self_hosted: 2
-    }, default: :vendored
+      self_hosted: 2,
+      unassigned: 3
+    }, default: :unassigned
 
     enum :feature, STABLE_FEATURES.merge(FLAGGED_FEATURES)
 
@@ -63,13 +68,13 @@ module Ai
       def provider_titles
         {
           disabled: s_('AdminAiPoweredFeatures|Disabled'),
-          vendored: s_('AdminAiPoweredFeatures|AI vendor'),
+          vendored: s_('AdminAiPoweredFeatures|GitLab AI vendor model'),
           self_hosted: s_('AdminAiPoweredFeatures|Self-hosted model')
         }.with_indifferent_access.freeze
       end
 
       def allowed_features
-        allowed_features = STABLE_FEATURES
+        allowed_features = STABLE_FEATURES.dup
 
         if ::Ai::TestingTermsAcceptance.has_accepted?
           # FLAGGED_FEATURES are in beta status. We must ensure the GitLab Testing Terms
@@ -79,11 +84,19 @@ module Ai
         end
 
         if ::License.current&.premium?
-          allowed_features.except!(
+          allowed_features = allowed_features.except(
             :duo_chat_explain_vulnerability,
             :resolve_vulnerability
           )
         end
+
+        # rubocop: disable Gitlab/FeatureFlagKeyDynamic -- The whole goal of this method is to dynamically filter out disabled features
+        disabled_features = FEATURES_UNDER_FLAGS.filter_map do |feature, flag|
+          feature if ::Feature.disabled?(flag, :instance)
+        end
+        # rubocop: enable Gitlab/FeatureFlagKeyDynamic
+
+        allowed_features = allowed_features.except(*disabled_features)
 
         allowed_features.stringify_keys
       end

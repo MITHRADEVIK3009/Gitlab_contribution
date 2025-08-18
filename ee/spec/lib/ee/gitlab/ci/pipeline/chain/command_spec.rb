@@ -8,7 +8,11 @@ RSpec.describe Gitlab::Ci::Pipeline::Chain::Command, feature_category: :continuo
   describe '#dry_run?' do
     subject { command.dry_run? }
 
-    let(:command) { described_class.new(dry_run: dry_run, pipeline_policy_context: pipeline_policy_context) }
+    let(:command) do
+      described_class.new(dry_run: dry_run, pipeline_policy_context: pipeline_policy_context,
+        origin_ref: project.default_branch_or_main)
+    end
+
     let(:dry_run) { false }
     let(:pipeline_policy_context) { nil }
 
@@ -24,7 +28,11 @@ RSpec.describe Gitlab::Ci::Pipeline::Chain::Command, feature_category: :continuo
       let(:creating_policy_pipeline) { false }
       let(:pipeline_policy_context) do
         instance_double(Gitlab::Ci::Pipeline::ExecutionPolicies::PipelineContext,
-          creating_policy_pipeline?: creating_policy_pipeline)
+          pipeline_execution_context: instance_double(
+            Gitlab::Ci::Pipeline::PipelineExecutionPolicies::PipelineContext,
+            creating_policy_pipeline?: creating_policy_pipeline
+          )
+        )
       end
 
       it { is_expected.to eq(false) }

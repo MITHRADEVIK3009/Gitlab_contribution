@@ -20,4 +20,8 @@ data:
         - merge_request_throughput
         - median_time_to_merge
         - contributor_count
+        - pipeline_count
+        - pipeline_success_rate
+        - pipeline_failed_rate
+        - pipeline_duration_median
 options: {}

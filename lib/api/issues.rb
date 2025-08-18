@@ -3,10 +3,13 @@
 module API
   class Issues < ::API::Base
     include ::API::Concerns::AiWorkflowsAccess
+    include ::API::Concerns::McpAccess
     include APIGuard
     include PaginationParams
 
     allow_ai_workflows_access
+    allow_mcp_access_read
+    allow_mcp_access_create
 
     helpers Helpers::IssuesHelpers
     helpers SpammableActions::CaptchaCheck::RestApiActionsSupport
@@ -140,6 +143,7 @@ module API
         authenticate! unless params[:scope] == 'all'
         validate_search_rate_limit! if declared_params[:search].present?
         issues = paginate(find_issues)
+        issues = Ability.issues_readable_by_user(issues, current_user)
 
         options = {
           with: Entities::Issue,
@@ -445,7 +449,7 @@ module API
         authorize!(:destroy_issue, issue)
 
         destroy_conditionally!(issue) do |issue|
-          Issuable::DestroyService.new(container: user_project, current_user: current_user).execute(issue)
+          ::Issues::DestroyService.new(container: user_project, current_user: current_user).execute(issue)
         end
       end
       # rubocop: enable CodeReuse/ActiveRecord

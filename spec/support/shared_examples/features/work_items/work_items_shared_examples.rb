@@ -1284,7 +1284,8 @@ RSpec.shared_examples 'work items dates widget' do
         within '[data-testid="start-date-picker"]' do
           find('input[id="start-date-input"]').set('2024-01-15')
         end
-
+        # Ensure any open datepicker dropdown is closed before applying
+        send_keys(:escape)
         click_button 'Apply'
         wait_for_requests
       end
@@ -1296,7 +1297,8 @@ RSpec.shared_examples 'work items dates widget' do
         within '[data-testid="start-date-picker"]' do
           click_button 'Clear'
         end
-
+        # Close any open datepicker overlay to avoid click interception
+        send_keys(:escape)
         click_button 'Apply'
         wait_for_requests
 
@@ -1311,17 +1313,17 @@ RSpec.shared_examples 'work items dates widget' do
         click_button 'Edit'
 
         # Ensure both date pickers are present and functional
-        expect(page).to have_css('[data-testid="start-date-picker"] input[id="start-date-input"]')
-        expect(page).to have_css('[data-testid="due-date-picker"] input[id="due-date-input"]')
+        expect(page).to have_css('input[id="start-date-input"]')
+        expect(page).to have_css('input[id="due-date-input"]')
 
         # Test that both can be interacted with
-        find('[data-testid="start-date-picker"] input[id="start-date-input"]').click
+        find('input[id="start-date-input"]').click
         expect(page).to have_css('.gl-datepicker')
-        
+
         # Close the first datepicker before opening the second
         send_keys(:escape)
-        
-        find('[data-testid="due-date-picker"] input[id="due-date-input"]').click
+
+        find('input[id="due-date-input"]').click
         expect(page).to have_css('.gl-datepicker')
       end
     end

@@ -156,6 +156,19 @@ RSpec.describe GDK::ToolVersionsUpdater do
         end
       end
 
+      context 'when mise version has invalid format' do
+        before do
+          stub_mise_version("{\"version\":\"invalid-version-format\"}")
+        end
+
+        it 'handles ArgumentError and skips update' do
+          expect(GDK::Shellout).not_to receive(:new).with(%w[mise self-update -y])
+          expect(GDK::Output).to receive(:info).with("mise is already at version invalid-version-format, skipping update")
+
+          updater.run
+        end
+      end
+
       context 'when mise version command fails' do
         before do
           allow(GDK::Shellout).to receive(:new).with(%w[mise version --json]).and_raise(Errno::ENOENT)

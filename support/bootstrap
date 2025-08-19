@@ -88,8 +88,7 @@ mise_install() {
       make bootstrap"
   elif ! [[ -x "$MISE_INSTALL_PATH" ]]; then
     header_print "Installing mise..."
-    export MISE_VERSION="2025.8.4"
-    curl -fsSL https://mise.run | bash
+    curl -fsSL https://mise.run | MISE_VERSION=$(< "${ROOT_PATH}/.mise-version") bash
   fi
 
   # For more information on setting up mise in different shells, see https://mise.jdx.dev/installing-mise.html#shells.

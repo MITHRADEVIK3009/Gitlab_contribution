@@ -76,7 +76,7 @@ RSpec.describe GDK::ToolVersionsUpdater do
 
       context 'when mise is at expected version' do
         before do
-          stub_mise_version("2025.8.4 macos-arm64 (2025-07-24)")
+          stub_mise_version("{\"version\":\"2025.8.8 macos-arm64 (2025-08-11)\"}")
         end
 
         it 'skips mise update' do
@@ -88,17 +88,102 @@ RSpec.describe GDK::ToolVersionsUpdater do
 
       context 'when mise needs update' do
         before do
-          stub_mise_version("2025.6.5 macos-arm64 (2025-06-16)")
+          stub_mise_version("{\"version\":\"2025.6.8 macos-arm64 (2025-06-11)\"}")
         end
 
-        it 'updates mise' do
+        it 'updates mise using self-update' do
           update_shellout = instance_double(GDK::Shellout)
-          allow(update_shellout).to receive(:execute).with(display_error: false).and_return(update_shellout)
-          allow(update_shellout).to receive(:success?).and_return(true)
+          allow(update_shellout).to receive_messages(execute: update_shellout, success?: true)
 
           expect(GDK::Shellout).to receive(:new).with(%w[mise self-update -y]).and_return(update_shellout)
+          updater.run
+        end
+
+        context 'when self-update fails on macOS' do
+          before do
+            allow(GDK::Machine).to receive_messages(macos?: true, linux?: false)
+          end
+
+          it 'falls back to brew update' do
+            self_update_shellout = instance_double(GDK::Shellout)
+            brew_update_shellout = instance_double(GDK::Shellout)
+
+            allow(self_update_shellout).to receive_messages(execute: self_update_shellout, success?: false)
+            allow(brew_update_shellout).to receive_messages(execute: brew_update_shellout, success?: true)
+
+            expect(GDK::Shellout).to receive(:new).with(%w[mise self-update -y]).and_return(self_update_shellout)
+            expect(GDK::Shellout).to receive(:new).with('brew update && brew upgrade mise').and_return(brew_update_shellout)
+
+            updater.run
+          end
+        end
+
+        context 'when self-update fails on Linux' do
+          before do
+            allow(GDK::Machine).to receive_messages(macos?: false, linux?: true)
+          end
+
+          it 'falls back to apt update' do
+            self_update_shellout = instance_double(GDK::Shellout)
+            apt_update_shellout = instance_double(GDK::Shellout)
+
+            allow(self_update_shellout).to receive_messages(execute: self_update_shellout, success?: false)
+            allow(apt_update_shellout).to receive_messages(execute: apt_update_shellout, success?: true)
+
+            expect(GDK::Shellout).to receive(:new).with(%w[mise self-update -y]).and_return(self_update_shellout)
+            expect(GDK::Shellout).to receive(:new).with('apt update && apt upgrade mise').and_return(apt_update_shellout)
+
+            updater.run
+          end
+        end
+
+        context 'when all update methods fail' do
+          it 'logs unsuccessful update message' do
+            self_update_shellout = instance_double(GDK::Shellout)
+            system_update_shellout = instance_double(GDK::Shellout)
+
+            allow(self_update_shellout).to receive_messages(execute: self_update_shellout, success?: false)
+            allow(system_update_shellout).to receive_messages(execute: system_update_shellout, success?: false)
+
+            allow(GDK::Shellout).to receive(:new).with(%w[mise self-update -y]).and_return(self_update_shellout)
+            allow(GDK::Shellout).to receive(:new).with('brew update && brew upgrade mise').and_return(system_update_shellout)
+            allow(GDK::Shellout).to receive(:new).with('apt update && apt upgrade mise').and_return(system_update_shellout)
+
+            expect(GDK::Output).to receive(:info).with("mise update unsuccessful. Please manually update mise to the latest version")
+
+            updater.run
+          end
+        end
+      end
+
+      context 'when mise version has invalid format' do
+        before do
+          stub_mise_version("{\"version\":\"invalid-version-format\"}")
+        end
+
+        it 'handles ArgumentError and skips update' do
+          expect(GDK::Shellout).not_to receive(:new).with(%w[mise self-update -y])
+          expect(GDK::Output).to receive(:info).with("mise is already at version invalid-version-format, skipping update")
 
           updater.run
+        end
+      end
+
+      context 'when mise version command fails' do
+        before do
+          allow(GDK::Shellout).to receive(:new).with(%w[mise version --json]).and_raise(Errno::ENOENT)
+        end
+
+        it 'handles missing mise gracefully' do
+          expect { updater.run }.not_to raise_error
+        end
+      end
+
+      context 'when mise version output is invalid JSON' do
+        let(:mise_version_output) { 'invalid json' }
+
+        it 'handles JSON parse errors gracefully' do
+          expect { updater.run }.not_to raise_error
         end
       end
     end
@@ -136,7 +221,8 @@ RSpec.describe GDK::ToolVersionsUpdater do
 
   def stub_mise_version(version_output)
     shellout_double = instance_double(GDK::Shellout)
-    allow(GDK::Shellout).to receive(:new).with(%w[mise --version]).and_return(shellout_double)
-    allow(shellout_double).to receive_messages(execute: shellout_double, read_stdout: version_output)
+    allow(GDK::Shellout).to receive(:new).with(%w[mise version --json]).and_return(shellout_double)
+    allow(shellout_double).to receive(:execute).with(display_output: false).and_return(shellout_double)
+    allow(shellout_double).to receive(:read_stdout).and_return(version_output)
   end
 end

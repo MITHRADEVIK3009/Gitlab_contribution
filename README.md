@@ -34,13 +34,13 @@ The following installation methods are supported, actively maintained, and teste
 Requires at least 16 GB RAM and 30 GB disk space.
 Available for [supported platforms](#supported-platforms).
 
-- [One-line installation](doc/_index.md#one-line-installation).
-- [Simple installation](doc/_index.md#simple-installation).
-- [GDK-in-a-box](doc/gdk_in_a_box.md). Requires at least 30 GB disk space.
+- [One-line installation](https://gitlab-org.gitlab.io/gitlab-development-kit/#one-line-installation).
+- [Simple installation](https://gitlab-org.gitlab.io/gitlab-development-kit/#simple-installation).
+- [GDK-in-a-box](https://gitlab-org.gitlab.io/gitlab-development-kit/gdk_in_a_box/). Requires at least 30 GB disk space.
 
 #### Remote
 
-- [Gitpod](doc/howto/gitpod.md).
+- [Gitpod](https://gitlab-org.gitlab.io/gitlab-development-kit/howto/gitpod).
 
 ### Supported platforms
 
@@ -65,16 +65,16 @@ The list of platforms includes operating systems that run in a Windows Subsystem
 The following documentation is provided for those who can benefit from it, but aren't
 supported installation methods:
 
-- [Advanced installation](doc/advanced.md) on your local system. Requires at least
+- [Advanced installation](https://gitlab-org.gitlab.io/gitlab-development-kit/advanced/) on your local system. Requires at least
   8 GB RAM and 12 GB disk space.
-- [Vagrant](doc/howto/vagrant.md).
-- [minikube](doc/howto/kubernetes/minikube.md).
+- [Vagrant](https://gitlab-org.gitlab.io/gitlab-development-kit/howto/vagrant/).
+- [minikube](https://gitlab-org.gitlab.io/gitlab-development-kit/howto/kubernetes/minikube/).
 
 ## Post-installation
 
-- [Use GDK](doc/howto/_index.md).
-- [Update an existing installation](doc/gdk_commands.md#update-gdk).
-- [Login credentials (root login and password)](doc/gdk_commands.md#get-the-login-credentials).
+- [Use GDK](https://gitlab-org.gitlab.io/gitlab-development-kit/howto/).
+- [Update an existing installation](https://gitlab-org.gitlab.io/gitlab-development-kit/gdk_commands/#update-gdk).
+- [Login credentials (root login and password)](https://gitlab-org.gitlab.io/gitlab-development-kit/gdk_commands/#get-the-login-credentials).
 
 ### Using SSH remotes
 
@@ -94,7 +94,7 @@ git config --global url.'git@gitlab.com:'.insteadOf 'https://gitlab.com/'
 
 ### Why don't we Dockerize or containerize GDK, or switch to GCK as the preferred tool?
 
-We have [GDK In A Box](doc/gdk_in_a_box.md),
+We have [GDK In A Box](https://gitlab-org.gitlab.io/gitlab-development-kit/gdk_in_a_box/),
 a preconfigured virtual machine you can download and boot to instantly start developing.
 
 Gitpod and Remote Development use a single container solution,
@@ -116,7 +116,7 @@ but we are not yet ready to recommend a Docker solution for your primary develop
 
 - We encourage you to [create a new issue](https://gitlab.com/gitlab-org/gitlab-development-kit/-/issues/new).
 - GitLab team members can use the `#gdk` channel on the GitLab Slack workspace.
-- Review the [troubleshooting information](doc/troubleshooting).
+- Review the [troubleshooting information](https://gitlab-org.gitlab.io/gitlab-development-kit/troubleshooting/).
 - Wider community members can use the following:
   - [GitLab community Discord](https://discord.gg/gitlab).
   - [GitLab Forum](https://forum.gitlab.com/c/community/39).
@@ -128,7 +128,7 @@ for more details.
 
 ### Install Lefthook locally
 
-Please refer to the [Lefthook page](doc/howto/lefthook.md).
+Please refer to the [Lefthook page](https://gitlab-org.gitlab.io/gitlab-development-kit/howto/lefthook/).
 
 ## License
 

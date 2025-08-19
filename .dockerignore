@@ -2,6 +2,7 @@
 # Clear build context, and include only paths used by Dockerfile
 /*
 !/.gitlab-ci-cache
+!/.mise-version
 !/.tool-versions
 !/mise.toml
 !/bin

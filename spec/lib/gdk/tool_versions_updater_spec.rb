@@ -53,6 +53,7 @@ RSpec.describe GDK::ToolVersionsUpdater do
         allow(GDK).to receive_message_chain(:config, :mise, :enabled?).and_return(true)
         allow(GDK).to receive_message_chain(:config, :asdf, :opt_out?).and_return(true)
         allow(GDK::Dependencies).to receive(:mise_available?).and_return(true)
+        allow(updater).to receive(:expected_mise_version).and_return('2025.8.4')
       end
 
       it 'writes correct tool versions to combined file and sets mise env vars' do

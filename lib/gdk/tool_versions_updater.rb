@@ -3,7 +3,6 @@
 module GDK
   class ToolVersionsUpdater
     COMBINED_TOOL_VERSIONS_FILE = '.combined-tool-versions'
-    EXPECTED_MISE_VERSION = '2025.8.4'
     RUBY_PATCHES = {
       '3.2.8' => 'https://gitlab.com/gitlab-org/gitlab-build-images/-/raw/d95e4efae87d5e3696f22d12a6c4e377a22f3c95/patches/ruby/3.2/thread-memory-allocations.patch',
       '3.3.9' => 'https://gitlab.com/gitlab-org/gitlab-build-images/-/raw/e1be2ad5ff2a0bf0b27f86ef75b73824790b4b26/patches/ruby/3.3/thread-memory-allocations.patch',
@@ -31,6 +30,10 @@ module GDK
     end
 
     private
+
+    def expected_mise_version
+      @expected_mise_version ||= File.read(GDK.root.join('.mise-version')).strip
+    end
 
     def should_update?
       GDK.config.mise.enabled? || !GDK.config.asdf.opt_out?
@@ -66,7 +69,7 @@ module GDK
 
       begin
         current_version = Gem::Version.new(current_mise_version)
-        expected_version = Gem::Version.new(EXPECTED_MISE_VERSION)
+        expected_version = Gem::Version.new(expected_mise_version)
 
         current_version < expected_version
       rescue ArgumentError

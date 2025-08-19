@@ -35,6 +35,7 @@
   - "**/*.{rb,erb,sh,yml,example,types}"
   - "{lib,gem,bin}/**/*"
   - "{spec,support}/**/*"
+  - ".mise-version"
   - ".ruby-version"
   - ".tool-versions"
   - "mise.toml"
@@ -70,6 +71,7 @@
   - "**/*.{rb,erb,sh,yml,example,types}"
   - "{lib,gem,bin}/**/*"
   - "{spec,support}/**/*"
+  - ".mise-version"
   - ".ruby-version"
   - ".tool-versions"
   - "mise.toml"
@@ -89,6 +91,7 @@
   - "vagrant/assets/**/*"
 
 .gitlab-remote-workspace-base-changes: &gitlab-remote-workspace-base-changes
+  - ".mise-version"
   - ".tool-versions"
   - "mise.toml"
   - "packages_debian.txt"
@@ -98,6 +101,7 @@
   - "support/gitlab-remote-development/Dockerfile.base"
 
 .gitlab-remote-code-changes: &gitlab-remote-code-changes
+  - ".mise-version"
   - ".tool-versions"
   - "mise.toml"
   - "packages_debian.txt"

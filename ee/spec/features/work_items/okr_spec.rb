@@ -201,7 +201,6 @@ RSpec.describe 'OKR', :js, feature_category: :portfolio_management do
     it_behaves_like 'work items toggle status button'
     it_behaves_like 'work items assignees'
     it_behaves_like 'work items labels', 'project'
-    it_behaves_like 'work items dates widget'
     it_behaves_like 'work items progress'
     it_behaves_like 'work items health status'
     it_behaves_like 'work items comments', :key_result

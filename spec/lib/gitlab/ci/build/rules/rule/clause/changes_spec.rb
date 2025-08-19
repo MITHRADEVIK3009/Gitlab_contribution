@@ -19,6 +19,10 @@ RSpec.describe Gitlab::Ci::Build::Rules::Rule::Clause::Changes, feature_category
         allow(pipeline).to receive(:changed_paths).and_return(changed_files)
       end
 
+      shared_examples 'its satisfied' do
+        it { is_expected.to eq(satisfied) }
+      end
+
       # rubocop:disable Layout/LineLength
       where(:case_name, :globs, :files, :satisfied) do
         'exact top-level match'      | { paths: ['Dockerfile'] }               | { 'Dockerfile' => '', 'Gemfile' => '' }            | true
@@ -36,7 +40,15 @@ RSpec.describe Gitlab::Ci::Build::Rules::Rule::Clause::Changes, feature_category
       # rubocop:enable Layout/LineLength
 
       with_them do
-        it { is_expected.to eq(satisfied) }
+        it_behaves_like 'its satisfied'
+        context 'when changes_changed_paths is disabled' do
+          before do
+            stub_feature_flags(changes_changed_paths: false)
+            allow(pipeline).to receive(:modified_paths).and_return(files.keys)
+          end
+
+          it_behaves_like 'its satisfied'
+        end
       end
     end
 
@@ -52,9 +64,11 @@ RSpec.describe Gitlab::Ci::Build::Rules::Rule::Clause::Changes, feature_category
       let(:pipeline) { build(:ci_pipeline) }
       let(:globs) { { paths: ['some/glob/*'] } }
       let(:changed_paths) { [instance_double(Gitlab::Git::ChangedPath, path: 'some/modified/file')] }
+      let(:modified_paths) { ['some/modified/file'] }
 
       before do
         allow(pipeline).to receive(:changed_paths).and_return(changed_paths)
+        allow(pipeline).to receive(:modified_paths).and_return(modified_paths)
         allow(pipeline).to receive(:modified_paths_since).and_return(['some/modified/file'])
         allow(pipeline.project).to receive(:commit).and_return(build_stubbed(:commit, sha: 'sha'))
       end
@@ -74,11 +88,24 @@ RSpec.describe Gitlab::Ci::Build::Rules::Rule::Clause::Changes, feature_category
         )
       end
 
-      context 'without a request store' do
+      shared_examples 'calls #fnmatch' do
         it 'calls the #fnmatch? each time' do
           expect_fnmatch_call_count(2)
 
           call_twice
+        end
+      end
+
+      context 'without a request store' do
+        it_behaves_like 'calls #fnmatch'
+
+        # verify behavior doesn't change when feature flag is disabled
+        context 'when changes_changed_paths is disabled' do
+          before do
+            stub_feature_flags(changes_changed_paths: false)
+          end
+
+          it_behaves_like 'calls #fnmatch'
         end
       end
 
@@ -95,10 +122,15 @@ RSpec.describe Gitlab::Ci::Build::Rules::Rule::Clause::Changes, feature_category
             described_class.new(globs.merge(compare_to: 'other')).satisfied_by?(pipeline, {})
           end
 
-          it 'calls #fnmatch? each time' do
-            expect_fnmatch_call_count(2)
+          it_behaves_like 'calls #fnmatch'
 
-            call_twice
+          # verify behavior doesn't change when feature flag is disabled
+          context 'when changes_changed_paths is disabled' do
+            before do
+              stub_feature_flags(changes_changed_paths: false)
+            end
+
+            it_behaves_like 'calls #fnmatch'
           end
         end
 
@@ -109,10 +141,14 @@ RSpec.describe Gitlab::Ci::Build::Rules::Rule::Clause::Changes, feature_category
             described_class.new(globs).satisfied_by?(pipeline, {})
           end
 
-          it 'calls #fnmatch? each time' do
-            expect_fnmatch_call_count(2)
+          it_behaves_like 'calls #fnmatch'
 
-            call_twice
+          context 'when changes_changed_paths is disabled' do
+            before do
+              stub_feature_flags(changes_changed_paths: false)
+            end
+
+            it_behaves_like 'calls #fnmatch'
           end
         end
 
@@ -123,10 +159,14 @@ RSpec.describe Gitlab::Ci::Build::Rules::Rule::Clause::Changes, feature_category
             described_class.new(globs).satisfied_by?(pipeline, {})
           end
 
-          it 'calls #fnmatch? each time' do
-            expect_fnmatch_call_count(2)
+          it_behaves_like 'calls #fnmatch'
 
-            call_twice
+          context 'when changes_changed_paths is disabled' do
+            before do
+              stub_feature_flags(changes_changed_paths: false)
+            end
+
+            it_behaves_like 'calls #fnmatch'
           end
         end
       end
@@ -135,23 +175,48 @@ RSpec.describe Gitlab::Ci::Build::Rules::Rule::Clause::Changes, feature_category
     context 'when using variable expansion' do
       let(:pipeline) { build(:ci_pipeline) }
       let(:changed_paths) { [instance_double(Gitlab::Git::ChangedPath, path: 'helm/test.txt')] }
+      let(:modified_paths) { ['helm/test.txt'] }
       let(:globs) { { paths: ['$HELM_DIR/**/*'] } }
       let(:context) { instance_double(Gitlab::Ci::Build::Context::Base) }
 
       before do
         allow(pipeline).to receive(:changed_paths).and_return(changed_paths)
+        allow(pipeline).to receive(:modified_paths).and_return(modified_paths)
+      end
+
+      shared_examples 'truthy' do
+        it { is_expected.to be_truthy }
+      end
+
+      shared_examples 'falsey' do
+        it { is_expected.to be_falsey }
       end
 
       context 'when context is nil' do
         let(:context) {}
 
-        it { is_expected.to be_falsey }
+        it_behaves_like 'falsey'
+        context 'when changes_changed_paths is disabled' do
+          before do
+            stub_feature_flags(changes_changed_paths: false)
+          end
+
+          it_behaves_like 'falsey'
+        end
       end
 
       context 'when changed paths are nil' do
         let(:changed_paths) { [] }
+        let(:modified_paths) {}
 
-        it { is_expected.to be_truthy }
+        it_behaves_like 'truthy'
+        context 'when changes_changed_paths is disabled' do
+          before do
+            stub_feature_flags(changes_changed_paths: false)
+          end
+
+          it_behaves_like 'truthy'
+        end
       end
 
       context 'when context has the specified variables' do
@@ -185,12 +250,21 @@ RSpec.describe Gitlab::Ci::Build::Rules::Rule::Clause::Changes, feature_category
       context 'when variable expansion does not match' do
         let(:globs) { { paths: ['path/with/$in/it/*'] } }
         let(:changed_paths) { [instance_double(Gitlab::Git::ChangedPath, path: 'path/with/$in/it/file.txt')] }
+        let(:modified_paths) { ['path/with/$in/it/file.txt'] }
 
         before do
           allow(context).to receive(:variables_hash_expanded).and_return({})
         end
 
-        it { is_expected.to be_truthy }
+        it_behaves_like 'truthy'
+
+        context 'when changes_changed_paths is disabled' do
+          before do
+            stub_feature_flags(changes_changed_paths: false)
+          end
+
+          it_behaves_like 'truthy'
+        end
       end
     end
 

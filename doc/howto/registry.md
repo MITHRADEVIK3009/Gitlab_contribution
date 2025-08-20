@@ -50,6 +50,16 @@ In these instructions, we assume you [set up `registry.test`](local_network.md).
 1. Locate the Docker daemon configuration file and set the `insecure-registries` directive to point to the local registry `registry.test:5100`:
    - For Rancher Desktop, see [modify Docker daemon configuration in Rancher Desktop VM](https://github.com/rancher-sandbox/rancher-desktop/discussions/1477).
    - For Colima, see [How to customize Docker config e.g. add insecure registries?](https://github.com/abiosoft/colima/blob/main/docs/FAQ.md#how-to-customize-docker-config-eg-add-insecure-registries).
+       - You also need to redirect the registry hostname in Colima itself. To do so, run the following:
+
+         ```shell
+         colima ssh
+         sudo sh -c 'echo "172.16.123.1 registry.test" >> /etc/hosts'
+         sudo sh -c 'echo "172.16.123.1 gdk.test" >> /etc/hosts'
+         exit
+         colima restart
+         ```
+
    - For general information, see the [CNCF documentation](https://distribution.github.io/distribution/about/insecure/#deploy-a-plain-http-registry).
 1. Restart the Docker engine.
 1. Run `gdk reconfigure`.
@@ -754,3 +764,7 @@ To enable authentication follow these steps:
 1. Run `gdk reconfigure`.
 1. Run `gdk restart`.
 1. Navigate to your project's **Container Registry** page and verify more images show up in the UI.
+
+#### `denied: access forbidden` when trying to access registry
+
+Try running `docker login registry.test:5100 -u gitlab-token -p "$GITLAB_TOKEN"` where `GITLAB_TOKEN` is an access token for the GDK instance.

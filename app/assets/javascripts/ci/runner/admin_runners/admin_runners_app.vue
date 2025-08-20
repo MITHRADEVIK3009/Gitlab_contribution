@@ -282,7 +282,7 @@ export default {
     />
 
     <runner-filtered-search-bar
-      value="search"
+      :value="search"
       :class="$options.FILTER_CSS_CLASSES"
       :tokens="searchTokens"
       :namespace="$options.filteredSearchNamespace"

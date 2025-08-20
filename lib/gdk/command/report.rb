@@ -8,31 +8,7 @@ module GDK
   module Command
     class Report < BaseCommand
       REPORT_TEMPLATE_PATH = 'lib/support/files/report_template.md.erb'
-      LOG_NAMES = %w[
-        gitlab-db-migrate
-        update-make-ensure-databases-setup
-        update-make-gitlab-topology-service-update
-        reconfigure-make-gdk-reconfigure-task
-        update-make-gitaly-update
-        update-make-gitlab-translations
-        reconfigure-make-gitlab-http-router-setup
-        update-make-gitlab-asdf-install
-        update-make-gitlab-workhorse-update
-        reconfigure-make-gitlab-topology-service-setup
-        update-make-gitlab-bundle
-        update-make-gitlab-yarn
-        reconfigure-make-postgresql
-        update-make-gitlab-git
-        update-make-postgresql
-        update-gdk_bundle_install
-        update-make-gitlab-http-router-update
-        update-platform
-        update-gitlab-git-pull
-        update-make-gitlab-lefthook
-        update-tool-versions
-        update-graphql
-        update-make-gitlab-shell-update
-      ].freeze
+
       ENV_VARS = %w[
         PATH LANG LANGUAGE LC_ALL LDFLAGS CPPFLAGS PKG_CONFIG_PATH
         LIBPCREDIR RUBY_CONFIGURE_OPTS
@@ -143,20 +119,19 @@ module GDK
       end
 
       def logs
-        LOG_NAMES.each_with_object({}) do |service_name, logs|
-          log_file_path = "log/gdk/#{log_file_name(service_name)}"
-          log_file = Dir.glob(log_file_path).first
-          next unless log_file
-
-          log_report = Support::Rake::TaskLogger.new(log_file).tail(only_with_errors: true)
+        log_file_paths.each_with_object({}) do |log_file_path, logs|
+          log_report = Support::Rake::TaskLogger.new(log_file_path).tail(only_with_errors: true)
           next unless log_report
 
-          logs[service_name] = redact_home(log_report)
+          key_name_base = File.basename(log_file_path, '.log')
+          key_name = log_file_path.include?('gitlab/log/') ? "gitlab/#{key_name_base}" : key_name_base
+
+          logs[key_name] = redact_home(log_report)
         end
       end
 
-      def log_file_name(service_name)
-        Time.now.strftime("rake-%Y-%m-%d_*/#{service_name}.log")
+      def log_file_paths
+        Dir['log/gdk/rake-latest/*.log'] + Dir['gitlab/log/*.log'] - %w[gitlab/log/development.log gitlab/log/sidekiq.log]
       end
 
       def git_repositories

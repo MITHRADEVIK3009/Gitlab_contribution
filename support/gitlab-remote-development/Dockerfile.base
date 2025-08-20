@@ -24,10 +24,12 @@ ENV VITE_RUBY_SKIP_PROXY=false
 ARG DEPENDENCY_HASH
 RUN echo "Dependency hash: $DEPENDENCY_HASH"
 
+COPY packages_ubuntu.txt /var/tmp/platform_packages.txt
 # Install prerequisites
 RUN apt-get update && \
     apt-get upgrade -yqq && \
-    apt-get install -yqq bash-completion build-essential curl git locales make openssh-server software-properties-common sudo && \
+    apt-get install -y $(sed -e 's/#.*//' "/var/tmp/platform_packages.txt") && \
+    apt-get install -yqq bash-completion locales software-properties-common && \
     wget -qO /usr/local/bin/yq https://github.com/mikefarah/yq/releases/latest/download/yq_linux_amd64 && \
     chmod +x /usr/local/bin/yq && \
     sed -i "s|# en_US.UTF-8 UTF-8|en_US.UTF-8 UTF-8|" /etc/locale.gen && \

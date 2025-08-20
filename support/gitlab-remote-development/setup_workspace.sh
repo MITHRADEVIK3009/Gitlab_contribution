@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-set -eo pipefail
+set -eox pipefail
 
 [[ -z "$GL_WORKSPACE_DOMAIN_TEMPLATE" ]] && { echo "Nothing to do as we're not a GitLab Workspace."; exit 0; }
 
@@ -145,7 +145,11 @@ configure_gdk_env() {
   gdk config set gitlab.rails.hostname "${GDK_URL}"
   gdk config set gitlab.rails.allowed_hosts "$(hostname)"
   gdk config set listen_address "${MY_IP}"
-  [[ "$(git config user.email)" == *"gitlab.com" ]] && echo "y" | gdk telemetry
+  if [[ "$(git config user.email)" == *"gitlab.com" ]]; then
+      echo "y" | gdk telemetry
+  else
+      echo "Not a GitLab email, skipping telemetry"
+  fi
 }
 
 setup() {

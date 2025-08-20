@@ -1,26 +1,24 @@
 <script>
 import { GlModal, GlFormGroup } from '@gitlab/ui';
 import { createAlert } from '~/alert';
-import { __, sprintf } from '~/locale';
+import { sprintf, s__ } from '~/locale';
 import workItemsCsvImportMutation from '../graphql/work_items_csv_import.mutation.graphql';
 
 export default {
   i18n: {
-    maximumFileSizeText: __('The maximum file size allowed is %{size}.'),
-    importWorkItemsText: __('Import work items'),
-    uploadCsvFileText: __('Upload CSV file'),
-    mainText: __(
-      "Your work items will be imported in the background. Once finished, you'll get a confirmation email.",
+    maximumFileSizeText: s__('WorkItems|The maximum file size allowed is %{size}.'),
+    importWorkItemsText: s__('WorkItems|Import work items'),
+    uploadCsvFileText: s__('WorkItems|Upload CSV file'),
+    mainText: s__(
+      "WorkItems|Your work items will be imported in the background. Once finished, you'll get a confirmation email.",
     ),
-    helpText: __(
-      'It must have a header row and at least two columns: the first column is the work item title and the second column is the work item description. The separator is automatically detected.',
+    helpText: s__(
+      'WorkItems|It must have a header row and at least two columns: the first column is the work item title and the second column is the work item description. The separator is automatically detected.',
     ),
-  },
-  actionPrimary: {
-    text: __('Import work items'),
-  },
-  actionCancel: {
-    text: __('Cancel'),
+    errorMessage: s__('WorkItems|An error occurred while importing work items.'),
+    pleaseSelectFileText: s__('WorkItems|Please select a file to import.'),
+    actionPrimaryText: s__('WorkItems|Import work items'),
+    actionCancelText: s__('WorkItems|Cancel'),
   },
   components: {
     GlModal,
@@ -53,7 +51,7 @@ export default {
     },
     actionPrimaryWithLoading() {
       return {
-        ...this.$options.actionPrimary,
+        text: this.$options.i18n.actionPrimaryText,
         attributes: {
           loading: this.isImporting,
           'data-testid': 'import-work-items-button',
@@ -69,7 +67,7 @@ export default {
     async importWorkItems() {
       if (!this.selectedFile) {
         createAlert({
-          message: __('Please select a file to import.'),
+          message: this.$options.i18n.pleaseSelectFileText,
         });
         return;
       }
@@ -106,7 +104,7 @@ export default {
         }
       } catch (error) {
         createAlert({
-          message: __('An error occurred while importing work items.'),
+          message: this.$options.i18n.errorMessage,
         });
       } finally {
         this.isImporting = false;
@@ -122,7 +120,7 @@ export default {
     :modal-id="modalId"
     :title="$options.i18n.importWorkItemsText"
     :action-primary="actionPrimaryWithLoading"
-    :action-cancel="$options.actionCancel"
+    :action-cancel="$options.i18n.actionCancelText"
     data-testid="import-work-items-modal"
     @primary="importWorkItems"
   >

@@ -30,6 +30,7 @@ export default {
       issuesSettings: computed(() => this.metadata?.issuesSettings),
       hasStatusFeature: computed(() => this.metadata?.hasWorkItemStatusFeature),
       metadataLoading: computed(() => this.$apollo.queries.metadata.loading),
+      canImportWorkItems: computed(() => this.metadata?.importWorkItems),
       // newCommentTemplatePaths not included as it is already available on the `WorkItem` type.
     };
   },
@@ -57,6 +58,7 @@ export default {
         return {
           ...(namespace.licensedFeatures || {}),
           ...(namespace.linkPaths || {}),
+          ...(namespace.userPermissions || {}),
         };
       },
     },

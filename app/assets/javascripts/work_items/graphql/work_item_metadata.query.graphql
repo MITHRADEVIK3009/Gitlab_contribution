@@ -22,5 +22,8 @@ query workItemMetadata($fullPath: ID!) {
       reportAbuse
       signIn
     }
+    userPermissions {
+      importWorkItems
+    }
   }
 }

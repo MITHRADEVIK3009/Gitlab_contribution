@@ -27,5 +27,8 @@ query workItemMetadataEE($fullPath: ID!) {
       signIn
       issuesSettings @gl_introduced(version: "18.3.0-pre")
     }
+    userPermissions {
+      importWorkItems @gl_introduced(version: "18.4.0-pre")
+    }
   }
 }

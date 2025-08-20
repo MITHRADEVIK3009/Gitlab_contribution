@@ -23,7 +23,7 @@ module ReleaseHighlights
         end
       end
 
-      puts "[Profiler] Validation for #{file} took #{time.round(4)}s"
+      Rails.logger.info "[Profiler] Validation for #{file} took #{time.round(4)}s"
 
       errors.none?
     end

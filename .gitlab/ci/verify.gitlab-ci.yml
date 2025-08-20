@@ -83,6 +83,32 @@ gitpod-docker-image:
     expire_in: 2 days
   timeout: 1h
 
+grd-docker-image:
+  extends:
+    - .docker:build-docker-in-docker
+    - .rules:gitlab-remote-code-changes
+  stage: verify
+  tags:
+    - saas-linux-large-amd64
+  needs:
+    - build-gitlab-remote-workspace-image
+  script:
+    - run_timed_command "support/ci/verify-grd-docker-image $WORKSPACE_REPO $WORKSPACE_REF $GDK_ROOT_DIR"
+  parallel:
+    matrix:
+      - WORKSPACE_REPO: gitlab-org/gitlab
+        WORKSPACE_REF: master
+        GDK_ROOT_DIR: /home/gitlab-workspaces/workspace/gitlab-development-kit
+      - WORKSPACE_REPO: gitlab-org/gitlab-development-kit
+        WORKSPACE_REF: main
+        GDK_ROOT_DIR: /projects/gitlab-development-kit
+  artifacts:
+    when: always
+    paths:
+      - ./artifacts/**/*
+    expire_in: 2 days
+  timeout: 2h
+
 geo-install:
   extends:
     - .verify-base-job

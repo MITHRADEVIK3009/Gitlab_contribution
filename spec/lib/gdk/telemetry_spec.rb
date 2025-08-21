@@ -165,7 +165,7 @@ RSpec.describe GDK::Telemetry, :with_telemetry do
       it 'initializes the gitlab sdk client with the CI configuration' do
         expect(GitlabSDK::Client).to receive(:new).with(
           app_id: described_class::CI_ANALYTICS_APP_ID,
-          host: described_class::ANALYTICS_BASE_URL,
+          host: described_class::CI_ANALYTICS_BASE_URL,
           buffer_size: 10
         ).and_return(mocked_client)
 

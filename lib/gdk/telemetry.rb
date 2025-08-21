@@ -11,8 +11,11 @@ module GDK
   module Telemetry
     ANALYTICS_APP_ID = 'e2e967c0-785f-40ae-9b45-5a05f729a27f'
     ANALYTICS_BASE_URL = 'https://collector.prod-1.gl-product-analytics.com'
+
     # Track events emitted on CI in https://gitlab.com/gitlab-org/quality/tooling/gdk-playground/
     CI_ANALYTICS_APP_ID = '6a31192c-6567-40a3-9413-923abc790f05'
+    # TODO Switch to using ANALYTICS_BASE_URL later.
+    CI_ANALYTICS_BASE_URL = 'https://gdk-telemetry.runway.gitlab.net'
 
     SENTRY_DSN = 'https://4e771163209528e15a6a66a6e674ddc3@new-sentry.gitlab.net/38'
     PROMPT_TEXT = <<~TEXT.chomp
@@ -100,7 +103,9 @@ module GDK
     end
 
     def self.telemetry_host
-      ENV.fetch('GITLAB_SDK_HOST', ANALYTICS_BASE_URL)
+      default = ENV['CI'] ? CI_ANALYTICS_BASE_URL : ANALYTICS_BASE_URL
+
+      ENV.fetch('GITLAB_SDK_HOST', default)
     end
 
     def self.init_sentry

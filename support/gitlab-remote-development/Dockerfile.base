@@ -2,7 +2,7 @@ FROM ubuntu:22.04
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV MISE_QUIET=true
-ENV MISE_VERSION=v2025.8.4
+ENV MISE_VERSION=v2025.8.13
 
 ARG workspace_user=gitlab-workspaces
 ENV WORKSPACE_USER ${workspace_user}
@@ -91,13 +91,13 @@ RUN git clone --depth 1 https://gitlab.com/gitlab-org/gitlab-development-kit.git
     cd gitlab && \
     git sparse-checkout set '*_VERSION' '.tool-versions' 'workhorse/.tool-versions' && \
     cd .. && \
-    gdk rake update:tool-versions || true && \
+    (gdk rake update:tool-versions || true) && \
     mise list && \
-    mise doctor || true && \
+    (mise doctor || true) && \
     cd ${WORKSPACE_DIR_NAME} && \
     rm -rf gitlab-development-kit && \
     rm -rf ${HOME}/.cache/* && \
     rm -rf ${HOME}/.rustup/toolchains/*/share/doc && \
-    find /tmp -mindepth 1 ! -name 'gdk.yml' -user gitlab-workspaces -delete 2>/dev/null || true && \
+    (find /tmp -mindepth 1 ! -name 'gdk.yml' -user gitlab-workspaces -delete 2>/dev/null || true) && \
     echo "=== Final disk usage ===" && \
-    du -ah / 2>/dev/null | sort -rh | head -20 || true
+    (du -ah / 2>/dev/null | sort -rh | head -20 || true)

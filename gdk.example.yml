@@ -621,6 +621,19 @@ workhorse:
   enabled: true
   skip_compile: true
   skip_setup: false
+workspaces:
+  api_host_url_prefix: "/workspaces"
+  enabled: false
+  listen:
+    address: 127.0.0.1:8160
+    listen_grace_period: 5s
+    network: tcp
+    shutdown_grace_period: 3600s
+  port: 3555
+  tls:
+    certificate: "/home/git/gdk/_wildcard.workspaces.gdk.test.pem"
+    key: "/home/git/gdk/_wildcard.workspaces.gdk.test-key.pem"
+  wildcard_host: workspaces.gdk.test
 zoekt:
   auto_update: true
   enabled: false

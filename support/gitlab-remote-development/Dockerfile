@@ -30,11 +30,11 @@ FROM base AS install
 
 RUN cd gitlab-development-kit && \
     gdk install shallow_clone=true && \
-    gdk stop || true && \
-    GDK_KILL_CONFIRM=true gdk kill || true && \
-    ps -ef || true && \
+    (gdk stop || true) && \
+    (GDK_KILL_CONFIRM=true gdk kill || true) && \
+    ps -ef && \
     mv gitlab/config/secrets.yml . && \
-    rm -rf gitlab/ tmp/ || true && \
+    rm -rf gitlab/ tmp/ && \
     git restore tmp && \
     gdk config set gitlab.rails.bootsnap true && \
     cd "${WORKSPACE_DIR_NAME}" && \
@@ -55,7 +55,7 @@ RUN cp ./gitlab-development-kit/support/completions/gdk.bash "/etc/profile.d/90-
     rm -rf "${WORKSPACE_DIR_NAME}/gitlab-development-kit/gitaly/_build/deps/libgit2/source" && \
     rm -rf "${WORKSPACE_DIR_NAME}/gitlab-development-kit/gitaly/_build/intermediate" && \
     echo "=== Final disk usage ===" && \
-    du -ah / 2>/dev/null | sort -rh | head -20 || true
+    (du -ah / 2>/dev/null | sort -rh | head -20 || true)
 
 USER ${WORKSPACE_USER}
 

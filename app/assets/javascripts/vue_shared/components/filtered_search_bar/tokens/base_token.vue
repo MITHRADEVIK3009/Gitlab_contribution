@@ -336,14 +336,17 @@ export default {
         :suggestions="preloadedSuggestions"
         :selections="selectedTokens"
       ></slot>
-      <gl-loading-icon v-if="suggestionsLoading" size="sm" />
-      <template v-else-if="showAvailableSuggestions">
+      <template v-if="showAvailableSuggestions">
         <slot
           name="suggestions-list"
           :suggestions="availableSuggestions"
           :selections="selectedTokens"
         ></slot>
       </template>
+      <gl-loading-icon
+        v-else-if="suggestionsLoading || !showDefaultSuggestions || !showRecentSuggestions"
+        size="sm"
+      />
       <gl-dropdown-text v-else-if="showNoMatchesText">
         {{ __('No matches found') }}
       </gl-dropdown-text>

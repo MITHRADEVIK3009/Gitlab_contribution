@@ -2,7 +2,6 @@ FROM ubuntu:22.04
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV MISE_QUIET=true
-ENV MISE_VERSION=v2025.8.13
 
 ARG workspace_user=gitlab-workspaces
 ENV WORKSPACE_USER ${workspace_user}
@@ -79,7 +78,8 @@ WORKDIR ${WORKSPACE_DIR_NAME}
 
 COPY gdk.yml /tmp/gdk.yml
 
-RUN curl -fsSL https://mise.run | bash && \
+COPY .mise-version /var/tmp/.mise-version
+RUN curl -fsSL https://mise.run | MISE_VERSION=$(< /var/tmp/.mise-version) bash && \
     eval "$(~/.local/bin/mise activate bash --shims)" && \
     mise settings add idiomatic_version_file_enable_tools "[]"
 

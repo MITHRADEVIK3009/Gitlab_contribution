@@ -1,6 +1,5 @@
 <script>
 import { GlFilteredSearchSuggestion } from '@gitlab/ui';
-import projectsAutocompleteQuery from '~/graphql_shared/queries/projects_autocomplete.query.graphql';
 import glFilteredSearchTokenMixin from '~/vue_shared/mixins/filtered_search_token_mixin';
 import BaseToken from '~/vue_shared/components/filtered_search_bar/tokens/base_token.vue';
 
@@ -42,11 +41,8 @@ export default {
   methods: {
     fetchProjectsBySearchTerm(search = '') {
       this.loading = true;
-      return this.$apollo
-        .query({
-          query: projectsAutocompleteQuery,
-          variables: { search },
-        })
+      this.config
+        .fetchProjects(search)
         .then(({ data }) => {
           this.projects = data.projects.nodes;
         })

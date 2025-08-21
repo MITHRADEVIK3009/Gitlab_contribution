@@ -14,6 +14,7 @@ import allRunnersQuery from 'ee_else_ce/ci/runner/graphql/list/all_runners.query
 import allRunnersCountQuery from 'ee_else_ce/ci/runner/graphql/list/all_runners_count.query.graphql';
 import usersSearchAllQuery from '~/graphql_shared/queries/users_search_all.query.graphql';
 import groupsAutocompleteQuery from '~/graphql_shared/queries/groups_autocomplete.query.graphql';
+import projectsAutocompleteQuery from '~/graphql_shared/queries/projects_autocomplete.query.graphql';
 
 import RunnerListHeader from '../components/runner_list_header.vue';
 import RegistrationDropdown from '../components/registration/registration_dropdown.vue';
@@ -185,7 +186,16 @@ export default {
           disabled: this.isProjectTokenVisible,
         },
         pausedTokenConfig,
-        { ...projectTokenConfig, disabled: this.isGroupTokenVisible },
+        {
+          ...projectTokenConfig,
+          fetchProjects: (search = '') => {
+            return this.$apollo.query({
+              query: projectsAutocompleteQuery,
+              variables: { search },
+            });
+          },
+          disabled: this.isGroupTokenVisible,
+        },
         statusTokenConfig,
         {
           ...tagTokenConfig,

@@ -63,7 +63,6 @@ function createComponent(options = {}) {
 
 describe('ProjectToken', () => {
   let mock;
-  let fetchProjectsBySearchTermSpy;
   let wrapper;
 
   const findBaseToken = () => wrapper.findComponent(BaseToken);
@@ -85,18 +84,14 @@ describe('ProjectToken', () => {
       };
 
       beforeEach(() => {
-        fetchProjectsBySearchTermSpy = jest.spyOn(
-          projectToken.methods,
-          'fetchProjectsBySearchTerm',
-        );
+        wrapper = createComponent({
+          config: {
+            fetchProjects: jest.fn().mockResolvedValue(new Promise(() => {})),
+          },
+        });
       });
 
       it('sets loading state', async () => {
-        wrapper = createComponent({
-          config: {
-            ...mockProjectToken,
-          },
-        });
         await nextTick();
 
         expect(findBaseToken().props('suggestionsLoading')).toBe(true);
@@ -106,12 +101,16 @@ describe('ProjectToken', () => {
         const searchTerm = 'coverage';
 
         beforeEach(() => {
-          wrapper = createComponent();
+          wrapper = createComponent({
+            config: {
+              fetchProjects: jest.fn().mockResolvedValue(mockProjectResponse),
+            },
+          });
           return triggerFetchProjects(searchTerm);
         });
 
         it('calls `fetchProjects` with provided searchTerm param', () => {
-          expect(fetchProjectsBySearchTermSpy).toHaveBeenCalledWith(searchTerm);
+          expect(findBaseToken().props('config').fetchProjects).toHaveBeenCalledWith(searchTerm);
         });
 
         it('sets response to `projects` when request is successful', () => {
@@ -121,10 +120,11 @@ describe('ProjectToken', () => {
 
       describe('when request fails', () => {
         beforeEach(() => {
-          wrapper = createComponent();
-          fetchProjectsBySearchTermSpy = jest
-            .spyOn(projectToken.methods, 'fetchProjectsBySearchTerm')
-            .mockRejectedValue({});
+          wrapper = createComponent({
+            config: {
+              fetchProjects: jest.fn().mockRejectedValue({}),
+            },
+          });
           return triggerFetchProjects();
         });
 
@@ -152,7 +152,10 @@ describe('ProjectToken', () => {
     it('renders base-token component', () => {
       wrapper = createComponent({
         ...mockProjectToken,
-        value: { data: mockProjects[0].username },
+        config: {
+          fetchProjects: jest.fn().mockResolvedValue(new Promise(() => {})),
+        },
+        value: { data: mockProjects[0].fullPath },
         data: { users: mockProjects },
       });
       activateSuggestionsList();

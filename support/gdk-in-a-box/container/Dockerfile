@@ -1,4 +1,4 @@
-FROM debian:latest
+FROM debian:bookworm
 
 WORKDIR /gitlab-gdk
 
@@ -13,6 +13,7 @@ RUN ARCH=$(uname -m) \
       curl \
       g++ \
       git \
+      gpg \
       libssl-dev \
       locales \
       make \

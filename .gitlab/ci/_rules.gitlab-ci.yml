@@ -1,36 +1,30 @@
-##############
-# Conditions #
-##############
-.if-merge-request: &if-merge-request
-  if: '$CI_MERGE_REQUEST_IID'
-
+#############################
+# Conditions (Alphabetical) #
+#############################
 .if-default-branch-refs: &if-default-branch-refs
   if: '$CI_COMMIT_REF_NAME == $CI_DEFAULT_BRANCH && $CI_MERGE_REQUEST_IID == null'
-
-.if-default-branch-schedule: &if-default-branch-schedule
-  if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "schedule"'
-
-.if-default-branch-schedule-nightly: &if-default-branch-schedule-nightly
-  if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "schedule" && $SCHEDULE_TYPE == "nightly"'
-
-.if-default-branch-schedule-maintenance: &if-default-branch-schedule-maintenance
-  if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "schedule" && $SCHEDULE_TYPE == "maintenance"'
-
-.if-release-image: &if-release-image
-  if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "schedule" && $SCHEDULE_TYPE == "gitpod-image-release"'
-
-.if-merge-request-expedited: &if-merge-request-expedited
-  if: '$CI_MERGE_REQUEST_LABELS =~ /pipeline::expedited/'
-
-.if-run-compile-jobs-label: &if-run-compile-jobs-label
-  if: '$CI_MERGE_REQUEST_LABELS =~ /pipeline:run-compile-jobs/'
 
 .if-fork: &if-fork
   if: '$CI_PROJECT_NAMESPACE !~ /^gitlab(-org)?($|\/)/'
 
-####################
-# Changes patterns #
-####################
+.if-maintenance: &if-maintenance
+  if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "schedule" && $SCHEDULE_TYPE == "maintenance"'
+
+.if-merge-request: &if-merge-request
+  if: '$CI_MERGE_REQUEST_IID'
+
+.if-merge-request-expedited: &if-merge-request-expedited
+  if: '$CI_MERGE_REQUEST_LABELS =~ /pipeline::expedited/'
+
+.if-merge-request-labels-run-compile-jobs: &if-merge-request-labels-run-compile-jobs
+  if: '$CI_MERGE_REQUEST_LABELS =~ /pipeline:run-compile-jobs/'
+
+.if-nightly: &if-nightly
+  if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "schedule" && $SCHEDULE_TYPE == "nightly"'
+
+###################################
+# Changes patterns (Alphabetical) #
+###################################
 .code-changes: &code-changes
   - "**/*.{rb,erb,sh,yml,example,types}"
   - "{lib,gem,bin}/**/*"
@@ -90,16 +84,6 @@
   - "gitlab-openldap/**/*"
   - "vagrant/assets/**/*"
 
-.gitlab-remote-workspace-base-changes: &gitlab-remote-workspace-base-changes
-  - ".mise-version"
-  - ".tool-versions"
-  - "mise.toml"
-  - "packages_debian.txt"
-  - "support/bootstrap"
-  - "support/bootstrap-common.sh"
-  - "support/docker-build"
-  - "support/gitlab-remote-development/Dockerfile.base"
-
 .gitlab-remote-code-changes: &gitlab-remote-code-changes
   - ".mise-version"
   - ".tool-versions"
@@ -109,6 +93,19 @@
   - "support/bootstrap-common.sh"
   - "support/docker-build"
   - "support/gitlab-remote-development/**/*"
+
+.gitlab-gdk-in-a-box-code-changes: &gitlab-gdk-in-a-box-code-changes
+  - "support/gdk-in-a-box/container/**/*"
+
+.gitlab-remote-workspace-base-changes: &gitlab-remote-workspace-base-changes
+  - ".mise-version"
+  - ".tool-versions"
+  - "mise.toml"
+  - "packages_debian.txt"
+  - "support/bootstrap"
+  - "support/bootstrap-common.sh"
+  - "support/docker-build"
+  - "support/gitlab-remote-development/Dockerfile.base"
 
 .gitpod-code-changes: &gitpod-code-changes
   - "support/gitpod/**/*"
@@ -120,36 +117,23 @@
   - ".ruby-version"
   - ".tool-versions"
   - "mise.toml"
-.gitlab-gdk-in-a-box-code-changes: &gitlab-gdk-in-a-box-code-changes
-  - "support/gdk-in-a-box/container/**/*"
 
-#########
-# Rules #
-#########
+########################
+# Rules (Alphabetical) #
+########################
 .rules:build-integration-image:
   rules:
+    - <<: *if-nightly
     - !reference [.rules:code-changes-verify, rules]
-    - <<: *if-default-branch-schedule-nightly
     - <<: *if-merge-request
       changes:
         - '.gitlab/ci/_versions.gitlab-ci.yml'
-    - <<: *if-merge-request
-      changes: *code-changes
-      when: manual
 
 .rules:code-changes:
   rules:
-    - <<: *if-release-image
+    - <<: *if-nightly
       when: never
-    - <<: *if-default-branch-schedule
     - changes: *code-changes
-
-.rules:geo-install:
-  rules:
-    - <<: *if-fork
-      when: never
-    - !reference [.rules:code-changes-verify, rules]
-
 
 .rules:code-changes-mr-only:
   rules:
@@ -160,40 +144,28 @@
 
 .rules:code-changes-verify:
   rules:
-    - <<: *if-release-image
+    - <<: *if-nightly
       when: never
     - <<: *if-merge-request-expedited
       when: never
-    - <<: *if-default-branch-schedule
     - changes: *code-changes
 
 .rules:compile-binary:
   rules:
     - <<: *if-fork
       when: never
-    - <<: *if-run-compile-jobs-label
-    - <<: *if-default-branch-schedule
+    - <<: *if-maintenance
+    - <<: *if-merge-request-labels-run-compile-jobs
     - <<: *if-merge-request
       when: never
-    - changes: *code-changes
-
-.rules:gitlab-gdk-in-a-box-code-changes:
-  rules:
-    - <<: *if-release-image
-    - <<: *if-merge-request-expedited
-      when: never
-    - <<: *if-merge-request
-      changes: *gitlab-gdk-in-a-box-code-changes
 
 .rules:deploy-image:
   rules:
-    - <<: *if-release-image
+    - <<: *if-nightly
 
 .rules:deploy-pages:
   rules:
-    - <<: *if-release-image
-      when: never
-    - <<: *if-default-branch-schedule
+    - <<: *if-nightly
       when: never
     - <<: *if-default-branch-refs
       changes: *docs-code-changes
@@ -206,19 +178,23 @@
   rules:
     - changes: *docs-code-changes
 
-.rules:gitlab-remote-workspace-base-changes:
+.rules:geo-install:
   rules:
-    - <<: *if-default-branch-schedule-nightly
+    - <<: *if-fork
+      when: never
+    - !reference [.rules:code-changes-verify, rules]
+
+.rules:gitlab-gdk-in-a-box-code-changes:
+  rules:
+    - <<: *if-nightly
     - <<: *if-merge-request-expedited
       when: never
-    - <<: *if-default-branch-refs
-      changes: *gitlab-remote-workspace-base-changes
     - <<: *if-merge-request
-      changes: *gitlab-remote-workspace-base-changes
+      changes: *gitlab-gdk-in-a-box-code-changes
 
 .rules:gitlab-remote-code-changes:
   rules:
-    - <<: *if-release-image
+    - <<: *if-nightly
     - <<: *if-merge-request-expedited
       when: never
     - <<: *if-default-branch-refs
@@ -226,33 +202,40 @@
     - <<: *if-merge-request
       changes: *gitlab-remote-code-changes
 
+.rules:gitlab-remote-workspace-base-changes:
+  rules:
+    - <<: *if-nightly
+    - <<: *if-merge-request-expedited
+      when: never
+    - <<: *if-default-branch-refs
+      changes: *gitlab-remote-workspace-base-changes
+    - <<: *if-merge-request
+      changes: *gitlab-remote-workspace-base-changes
+
 .rules:gitpod-code-changes:
   rules:
-    - <<: *if-release-image
+    - <<: *if-nightly
     - <<: *if-merge-request-expedited
       when: never
     - <<: *if-merge-request
       changes: *gitpod-code-changes
 
+.rules:packages-cleanup:
+  rules:
+    - <<: *if-fork
+      when: never
+    - <<: *if-maintenance
+    - <<: *if-merge-request
+      when: never
+
 .rules:postgres-upgrade:
   rules:
-    - !reference [.rules:code-changes-verify, rules]
-    - <<: *if-default-branch-schedule-nightly
+    - <<: *if-nightly
+    - <<: *if-merge-request-expedited
+      when: never
     - <<: *if-merge-request
       changes:
         - '.gitlab/ci/_versions.gitlab-ci.yml'
-    - <<: *if-merge-request
-      changes: *code-changes
-      when: manual
-      allow_failure: true
-
-.rules:packages-cleanup:
-  rules:
-    - <<: *if-merge-request
-      when: never
-    - <<: *if-fork
-      when: never
-    - <<: *if-default-branch-schedule-maintenance
 
 .rules:ruby-version-changes:
   rules:

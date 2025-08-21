@@ -10,7 +10,7 @@ require 'gitlab/housekeeper/git'
 require 'gitlab/housekeeper/change'
 require 'gitlab/housekeeper/substitutor'
 require 'gitlab/housekeeper/filter_identifiers'
-require 'awesome_print'
+require 'rainbow'
 require 'digest'
 
 module Gitlab
@@ -105,7 +105,7 @@ module Gitlab
                                "Housekeeper created #{mr_count_string}."
                              end
 
-        @logger.puts completion_message.yellowish
+        @logger.puts Rainbow(completion_message).yellow
         @logger.puts
       end
 
@@ -122,7 +122,7 @@ module Gitlab
         end
 
         @logger.puts "Skipping change as it is marked aborted."
-        @logger.puts "Modified files have been committed to branch #{branch_name.yellowish}, " \
+        @logger.puts "Modified files have been committed to branch #{Rainbow(branch_name).yellow}, " \
                      "but will not be pushed."
         @logger.puts
         true
@@ -148,11 +148,11 @@ module Gitlab
                        "Squash commits enabled."
         base_message << " CI skipped." if change.push_options.ci_skip
 
-        @logger.puts base_message.yellowish
-        @logger.puts "=> #{change.identifiers.join(': ')}".purple
+        @logger.puts Rainbow(base_message).yellow
+        @logger.puts Rainbow("=> #{change.identifiers.join(': ')}").purple
 
-        @logger.puts '=> Title:'.purple
-        @logger.puts change.title.purple
+        @logger.puts Rainbow('=> Title:').purple
+        @logger.puts Rainbow(change.title).purple
         @logger.puts
 
         @logger.puts '=> Description:'

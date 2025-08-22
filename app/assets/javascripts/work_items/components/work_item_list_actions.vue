@@ -50,6 +50,11 @@ export default {
       required: false,
       default: () => ({}),
     },
+    showImportExportButtons: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
   },
   data() {
     return {
@@ -91,7 +96,7 @@ export default {
       return this.rssPath || this.calendarPath;
     },
     hasImportExportOptions() {
-      return this.projectImportJiraPath || this.showExportButton;
+      return this.showImportExportButtons && (this.projectImportJiraPath || this.showExportButton);
     },
     shouldShowDropdown() {
       return this.hasImportExportOptions || this.hasSubscriptionOptions;
@@ -124,25 +129,27 @@ export default {
     @shown="showDropdown"
     @hidden="hideDropdown"
   >
-    <gl-disclosure-dropdown-item
-      v-if="projectImportJiraPath"
-      data-testid="import-from-jira-link"
-      :item="importFromJira"
-    />
+    <template v-if="hasImportExportOptions">
+      <gl-disclosure-dropdown-item
+        v-if="projectImportJiraPath"
+        data-testid="import-from-jira-link"
+        :item="importFromJira"
+      />
 
-    <gl-disclosure-dropdown-item
-      v-if="showExportButton"
-      v-gl-modal="$options.exportModalId"
-      data-testid="export-as-csv-button"
-      :item="exportAsCSV"
-    />
+      <gl-disclosure-dropdown-item
+        v-if="showExportButton"
+        v-gl-modal="$options.exportModalId"
+        data-testid="export-as-csv-button"
+        :item="exportAsCSV"
+      />
 
-    <work-item-csv-export-modal
-      v-if="showExportButton"
-      :modal-id="$options.exportModalId"
-      :work-item-count="workItemCount"
-      :query-variables="queryVariables"
-    />
+      <work-item-csv-export-modal
+        v-if="showExportButton"
+        :modal-id="$options.exportModalId"
+        :work-item-count="workItemCount"
+        :query-variables="queryVariables"
+      />
+    </template>
     <gl-disclosure-dropdown-group
       v-if="hasSubscriptionOptions"
       :bordered="hasImportExportOptions"

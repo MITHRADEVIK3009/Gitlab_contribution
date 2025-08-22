@@ -1315,7 +1315,7 @@ export default {
               @workItemCreated="refetchItems"
             />
             <work-item-list-actions
-              v-if="showImportExportButtons"
+              :show-import-export-buttons="showImportExportButtons"
               :work-item-count="currentTabCount"
               :query-variables="csvExportQueryVariables"
             />
@@ -1351,7 +1351,7 @@ export default {
                 @workItemCreated="refetchItems"
               />
               <work-item-list-actions
-                v-if="showImportExportButtons"
+                :show-import-export-buttons="showImportExportButtons"
                 :work-item-count="currentTabCount"
                 :query-variables="csvExportQueryVariables"
               />

@@ -8,22 +8,21 @@ module Ai
 
       self.table_name = "ai_catalog_items"
 
-      validates :organization, :item_type, :description, :name, presence: true
+      validates :organization, :latest_version, :item_type, :description, :name, presence: true
 
-      validates :name, length: { maximum: 255 }
-      validates :description, length: { maximum: 1_024 }
+      validates :name, length: { minimum: 3, maximum: 255 }, allow_nil: true
+      validates :description, length: { maximum: 1_024 }, allow_nil: true
 
       validates_inclusion_of :public, in: [true, false]
       validate :validate_public_item_cannot_become_private
 
       belongs_to :organization, class_name: 'Organizations::Organization', optional: false
       belongs_to :project
+      belongs_to :latest_version, class_name: 'Ai::Catalog::ItemVersion', optional: false, autosave: true
 
       validate :organization_match
 
       has_many :versions, class_name: 'Ai::Catalog::ItemVersion', foreign_key: :ai_catalog_item_id, inverse_of: :item
-      has_one :latest_version, -> { order(id: :desc) }, class_name: 'Ai::Catalog::ItemVersion',
-        foreign_key: :ai_catalog_item_id, inverse_of: :item
       has_many :consumers, class_name: 'Ai::Catalog::ItemConsumer', foreign_key: :ai_catalog_item_id, inverse_of: :item
 
       scope :for_organization, ->(organization) { where(organization: organization) }
@@ -47,9 +46,14 @@ module Ai
         def public_or_visible_to_user(current_user)
           return public_only if current_user.nil?
 
-          public_only.or(
-            where(project: current_user.authorized_projects(Gitlab::Access::DEVELOPER))
-          )
+          joins(
+            sanitize_sql_array([
+              'LEFT JOIN project_authorizations pa ON ai_catalog_items.project_id = pa.project_id ' \
+                'AND pa.user_id = ? AND pa.access_level >= ?',
+              current_user.id,
+              Gitlab::Access::DEVELOPER
+            ])
+          ).where('ai_catalog_items.public = ? OR pa.project_id IS NOT NULL', true)
         end
       end
 
@@ -84,6 +88,12 @@ module Ai
           sanitized_prefix = sanitize_sql_like(pinned_version_prefix)
           # TODO: switch to VersionSorter https://gitlab.com/gitlab-org/gitlab/-/merge_requests/200213#note_2668488811
           versions.where('version LIKE ?', "#{sanitized_prefix}.%").order(id: :desc).first
+        end
+      end
+
+      def build_new_version(version_params)
+        versions.build(version_params).tap do |new_version|
+          self.latest_version = new_version
         end
       end
 

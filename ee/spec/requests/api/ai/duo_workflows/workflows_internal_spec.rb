@@ -62,6 +62,8 @@ RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_
       let(:container_params) { { namespace_id: group.id } }
 
       it 'has correct attributes in checkpoint records' do
+        expect(::Gitlab::Llm::StageCheck).to receive(:available?).with(group, :agentic_chat).and_return(true)
+
         post api(path, user), params: params
 
         expect(response).to have_gitlab_http_status(:created)
@@ -168,6 +170,8 @@ RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_
       let(:container_params) { { namespace_id: group.id } }
 
       it 'allows updating a workflow' do
+        expect(::Gitlab::Llm::StageCheck).to receive(:available?).with(group, :agentic_chat).and_return(true)
+
         post api(path, user), params: params
 
         expect(response).to have_gitlab_http_status(:success)
@@ -264,6 +268,8 @@ RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_
         let(:container_params) { { namespace_id: group.id } }
 
         it 'allows updating a workflow' do
+          expect(::Gitlab::Llm::StageCheck).to receive(:available?).with(group, :agentic_chat).and_return(true)
+
           post api(path, user), params: params
 
           created_event = Ai::DuoWorkflows::Event.last
@@ -413,7 +419,7 @@ RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_
     before do
       allow(Gitlab::AiGateway)
         .to receive(:public_headers)
-        .with(user: user, service_name: :duo_workflow)
+        .with(user: user, ai_feature_name: :duo_workflow, service_name: :duo_workflow_execute_workflow)
         .and_return({ 'x-gitlab-enabled-feature-flags' => 'test-feature' })
     end
 
@@ -454,7 +460,7 @@ RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_
 
       before do
         allow(Gitlab::AiGateway).to receive(:public_headers)
-          .with(user: service_account, service_name: :duo_workflow)
+          .with(user: service_account, ai_feature_name: :duo_workflow, service_name: :duo_workflow_execute_workflow)
           .and_return({})
       end
 

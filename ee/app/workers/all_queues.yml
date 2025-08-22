@@ -2453,6 +2453,26 @@
   :idempotent: true
   :tags: []
   :queue_namespace:
+- :name: gitlab_subscriptions_seat_assignments_member_transfers_create_group_seats
+  :worker_name: GitlabSubscriptions::SeatAssignments::MemberTransfers::CreateGroupSeatsWorker
+  :feature_category: :seat_cost_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
+- :name: gitlab_subscriptions_seat_assignments_member_transfers_create_project_seats
+  :worker_name: GitlabSubscriptions::SeatAssignments::MemberTransfers::CreateProjectSeatsWorker
+  :feature_category: :seat_cost_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
 - :name: gitlab_subscriptions_self_managed_duo_core_todo_notification
   :worker_name: GitlabSubscriptions::SelfManaged::DuoCoreTodoNotificationWorker
   :feature_category: :acquisition
@@ -2717,6 +2737,16 @@
   :worker_name: MergeRequests::ApprovalMetricsEventWorker
   :feature_category: :code_review_workflow
   :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
+- :name: merge_requests_audit_update_status_check_response
+  :worker_name: MergeRequests::AuditUpdateStatusCheckResponseWorker
+  :feature_category: :compliance_management
+  :has_external_dependencies: true
   :urgency: :low
   :resource_boundary: :unknown
   :weight: 1
@@ -3736,16 +3766,6 @@
   :queue_namespace:
 - :name: security_recreate_orchestration_configuration
   :worker_name: Security::RecreateOrchestrationConfigurationWorker
-  :feature_category: :security_policy_management
-  :has_external_dependencies: false
-  :urgency: :low
-  :resource_boundary: :unknown
-  :weight: 1
-  :idempotent: true
-  :tags: []
-  :queue_namespace:
-- :name: security_refresh_compliance_framework_security_policies
-  :worker_name: Security::RefreshComplianceFrameworkSecurityPoliciesWorker
   :feature_category: :security_policy_management
   :has_external_dependencies: false
   :urgency: :low

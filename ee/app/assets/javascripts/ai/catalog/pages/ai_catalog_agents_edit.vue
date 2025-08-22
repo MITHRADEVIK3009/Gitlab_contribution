@@ -54,7 +54,6 @@ export default {
             input: {
               ...formValues,
               id: this.aiCatalogAgent.id,
-              projectId: undefined,
             },
           },
         });
@@ -73,7 +72,7 @@ export default {
           });
         }
       } catch (error) {
-        this.errorMessages = [s__('AICatalog|The agent could not be updated. Please try again.')];
+        this.errorMessages = [s__('AICatalog|The agent could not be updated. Try again.')];
         Sentry.captureException(error);
       } finally {
         this.isSubmitting = false;
@@ -100,7 +99,7 @@ export default {
       :error-messages="errorMessages"
       :initial-values="initialValues"
       :is-loading="isSubmitting"
-      @dismiss-error="resetErrorMessages"
+      @dismiss-errors="resetErrorMessages"
       @submit="handleSubmit"
     />
   </div>

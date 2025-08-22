@@ -1,6 +1,6 @@
 ---
 stage: GitLab Delivery
-group: Self Managed
+group: Operate
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 title: Self-compiled installation
 ---
@@ -1217,7 +1217,7 @@ bundle check | grep google-protobuf
 ```
 
 In the following command, `3.2.0` is used as an example. Replace it with the version number
-you found prevously:
+you found previously:
 
 ```shell
 cd /home/git/gitlab

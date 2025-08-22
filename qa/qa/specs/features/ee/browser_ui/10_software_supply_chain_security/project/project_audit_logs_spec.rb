@@ -3,7 +3,7 @@
 module QA
   RSpec.describe(
     'Software Supply Chain Security',
-    product_group: :compliance,
+    feature_category: :compliance_management,
     feature_flag: {
       name: 'new_project_creation_form'
     }
@@ -126,7 +126,7 @@ module QA
           Page::Project::Menu.perform(&:go_to_general_settings)
           Page::Project::Settings::Main.perform(&:expand_advanced_settings)
           Page::Project::Settings::Advanced.perform(&:archive_project)
-          Support::Waiter.wait_until { page.has_text?('This is an archived project.') }
+          Support::Waiter.wait_until { page.has_text?('This project is archived.') }
 
           # Unarchive project
           Page::Project::Menu.perform(&:go_to_general_settings)

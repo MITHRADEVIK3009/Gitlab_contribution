@@ -2987,6 +2987,20 @@ RSpec.describe Group, feature_category: :groups_and_projects do
 
     subject { group.has_active_hooks?(hooks_scope) }
 
+    before do
+      group.clear_memoization(:has_active_hooks)
+    end
+
+    it 'avoids calling extra queries with memoization' do
+      queries = ActiveRecord::QueryRecorder.new do
+        2.times { group.has_active_hooks?(:push_hooks) }
+        2.times { group.has_active_hooks?(:milestone_hooks) }
+        # Each line produces just one query
+      end
+
+      expect(queries.count).to eq(2)
+    end
+
     context 'when group_webhooks feature is available' do
       before do
         stub_licensed_features(group_webhooks: true)
@@ -4081,34 +4095,6 @@ RSpec.describe Group, feature_category: :groups_and_projects do
       end
 
       it { is_expected.to eq(false) }
-    end
-  end
-
-  describe '#work_item_status_feature_available?' do
-    subject { group.work_item_status_feature_available? }
-
-    context 'when work_item_status licensed feature is enabled' do
-      before do
-        stub_licensed_features(work_item_status: true)
-      end
-
-      it { is_expected.to be true }
-    end
-
-    context 'when work_item_status licensed feature is disabled' do
-      before do
-        stub_licensed_features(work_item_status: false)
-      end
-
-      it { is_expected.to be false }
-    end
-
-    context 'when work_item_status_feature_flag is disabled' do
-      before do
-        stub_feature_flags(work_item_status_feature_flag: false)
-      end
-
-      it { is_expected.to be false }
     end
   end
 

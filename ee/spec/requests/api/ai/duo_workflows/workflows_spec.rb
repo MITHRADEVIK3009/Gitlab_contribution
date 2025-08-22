@@ -22,6 +22,7 @@ RSpec.describe API::Ai::DuoWorkflows::Workflows, :with_current_organization, fea
   end
 
   before do
+    stub_feature_flags(ci_validate_config_options: false)
     allow(::Gitlab::Llm::StageCheck).to receive(:available?).with(project, :duo_workflow).and_return(true)
     # rubocop:disable RSpec/AnyInstanceOf -- not the next instance
     allow_any_instance_of(User).to receive(:allowed_to_use?).and_return(true)
@@ -60,7 +61,7 @@ RSpec.describe API::Ai::DuoWorkflows::Workflows, :with_current_organization, fea
 
       before do
         allow(Gitlab::AiGateway).to receive(:public_headers)
-          .with(user: user, service_name: :duo_workflow)
+          .with(user: user, ai_feature_name: :duo_workflow, service_name: :duo_workflow_execute_workflow)
           .and_return({ 'x-gitlab-enabled-feature-flags' => 'test-feature' })
         allow(Ability).to receive(:allowed?).and_call_original
         allow(Ability).to receive(:allowed?).with(user, :access_duo_agentic_chat, project).and_return(true)
@@ -110,7 +111,7 @@ RSpec.describe API::Ai::DuoWorkflows::Workflows, :with_current_organization, fea
     context 'when success' do
       before do
         allow(Gitlab::AiGateway).to receive(:public_headers)
-          .with(user: user, service_name: :duo_workflow)
+          .with(user: user, ai_feature_name: :duo_workflow, service_name: :duo_workflow_execute_workflow)
           .and_return({ 'x-gitlab-enabled-feature-flags' => 'test-feature' })
       end
 
@@ -811,18 +812,6 @@ expires_at: duo_workflow_service_token_expires_at })
 
           expect(json_response['DuoWorkflow']['ServiceURI']).to eq('duo-workflow-service.example.com:50052')
           expect(json_response['DuoWorkflow']['Secure']).to eq(true)
-        end
-      end
-
-      context 'when duo_workflow_workhorse feature flag is disabled' do
-        before do
-          stub_feature_flags(duo_workflow_workhorse: false)
-        end
-
-        it 'is forbidden' do
-          get api(path, user), headers: workhorse_headers
-
-          expect(response).to have_gitlab_http_status(:forbidden)
         end
       end
 

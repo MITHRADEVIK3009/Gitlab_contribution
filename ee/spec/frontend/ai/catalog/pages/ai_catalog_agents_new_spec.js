@@ -94,14 +94,14 @@ describe('AiCatalogAgentsNew', () => {
 
       it('sets error messages and captures exception', () => {
         expect(findForm().props('errorMessages')).toEqual([
-          'The agent could not be added. Please try again.',
+          'The agent could not be added. Try again.',
         ]);
         expect(Sentry.captureException).toHaveBeenCalledWith(expect.any(Error));
         expect(findForm().props('isLoading')).toBe(false);
       });
 
       it('allows user to dismiss errors', async () => {
-        await findForm().vm.$emit('dismiss-error');
+        await findForm().vm.$emit('dismiss-errors');
 
         expect(findForm().props('errorMessages')).toEqual([]);
       });

@@ -78,6 +78,7 @@ export const MOCK_BASIC_GRAPHQL_DATA = [
 ];
 
 export const MOCK_GRAPHQL_PAGINATION_DATA = {
+  __typename: 'PageInfo',
   hasNextPage: true,
   hasPreviousPage: true,
   startCursor: 'abc123',
@@ -105,5 +106,12 @@ export const MOCK_REPLICATION_STATUS_FILTER = {
   type: TOKEN_TYPES.REPLICATION_STATUS,
   value: {
     data: 'synced',
+  },
+};
+
+export const MOCK_VERIFICATION_STATUS_FILTER = {
+  type: TOKEN_TYPES.VERIFICATION_STATUS,
+  value: {
+    data: 'succeeded',
   },
 };

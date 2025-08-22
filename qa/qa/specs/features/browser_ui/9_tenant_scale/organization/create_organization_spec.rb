@@ -4,13 +4,13 @@ module QA
   RSpec.describe 'Tenant Scale',
     :skip_live_env,
     :requires_admin,
-    product_group: :organizations,
+    feature_category: :organization,
     quarantine: {
       type: :investigating,
       issue: 'https://gitlab.com/gitlab-org/gitlab/-/issues/438840'
     },
     feature_flag: {
-      name: [:ui_for_organizations, :allow_organization_creation],
+      name: [:ui_for_organizations, :organization_switching],
       scope: :global
     } do
     describe 'Organization' do
@@ -18,9 +18,9 @@ module QA
 
       around do |example|
         Runtime::Feature.enable(:ui_for_organizations)
-        Runtime::Feature.enable(:allow_organization_creation)
+        Runtime::Feature.enable(:organization_switching)
         example.run
-        Runtime::Feature.disable(:allow_organization_creation)
+        Runtime::Feature.disable(:organization_switching)
         Runtime::Feature.disable(:ui_for_organizations)
       end
 

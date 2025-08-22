@@ -46,7 +46,7 @@ export default {
           });
         }
       } catch (error) {
-        this.errorMessages = [s__('AICatalog|The flow could not be added. Please try again.')];
+        this.errorMessages = [s__('AICatalog|The flow could not be added. Try again.')];
         Sentry.captureException(error);
       } finally {
         this.isSubmitting = false;
@@ -73,7 +73,7 @@ export default {
       mode="create"
       :is-loading="isSubmitting"
       :error-messages="errorMessages"
-      @dismiss-error="resetErrorMessages"
+      @dismiss-errors="resetErrorMessages"
       @submit="handleSubmit"
     />
   </div>

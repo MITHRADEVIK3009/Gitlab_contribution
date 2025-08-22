@@ -23,6 +23,10 @@ RSpec.describe ::Ai::DuoWorkflows::StartWorkflowService, feature_category: :duo_
     }
   end
 
+  before do
+    stub_feature_flags(ci_validate_config_options: false)
+  end
+
   shared_examples "success" do
     it 'creates a workload to execute workflow with the correct definition' do
       shadowed_project = project
@@ -135,10 +139,6 @@ RSpec.describe ::Ai::DuoWorkflows::StartWorkflowService, feature_category: :duo_
       ) do |service|
         allow(service).to receive(:execute).and_return(ServiceResponse.success(payload: mock_workload))
       end
-    end
-
-    after do
-      params[:use_service_account] = false
     end
 
     it 'creates developer authorization for service account' do

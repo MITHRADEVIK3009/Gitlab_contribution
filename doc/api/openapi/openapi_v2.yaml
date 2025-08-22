@@ -42137,7 +42137,8 @@ paths:
       description: |-
         This feature was introduced in GitLab 17.5. \
                             This feature is currently in an experimental state. \
-                            This feature is behind the `allow_organization_creation` feature flag.
+                            This feature is behind the `allow_organization_creation` feature flag. \
+                            In GitLab 18.3, feature flag changed to `organization_switching`.
       produces:
       - application/json
       consumes:
@@ -44414,6 +44415,8 @@ definitions:
         type: boolean
       emails_enabled:
         type: boolean
+      show_diff_preview_in_email:
+        type: boolean
       mentions_disabled:
         type: string
       lfs_enabled:
@@ -44497,6 +44500,8 @@ definitions:
       duo_features_enabled:
         type: string
       lock_duo_features_enabled:
+        type: string
+      auto_duo_code_review_enabled:
         type: string
       web_based_commit_signing_enabled:
         type: string
@@ -45056,6 +45061,9 @@ definitions:
         type: boolean
         description: Indicates if the GitLab Duo features enabled setting is enforced
           for all subgroups
+      auto_duo_code_review_enabled:
+        type: boolean
+        description: Enable automatic reviews by GitLab Duo on merge requests
       web_based_commit_signing_enabled:
         type: boolean
         description: Enable web based commit signing for this group
@@ -45090,6 +45098,8 @@ definitions:
       emails_disabled:
         type: boolean
       emails_enabled:
+        type: boolean
+      show_diff_preview_in_email:
         type: boolean
       mentions_disabled:
         type: string
@@ -45174,6 +45184,8 @@ definitions:
       duo_features_enabled:
         type: string
       lock_duo_features_enabled:
+        type: string
+      auto_duo_code_review_enabled:
         type: string
       web_based_commit_signing_enabled:
         type: string
@@ -45422,6 +45434,8 @@ definitions:
       emails_disabled:
         type: boolean
       emails_enabled:
+        type: boolean
+      show_diff_preview_in_email:
         type: boolean
       shared_runners_enabled:
         type: boolean
@@ -49097,6 +49111,8 @@ definitions:
       read_dependency:
         type: boolean
       read_admin_groups:
+        type: boolean
+      read_admin_projects:
         type: boolean
       read_code:
         type: boolean
@@ -61248,6 +61264,8 @@ definitions:
       emails_disabled:
         type: boolean
       emails_enabled:
+        type: boolean
+      show_diff_preview_in_email:
         type: boolean
       shared_runners_enabled:
         type: boolean

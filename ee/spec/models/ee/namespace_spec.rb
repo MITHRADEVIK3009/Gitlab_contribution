@@ -547,6 +547,69 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
         expect(results).not_to include(top_namespace2)
       end
     end
+
+    describe '.in_active_trial', :saas do
+      let_it_be(:namespace_with_active_trial) do
+        create(:namespace_with_plan, plan: :ultimate_trial_plan,
+          trial: true,
+          trial_starts_on: 1.month.ago,
+          trial_ends_on: 1.month.from_now)
+      end
+
+      let_it_be(:namespace_with_expired_trial) do
+        create(:namespace_with_plan, plan: :ultimate_trial_plan,
+          trial: true,
+          trial_starts_on: 2.months.ago,
+          trial_ends_on: 1.day.ago)
+      end
+
+      let_it_be(:namespace_without_trial) do
+        create(:namespace_with_plan, plan: :ultimate_plan)
+      end
+
+      it 'returns only namespaces with active trials' do
+        expect(described_class.in_active_trial).to contain_exactly(namespace_with_active_trial)
+      end
+
+      it 'excludes namespaces with expired trials' do
+        expect(described_class.in_active_trial).not_to include(namespace_with_expired_trial)
+      end
+
+      it 'excludes namespaces without trials' do
+        expect(described_class.in_active_trial).not_to include(namespace_without_trial)
+      end
+    end
+
+    describe '.free_or_trial', :saas do
+      let_it_be(:namespace_with_active_trial) do
+        create(:namespace_with_plan, plan: :ultimate_trial_plan,
+          trial: true,
+          trial_starts_on: 1.month.ago,
+          trial_ends_on: 1.month.from_now)
+      end
+
+      let_it_be(:namespace_with_free_plan) do
+        create(:namespace_with_plan, plan: :free_plan)
+      end
+
+      let_it_be(:namespace_with_ultimate_plan) do
+        create(:namespace_with_plan, plan: :ultimate_plan)
+      end
+
+      let_it_be(:namespace_without_subscription) { create(:namespace) }
+
+      it 'returns namespaces with active trials' do
+        expect(described_class.free_or_trial).to include(namespace_with_active_trial)
+      end
+
+      it 'returns namespaces with free plan' do
+        expect(described_class.free_or_trial).to include(namespace_with_free_plan)
+      end
+
+      it 'excludes namespaces with paid plans' do
+        expect(described_class.free_or_trial).not_to include(namespace_with_ultimate_plan)
+      end
+    end
   end
 
   context 'validation' do
@@ -1234,6 +1297,104 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
 
         it 'has no active duo enterprise add_on' do
           expect(namespace.has_active_add_on_purchase?(:duo_enterprise)).to be_falsey
+        end
+      end
+    end
+  end
+
+  describe '#auto_duo_code_review_settings_available?' do
+    let_it_be(:namespace) { create(:group) }
+    let!(:duo_enterprise_add_on) { create(:gitlab_subscription_add_on, :duo_enterprise) }
+
+    subject { namespace.auto_duo_code_review_settings_available? }
+
+    context 'when feature flag is disabled' do
+      before do
+        stub_feature_flags(cascading_auto_duo_code_review_settings: false)
+      end
+
+      it { is_expected.to be_falsey }
+    end
+
+    context 'when feature flag is enabled' do
+      before do
+        stub_feature_flags(cascading_auto_duo_code_review_settings: namespace)
+      end
+
+      context 'when duo_features_enabled is false' do
+        before do
+          allow(namespace.namespace_settings).to receive(:duo_features_enabled?).and_return(false)
+        end
+
+        it { is_expected.to be_falsey }
+      end
+
+      context 'when duo_features_enabled is true' do
+        before do
+          allow(namespace.namespace_settings).to receive(:duo_features_enabled?).and_return(true)
+        end
+
+        context 'when namespace does not have duo_enterprise add-on' do
+          it { is_expected.to be_falsey }
+        end
+
+        context 'when namespace has duo_enterprise add-on' do
+          context 'on SaaS', :saas do
+            before do
+              stub_ee_application_setting(should_check_namespace_plan: true)
+            end
+
+            context 'when add-on is expired' do
+              before do
+                create(:gitlab_subscription_add_on_purchase, :expired, namespace: namespace, add_on: duo_enterprise_add_on)
+              end
+
+              it { is_expected.to be_falsey }
+            end
+
+            context 'when add-on is active' do
+              before do
+                create(:gitlab_subscription_add_on_purchase, namespace: namespace, add_on: duo_enterprise_add_on)
+              end
+
+              it { is_expected.to be_truthy }
+            end
+
+            context 'for a subgroup' do
+              let_it_be(:parent) { create(:group) }
+              let_it_be(:subgroup) { create(:group, parent: parent) }
+
+              subject { subgroup.auto_duo_code_review_settings_available? }
+
+              before do
+                stub_feature_flags(cascading_auto_duo_code_review_settings: subgroup)
+                allow(subgroup.namespace_settings).to receive(:duo_features_enabled?).and_return(true)
+                create(:gitlab_subscription_add_on_purchase, namespace: parent, add_on: duo_enterprise_add_on)
+              end
+
+              it 'inherits from parent namespace' do
+                expect(subject).to be_truthy
+              end
+            end
+          end
+
+          context 'on self-managed' do
+            context 'when instance has duo_enterprise add-on' do
+              before do
+                create(:gitlab_subscription_add_on_purchase, :self_managed, add_on: duo_enterprise_add_on)
+              end
+
+              it { is_expected.to be_truthy }
+            end
+
+            context 'when instance has expired duo_enterprise add-on' do
+              before do
+                create(:gitlab_subscription_add_on_purchase, :expired, :self_managed, add_on: duo_enterprise_add_on)
+              end
+
+              it { is_expected.to be_falsey }
+            end
+          end
         end
       end
     end

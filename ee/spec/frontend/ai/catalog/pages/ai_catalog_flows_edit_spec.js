@@ -3,7 +3,7 @@ import VueApollo from 'vue-apollo';
 import { shallowMount } from '@vue/test-utils';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { convertToGraphQLId } from '~/graphql_shared/utils';
-import { TYPENAME_AI_CATALOG_ITEM } from 'ee/ai/catalog/constants';
+import { TYPENAME_AI_CATALOG_ITEM } from 'ee/graphql_shared/constants';
 import waitForPromises from 'helpers/wait_for_promises';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import AiCatalogFlowsEdit from 'ee/ai/catalog/pages/ai_catalog_flows_edit.vue';
@@ -126,14 +126,14 @@ describe('AiCatalogFlowsEdit', () => {
 
       it('sets error messages and captures exception', () => {
         expect(findForm().props('errorMessages')).toEqual([
-          'The flow could not be updated. Please try again.',
+          'The flow could not be updated. Try again.',
         ]);
         expect(Sentry.captureException).toHaveBeenCalledWith(expect.any(Error));
         expect(findForm().props('isLoading')).toBe(false);
       });
 
       it('allows user to dismiss errors', async () => {
-        await findForm().vm.$emit('dismiss-error');
+        await findForm().vm.$emit('dismiss-errors');
 
         expect(findForm().props('errorMessages')).toEqual([]);
       });

@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Security Risk Management', :external_api_calls, product_group: :security_insights do
+  RSpec.describe 'Security Risk Management', :external_api_calls, feature_category: :vulnerability_management do
     describe 'Security Reports' do
       let(:number_of_dependencies_dependency_scanning) { 9 }
       let(:dependency_scan_example_vuln) { 'Prototype pollution attack in mixin-deep' }
@@ -120,7 +120,7 @@ module QA
         Page::Project::Menu.perform(&:click_project)
         Page::Project::Menu.perform(&:go_to_vulnerability_report)
 
-        EE::Page::Project::Secure::SecurityDashboard.perform(&:wait_for_vuln_report_to_load)
+        EE::Page::Project::Secure::SecurityDashboard.perform(&:wait_for_vuln_report_to_ingest)
 
         EE::Page::Project::Secure::Show.perform do |dashboard|
           dashboard.filter_by(token_name: 'Scanner', token_value: 'gemnasium') do
@@ -223,7 +223,7 @@ module QA
 
         Page::Project::Menu.perform(&:go_to_vulnerability_report)
 
-        EE::Page::Project::Secure::SecurityDashboard.perform(&:wait_for_vuln_report_to_load)
+        EE::Page::Project::Secure::SecurityDashboard.perform(&:wait_for_vuln_report_to_ingest)
 
         EE::Page::Project::Secure::Show.perform do |security_dashboard|
           security_dashboard.filter_report_type("Brakeman") do

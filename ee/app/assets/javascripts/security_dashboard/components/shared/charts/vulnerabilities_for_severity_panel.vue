@@ -1,6 +1,6 @@
 <script>
 import { GlDashboardPanel } from '@gitlab/ui';
-import { GlSingleStat } from '@gitlab/ui/dist/charts';
+import { GlSingleStat } from '@gitlab/ui/src/charts';
 import { SEVERITY_CLASS_NAME_MAP } from 'ee/vue_shared/security_reports/components/constants';
 import { SEVERITY_LEVELS_KEYS, SEVERITY_LEVELS } from 'ee/security_dashboard/constants';
 
@@ -34,9 +34,17 @@ export default {
       return SEVERITY_LEVELS[this.severity];
     },
     icon() {
+      if (this.error) {
+        return 'error';
+      }
+
       return `severity-${this.severity}`;
     },
     iconClass() {
+      if (this.error) {
+        return 'gl-text-red-500';
+      }
+
       return `gl-mr-3 ${SEVERITY_CLASS_NAME_MAP[this.severity]}`;
     },
   },
@@ -50,6 +58,7 @@ export default {
     :title-icon-class="iconClass"
     :loading="loading"
     :show-alert-state="error"
+    :border-color-class="error ? 'gl-border-t-red-500' : ''"
   >
     <template #body>
       <gl-single-stat v-if="!error" title="" :value="count" />

@@ -30,12 +30,14 @@ import { AI_CATALOG_AGENTS_ROUTE } from '../router/constants';
 import { createFieldValidators } from '../utils';
 import aiCatalogBuiltInToolsQuery from '../graphql/queries/ai_catalog_built_in_tools.query.graphql';
 import AiCatalogFormButtons from './ai_catalog_form_buttons.vue';
-
-const tmpProjectId = 'gid://gitlab/Project/1000000';
+import ErrorsAlert from './errors_alert.vue';
+import FormProjectDropdown from './form_project_dropdown.vue';
 
 export default {
   components: {
+    ErrorsAlert,
     AiCatalogFormButtons,
+    FormProjectDropdown,
     GlAlert,
     GlButton,
     GlForm,
@@ -64,15 +66,14 @@ export default {
     },
     errorMessages: {
       type: Array,
-      required: false,
-      default: () => [],
+      required: true,
     },
     initialValues: {
       type: Object,
       required: false,
       default() {
         return {
-          projectId: tmpProjectId,
+          projectId: null,
           name: '',
           description: '',
           systemPrompt: '',
@@ -94,6 +95,7 @@ export default {
           ? VISIBILITY_LEVEL_PUBLIC
           : VISIBILITY_LEVEL_PRIVATE,
       },
+      formErrors: [],
     };
   },
   computed: {
@@ -102,6 +104,9 @@ export default {
     },
     isEditMode() {
       return this.mode === 'edit';
+    },
+    allErrorMessages() {
+      return [...this.errorMessages, ...this.formErrors];
     },
     submitButtonText() {
       return this.isEditMode ? s__('AICatalog|Save changes') : s__('AICatalog|Create agent');
@@ -141,23 +146,24 @@ export default {
       return '';
     },
     fields() {
+      const projectIdField = this.isEditMode
+        ? {}
+        : {
+            projectId: {
+              label: s__('AICatalog|Project'),
+              validators: createFieldValidators({
+                requiredLabel: s__('AICatalog|Project is required.'),
+              }),
+              groupAttrs: {
+                labelDescription: s__(
+                  'AICatalog|Select a project for your AI agent to be associated with.',
+                ),
+              },
+            },
+          };
+
       return {
-        projectId: {
-          label: s__('AICatalog|Project ID'),
-          validators: createFieldValidators({
-            requiredLabel: s__('AICatalog|Project ID is required.'),
-          }),
-          inputAttrs: {
-            'data-testid': 'agent-form-input-project-id',
-            placeholder: tmpProjectId,
-            disabled: this.isEditMode,
-          },
-          groupAttrs: {
-            labelDescription: s__(
-              'AICatalog|Select a project for your AI agent to be associated with.',
-            ),
-          },
-        },
+        ...projectIdField,
         name: {
           label: __('Name'),
           validators: createFieldValidators({
@@ -239,10 +245,11 @@ export default {
       }));
     },
   },
+
   methods: {
     handleSubmit() {
       const transformedValues = {
-        projectId: this.formValues.projectId.trim(),
+        projectId: this.formValues.projectId,
         name: this.formValues.name.trim(),
         description: this.formValues.description.trim(),
         systemPrompt: this.formValues.systemPrompt.trim(),
@@ -259,6 +266,13 @@ export default {
     handleToolSearch(search) {
       this.toolFilter = search;
     },
+    onError(error) {
+      this.formErrors.push(error);
+    },
+    dismissErrors() {
+      this.formErrors = [];
+      this.$emit('dismiss-errors');
+    },
   },
   indexRoute: AI_CATALOG_AGENTS_ROUTE,
 };
@@ -266,20 +280,7 @@ export default {
 
 <template>
   <div>
-    <gl-alert
-      v-if="errorMessages.length"
-      class="gl-mb-3 gl-mt-5"
-      variant="danger"
-      data-testid="agent-form-error-alert"
-      @dismiss="$emit('dismiss-error')"
-    >
-      <span v-if="errorMessages.length === 1">{{ errorMessages[0] }}</span>
-      <ul v-else class="!gl-mb-0 gl-pl-5">
-        <li v-for="(errorMessage, index) in errorMessages" :key="index">
-          {{ errorMessage }}
-        </li>
-      </ul>
-    </gl-alert>
+    <errors-alert :error-messages="allErrorMessages" @dismiss="dismissErrors" />
     <gl-form :id="formId" @submit.prevent="">
       <gl-form-fields
         v-model="formValues"
@@ -287,6 +288,9 @@ export default {
         :fields="fields"
         @submit="handleSubmit"
       >
+        <template #input(projectId)="{ id }">
+          <form-project-dropdown :id="id" v-model="formValues.projectId" @error="onError" />
+        </template>
         <template #input(description)="{ id, input, value, blur, validation }">
           <gl-form-textarea
             :id="id"

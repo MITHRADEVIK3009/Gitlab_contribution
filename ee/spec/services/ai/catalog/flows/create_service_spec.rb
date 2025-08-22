@@ -57,8 +57,8 @@ RSpec.describe Ai::Catalog::Flows::CreateService, feature_category: :workflow_ca
         item_type: Ai::Catalog::Item::FLOW_TYPE.to_s,
         public: true
       )
-      expect(item.versions.first).to have_attributes(
-        schema_version: 1,
+      expect(item.latest_version).to have_attributes(
+        schema_version: ::Ai::Catalog::ItemVersion::FLOW_SCHEMA_VERSION,
         version: '1.0.0',
         definition: {
           steps: [
@@ -77,7 +77,8 @@ RSpec.describe Ai::Catalog::Flows::CreateService, feature_category: :workflow_ca
        .with(user: user, project: project, additional_properties: { label: 'flow' })
        .and increment_usage_metrics(
          'redis_hll_counters.count_distinct_user_id_from_create_ai_catalog_item_weekly',
-         'redis_hll_counters.count_distinct_user_id_from_create_ai_catalog_item_monthly'
+         'redis_hll_counters.count_distinct_user_id_from_create_ai_catalog_item_monthly',
+         'counts.count_total_create_ai_catalog_item'
        )
     end
 
@@ -86,7 +87,7 @@ RSpec.describe Ai::Catalog::Flows::CreateService, feature_category: :workflow_ca
         params[:name] = nil
       end
 
-      it_behaves_like 'an error response', ["Name can't be blank", 'Versions is invalid']
+      it_behaves_like 'an error response', ["Name can't be blank"]
     end
 
     context 'when including a pinned_version_prefix' do

@@ -61,11 +61,11 @@ To change the navigation theme:
 
 Syntax highlighting is a feature in code editors and IDEs. The highlighter assigns a color to each type of code, such as strings and comments.
 
-To change the syntax highlighting theme:
+To change the code syntax highlighting theme:
 
 1. On the left sidebar, select your avatar.
 1. Select **Preferences**.
-1. In the **Syntax highlighting** section, select a theme.
+1. In the **Code syntax highlighting theme** section, select a theme.
 1. Select **Save changes**.
 
 To view the updated syntax highlighting theme, refresh your project's page.

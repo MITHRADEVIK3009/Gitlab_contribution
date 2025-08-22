@@ -10,6 +10,8 @@ import {
   fromSearchToVariables,
   isSearchFiltered,
 } from 'ee_else_ce/ci/runner/runner_search_utils';
+import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
+
 import allRunnersQuery from 'ee_else_ce/ci/runner/graphql/list/all_runners.query.graphql';
 import allRunnersCountQuery from 'ee_else_ce/ci/runner/graphql/list/all_runners_count.query.graphql';
 import usersSearchAllQuery from '~/graphql_shared/queries/users_search_all.query.graphql';
@@ -62,6 +64,7 @@ export default {
     RunnerDashboardLink: () =>
       import('ee_component/ci/runner/components/runner_dashboard_link.vue'),
   },
+  mixins: [glFeatureFlagsMixin()],
   props: {
     newRunnerPath: {
       type: String,
@@ -132,7 +135,9 @@ export default {
     noRunnersFound() {
       return !this.runnersLoading && !this.runners.items.length;
     },
-
+    isTokenEnabled() {
+      return Boolean(this.glFeatures.filterRunnersByProjectAndGroup);
+    },
     isProjectTokenVisible() {
       return (
         this.projectTokenPreselected ||
@@ -183,7 +188,7 @@ export default {
           defaultGroups: [],
           preloadedGroups: [],
           skipIdPrefix: true,
-          disabled: this.isProjectTokenVisible,
+          disabled: this.isProjectTokenVisible || !this.isTokenEnabled,
         },
         pausedTokenConfig,
         {
@@ -194,7 +199,7 @@ export default {
               variables: { search },
             });
           },
-          disabled: this.isGroupTokenVisible,
+          disabled: this.isGroupTokenVisible || !this.isTokenEnabled,
         },
         statusTokenConfig,
         {

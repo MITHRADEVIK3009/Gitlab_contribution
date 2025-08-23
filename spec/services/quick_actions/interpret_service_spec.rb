@@ -2679,20 +2679,7 @@ RSpec.describe QuickActions::InterpretService, feature_category: :text_editors d
         context 'when user has no access' do
           let(:content) { "/unlink #{private_issue.to_reference(issue)}" }
 
-          before do
-            custom_service = instance_double(described_class)
-
-            allow(custom_service).to receive(:execute)
-              .with(content, issue)
-              .and_return([{}, {}, 'No linked item matches the provided parameter.'])
-
-            allow(described_class).to receive(:new).and_return(custom_service)
-          end
-
-          it 'does not destroy issues relation and returns error message' do
-            _, _, message = described_class.new(container: project, current_user: current_user).execute(content, issue)
-            expect(message).to eq('No linked item matches the provided parameter.')
-          end
+          it_behaves_like 'command with failure'
         end
       end
 
@@ -3428,6 +3415,17 @@ RSpec.describe QuickActions::InterpretService, feature_category: :text_editors d
               expect(message).to eq("Cannot assign a confidential parent item to a non-confidential child item. Make " \
                 "the child item confidential and try again.")
               expect(task_work_item.reload.work_item_parent).to be_nil
+            end
+          end
+
+          context 'when the child will become confidential, and the parent is confidential' do
+            let_it_be(:confidential_parent) { create(:work_item, :issue, :confidential, project: project) }
+            let(:content) { "/confidential\n/set_parent #{confidential_parent.to_reference(project)}" }
+
+            it 'sets correct update params' do
+              _, updates, _ = service.execute(content, task_work_item)
+
+              expect(updates).to eq({ set_parent: confidential_parent, confidential: true })
             end
           end
 

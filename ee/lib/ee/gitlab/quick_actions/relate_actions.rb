@@ -75,7 +75,7 @@ module EE
                 ).execute
               end)
             else
-              @execution_message[:unlink] = _('No linked item matches the provided parameter.')
+              @execution_message[:unlink] = _('No linked issue matches the provided parameter.')
             end
           end
         end

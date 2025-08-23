@@ -1522,7 +1522,7 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
           expect(unlink_source.notes.last.note).to eq("removed the relation with #{unlink_target.to_reference}")
           expect(unlink_target.notes.last.note).to eq("removed the relation with #{unlink_source.to_reference}")
 
-          link = WorkItems::RelatedWorkItemLink.for_items(unlink_source, unlink_target).first
+          link = ::WorkItems::RelatedWorkItemLink.for_items(unlink_source, unlink_target).first
           expect(link).to be_nil
         end
       end
@@ -1574,7 +1574,7 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
         end
 
         it 'executes command successfully and removes both links' do
-          expect { unlink_issues }.to change { WorkItems::RelatedWorkItemLink.count }.by(-1)
+          expect { unlink_issues }.to change { ::WorkItems::RelatedWorkItemLink.count }.by(-1)
             .and change { Epic::RelatedEpicLink.count }.by(-1)
 
           result = unlink_issues

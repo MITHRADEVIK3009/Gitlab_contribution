@@ -34,16 +34,14 @@ describe('AiCatalogAgentRunForm', () => {
 
   it('renders form with submit button', () => {
     expect(findForm().exists()).toBe(true);
-    expect(findSubmitButton().text()).toBe('Run (Coming soon)');
+    expect(findSubmitButton().text()).toBe('Run');
   });
 
   it('renders form fields with correct initial values', () => {
     expect(findFormFields().props('fields')).toEqual({
       userPrompt: expect.any(Object),
     });
-    expect(findFormFields().props('values').userPrompt).toBe(
-      mockAgent.versions.nodes[0].userPrompt,
-    );
+    expect(findFormFields().props('values').userPrompt).toBe(mockAgent.latestVersion.userPrompt);
   });
 
   describe('form submission', () => {

@@ -129,37 +129,11 @@ RSpec.describe Security::PersistSecurityPoliciesWorker, '#perform', feature_cate
         expect(policy_configuration.security_policies.type_pipeline_execution_schedule_policy.count).to be(2)
       end
 
-      it 'calls SyncScanResultPoliciesService' do
-        expect_next_instance_of(
-          Security::SecurityOrchestrationPolicies::SyncScanResultPoliciesService, policy_configuration
-        ) do |service|
-          expect(service).to receive(:execute).with(no_args)
-        end.exactly(IdempotentWorkerHelper::WORKER_EXEC_TIMES)
-
-        perform
-      end
-
       it 'calls CollectPoliciesLimitAuditEventsWorker' do
         expect(Security::CollectPoliciesLimitAuditEventsWorker).to receive(:perform_async)
           .with(policy_configuration.id).exactly(IdempotentWorkerHelper::WORKER_EXEC_TIMES)
 
         perform
-      end
-
-      context 'if the collect_policies_limit_audit_events feature is disabled' do
-        before do
-          stub_feature_flags(collect_policies_limit_audit_events: false)
-        end
-
-        it 'persists policies' do
-          expect { perform }.to change { policy_configuration.security_policies.count }
-        end
-
-        it 'does not call CollectPoliciesLimitAuditEventsWorker' do
-          expect(Security::CollectPoliciesLimitAuditEventsWorker).not_to receive(:perform_async)
-
-          perform
-        end
       end
     end
 

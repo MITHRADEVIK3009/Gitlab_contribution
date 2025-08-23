@@ -12,12 +12,7 @@ export const DUO_MAIN_FEATURES = {
   MERGE_REQUESTS: 'GitLab Duo for merge requests',
   ISSUES: 'GitLab Duo for issues',
   OTHER_GITLAB_DUO_FEATURES: 'Other GitLab Duo features',
-};
-
-export const PROVIDERS = {
-  DISABLED: 'disabled',
-  VENDORED: 'vendored',
-  SELF_HOSTED: 'self_hosted',
+  AGENT_PLATFORM: 'GitLab Duo Agent Platform',
 };
 
 export const FEATURE_SETTINGS_FIXED_LOADER_WIDTH = '440';

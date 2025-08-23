@@ -28,6 +28,12 @@ module EE
                                     .where.not(add_on_purchase: { namespace_id: nil })
       end
 
+      def distinct_eligible_duo_add_on_assignments
+        distinct_query = 'DISTINCT ON (add_on_purchase.namespace_id) subscription_user_add_on_assignments.*'
+
+        eligible_duo_add_on_assignments.select(distinct_query)
+      end
+
       def check_seat_for_default_duo_assigment
         return if default_duo_add_on_assignment_id.nil?
 
@@ -35,6 +41,20 @@ module EE
 
         errors.add(:default_duo_add_on_assignment_id,
           "No Duo seat assignments with namespace found with ID #{default_duo_add_on_assignment_id}")
+      end
+
+      def no_eligible_duo_add_on_assignments?
+        eligible_duo_add_on_assignments.none?
+      end
+
+      def get_default_duo_namespace
+        return default_duo_add_on_assignment.namespace if default_duo_add_on_assignment.present?
+
+        assignments = distinct_eligible_duo_add_on_assignments.limit(2).to_a
+
+        return if assignments.size != 1
+
+        assignments.first.add_on_purchase.namespace
       end
     end
   end

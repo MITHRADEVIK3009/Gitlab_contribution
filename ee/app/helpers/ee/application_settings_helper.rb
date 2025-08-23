@@ -52,11 +52,12 @@ module EE
         :geo_node_allowed_ips,
         :geo_status_timeout,
         :instance_level_ai_beta_features_enabled,
-        :model_prompt_cache_enabled,
         :lock_memberships_to_ldap,
         :lock_memberships_to_saml,
+        :lock_model_prompt_cache_enabled,
         :max_personal_access_token_lifetime,
         :max_ssh_key_lifetime,
+        :model_prompt_cache_enabled,
         :receptive_cluster_agents_enabled,
         :repository_size_limit,
         :search_max_shard_size_gb,
@@ -166,6 +167,7 @@ module EE
           secret_detection_service_url
           virtual_registries_endpoints_api_limit
           disable_invite_members
+          auto_duo_code_review_enabled
         ]
     end
 
@@ -345,10 +347,23 @@ module EE
     end
 
     def compliance_security_policy_group_id
-      Security::PolicySetting.for_organization(::Organizations::Organization.default_organization).csp_namespace_id
+      policy_setting.csp_namespace_id
+    end
+
+    def compliance_security_policy_group_locked?
+      policy_setting.csp_namespace_locked?
+    end
+
+    override :custom_admin_roles_available?
+    def custom_admin_roles_available?
+      License.feature_available?(:custom_roles) && ::Feature.enabled?(:custom_admin_roles, :instance)
     end
 
     private
+
+    def policy_setting
+      Security::PolicySetting.for_organization(::Organizations::Organization.default_organization)
+    end
 
     def identity_verification_attributes
       return [] unless ::Gitlab::Saas.feature_available?(:identity_verification)

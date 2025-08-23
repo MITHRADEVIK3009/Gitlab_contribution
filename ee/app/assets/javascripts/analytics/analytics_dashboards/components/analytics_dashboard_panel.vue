@@ -3,7 +3,6 @@ import { merge } from 'lodash';
 import { GlButton, GlLink, GlSprintf } from '@gitlab/ui';
 import isString from 'lodash/isString';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
-import { isEmptyPanelData } from '~/vue_shared/components/customizable_dashboard/utils';
 import glAbilitiesMixin from '~/vue_shared/mixins/gl_abilities_mixin';
 import { VARIANT_DANGER, VARIANT_INFO, VARIANT_WARNING } from '~/alert';
 import { HTTP_STATUS_BAD_REQUEST } from '~/lib/utils/http_status';
@@ -18,6 +17,7 @@ import {
   VISUALIZATION_SLUG_VSD_DORA_METRICS_TABLE,
   VISUALIZATION_SLUG_VSD_SECURITY_METRICS_TABLE,
 } from '../constants';
+import { isEmptyPanelData } from './utils';
 
 export default {
   name: 'AnalyticsDashboardPanel',
@@ -32,6 +32,8 @@ export default {
       import('ee/analytics/analytics_dashboards/components/visualizations/line_chart.vue'),
     ColumnChart: () =>
       import('ee/analytics/analytics_dashboards/components/visualizations/column_chart.vue'),
+    BarChart: () =>
+      import('ee/analytics/analytics_dashboards/components/visualizations/bar_chart.vue'),
     DataTable: () =>
       import(
         'ee/analytics/analytics_dashboards/components/visualizations/data_table/data_table.vue'
@@ -106,10 +108,10 @@ export default {
       required: false,
       default: () => ({}),
     },
-    editing: {
-      type: Boolean,
+    tooltip: {
+      type: Object,
       required: false,
-      default: false,
+      default: () => ({}),
     },
   },
   data() {
@@ -127,14 +129,6 @@ export default {
       data: null,
       loading: false,
       loadingDelayed: false,
-      tooltip: null,
-      dropdownItems: [
-        {
-          text: __('Delete'),
-          action: () => this.$emit('delete'),
-          icon: 'remove',
-        },
-      ],
       currentRequestNumber: 0,
       visualizationOptionOverrides: {},
       visualizationQueryOverrides: {},
@@ -203,6 +197,13 @@ export default {
     },
     bodyContentClasses() {
       return this.showLicenseRequiredState ? 'gl-content-center' : '';
+    },
+    panelTooltip() {
+      if (this.tooltip?.description) return this.tooltip;
+
+      if (this.visualizationOptions?.tooltip?.description) return this.visualizationOptions.tooltip;
+
+      return undefined;
     },
   },
   watch: {
@@ -329,9 +330,6 @@ export default {
     isCubeJsBadRequest(error) {
       return Boolean(error.status === HTTP_STATUS_BAD_REQUEST && error.response?.message);
     },
-    handleShowTooltip(tooltipText) {
-      this.tooltip = tooltipText;
-    },
   },
   PANEL_TROUBLESHOOTING_URL,
 };
@@ -340,14 +338,12 @@ export default {
 <template>
   <extended-dashboard-panel
     :title="panelTitle"
-    :tooltip="tooltip"
+    :tooltip="panelTooltip"
     :loading="loading"
     :loading-delayed="loadingDelayed"
     :show-alert-state="showAlertState"
     :alert-variant="alertVariant"
     :alert-popover-title="alertTitle"
-    :actions="dropdownItems"
-    :editing="editing"
     :body-content-classes="bodyContentClasses"
   >
     <template #body>
@@ -384,7 +380,6 @@ export default {
         :data="data"
         :options="visualizationOptions"
         @set-alerts="setAlerts"
-        @showTooltip="handleShowTooltip"
         @updateQuery="onUpdateQuery"
       />
     </template>

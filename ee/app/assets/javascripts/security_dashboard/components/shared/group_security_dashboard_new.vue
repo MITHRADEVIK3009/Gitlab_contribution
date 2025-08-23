@@ -1,11 +1,13 @@
 <script>
+import { GlDashboardLayout } from '@gitlab/ui';
 import { s__ } from '~/locale';
 import { markRaw } from '~/lib/utils/vue3compat/mark_raw';
-import DashboardLayout from '~/vue_shared/components/customizable_dashboard/dashboard_layout.vue';
 import FilteredSearch from 'ee/security_dashboard/components/shared/security_dashboard_filtered_search/filtered_search.vue';
 import ProjectToken from 'ee/security_dashboard/components/shared/filtered_search_v2/tokens/project_token.vue';
+import ReportTypeToken from 'ee/security_dashboard/components/shared/filtered_search_v2/tokens/report_type_token.vue';
 import GroupVulnerabilitiesOverTimePanel from 'ee/security_dashboard/components/shared/group_vulnerabilities_over_time_panel.vue';
 import { OPERATORS_OR } from '~/vue_shared/components/filtered_search_bar/constants';
+import { generateVulnerabilitiesForSeverityPanels } from 'ee/security_dashboard/utils/chart_utils';
 
 const PROJECT_TOKEN_DEFINITION = {
   type: 'projectId',
@@ -16,12 +18,20 @@ const PROJECT_TOKEN_DEFINITION = {
   operators: OPERATORS_OR,
 };
 
+const REPORT_TYPE_TOKEN_DEFINITION = {
+  type: 'reportType',
+  title: s__('SecurityReports|Report type'),
+  multiSelect: true,
+  unique: true,
+  token: markRaw(ReportTypeToken),
+  operators: OPERATORS_OR,
+};
+
 export default {
   components: {
-    DashboardLayout,
+    GlDashboardLayout,
     FilteredSearch,
   },
-  inject: ['groupFullPath'],
   data() {
     return {
       filters: {},
@@ -36,8 +46,9 @@ export default {
           'SecurityReports|This dashboard provides an overview of your security vulnerabilities.',
         ),
         panels: [
+          ...generateVulnerabilitiesForSeverityPanels(this.filters),
           {
-            id: '1',
+            id: 'vulnerabilities-over-time',
             component: markRaw(GroupVulnerabilitiesOverTimePanel),
             componentProps: {
               filters: this.filters,
@@ -55,24 +66,20 @@ export default {
   },
   methods: {
     updateFilters(newFilters) {
-      if (Object.keys(newFilters).length === 0) {
-        this.filters = {};
-      } else {
-        this.filters = { ...this.filters, ...newFilters };
-      }
+      this.filters = newFilters;
     },
   },
-  filteredSearchTokens: [PROJECT_TOKEN_DEFINITION],
+  filteredSearchTokens: [PROJECT_TOKEN_DEFINITION, REPORT_TYPE_TOKEN_DEFINITION],
 };
 </script>
 
 <template>
-  <dashboard-layout :config="dashboard" data-testid="group-security-dashboard-new">
+  <gl-dashboard-layout :config="dashboard" data-testid="group-security-dashboard-new">
     <template #filters>
       <filtered-search :tokens="$options.filteredSearchTokens" @filters-changed="updateFilters" />
     </template>
     <template #panel="{ panel }">
       <component :is="panel.component" v-bind="panel.componentProps" />
     </template>
-  </dashboard-layout>
+  </gl-dashboard-layout>
 </template>

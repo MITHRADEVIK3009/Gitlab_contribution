@@ -41,14 +41,13 @@ module EE
 
           push_frontend_ability(ability: :summarize_comments, resource: issue, user: current_user)
           push_frontend_ability(ability: :measure_comment_temperature, resource: issue, user: current_user)
-
-          push_frontend_feature_flag(:ai_duo_agent_issue_to_mr, current_user)
         end
 
         before_action :redirect_if_test_case, only: [:show]
 
         before_action only: [:index, :show] do
           push_force_frontend_feature_flag(:okrs_mvc, !!project&.okrs_mvc_feature_flag_enabled?)
+          push_frontend_feature_flag(:duo_workflow_in_ci, current_user)
           push_licensed_feature(:okrs, project)
         end
 
@@ -84,9 +83,15 @@ module EE
       def finder_options
         options = super
 
-        return super if project.feature_available?(:issue_weights)
+        options.delete(:weight) unless project.feature_available?(:issue_weights)
 
-        options.reject { |key| key == 'weight' }
+        if options[:custom_field]
+          options[:custom_field] = options[:custom_field].to_h.map do |id, option_ids|
+            { custom_field_id: id, selected_option_ids: Array(option_ids) }
+          end
+        end
+
+        options
       end
 
       def disable_query_limiting_ee

@@ -10,34 +10,39 @@ RSpec.describe Sidebars::Projects::SuperSidebarMenus::DuoAgentsMenu, feature_cat
   subject(:menu) { described_class.new(context) }
 
   describe '#configure_menu_items' do
-    before do
-      stub_feature_flags(duo_workflow_in_ci: true)
+    using RSpec::Parameterized::TableSyntax
+
+    where(:duo_workflow_in_ci_ff, :duo_remote_flows_enabled, :can_manage_ai_flow_triggers, :configure_result,
+      :expected_items) do
+      true  | true  | false | true  | [:agents_runs]
+      true  | true  | true  | true  | [:agents_runs, :ai_flow_triggers]
+      true  | false | false | false | []
+      true  | false | true  | true  | [:ai_flow_triggers]
+      false | true  | false | false | []
+      false | true  | true  | true  | [:ai_flow_triggers]
+      false | false | false | false | []
+      false | false | true  | true  | [:ai_flow_triggers]
     end
 
-    it 'returns true and adds menu items' do
-      expect(menu.configure_menu_items).to be true
-    end
-
-    it 'adds agents runs menu item' do
-      menu.configure_menu_items
-
-      expect(menu.renderable_items.size).to eq(2)
-      expect(menu.renderable_items.first.item_id).to eq(:agents_runs)
-    end
-
-    context 'when duo_workflow_in_ci feature is disabled' do
+    with_them do
       before do
-        stub_feature_flags(duo_workflow_in_ci: false)
+        stub_feature_flags(duo_workflow_in_ci: duo_workflow_in_ci_ff)
+        project.project_setting.update!(duo_remote_flows_enabled: duo_remote_flows_enabled)
+        allow(user).to receive(:can?).with(:manage_ai_flow_triggers, project).and_return(can_manage_ai_flow_triggers)
       end
 
-      it 'returns false' do
-        expect(menu.configure_menu_items).to be false
+      it "returns correct configure result" do
+        expect(menu.configure_menu_items).to eq(configure_result)
       end
 
-      it 'does not add menu items' do
-        menu.configure_menu_items
+      it "renders expected menu items" do
+        expect(menu.renderable_items.size).to eq(expected_items.size)
 
-        expect(menu.renderable_items).to be_empty
+        if expected_items.any?
+          expect(menu.renderable_items.map(&:item_id)).to match_array(expected_items)
+        else
+          expect(menu.renderable_items).to be_empty
+        end
       end
     end
   end
@@ -56,6 +61,7 @@ RSpec.describe Sidebars::Projects::SuperSidebarMenus::DuoAgentsMenu, feature_cat
 
   describe 'agents runs menu item' do
     before do
+      project.project_setting.update!(duo_remote_flows_enabled: true)
       menu.configure_menu_items
     end
 
@@ -75,6 +81,31 @@ RSpec.describe Sidebars::Projects::SuperSidebarMenus::DuoAgentsMenu, feature_cat
 
     it 'has correct item id' do
       expect(menu_item.item_id).to eq(:agents_runs)
+    end
+  end
+
+  describe 'flow triggers menu item' do
+    before do
+      allow(user).to receive(:can?).with(:manage_ai_flow_triggers, project).and_return(true)
+      menu.configure_menu_items
+    end
+
+    let(:flow_triggers_menu_item) { menu.renderable_items.find { |item| item.item_id == :ai_flow_triggers } }
+
+    it 'has correct title' do
+      expect(flow_triggers_menu_item.title).to eq('Flow triggers')
+    end
+
+    it 'has correct link' do
+      expect(flow_triggers_menu_item.link).to eq("/#{project.full_path}/-/automate/flow-triggers")
+    end
+
+    it 'has correct active routes' do
+      expect(flow_triggers_menu_item.active_routes).to eq({ controller: :duo_agents_platform })
+    end
+
+    it 'has correct item id' do
+      expect(flow_triggers_menu_item.item_id).to eq(:ai_flow_triggers)
     end
   end
 end

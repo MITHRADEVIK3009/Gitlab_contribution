@@ -4,9 +4,9 @@ import VueApollo from 'vue-apollo';
 import { createMockSubscription as createMockApolloSubscription } from 'mock-apollo-client';
 import { GlSprintf } from '@gitlab/ui';
 
+import readyToMergeResponse from 'test_fixtures/graphql/merge_requests/states/ready_to_merge.query.graphql.json';
 import approvedByCurrentUser from 'test_fixtures/graphql/merge_requests/approvals/approvals.query.graphql.json';
 import getStateQueryResponse from 'test_fixtures/graphql/merge_requests/get_state.query.graphql.json';
-import readyToMergeResponse from 'test_fixtures/graphql/merge_requests/states/ready_to_merge.query.graphql.json';
 import { mountExtended, shallowMountExtended } from 'helpers/vue_test_utils_helper';
 
 import MrWidgetOptions from 'ee/vue_merge_request_widget/mr_widget_options.vue';
@@ -28,7 +28,7 @@ import { SUCCESS } from '~/vue_merge_request_widget/components/deployment/consta
 // eslint-disable-next-line no-unused-vars
 import _Deployment from '~/vue_merge_request_widget/components/deployment/deployment.vue';
 
-import getStateQuery from '~/vue_merge_request_widget/queries/get_state.query.graphql';
+import getStateQuery from 'ee/vue_merge_request_widget/queries/get_state.query.graphql';
 import getStateSubscription from '~/vue_merge_request_widget/queries/get_state.subscription.graphql';
 import readyToMergeSubscription from '~/vue_merge_request_widget/queries/states/ready_to_merge.subscription.graphql';
 import readyToMergeQuery from 'ee_else_ce/vue_merge_request_widget/queries/states/ready_to_merge.query.graphql';
@@ -58,9 +58,21 @@ describe('ee merge request widget options', () => {
 
   const createComponent = ({ mountFn = shallowMountExtended, updatedMrData = {} } = {}) => {
     gl.mrWidgetData = { ...mockData, ...updatedMrData };
+    const queryResponse = {
+      data: {
+        project: {
+          ...getStateQueryResponse.data.project,
+          mergeTrains: null,
+          mergeRequest: {
+            ...getStateQueryResponse.data.project.mergeRequest,
+            mergeTrainCar: null,
+          },
+        },
+      },
+    };
     const queryHandlers = [
       [approvalsQuery, jest.fn().mockResolvedValue(approvedByCurrentUser)],
-      [getStateQuery, jest.fn().mockResolvedValue(getStateQueryResponse)],
+      [getStateQuery, jest.fn().mockResolvedValue(queryResponse)],
       [readyToMergeQuery, jest.fn().mockResolvedValue(readyToMergeResponse)],
       [
         mergeQuery,
@@ -183,8 +195,6 @@ describe('ee merge request widget options', () => {
       name: 'review/diplo',
       url: '/root/acets-review-apps/environments/15',
       stop_url: '/root/acets-review-apps/environments/15/stop',
-      metrics_url: '/root/acets-review-apps/environments/15/deployments/1/metrics',
-      metrics_monitoring_url: '/root/acets-review-apps/environments/15/metrics',
       external_url: 'http://diplo.',
       external_url_formatted: 'diplo.',
       deployed_at: '2017-03-22T22:44:42.258Z',

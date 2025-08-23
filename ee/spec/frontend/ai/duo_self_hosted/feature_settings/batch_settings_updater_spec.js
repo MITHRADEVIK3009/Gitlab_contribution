@@ -66,18 +66,19 @@ describe('DuoSelfHostedBatchSettingsUpdater', () => {
   it('renders `BatchUpdateButton` component', () => {
     createComponent();
 
+    expect(findBatchUpdateButton().text()).toBe('Apply to all');
     expect(findBatchUpdateButton().props()).toEqual({
       tooltipTitle: 'Apply to all GitLab Duo Chat sub-features',
       disabled: false,
     });
   });
 
-  describe('when the selected feature setting has no option assigned', () => {
+  describe('when the selected feature setting is unassigned', () => {
     beforeEach(() => {
       const unassignedFeatureSetting = {
         feature: 'duo_chat',
         title: 'General Chat',
-        provider: 'vendored',
+        provider: 'unassigned',
       };
 
       createComponent({ props: { selectedFeatureSetting: unassignedFeatureSetting } });

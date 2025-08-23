@@ -1039,16 +1039,6 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
         end
       end
 
-      context 'when issuable does not support epics' do
-        it 'does not recognize /remove_epic' do
-          incident = create(:incident, project: project, epic: epic)
-
-          _, updates = service.execute(content, incident)
-
-          expect(updates).to be_empty
-        end
-      end
-
       context 'when user has no access to the issue' do
         before do
           allow(current_user).to receive(:can?).and_call_original
@@ -1604,6 +1594,28 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
           expect(updates[:status]).to have_attributes(expected_status_attributes)
         end
 
+        context 'when name has whitespace' do
+          let(:content) { '/status  in progress  ' }
+
+          it 'adds status reference to updates with message' do
+            _, updates, message = execute_command
+
+            expect(message).to eq(expected_message)
+            expect(updates[:status]).to have_attributes(expected_status_attributes)
+          end
+        end
+
+        context 'when name has surrounding quotes' do
+          let(:content) { '/status "in progress"' }
+
+          it 'adds status reference to updates with message' do
+            _, updates, message = execute_command
+
+            expect(message).to eq(expected_message)
+            expect(updates[:status]).to have_attributes(expected_status_attributes)
+          end
+        end
+
         context 'when status name does not reference a valid status' do
           let(:content) { '/status invalid' }
           let(:expected_message) do
@@ -1634,17 +1646,6 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
           it_behaves_like 'command is not available'
           it_behaves_like 'a failed command execution'
         end
-
-        context 'when work_item_status_feature_flag feature flag is disabled' do
-          let(:expected_message) { generic_error_message }
-
-          before do
-            stub_feature_flags(work_item_status_feature_flag: false)
-          end
-
-          it_behaves_like 'command is not available'
-          it_behaves_like 'a failed command execution'
-        end
       end
 
       let_it_be_with_reload(:work_item) { create(:work_item, :task, project: project) }
@@ -1663,8 +1664,13 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
 
       context 'with custom statuses' do
         let_it_be(:custom_status_to_do) { create(:work_item_custom_status, :to_do, name: 'To do', namespace: group) }
-        let_it_be(:custom_status_in_progress) { create(:work_item_custom_status, :in_progress, name: 'In progress', namespace: group) }
-        let_it_be_with_reload(:work_item) { create(:work_item, :task, custom_status_id: custom_status_to_do.id, project: project) }
+        let_it_be(:custom_status_in_progress) do
+          create(:work_item_custom_status, :in_progress, name: 'In progress', namespace: group)
+        end
+
+        let_it_be_with_reload(:work_item) do
+          create(:work_item, :task, custom_status_id: custom_status_to_do.id, project: project)
+        end
 
         let(:expected_status_attributes) { { id: custom_status_in_progress.id, name: 'In progress' } }
 

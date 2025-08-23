@@ -4,6 +4,7 @@
 DEFAULT_TOTAL_COUNT = 50
 DEFAULT_PROJECT_PATH = 'gitlab-org/gitlab-test'
 DEFAULT_CURRENT_USER_COUNT_LIMIT = 24
+DEFAULT_ENVIRONMENT_TYPE = 'web'
 
 namespace :gitlab do
   namespace :duo_workflow do
@@ -13,24 +14,30 @@ namespace :gitlab do
     # current_user_count: Workflows for target user (default: min(total_count, 24))
     # user_id: User ID or email (default: first available user)
     # project_path: Project path like 'gitlab-org/gitlab' (default: gitlab-org/gitlab-test)
+    # environment_type: Environment type like 'web' (default: 'web')
     # Note: This task cannot be run in production.
     # Note: this current_user_count cannot be greater than total_count
 
     # Helper method to create workflow checkpoint data structures
 
-    task :populate, [:total_count, :current_user_count, :user_id, :project_path] => :environment do |_t, args|
+    task :populate, [
+      :total_count,
+      :current_user_count,
+      :user_id,
+      :project_path,
+      :environment_type
+    ] => :environment do |_t, args|
       raise 'This task cannot be run in production' if Rails.env.production?
 
       # rubocop:disable Rake/TopLevelMethodDefinition -- Instance metods withing task scope do not leak
       def create_checkpoint_data(workflow_goal, workflow_status, step = 0)
         # rubocop:enable Rake/TopLevelMethodDefinition
         timestamp = Time.current.iso8601(6)
-        thread_ts = timestamp
 
         # Create checkpoint JSONB data
         checkpoint_data = {
           "v" => 1,
-          "id" => SecureRandom.uuid,
+          "id" => SecureRandom.uuid_v7,
           "ts" => timestamp,
           "pending_sends" => [],
           "versions_seen" => {
@@ -125,8 +132,8 @@ namespace :gitlab do
         }
 
         {
-          thread_ts: thread_ts,
-          parent_ts: step > 0 ? (Time.current - step.minutes).iso8601(6) : nil,
+          parent_ts: step > 0 ? SecureRandom.uuid_v7 : nil,
+          thread_ts: SecureRandom.uuid_v7,
           checkpoint: checkpoint_data,
           metadata: metadata
         }
@@ -212,6 +219,9 @@ namespace :gitlab do
         end
       end
 
+      # Set environment type
+      environment_type = args.environment_type.presence || DEFAULT_ENVIRONMENT_TYPE
+
       # Validate arguments
       if current_user_count > total_count
         puts Rainbow("Error: current_user_count (#{current_user_count})
@@ -228,6 +238,7 @@ namespace :gitlab do
       puts "Creating #{total_count} fake Ai::DuoWorkflows::Workflow entities..."
       puts "#{current_user_count} will be assigned to user: #{target_user.username} (#{target_user.email})"
       puts "All workflows will be assigned to project: #{target_project.full_path}"
+      puts "All workflows will use environment type: #{environment_type}"
 
       # Sample goals for workflows
       sample_goals = [
@@ -323,7 +334,8 @@ namespace :gitlab do
           workflow_definition: workflow_definitions.sample,
           agent_privileges: agent_privileges,
           pre_approved_agent_privileges: pre_approved_privileges,
-          allow_agent_to_request_user: [true, false].sample
+          allow_agent_to_request_user: [true, false].sample,
+          environment: environment_type
         )
 
         workflows_created += 1

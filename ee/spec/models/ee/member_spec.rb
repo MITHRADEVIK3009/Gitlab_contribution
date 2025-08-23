@@ -200,6 +200,16 @@ RSpec.describe Member, type: :model, feature_category: :groups_and_projects do
       it { is_expected.not_to include member_with_higher_access_level }
       it { is_expected.to include member_with_higher_access_level_and_custom_role }
     end
+
+    describe '.order_access_level_desc' do
+      it 'orders by the access level' do
+        group = create(:group)
+        developer = create(:group_member, :developer, group: group)
+        maintainer = create(:group_member, :maintainer, group: group)
+
+        expect(group.members.order_access_level_desc).to eq([maintainer, developer])
+      end
+    end
   end
 
   describe '#notification_service' do
@@ -352,6 +362,110 @@ RSpec.describe Member, type: :model, feature_category: :groups_and_projects do
 
         it 'returns nothing' do
           expect(member.group_saml_identity(root_ancestor: true)).to be_nil
+        end
+      end
+    end
+  end
+
+  describe '#group_scim_identity' do
+    shared_examples_for 'member with group scim identity' do
+      context 'without saml_provider' do
+        it { is_expected.to eq nil }
+      end
+
+      context 'with saml_provider enabled' do
+        let!(:saml_provider) { create(:saml_provider, group: member.group) }
+
+        context 'when member has no connected identity' do
+          it { is_expected.to eq nil }
+        end
+
+        context 'when member has connected identity' do
+          let!(:group_related_identity) do
+            create(:group_scim_identity, user: member.user, group: member.group)
+          end
+
+          it 'returns related identity' do
+            expect(group_scim_identity).to eq group_related_identity
+          end
+
+          context 'when group_scim_identities is preloaded' do
+            before do
+              member.user.group_scim_identities.load
+            end
+
+            it 'returns related identity' do
+              expect(group_scim_identity).to eq group_related_identity
+            end
+          end
+        end
+
+        context 'when member has connected identity of different group' do
+          before do
+            create(:group_scim_identity, user: member.user)
+          end
+
+          it { is_expected.to eq nil }
+        end
+      end
+    end
+
+    shared_examples_for 'member with group scim identity on the top level' do
+      let!(:saml_provider) { create(:saml_provider, group: parent_group) }
+
+      let!(:group_related_identity) do
+        create(:group_scim_identity, user: member.user, group: parent_group)
+      end
+
+      it 'does not return identity' do
+        expect(member.group_scim_identity).to eq nil
+      end
+    end
+
+    describe 'for group members' do
+      context 'when member is in a top-level group' do
+        let(:member) { create :group_member }
+
+        subject(:group_scim_identity) { member.group_scim_identity }
+
+        it_behaves_like 'member with group scim identity'
+      end
+
+      context 'when member is in a subgroup' do
+        let(:parent_group) { create(:group) }
+        let(:group) { create(:group, parent: parent_group) }
+        let(:member) { create(:group_member, source: group) }
+
+        it_behaves_like 'member with group scim identity on the top level'
+      end
+    end
+
+    describe 'for project members' do
+      context 'when project is nested in a group' do
+        let_it_be(:group) { create(:group) }
+        let_it_be(:project) { create(:project, namespace: group) }
+        let(:member) { create :project_member, source: project }
+
+        subject(:group_scim_identity) { member.group_scim_identity }
+
+        it_behaves_like 'member with group scim identity'
+      end
+
+      context 'when project is nested in a subgroup' do
+        let_it_be(:parent_group) { create(:group) }
+        let_it_be(:group) { create(:group, parent: parent_group) }
+        let_it_be(:project) { create(:project, namespace: group) }
+        let(:member) { create :project_member, source: project }
+
+        it_behaves_like 'member with group scim identity on the top level'
+      end
+
+      context 'when project is nested in a personal namespace' do
+        let_it_be(:project) { create(:project, namespace: create(:user).namespace) }
+        let(:member) { create :project_member, source: project }
+
+        it 'returns nothing' do
+          expect(member.group_scim_identity).to be_nil
         end
       end
     end
@@ -857,33 +971,67 @@ RSpec.describe Member, type: :model, feature_category: :groups_and_projects do
           member_role: group_role)
       end
 
-      context 'when `custom_role_for_group_link_enabled` is true' do
-        it 'returns minimum access level and expected member role' do
-          members = invited_group
-                      .members
-                      .with_group_group_sharing_access(shared_group, true)
-                      .id_in(member.id)
-                      .to_a
+      subject(:members) do
+        invited_group
+          .members.with_group_group_sharing_access(shared_group, custom_roles_enabled)
+          .id_in(member.id).to_a
+      end
 
+      # more specs for group-sharing with custom roles are in Authz::MemberRoleInSharedGroup
+      context 'when custom roles are enabled' do
+        let(:custom_roles_enabled) { true }
+
+        it 'returns minimum access level and expected member role' do
           expect(members.size).to eq(1)
           expect(members.first.access_level).to eq(expected_access_level)
           expect(members.first.member_role_id).to eq expected_member_role.id
         end
       end
 
-      context 'when `custom_role_for_group_link_enabled` is false' do
-        it 'returns  minimum access level and ignores member role of the group link' do
-          members = invited_group
-                      .members
-                      .with_group_group_sharing_access(shared_group, false)
-                      .id_in(member.id)
-                      .to_a
+      context 'when custom roles are not enabled' do
+        let(:custom_roles_enabled) { false }
 
+        it 'returns minimum access level and nil member role' do
           expect(members.size).to eq(1)
           expect(members.first.access_level).to eq(expected_access_level)
-          expect(members.first.member_role_id).to eq(member.member_role_id)
+          expect(members.first.member_role_id).to be_nil
         end
       end
+    end
+  end
+
+  describe "user's Authz::UserGroupMemberRole records" do
+    shared_examples "updates the user's Authz::UserGroupMemberRole records" do |factory_args = []|
+      let_it_be(:member) { create(:group_member, :guest, *factory_args) }
+
+      it 'executes ::Authz::UserGroupMemberRoles::UpdateForGroupMemberService' do
+        expect_next_instance_of(::Authz::UserGroupMemberRoles::UpdateForGroupMemberService,
+          member, old_values_map: nil) do |service|
+          expect(service).to receive(:execute)
+        end
+
+        call_method
+      end
+    end
+
+    describe '#update_user_group_member_roles' do
+      subject(:call_method) { member.update_user_group_member_roles }
+
+      it_behaves_like "updates the user's Authz::UserGroupMemberRole records"
+    end
+
+    context "after invite is accepted" do
+      let(:user) { build(:user, email: member.invite_email) }
+
+      subject(:call_method) { member.accept_invite!(user) }
+
+      it_behaves_like "updates the user's Authz::UserGroupMemberRole records", [:invited]
+    end
+
+    context "after access request is granted" do
+      subject(:call_method) { member.accept_request(create(:user)) }
+
+      it_behaves_like "updates the user's Authz::UserGroupMemberRole records", [:access_request]
     end
   end
 end

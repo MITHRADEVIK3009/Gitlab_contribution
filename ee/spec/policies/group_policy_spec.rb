@@ -219,41 +219,6 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
     it { is_expected.to be_disallowed(:read_custom_field, :admin_custom_field) }
   end
 
-  context 'when work item statuses are available' do
-    before do
-      stub_licensed_features(work_item_status: true)
-    end
-
-    context 'when user is a guest' do
-      let(:current_user) { guest }
-
-      it { is_expected.to be_allowed(:read_work_item_lifecycle, :read_work_item_status) }
-      it { is_expected.to be_disallowed(:admin_work_item_lifecycle) }
-    end
-
-    context 'when user is a maintainer' do
-      let(:current_user) { maintainer }
-
-      it { is_expected.to be_allowed(:read_work_item_lifecycle, :read_work_item_status, :admin_work_item_lifecycle) }
-    end
-
-    context 'when user is logged out' do
-      let(:current_user) { nil }
-
-      it { is_expected.to be_disallowed(:read_work_item_lifecycle, :read_work_item_status, :admin_work_item_lifecycle) }
-    end
-  end
-
-  context 'when work item statuses are not available' do
-    let(:current_user) { guest }
-
-    before do
-      stub_licensed_features(work_item_status: false)
-    end
-
-    it { is_expected.to be_disallowed(:read_work_item_lifecycle, :read_work_item_status, :admin_work_item_lifecycle) }
-  end
-
   context 'when cluster deployments is available' do
     let(:current_user) { maintainer }
 
@@ -546,7 +511,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
     it { is_expected.not_to be_allowed(:read_dora4_analytics) }
   end
 
-  describe ':read_product_analytics', :enable_admin_mode do
+  describe ':read_customizable_dashboards', :enable_admin_mode do
     where(:role, :allowed) do
       :guest     | false
       :planner   | false
@@ -558,7 +523,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
     with_them do
       let(:current_user) { public_send(role) }
 
-      it { is_expected.to(allowed ? be_allowed(:read_product_analytics) : be_disallowed(:read_product_analytics)) }
+      it { is_expected.to(allowed ? be_allowed(:read_customizable_dashboards) : be_disallowed(:read_customizable_dashboards)) }
     end
   end
 
@@ -919,8 +884,6 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       end
 
       context 'when the group is a subgroup' do
-        let_it_be(:subgroup) { create(:group, :private, parent: group) }
-
         before do
           stub_group_saml_config(true)
         end
@@ -1034,8 +997,6 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
           end
 
           context 'when the group is a subgroup' do
-            let_it_be(:subgroup) { create(:group, :private, parent: group) }
-
             let(:current_user) { owner }
 
             subject { described_class.new(current_user, subgroup) }
@@ -1943,15 +1904,6 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       :admin_vulnerability           | :maintainer | nil   | true
       :admin_vulnerability           | :owner      | nil   | true
       :admin_vulnerability           | :reporter   | nil   | false
-      :read_dependency               | :admin      | false | false
-      :read_dependency               | :admin      | true  | true
-      :read_dependency               | :auditor    | nil   | true
-      :read_dependency               | :developer  | nil   | true
-      :read_dependency               | :guest      | nil   | false
-      :read_dependency               | :planner    | nil   | false
-      :read_dependency               | :maintainer | nil   | true
-      :read_dependency               | :owner      | nil   | true
-      :read_dependency               | :reporter   | nil   | false
       :read_group_security_dashboard | :admin      | false | false
       :read_group_security_dashboard | :admin      | true  | true
       :read_group_security_dashboard | :auditor    | nil   | true
@@ -1961,15 +1913,6 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       :read_group_security_dashboard | :maintainer | nil   | true
       :read_group_security_dashboard | :owner      | nil   | true
       :read_group_security_dashboard | :reporter   | nil   | false
-      :read_licenses                 | :admin      | false | false
-      :read_licenses                 | :admin      | true  | true
-      :read_licenses                 | :auditor    | nil   | true
-      :read_licenses                 | :developer  | nil   | true
-      :read_licenses                 | :guest      | nil   | false
-      :read_licenses                 | :planner    | nil   | false
-      :read_licenses                 | :maintainer | nil   | true
-      :read_licenses                 | :owner      | nil   | true
-      :read_licenses                 | :reporter   | nil   | false
       :read_vulnerability            | :admin      | false | false
       :read_vulnerability            | :admin      | true  | true
       :read_vulnerability            | :auditor    | nil   | true
@@ -2075,45 +2018,89 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
     end
   end
 
-  describe 'admin_vulnerability' do
-    before do
-      stub_licensed_features(security_dashboard: true)
+  describe ':read_dependency' do
+    let(:policy) { :read_dependency }
+
+    where(:role, :admin_mode, :allowed) do
+      :guest      | nil   | false
+      :planner    | nil   | false
+      :reporter   | nil   | false
+      :developer  | nil   | true
+      :maintainer | nil   | true
+      :owner      | nil   | true
+      :auditor    | nil   | true
+      :admin      | true  | true
+      :admin      | false | false
     end
 
-    context 'with developer' do
-      let(:current_user) { developer }
+    with_them do
+      let(:current_user) { public_send(role) }
 
-      it { is_expected.to be_disallowed(:admin_vulnerability) }
+      before do
+        enable_admin_mode!(current_user) if admin_mode
+      end
+
+      context 'when licensed feature `dependency_scanning` is enabled' do
+        before do
+          stub_licensed_features(dependency_scanning: true)
+        end
+
+        it { is_expected.to(allowed ? be_allowed(policy) : be_disallowed(policy)) }
+      end
+
+      context 'when licensed feature `dependency_scanning` is disabled' do
+        before do
+          stub_licensed_features(dependency_scanning: false)
+        end
+
+        it { is_expected.to be_disallowed(policy) }
+      end
+    end
+  end
+
+  describe ':read_licenses' do
+    let(:policy) { :read_licenses }
+
+    where(:role, :admin_mode, :allowed) do
+      :guest      | nil   | false
+      :planner    | nil   | false
+      :reporter   | nil   | false
+      :developer  | nil   | true
+      :maintainer | nil   | true
+      :owner      | nil   | true
+      :auditor    | nil   | true
+      :admin      | true  | true
+      :admin      | false | false
     end
 
-    context 'with auditor' do
-      let(:current_user) { auditor }
+    with_them do
+      let(:current_user) { public_send(role) }
 
-      context "when auditor is not a group member" do
-        it { is_expected.to be_disallowed(:admin_vulnerability) }
+      before do
+        enable_admin_mode!(current_user) if admin_mode
       end
 
-      context "when developer doesn't have developer-level access to a group" do
+      context 'when licensed feature `license_scanning` is enabled' do
         before do
-          group.add_reporter(auditor)
+          stub_licensed_features(license_scanning: true)
         end
 
-        it { is_expected.to be_disallowed(:admin_vulnerability) }
+        it { is_expected.to(allowed ? be_allowed(policy) : be_disallowed(policy)) }
       end
 
-      context 'when auditor has developer-level access to a group' do
+      context 'when licensed feature `license_scanning` is disabled' do
         before do
-          group.add_developer(auditor)
+          stub_licensed_features(license_scanning: false)
         end
 
-        it { is_expected.to be_disallowed(:admin_vulnerability) }
+        it { is_expected.to be_disallowed(policy) }
       end
     end
   end
 
   describe 'read_group_security_dashboard & create_vulnerability_export' do
     let(:abilities) do
-      %i[read_group_security_dashboard create_vulnerability_export read_security_resource read_dependency read_licenses]
+      %i[read_group_security_dashboard create_vulnerability_export read_security_resource]
     end
 
     before do
@@ -2465,6 +2452,32 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         let(:current_user) { public_send(role) }
 
         it { is_expected.to be_disallowed(:read_group_saml_identity) }
+      end
+    end
+  end
+
+  describe '#read_group_scim_identity' do
+    let_it_be(:saml_provider) { create(:saml_provider, group: group, enabled: true) }
+
+    context 'for owner' do
+      let(:current_user) { owner }
+
+      it { is_expected.to be_allowed(:read_group_scim_identity) }
+
+      context 'without Group SAML enabled' do
+        before do
+          saml_provider.update!(enabled: false)
+        end
+
+        it { is_expected.to be_disallowed(:read_group_scim_identity) }
+      end
+    end
+
+    %w[maintainer developer reporter guest].each do |role|
+      context "for #{role}" do
+        let(:current_user) { public_send(role) }
+
+        it { is_expected.to be_disallowed(:read_group_scim_identity) }
       end
     end
   end
@@ -3256,7 +3269,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
           create(:group_member, :awaiting, role, source: public_group, user: user)
 
           expect_allowed(*public_permissions)
-          expect_disallowed(:upload_file)
+          expect_allowed(:upload_file)
           expect_disallowed(*reporter_permissions)
           expect_disallowed(*developer_permissions)
           expect_disallowed(*maintainer_permissions)
@@ -3718,8 +3731,6 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
           end
 
           context 'for subgroup' do
-            let_it_be(:subgroup) { create(:group, :private, parent: group) }
-
             subject { described_class.new(current_user, subgroup) }
 
             it { is_expected.to be_allowed(:admin_service_accounts) }
@@ -3730,8 +3741,6 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         end
 
         context 'for subgroup' do
-          let_it_be(:subgroup) { create(:group, :private, parent: group) }
-
           subject { described_class.new(current_user, subgroup) }
 
           it { is_expected.to be_allowed(:admin_service_accounts) }
@@ -3773,8 +3782,6 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
           end
 
           context 'for subgroup' do
-            let_it_be(:subgroup) { create(:group, :private, parent: group) }
-
             subject { described_class.new(current_user, subgroup) }
 
             it { is_expected.to be_allowed(:admin_service_accounts) }
@@ -3915,11 +3922,17 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       let(:policy) { :access_duo_agentic_chat }
 
       context 'when not on .org or .com' do
-        where(:enabled_for_user, :duo_features_enabled, :cs_matcher) do
-          true  | false | be_disallowed(policy)
-          true  | true  | be_allowed(policy)
-          false | false | be_disallowed(policy)
-          false | true  | be_disallowed(policy)
+        where(:stage_check_passed, :enabled_for_user, :duo_features_enabled, :amazon_q_enabled, :cs_matcher) do
+          true  | true  | false | false | be_disallowed(policy)
+          true  | true  | true  | false | be_allowed(policy)
+          true  | false | false | false | be_disallowed(policy)
+          true  | false | true  | false | be_disallowed(policy)
+          true  | true  | true  | true  | be_disallowed(policy)
+          false | true  | false | false | be_disallowed(policy)
+          false | true  | true  | false | be_disallowed(policy)
+          false | false | false | false | be_disallowed(policy)
+          false | false | true  | false | be_disallowed(policy)
+          false | true  | true  | true  | be_disallowed(policy)
         end
 
         with_them do
@@ -3928,6 +3941,8 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
             stub_ee_application_setting(duo_features_enabled: duo_features_enabled, lock_duo_features_enabled: true)
             allow(Ability).to receive(:allowed?).and_call_original
             allow(Ability).to receive(:allowed?).with(current_user, :access_duo_agentic_chat).and_return(enabled_for_user)
+            allow(::Ai::AmazonQ).to receive(:enabled?).and_return(amazon_q_enabled)
+            allow(::Gitlab::Llm::StageCheck).to receive(:available?).with(group, :agentic_chat).and_return(stage_check_passed)
           end
 
           it { is_expected.to cs_matcher }
@@ -3982,70 +3997,12 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
     end
   end
 
-  describe ':read_saml_user' do
-    let_it_be(:user) { non_group_member }
-    let_it_be(:subgroup) { create(:group, :private, parent: group) }
-
-    subject(:policy) { described_class.new(user, the_group) }
-
-    context 'when a SAML provider does not exist' do
-      let_it_be(:the_group) { subgroup }
-
-      before do
-        stub_licensed_features(group_saml: true)
-        the_group.add_member(user, Gitlab::Access::OWNER)
-      end
-
-      it { is_expected.to be_disallowed(:read_saml_user) }
-    end
-
-    context 'when a SAML provider exists' do
-      before_all do
-        create(:saml_provider, group: group)
-      end
-      where(:the_group, :licensed, :saml_enabled, :sso_enforced, :role, :allowed) do
-        ref(:group)     | false | false | false | Gitlab::Access::OWNER      | false
-        ref(:group)     | false | false | false | Gitlab::Access::MAINTAINER | false
-
-        ref(:group)     | true  | false | false | Gitlab::Access::OWNER      | false
-        ref(:group)     | true  | false | false | Gitlab::Access::MAINTAINER | false
-
-        ref(:group)     | true  | true  | false | Gitlab::Access::OWNER      | false
-        ref(:group)     | true  | true  | false | Gitlab::Access::MAINTAINER | false
-
-        ref(:group)     | true  | true  | true  | Gitlab::Access::OWNER      | true
-        ref(:group)     | true  | true  | true  | Gitlab::Access::MAINTAINER | false
-
-        ref(:subgroup)  | false | false | false | Gitlab::Access::OWNER      | false
-        ref(:subgroup)  | false | false | false | Gitlab::Access::MAINTAINER | false
-
-        ref(:subgroup)  | true  | false | false | Gitlab::Access::OWNER      | false
-        ref(:subgroup)  | true  | false | false | Gitlab::Access::MAINTAINER | false
-
-        ref(:subgroup)  | true  | true  | false | Gitlab::Access::OWNER      | false
-        ref(:subgroup)  | true  | true  | false | Gitlab::Access::MAINTAINER | false
-
-        ref(:subgroup)  | true  | true  | true  | Gitlab::Access::OWNER      | true
-        ref(:subgroup)  | true  | true  | true  | Gitlab::Access::MAINTAINER | false
-      end
-
-      with_them do
-        before do
-          stub_licensed_features(group_saml: licensed)
-          the_group.add_member(user, role)
-          the_group.root_ancestor.saml_provider.update!(enabled: saml_enabled)
-          the_group.root_ancestor.saml_provider.update!(enforced_sso: sso_enforced)
-        end
-
-        it { expect(policy.allowed?(:read_saml_user)).to eq(allowed) }
-      end
-    end
-  end
-
   context 'custom role' do
     let_it_be(:guest) { create(:user) }
     let_it_be(:parent_group) { create(:group) }
     let_it_be(:group) { create(:group, parent: parent_group) }
+    let_it_be(:resource) { parent_group }
+    let_it_be(:resource_parent) { resource.root_ancestor }
 
     let_it_be(:parent_group_member_guest) do
       create(
@@ -4129,42 +4086,49 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       end
     end
 
-    context 'for a member role with read_vulnerability true' do
+    context 'for a member role with the `read_vulnerability` ability' do
       let(:member_role_abilities) { { read_vulnerability: true } }
-      let(:allowed_abilities) { [:read_group_security_dashboard] }
+      let(:licensed_features) { { security_dashboard: true } }
+
+      let(:allowed_abilities) { [:read_vulnerability, :read_group_security_dashboard] }
+      let(:disallowed_abilities) { [:admin_vulnerability, :read_dependency] }
 
       it_behaves_like 'custom roles abilities'
 
-      it 'does not enable to admin_vulnerability' do
-        expect(subject).to be_disallowed(:admin_vulnerability)
-      end
-
-      it { is_expected.to be_disallowed(:read_dependency) }
+      it_behaves_like 'does not call custom role query', [:developer, :maintainer, :owner]
     end
 
-    context 'for a member role with admin_vulnerability true' do
+    context 'for a member role with the `admin_vulnerability` ability' do
       let(:member_role_abilities) { { read_vulnerability: true, admin_vulnerability: true } }
-      let(:licensed_features) { { security_inventory: true } }
+      let(:licensed_features) { { security_dashboard: true, security_inventory: true } }
+
       let(:allowed_abilities) do
         [:read_group_security_dashboard, :read_security_inventory, :read_vulnerability, :admin_vulnerability]
       end
 
       it_behaves_like 'custom roles abilities'
+
+      it_behaves_like 'does not call custom role query', [:maintainer, :owner]
     end
 
-    context 'for a member role with read_dependency true' do
+    context 'for a member role with the `read_dependency` ability' do
       let(:member_role_abilities) { { read_dependency: true } }
+      let(:licensed_features) { { dependency_scanning: true, license_scanning: true } }
       let(:allowed_abilities) { [:read_dependency, :read_licenses] }
 
       it_behaves_like 'custom roles abilities'
+
+      it_behaves_like 'does not call custom role query', [:developer, :maintainer, :owner]
     end
 
-    context 'for a member role with admin_group_member true' do
+    context 'for a member role with the `admin_group_member` ability' do
       let(:member_role_abilities) { { admin_group_member: true } }
       let(:allowed_abilities) { [:admin_group_member] }
       let(:disallowed_abilities) { [:activate_group_member] }
 
       it_behaves_like 'custom roles abilities'
+
+      it_behaves_like 'does not call custom role query', [:owner]
 
       context 'admin_service_account_member' do
         let_it_be(:guest) { create(:user) }
@@ -4205,7 +4169,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       end
     end
 
-    context 'for a member role with manage_group_access_tokens true' do
+    context 'for a member role with the `manage_group_access_tokens` ability' do
       let(:member_role_abilities) { { manage_group_access_tokens: true } }
       let(:allowed_abilities) do
         [:read_resource_access_tokens, :destroy_resource_access_tokens,
@@ -4213,6 +4177,8 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       end
 
       it_behaves_like 'custom roles abilities'
+
+      it_behaves_like 'does not call custom role query', [:owner]
 
       context 'when resource access token creation is not allowed' do
         before do
@@ -4236,21 +4202,25 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       end
     end
 
-    context 'for a custom role with the `admin_cicd_variables` ability' do
+    context 'for a member role with the `admin_cicd_variables` ability' do
       let(:member_role_abilities) { { admin_cicd_variables: true } }
       let(:allowed_abilities) { [:admin_cicd_variables] }
 
       it_behaves_like 'custom roles abilities'
+
+      it_behaves_like 'does not call custom role query', [:owner]
     end
 
-    context 'for a custom role with the `admin_protected_environments` ability' do
+    context 'for a member role with the `admin_protected_environments` ability' do
       let(:member_role_abilities) { { admin_protected_environments: true } }
       let(:allowed_abilities) { [:admin_protected_environments] }
 
       it_behaves_like 'custom roles abilities'
+
+      it_behaves_like 'does not call custom role query', [:owner]
     end
 
-    context 'for a member role with admin_compliance_framework true' do
+    context 'for a member role with the `admin_compliance_framework` ability' do
       let(:member_role_abilities) { { read_compliance_dashboard: true, admin_compliance_framework: true } }
 
       let(:allowed_abilities) do
@@ -4276,6 +4246,8 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         end
 
         it_behaves_like 'custom roles abilities'
+
+        it_behaves_like 'does not call custom role query', [:owner]
       end
 
       context 'when compliance framework features are unavailable' do
@@ -4296,7 +4268,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       end
     end
 
-    context 'for a member role with read_compliance_dashboard true' do
+    context 'for a member role with the `read_compliance_dashboard` ability' do
       let(:member_role_abilities) { { read_compliance_dashboard: true } }
 
       let(:allowed_abilities) do
@@ -4317,50 +4289,41 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
         end
 
         it_behaves_like 'custom roles abilities'
-      end
 
-      context 'for a custom role with the `admin_security_testing` ability' do
-        let(:member_role_abilities) { { admin_security_testing: true } }
-        let(:licensed_features) do
-          { security_dashboard: true,
-            secret_push_protection: true,
-            group_level_compliance_dashboard: true }
-        end
-
-        let(:allowed_abilities) do
-          [
-            :access_security_and_compliance,
-            :read_security_configuration,
-            :read_group_security_dashboard,
-            :read_security_resource,
-            :enable_secret_push_protection
-          ]
-        end
-
-        it_behaves_like 'custom roles abilities'
-      end
-
-      context 'when compliance framework feature is unavailable' do
-        before do
-          create_member_role(group_member_guest)
-
-          stub_licensed_features(
-            custom_roles: true,
-            group_level_compliance_dashboard: false,
-            group_level_compliance_adherence_report: false,
-            group_level_compliance_violations_report: false
-          )
-        end
-
-        it { is_expected.to be_disallowed(*allowed_abilities) }
+        it_behaves_like 'does not call custom role query', [:owner]
       end
     end
 
-    context 'for a custom role with the `remove_group` ability' do
+    context 'for a member role with the `admin_security_testing` ability' do
+      let(:member_role_abilities) { { admin_security_testing: true } }
+      let(:licensed_features) do
+        { security_dashboard: true,
+          secret_push_protection: true,
+          group_level_compliance_dashboard: true }
+      end
+
+      let(:allowed_abilities) do
+        [
+          :access_security_and_compliance,
+          :read_security_configuration,
+          :read_group_security_dashboard,
+          :read_security_resource,
+          :enable_secret_push_protection
+        ]
+      end
+
+      it_behaves_like 'custom roles abilities'
+
+      it_behaves_like 'does not call custom role query', [:maintainer, :owner]
+    end
+
+    context 'for a member role with the `remove_group` ability' do
       let(:member_role_abilities) { { remove_group: true } }
       let(:allowed_abilities) { [:remove_group, :view_edit_page] }
 
       it_behaves_like 'custom roles abilities'
+
+      it_behaves_like 'does not call custom role query', [:owner]
 
       context 'when the group is a top level group' do
         before do
@@ -4374,39 +4337,37 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       end
     end
 
-    context 'for a custom role with the `admin_push_rules` ability' do
+    context 'for a member role with the `admin_push_rules` ability' do
       let(:member_role_abilities) { { admin_push_rules: true } }
-      let(:allowed_abilities) { [:admin_push_rules] }
+
+      let(:licensed_features) do
+        {
+          custom_roles: true,
+          push_rules: true,
+          commit_committer_check: true,
+          commit_committer_name_check: true,
+          reject_unsigned_commits: true,
+          reject_non_dco_commits: true
+        }
+      end
+
+      let(:allowed_abilities) do
+        [
+          :admin_push_rules,
+          :change_push_rules,
+          :change_commit_committer_check,
+          :change_commit_committer_name_check,
+          :change_reject_unsigned_commits,
+          :change_reject_non_dco_commits
+        ]
+      end
 
       it_behaves_like 'custom roles abilities'
 
-      context 'when push rules feature is enabled' do
-        before do
-          stub_licensed_features(
-            custom_roles: true,
-            push_rules: true,
-            commit_committer_check: true,
-            commit_committer_name_check: true,
-            reject_unsigned_commits: true,
-            reject_non_dco_commits: true
-          )
-
-          create_member_role(group_member_guest)
-        end
-
-        it do
-          is_expected.to be_allowed(
-            :change_push_rules,
-            :change_commit_committer_check,
-            :change_commit_committer_name_check,
-            :change_reject_unsigned_commits,
-            :change_reject_non_dco_commits
-          )
-        end
-      end
+      it_behaves_like 'does not call custom role query', [:maintainer, :owner]
     end
 
-    context 'for a custom role with the `manage_security_policy_link` ability' do
+    context 'for a member role with the `manage_security_policy_link` ability' do
       let(:member_role_abilities) { { manage_security_policy_link: true } }
       let(:licensed_features) { { security_orchestration_policies: true } }
 
@@ -4420,16 +4381,20 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       end
 
       it_behaves_like 'custom roles abilities'
+
+      it_behaves_like 'does not call custom role query', [:owner]
     end
 
-    context 'for a member role with admin_web_hook true' do
+    context 'for a member role with the `admin_web_hook` ability' do
       let(:member_role_abilities) { { admin_web_hook: true } }
       let(:allowed_abilities) { [:admin_web_hook, :read_web_hook] }
 
       it_behaves_like 'custom roles abilities'
+
+      it_behaves_like 'does not call custom role query', [:owner]
     end
 
-    context 'for a custom role with the `manage_deploy_tokens` permission' do
+    context 'for a member role with the `manage_deploy_tokens` ability' do
       let(:member_role_abilities) { { manage_deploy_tokens: true } }
 
       let(:allowed_abilities) do
@@ -4437,13 +4402,17 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       end
 
       it_behaves_like 'custom roles abilities'
+
+      it_behaves_like 'does not call custom role query', [:owner]
     end
 
-    context 'for a custom role with the `manage_merge_request_settings` ability' do
+    context 'for a member role with the `manage_merge_request_settings` ability' do
       let(:member_role_abilities) { { read_code: true, manage_merge_request_settings: true } }
       let(:allowed_abilities) { [:manage_merge_request_settings, :view_edit_page] }
 
       it_behaves_like 'custom roles abilities'
+
+      it_behaves_like 'does not call custom role query', [:owner]
 
       context 'when the group is a top level group and the `merge_request_approvers` feature is available' do
         before do
@@ -4457,8 +4426,8 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       end
     end
 
-    context 'for a member role with `admin_runners` true' do
-      let(:member_role_abilities) { { admin_runners: true } }
+    context 'for a member role with the `admin_runners` ability' do
+      let(:member_role_abilities) { { read_runners: true, admin_runners: true } }
       let(:allowed_abilities) do
         [
           :admin_runners,
@@ -4469,37 +4438,45 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       end
 
       it_behaves_like 'custom roles abilities'
+
+      it_behaves_like 'does not call custom role query', [:owner]
     end
 
-    context 'for a custom role with the `admin_integrations` permission' do
+    context 'for a member role with the `admin_integrations` ability' do
       let(:member_role_abilities) { { admin_integrations: true } }
 
-      let(:allowed_abilities) do
-        [:admin_integrations]
-      end
+      let(:allowed_abilities) { [:admin_integrations] }
 
       it_behaves_like 'custom roles abilities'
+
+      it_behaves_like 'does not call custom role query', [:owner]
     end
 
-    context 'for a member role with read_crm_contact true' do
+    context 'for a member role with the `read_crm_contact` ability' do
       let(:member_role_abilities) { { read_crm_contact: true } }
       let(:allowed_abilities) { [:read_crm_contact] }
 
       it_behaves_like 'custom roles abilities'
+
+      it_behaves_like 'does not call custom role query', [:planner, :reporter, :developer, :maintainer, :owner]
     end
 
-    context 'for a member role with read_runners true' do
+    context 'for a member role with the `read_runners` ability' do
       let(:member_role_abilities) { { read_runners: true } }
       let(:allowed_abilities) { [:read_runners] }
 
       it_behaves_like 'custom roles abilities'
+
+      it_behaves_like 'does not call custom role query', [:maintainer, :owner]
     end
 
-    context 'for a member role with admin_security_attributes true' do
+    context 'for a member role with the `admin_security_attributes` ability' do
       let(:member_role_abilities) { { admin_security_attributes: true } }
       let(:allowed_abilities) { [:admin_security_attributes] }
 
       it_behaves_like 'custom roles abilities'
+
+      it_behaves_like 'does not call custom role query', [:maintainer, :owner]
     end
   end
 
@@ -5131,6 +5108,38 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
 
         it { is_expected.to be_disallowed(:admin_security_attributes) }
       end
+    end
+  end
+
+  describe 'AI catalog abilities' do
+    let(:current_user) { maintainer }
+
+    context 'with global_ai_catalog feature flag enabled' do
+      context 'when maintainer' do
+        it { is_expected.to be_allowed(:admin_ai_catalog_item_consumer) }
+      end
+
+      context 'when developer' do
+        let(:current_user) { developer }
+
+        it { is_expected.to be_disallowed(:admin_ai_catalog_item_consumer) }
+        it { is_expected.to be_allowed(:read_ai_catalog_item_consumer) }
+      end
+
+      context 'when reporter' do
+        let(:current_user) { reporter }
+
+        it { is_expected.to be_disallowed(:read_ai_catalog_item_consumer) }
+      end
+    end
+
+    context 'when global_ai_catalog feature flag is disabled' do
+      before do
+        stub_feature_flags(global_ai_catalog: false)
+      end
+
+      it { is_expected.to be_disallowed(:admin_ai_catalog_item_consumer) }
+      it { is_expected.to be_disallowed(:read_ai_catalog_item_consumer) }
     end
   end
 end

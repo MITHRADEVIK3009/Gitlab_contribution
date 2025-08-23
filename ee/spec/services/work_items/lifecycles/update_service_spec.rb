@@ -4,6 +4,7 @@ require 'spec_helper'
 
 RSpec.describe WorkItems::Lifecycles::UpdateService, feature_category: :team_planning do
   let_it_be(:group) { create(:group) }
+  let_it_be(:other_group) { create(:group) }
   let(:user) { create(:user, maintainer_of: group) }
 
   let_it_be(:system_defined_lifecycle) { WorkItems::Statuses::SystemDefined::Lifecycle.all.first }
@@ -43,6 +44,27 @@ RSpec.describe WorkItems::Lifecycles::UpdateService, feature_category: :team_pla
         namespace: group,
         created_by: user
       )
+    end
+  end
+
+  RSpec.shared_examples 'accepts lifecycle attributes' do
+    let(:lifecycle_name) { 'Changed lifecycle name' }
+    let(:params) do
+      super().merge(name: lifecycle_name)
+    end
+
+    it 'assigns attributes to lifecycle' do
+      expect(result).not_to be_error
+      expect(lifecycle.name).to eq(lifecycle_name)
+    end
+
+    context 'when name is invalid' do
+      let(:expected_error_message) { "Validation failed: Name can't be blank" }
+      let(:params) do
+        super().merge(name: '')
+      end
+
+      it_behaves_like 'returns validation error'
     end
   end
 
@@ -90,6 +112,7 @@ RSpec.describe WorkItems::Lifecycles::UpdateService, feature_category: :team_pla
 
     context 'when custom lifecycle does not exist' do
       it_behaves_like 'creates custom lifecycle'
+      it_behaves_like 'accepts lifecycle attributes'
       it_behaves_like 'sets default statuses correctly'
 
       it 'creates custom statuses from system-defined statuses' do
@@ -239,7 +262,7 @@ RSpec.describe WorkItems::Lifecycles::UpdateService, feature_category: :team_pla
           let!(:other_project_list) do
             create(
               :status_list,
-              board: create(:board),
+              board: create(:board, group: other_group),
               system_defined_status_identifier: build(:work_item_system_defined_status, :in_progress).id
             )
           end
@@ -325,6 +348,23 @@ RSpec.describe WorkItems::Lifecycles::UpdateService, feature_category: :team_pla
           expect(result.message).to include('Lifecycle can only have a maximum of 30 statuses')
         end
       end
+
+      context 'when only name param is provided' do
+        let(:params) do
+          {
+            id: system_defined_lifecycle.to_gid
+            # Shared example passes name attribute
+          }
+        end
+
+        it_behaves_like 'accepts lifecycle attributes'
+        it_behaves_like 'sets default statuses correctly'
+
+        it 'uses statuses from system-defined lifecycle' do
+          expect { result }.to change { WorkItems::Statuses::Custom::Lifecycle.count }.by(1)
+                           .and change { WorkItems::Statuses::Custom::Status.count }.by(5)
+        end
+      end
     end
 
     context 'when custom lifecycle exists' do
@@ -339,6 +379,17 @@ RSpec.describe WorkItems::Lifecycles::UpdateService, feature_category: :team_pla
           expect(result).to be_error
           expect(result.message).to eq('Invalid lifecycle type. Custom lifecycle already exists.')
         end
+      end
+
+      context 'when only name param is provided' do
+        let(:params) do
+          {
+            id: custom_lifecycle.to_gid
+            # Shared example passes name attribute
+          }
+        end
+
+        it_behaves_like 'accepts lifecycle attributes'
       end
 
       context 'when custom lifecycle is provided' do
@@ -368,6 +419,8 @@ RSpec.describe WorkItems::Lifecycles::UpdateService, feature_category: :team_pla
           }
         end
 
+        it_behaves_like 'accepts lifecycle attributes'
+
         context 'when statuses are added' do
           it 'adds custom statuses' do
             expect { result }.to change { WorkItems::Statuses::Custom::Status.count }.by(2)
@@ -395,8 +448,6 @@ RSpec.describe WorkItems::Lifecycles::UpdateService, feature_category: :team_pla
           end
 
           context 'when other root namespace exists' do
-            let_it_be(:other_group) { create(:group) }
-
             let!(:other_custom_lifecycle) do
               create(:work_item_custom_lifecycle, name: system_defined_lifecycle.name, namespace: other_group)
             end
@@ -655,7 +706,7 @@ RSpec.describe WorkItems::Lifecycles::UpdateService, feature_category: :team_pla
               let!(:other_project_list) do
                 create(
                   :status_list,
-                  board: create(:board),
+                  board: create(:board, group: other_group),
                   system_defined_status_identifier: custom_status.converted_from_system_defined_status_identifier
                 )
               end
@@ -809,17 +860,6 @@ RSpec.describe WorkItems::Lifecycles::UpdateService, feature_category: :team_pla
             expect(result.message).to include('Lifecycle can only have a maximum of 30 statuses')
           end
         end
-      end
-    end
-
-    context 'when work_item_status_feature_flag is disabled' do
-      before do
-        stub_feature_flags(work_item_status_feature_flag: false)
-      end
-
-      it 'returns feature not available error' do
-        expect(result).to be_error
-        expect(result.message).to eq('This feature is currently behind a feature flag, and it is not available.')
       end
     end
 

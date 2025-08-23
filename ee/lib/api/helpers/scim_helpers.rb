@@ -4,15 +4,15 @@ module API
   module Helpers
     module ScimHelpers
       def scim_not_found!(message:)
-        render_scim_error(::EE::API::Entities::Scim::NotFound, message)
+        render_scim_error(::API::Entities::Scim::NotFound, message)
       end
 
       def scim_error!(message:)
-        render_scim_error(::EE::API::Entities::Scim::Error, message)
+        render_scim_error(::API::Entities::Scim::Error, message)
       end
 
       def scim_conflict!(message:)
-        render_scim_error(::EE::API::Entities::Scim::Conflict, message)
+        render_scim_error(::API::Entities::Scim::Conflict, message)
       end
 
       def render_scim_error(error_class, message)
@@ -25,7 +25,7 @@ module API
       end
 
       def update_scim_user(identity)
-        parser = ::EE::Gitlab::Scim::ParamsParser.new(params)
+        parser = ::Gitlab::Scim::ParamsParser.new(params)
         parsed_hash = parser.update_params
 
         if parser.deprovision_user?

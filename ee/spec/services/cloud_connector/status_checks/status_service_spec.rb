@@ -7,6 +7,7 @@ RSpec.describe CloudConnector::StatusChecks::StatusService, feature_category: :d
   let(:succeeded_probe) { CloudConnector::StatusChecks::Probes::TestProbe.new(success: true) }
   let(:failed_probe) { CloudConnector::StatusChecks::Probes::TestProbe.new(success: false) }
   let(:user) { build(:user) }
+  let(:ai_gateway_url) { 'http://localhost:5002' }
 
   subject(:service) { described_class.new(user: user, probes: probes) }
 
@@ -24,6 +25,14 @@ RSpec.describe CloudConnector::StatusChecks::StatusService, feature_category: :d
       ]
     end
 
+    let(:self_hosted_probes) do
+      [
+        an_instance_of(CloudConnector::StatusChecks::Probes::SelfHosted::AiGatewayUrlPresenceProbe),
+        an_instance_of(CloudConnector::StatusChecks::Probes::HostProbe),
+        an_instance_of(CloudConnector::StatusChecks::Probes::SelfHosted::CodeSuggestionsLicenseProbe)
+      ]
+    end
+
     context 'when no probes are passed' do
       it 'creates default probes' do
         service_probes = service.probes
@@ -33,22 +42,48 @@ RSpec.describe CloudConnector::StatusChecks::StatusService, feature_category: :d
       end
     end
 
-    context 'when self-hosted AI Gateway is set up' do
+    context 'when self-hosted AI Gateway URL is set up' do
       before do
-        allow(::Ai::Setting).to receive(:self_hosted?).and_return(true)
+        allow(::Gitlab::AiGateway).to receive(:self_hosted_url).and_return(ai_gateway_url)
       end
 
-      it 'uses a different set of probes' do
+      it 'uses self-hosted probes' do
         service_probes = service.probes
 
         expect(service_probes.count).to eq(3)
-        expect(service_probes[0]).to be_an_instance_of(
-          CloudConnector::StatusChecks::Probes::SelfHosted::AiGatewayUrlPresenceProbe
-        )
-        expect(service_probes[1]).to be_an_instance_of(CloudConnector::StatusChecks::Probes::HostProbe)
-        expect(service_probes[2]).to be_an_instance_of(
-          CloudConnector::StatusChecks::Probes::SelfHosted::CodeSuggestionsLicenseProbe
-        )
+        expect(service_probes).to match(self_hosted_probes)
+      end
+
+      context 'when 1 or more vendored models are in use' do
+        before do
+          create(:ai_feature_setting, feature: :code_completions, provider: :vendored)
+        end
+
+        context 'when the ai_self_hosted_vendored_features feature flag is enabled' do
+          before do
+            stub_feature_flags(ai_self_hosted_vendored_features: true)
+          end
+
+          it 'adds default probes to the list of probes' do
+            service_probes = service.probes
+
+            expect(service_probes.count).to eq(9)
+            expect(service_probes).to match(default_probes + self_hosted_probes)
+          end
+        end
+
+        context 'when the ai_self_hosted_vendored_features feature flag is disabled' do
+          before do
+            stub_feature_flags(ai_self_hosted_vendored_features: false)
+          end
+
+          it 'does not add default probes to the list of probes' do
+            service_probes = service.probes
+
+            expect(service_probes.count).to eq(3)
+            expect(service_probes).to match(self_hosted_probes)
+          end
+        end
       end
     end
 
@@ -67,7 +102,6 @@ RSpec.describe CloudConnector::StatusChecks::StatusService, feature_category: :d
     end
 
     context 'when CLOUD_CONNECTOR_SELF_SIGN_TOKENS is set' do
-      let(:ai_gateway_url) { 'http://localhost:5002' }
       let(:local_host_probe) { instance_double(CloudConnector::StatusChecks::Probes::HostProbe) }
 
       before do

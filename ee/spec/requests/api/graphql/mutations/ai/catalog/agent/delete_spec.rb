@@ -7,7 +7,7 @@ RSpec.describe Mutations::Ai::Catalog::Agent::Delete, feature_category: :workflo
 
   let_it_be(:maintainer) { create(:user) }
   let_it_be(:project) { create(:project, maintainers: maintainer) }
-  let_it_be_with_reload(:agent) { create(:ai_catalog_item, :with_version, project: project) }
+  let_it_be_with_reload(:agent) { create(:ai_catalog_agent, project: project) }
 
   let(:current_user) { maintainer }
   let(:mutation) { graphql_mutation(:ai_catalog_agent_delete, params) }
@@ -54,7 +54,7 @@ RSpec.describe Mutations::Ai::Catalog::Agent::Delete, feature_category: :workflo
   context 'when destroy service fails' do
     before do
       allow_next_instance_of(::Ai::Catalog::Agents::DestroyService) do |service|
-        allow(service).to receive(:agent).and_return(agent)
+        allow(service).to receive(:item).and_return(agent)
       end
       allow(agent).to receive(:destroy).and_return(false)
       agent.errors.add(:base, 'Deletion failed')

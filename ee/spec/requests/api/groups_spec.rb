@@ -223,6 +223,42 @@ RSpec.describe API::Groups, :with_current_organization, :aggregate_failures, fea
     end
   end
 
+  describe 'POST /groups/:id/archive' do
+    let(:path) { "/groups/#{group.id}/archive" }
+
+    context 'when group archiving fails' do
+      it 'does not log an audit event' do
+        expect { post api(path, another_user) }.not_to change { AuditEvent.count }
+      end
+    end
+
+    context 'when project archiving succeeds' do
+      it 'logs an audit event' do
+        expect { post api(path, user) }.to change { AuditEvent.count }.by(1)
+      end
+    end
+  end
+
+  describe 'POST /groups/:id/unarchive' do
+    let(:path) { "/groups/#{group.id}/unarchive" }
+
+    context 'when group unarchiving fails' do
+      it 'does not log an audit event' do
+        expect { post api(path, another_user) }.not_to change { AuditEvent.count }
+      end
+    end
+
+    context 'when group unarchiving succeeds' do
+      before do
+        group.namespace_settings.update!(archived: true)
+      end
+
+      it 'logs an audit event' do
+        expect { post api(path, user) }.to change { AuditEvent.count }.by(1)
+      end
+    end
+  end
+
   describe 'PUT /groups/:id' do
     let_it_be(:admin_mode) { false }
 
@@ -636,6 +672,43 @@ RSpec.describe API::Groups, :with_current_organization, :aggregate_failures, fea
       end
     end
 
+    context 'auto_duo_code_review_enabled', :saas do
+      using RSpec::Parameterized::TableSyntax
+
+      let!(:duo_enterprise_add_on) { create(:gitlab_subscription_add_on, :duo_enterprise) }
+
+      context 'authenticated as group owner' do
+        where(:feature_enabled, :param, :value, :result) do
+          false | 'auto_duo_code_review_enabled' | false | nil
+          true | 'auto_duo_code_review_enabled' | false | false
+        end
+
+        with_them do
+          let(:params) { { param => value } }
+
+          before do
+            stub_ee_application_setting(should_check_namespace_plan: true)
+            group.add_owner(user)
+
+            if feature_enabled
+              stub_feature_flags(cascading_auto_duo_code_review_settings: true)
+              group.namespace_settings.update!(duo_features_enabled: true)
+              create(:gitlab_subscription_add_on_purchase, namespace: group, add_on: duo_enterprise_add_on)
+            else
+              stub_feature_flags(cascading_auto_duo_code_review_settings: false)
+            end
+          end
+
+          it 'updates the attribute as expected' do
+            put api("/groups/#{group.id}", user), params: params
+
+            expect(response).to have_gitlab_http_status(:ok)
+            expect(json_response[param]).to eq(result)
+          end
+        end
+      end
+    end
+
     context 'prevent_sharing_groups_outside_hierarchy' do
       context 'when block seat overages is enabled for the group', :saas do
         before_all do
@@ -699,7 +772,7 @@ RSpec.describe API::Groups, :with_current_organization, :aggregate_failures, fea
             group.add_owner(user)
 
             stub_saas_features(repositories_web_based_commit_signing: feature_available)
-            stub_feature_flags(use_web_based_commit_signing_enabled: feature_enabled)
+            stub_feature_flags(configure_web_based_commit_signing: feature_enabled)
           end
 
           it 'updates the attribute as expected' do
@@ -1911,123 +1984,6 @@ RSpec.describe API::Groups, :with_current_organization, :aggregate_failures, fea
           end
         end
       end
-    end
-  end
-
-  describe 'GET /groups/:id/users' do
-    let_it_be(:group) { create(:group, :private) }
-    let_it_be(:regular_user) { create(:user) }
-    let_it_be_with_refind(:saml_provider) { create(:saml_provider, group: group, enforced_sso: true) }
-    let_it_be(:group_member_user) { create(:user) { |u| group.add_owner(u) } }
-
-    let_it_be(:saml_user) { create(:user, :public_email) }
-    let_it_be(:non_saml_user) { create(:user) { |u| group.add_maintainer(u) } }
-    let_it_be(:service_account) { create(:service_account, provisioned_by_group: group) }
-
-    subject(:get_users) { get api("/groups/#{group.to_param}/users", current_user), params: params }
-
-    before do
-      stub_licensed_features(group_saml: true)
-      create(:group_saml_identity, user: group_member_user, saml_provider: saml_provider)
-      create(:group_saml_identity, user: saml_user, saml_provider: saml_provider)
-    end
-
-    context 'when current_user is not a group member' do
-      let(:params) { { include_saml_users: true, include_service_accounts: true } }
-
-      let_it_be(:current_user) { regular_user }
-
-      it 'returns 404' do
-        get_users
-
-        expect(response).to have_gitlab_http_status(:not_found)
-      end
-    end
-
-    shared_examples 'authorized current_user responses' do
-      context 'when no include params are present' do
-        let(:params) { {} }
-
-        it 'returns 400' do
-          get_users
-
-          expect(response).to have_gitlab_http_status(:bad_request)
-        end
-      end
-
-      context 'when no include params are true' do
-        let(:params) { { include_saml_users: false } }
-
-        it 'returns 400' do
-          get_users
-
-          expect(response).to have_gitlab_http_status(:bad_request)
-        end
-      end
-
-      context 'when all include params are present' do
-        let(:params) { { include_saml_users: true, include_service_accounts: true } }
-
-        it 'returns a list of matching users' do
-          get_users
-
-          expect(json_response.pluck('id')).to match_array([group_member_user.id, saml_user.id, service_account.id])
-        end
-
-        context 'when no SAML provider exists' do
-          it 'returns 403' do
-            saml_provider.destroy!
-
-            get_users
-
-            expect(response).to have_gitlab_http_status(:forbidden)
-          end
-        end
-      end
-
-      context 'when only include_saml_users is true' do
-        let(:params) { { include_saml_users: true } }
-
-        it 'returns only SAML users' do
-          get_users
-
-          expect(json_response.pluck('id')).to match_array([group_member_user.id, saml_user.id])
-        end
-      end
-
-      context 'when only include_service_accounts is true' do
-        let(:params) { { include_service_accounts: true } }
-
-        it 'returns only service accounts' do
-          get_users
-
-          expect(json_response.pluck('id')).to match_array([service_account.id])
-        end
-      end
-
-      context 'optional params' do
-        context 'search param' do
-          let(:params) { { include_saml_users: true, include_service_accounts: true, search: saml_user.email } }
-
-          it 'filters by search' do
-            get_users
-
-            expect(json_response.pluck('id')).to match_array([saml_user.id])
-          end
-        end
-      end
-    end
-
-    context 'when current_user is an admin', :enable_admin_mode do
-      let_it_be(:current_user) { create(:admin) }
-
-      it_behaves_like 'authorized current_user responses'
-    end
-
-    context 'when current_user is a group member' do
-      let_it_be(:current_user) { group_member_user }
-
-      it_behaves_like 'authorized current_user responses'
     end
   end
 

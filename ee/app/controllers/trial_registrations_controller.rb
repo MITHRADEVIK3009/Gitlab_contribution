@@ -25,6 +25,8 @@ class TrialRegistrationsController < RegistrationsController
     @resource =
       Users::AuthorizedBuildService.new(nil, { email: email_param }).execute
 
+    @trial_duration = GitlabSubscriptions::TrialDurationService.new.execute
+
     ::Gitlab::Tracking.event(
       self.class.name,
       'render_registration_page',
@@ -54,9 +56,17 @@ class TrialRegistrationsController < RegistrationsController
 
   override :resource
   def resource
-    @resource ||= Users::AuthorizedBuildService.new(
-      current_user, sign_up_params.merge(organization_id: Current.organization.id, trial_registration: true)
-    ).execute
+    return @resource if @resource
+
+    params_for_build = sign_up_params.merge(organization_id: Current.organization.id, trial_registration: true)
+
+    experiment(:lightweight_trial_registration_redesign, actor: current_user) do |e|
+      e.candidate do
+        params_for_build[:name] = params_for_build[:username] if params_for_build[:username].present?
+      end
+    end
+
+    @resource = Users::AuthorizedBuildService.new(current_user, params_for_build).execute
   end
 
   override :preregistration_tracking_label
@@ -66,7 +76,7 @@ class TrialRegistrationsController < RegistrationsController
 
   override :ensure_first_name_and_last_name_not_empty
   def ensure_first_name_and_last_name_not_empty
-    experiment(:lightweight_trial_registration_redesign, actor: current_user) do |e|
+    experiment(:lightweight_trial_registration_redesign, actor: nil) do |e|
       e.control { super }
       e.candidate { next }
     end
@@ -76,7 +86,7 @@ class TrialRegistrationsController < RegistrationsController
   def after_successful_create_hook(user)
     super
 
-    experiment(:lightweight_trial_registration_redesign, actor: current_user).track(:completed_trial_registration_form)
+    experiment(:lightweight_trial_registration_redesign, actor: user).track(:completed_trial_registration_form)
   end
 end
 

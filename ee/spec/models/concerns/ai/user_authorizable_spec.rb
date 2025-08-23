@@ -38,7 +38,7 @@ RSpec.describe Ai::UserAuthorizable, feature_category: :ai_abstraction_layer do
       stub_const("Gitlab::Llm::Utils::AiFeaturesCatalogue::LIST", { ai_feature => { maturity: maturity } })
 
       allow(CloudConnector::AvailableServices).to receive(:find_by_name).with(service_name).and_return(service)
-      allow(service).to receive(:free_access?).and_return(free_access)
+      allow(service).to receive(:cut_off_date).and_return(free_access ? nil : (Time.current - 1.month))
     end
 
     subject { user.allowed_to_use(ai_feature) }
@@ -339,21 +339,17 @@ RSpec.describe Ai::UserAuthorizable, feature_category: :ai_abstraction_layer do
     end
   end
 
-  context 'when amazon q integration is connected' do
+  context 'when amazon q integration is connected with duo_enterprise addon' do
     subject { user.allowed_to_use(ai_feature) }
 
     let_it_be(:access_data) do
       create(:cloud_connector_access, data: {
         available_services: [
-          { name: "amazon_q_integration", serviceStartTime: 2.days.ago, bundledWith: %w[duo_amazon_q] },
           { name: "duo_chat", serviceStartTime: 2.days.ago, bundledWith: %w[duo_enterprise] },
-          { name: "review_merge_request", serviceStartTime: 2.days.ago, bundledWith: %w[duo_enterprise] }
+          { name: "review_merge_request", serviceStartTime: 2.days.ago, bundledWith: %w[duo_enterprise] },
+          { name: "generate_description", serviceStartTime: 2.days.ago, bundledWith: %w[duo_enterprise] }
         ]
       })
-    end
-
-    let_it_be(:gitlab_subscription_add_on_purchase) do
-      create(:gitlab_subscription_add_on_purchase, :self_managed, :duo_amazon_q)
     end
 
     let_it_be(:gitlab_subscription_user_add_on_assignment) do
@@ -365,19 +361,71 @@ RSpec.describe Ai::UserAuthorizable, feature_category: :ai_abstraction_layer do
 
     where(:amazon_q_connected, :ai_feature, :expected_enablement_type) do
       false | :duo_chat | 'duo_enterprise'
-      true  | :duo_chat | 'duo_amazon_q'
-      true  | :code_suggestions | 'duo_amazon_q'
-      true  | :troubleshoot_job | 'duo_amazon_q'
-      true  | :explain_vulnerability | 'duo_amazon_q'
-      true  | :resolve_vulnerability | 'duo_amazon_q'
-      true  | :summarize_comments | 'duo_amazon_q'
-      true  | :review_merge_request | 'duo_enterprise'
+      true | :review_merge_request | 'duo_enterprise'
+      true | :generate_description | 'duo_enterprise'
     end
 
     with_them do
       before do
         Ai::Setting.instance.update!(amazon_q_ready: amazon_q_connected)
         stub_licensed_features(amazon_q: true)
+      end
+
+      it 'checks whether the feature is available in Amazon Q' do
+        is_expected.to eq(expected_response)
+      end
+    end
+  end
+
+  context 'when amazon q integration is connected with amazon_q addon' do
+    subject { user.allowed_to_use(ai_feature) }
+
+    let_it_be(:access_data) do
+      create(:cloud_connector_access, data: {
+        available_services: [
+          { name: "amazon_q_integration", serviceStartTime: 2.days.ago, bundledWith: %w[duo_amazon_q] },
+          { name: "glab_ask_git_command", serviceStartTime: 2.days.ago, bundledWith: %w[duo_amazon_q] },
+          { name: "review_merge_request", serviceStartTime: 2.days.ago, bundledWith: %w[duo_amazon_q] }
+        ]
+      })
+    end
+
+    # We need to stub both the service and the UP because:
+    # - We are not done migrating away from AvailableServices
+    # - The actual UP as defined in the library YAML does not specify a cut-off date
+    let_it_be(:amazon_q_unit_primitive) do
+      build(:cloud_connector_unit_primitive,
+        name: 'amazon_q_integration',
+        cut_off_date: Time.current - 1.month,
+        add_ons: build_list(:cloud_connector_add_on, 1, name: 'duo_amazon_q')
+      )
+    end
+
+    let_it_be(:gitlab_subscription_add_on_purchase) do
+      create(:gitlab_subscription_add_on_purchase, :self_managed, :duo_amazon_q)
+    end
+
+    using RSpec::Parameterized::TableSyntax
+
+    where(:amazon_q_connected, :ai_feature, :expected_enablement_type) do
+      true  | :duo_chat | 'duo_amazon_q'
+      true  | :code_suggestions | 'duo_amazon_q'
+      true  | :troubleshoot_job | 'duo_amazon_q'
+      true  | :explain_vulnerability | 'duo_amazon_q'
+      true  | :glab_ask_git_command | 'duo_amazon_q'
+      true  | :resolve_vulnerability | 'duo_amazon_q'
+      true  | :summarize_comments | 'duo_amazon_q'
+      true  | :generate_commit_message | 'duo_amazon_q'
+      true  | :generate_description | 'duo_amazon_q'
+    end
+
+    with_them do
+      before do
+        Ai::Setting.instance.update!(amazon_q_ready: amazon_q_connected)
+        stub_licensed_features(amazon_q: true)
+
+        allow(Gitlab::CloudConnector::DataModel::UnitPrimitive).to receive(:find_by_name)
+            .and_return(amazon_q_unit_primitive)
       end
 
       it 'checks whether the feature is available in Amazon Q' do
@@ -614,6 +662,66 @@ RSpec.describe Ai::UserAuthorizable, feature_category: :ai_abstraction_layer do
         subject(:duo_namespace_ids) { user.duo_available_namespace_ids }
 
         let_it_be(:add_on_type) { :duo_enterprise }
+      end
+    end
+
+    context 'when user has duo core add-on' do
+      it_behaves_like 'returns IDs of namespaces with duo add-on' do
+        subject(:duo_namespace_ids) { user.duo_available_namespace_ids }
+
+        let_it_be(:add_on_type) { :duo_core }
+      end
+    end
+  end
+
+  describe '#duo_core_ids_via_namespace_settings' do
+    using RSpec::Parameterized::TableSyntax
+
+    let_it_be(:group1) { create(:group) }
+    let_it_be(:group2) { create(:group) }
+    let_it_be(:group3) { create(:group) }
+
+    context 'when user has groups with duo core enabled' do
+      before do
+        allow(user).to receive(:groups_with_duo_core_enabled).and_return(
+          class_double(Namespace, present?: true, ids: [group1.id, group2.id, group3.id])
+        )
+      end
+
+      it 'returns the group IDs' do
+        expect(user.duo_core_ids_via_namespace_settings).to match_array([group1.id, group2.id, group3.id])
+      end
+    end
+
+    context 'when user has no groups with duo core enabled' do
+      before do
+        allow(user).to receive(:groups_with_duo_core_enabled).and_return(
+          class_double(Namespace, present?: false, ids: [])
+        )
+      end
+
+      it 'returns an empty array' do
+        expect(user.duo_core_ids_via_namespace_settings).to eq([])
+      end
+    end
+
+    context 'when groups_with_duo_core_enabled returns nil' do
+      before do
+        allow(user).to receive(:groups_with_duo_core_enabled).and_return(nil)
+      end
+
+      it 'returns an empty array' do
+        expect(user.duo_core_ids_via_namespace_settings).to eq([])
+      end
+    end
+
+    context 'when groups_with_duo_core_enabled returns empty collection' do
+      before do
+        allow(user).to receive(:groups_with_duo_core_enabled).and_return(Group.none)
+      end
+
+      it 'returns an empty array' do
+        expect(user.duo_core_ids_via_namespace_settings).to eq([])
       end
     end
   end

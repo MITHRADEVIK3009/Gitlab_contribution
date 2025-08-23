@@ -842,9 +842,9 @@ RSpec.describe Groups::UpdateService, '#execute', feature_category: :groups_and_
       it_behaves_like 'ignoring web_based_commit_signing_enabled'
     end
 
-    context 'when the use_web_based_commit_signing_enabled feature flag is not enabled' do
+    context 'when the configure_web_based_commit_signing feature flag is not enabled' do
       before do
-        stub_feature_flags(use_web_based_commit_signing_enabled: false)
+        stub_feature_flags(configure_web_based_commit_signing: false)
       end
 
       it_behaves_like 'ignoring web_based_commit_signing_enabled'
@@ -952,6 +952,36 @@ RSpec.describe Groups::UpdateService, '#execute', feature_category: :groups_and_
         end
 
         it_behaves_like 'does not schedule worker', Namespaces::RemoveDormantMembersWorker
+      end
+    end
+  end
+
+  context 'when updating auto_duo_code_review_enabled' do
+    let(:params) { { auto_duo_code_review_enabled: true } }
+
+    before do
+      group.add_owner(user)
+    end
+
+    context 'when auto_duo_code_review_settings is not available' do
+      before do
+        allow(group).to receive(:auto_duo_code_review_settings_available?).and_return(false)
+      end
+
+      it 'removes the parameter' do
+        expect { update_group(group, user, params) }
+          .not_to change { group.namespace_settings.reload.auto_duo_code_review_enabled }
+      end
+    end
+
+    context 'when auto_duo_code_review_settings is available' do
+      before do
+        allow(group).to receive(:auto_duo_code_review_settings_available?).and_return(true)
+      end
+
+      it 'updates the setting' do
+        expect { update_group(group, user, params) }
+          .to change { group.namespace_settings.reload.auto_duo_code_review_enabled }.to(true)
       end
     end
   end

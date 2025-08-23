@@ -3,6 +3,8 @@
 require 'spec_helper'
 
 RSpec.describe Ai::Catalog::ItemVersion, feature_category: :workflow_catalog do
+  subject(:version) { build_stubbed(:ai_catalog_item_version) }
+
   describe 'associations' do
     it { is_expected.to belong_to(:organization) }
     it { is_expected.to belong_to(:item).required }
@@ -15,11 +17,108 @@ RSpec.describe Ai::Catalog::ItemVersion, feature_category: :workflow_catalog do
 
     it { is_expected.to validate_length_of(:version).is_at_most(50) }
 
-    it 'definition validates json_schema' do
-      validator = described_class.validators_on(:definition).find { |v| v.is_a?(JsonSchemaValidator) }
+    describe 'definition json_schema' do
+      context 'when item is an agent' do
+        subject(:version) { build_stubbed(:ai_catalog_agent_version) }
 
-      expect(validator.options[:filename]).to eq('ai_catalog_item_version_definition')
-      expect(validator.instance_variable_get(:@size_limit)).to eq(64.kilobytes)
+        it { is_expected.to be_valid }
+
+        context 'when definition is invalid' do
+          before do
+            version.definition['something'] = 1
+          end
+
+          it { is_expected.not_to be_valid }
+        end
+      end
+
+      context 'when item is a flow' do
+        subject(:version) { build_stubbed(:ai_catalog_flow_version) }
+
+        it { is_expected.to be_valid }
+
+        context 'when definition is invalid' do
+          before do
+            version.definition['something'] = 1
+          end
+
+          it { is_expected.not_to be_valid }
+        end
+
+        describe 'steps.pinned_version_prefix' do
+          [nil, '0', '0.1', '1', '12', '12.34', '123.456.789', '1.0.0'].each do |prefix|
+            context "with step pinned_version_prefix #{prefix}" do
+              before do
+                version.definition['steps'] = [
+                  { 'agent_id' => 1, 'current_version_id' => 1, 'pinned_version_prefix' => prefix }
+                ]
+              end
+
+              it { is_expected.to be_valid }
+            end
+          end
+
+          ['1.2.3.4', '1.'].each do |prefix|
+            context "with step pinned_version_prefix #{prefix}" do
+              before do
+                version.definition['steps'] = [
+                  { 'agent_id' => 1, 'current_version_id' => 1, 'pinned_version_prefix' => prefix }
+                ]
+              end
+
+              it { is_expected.not_to be_valid }
+            end
+          end
+        end
+      end
+
+      context 'when item is nil' do
+        it 'cannot validate definition schema' do
+          version.item = nil
+
+          expect(version).not_to be_valid
+          expect(version.errors[:definition]).to include('unable to validate definition')
+        end
+      end
+
+      context 'when schema_version is nil' do
+        it 'cannot validate definition schema' do
+          version.schema_version = nil
+
+          expect(version).not_to be_valid
+          expect(version.errors[:definition]).to include('unable to validate definition')
+        end
+      end
+    end
+
+    describe '#validate_readonly' do
+      it 'can be changed if version is draft' do
+        version = create(:ai_catalog_item_version)
+        version.release_date = Time.zone.now
+
+        expect(version).to be_valid
+      end
+
+      it 'cannot be changed if version is released' do
+        version = create(:ai_catalog_item_version, :released)
+        version.release_date = Time.zone.now
+
+        expect(version).not_to be_valid
+        expect(version.errors[:base]).to include('cannot be changed as it has been released')
+      end
+
+      context 'when `ai_catalog_enforce_readonly_versions` feature is disabled' do
+        before do
+          stub_feature_flags(ai_catalog_enforce_readonly_versions: false)
+        end
+
+        it 'can be changed if version is released' do
+          version = create(:ai_catalog_item_version, :released)
+          version.release_date = Time.zone.now
+
+          expect(version).to be_valid
+        end
+      end
     end
   end
 
@@ -38,14 +137,40 @@ RSpec.describe Ai::Catalog::ItemVersion, feature_category: :workflow_catalog do
       expect(build(:ai_catalog_item_version, version: nil).human_version).to be_nil
     end
 
-    it 'returns version prefixed with v' do
+    it 'returns version prefixed with v when released' do
       expect(
-        build(:ai_catalog_item_version, release_date: Time.zone.now, version: '1.2.3').human_version
+        build(:ai_catalog_item_version, :released, version: '1.2.3').human_version
       ).to eq('v1.2.3')
     end
 
-    it 'returns version suffixed with -draft when draft' do
-      expect(build(:ai_catalog_item_version, release_date: nil, version: '1.2.3').human_version).to eq('v1.2.3-draft')
+    it 'returns version prefixed with v and suffixed with -draft when draft' do
+      expect(build(:ai_catalog_item_version, version: '1.2.3').human_version).to eq('v1.2.3-draft')
+    end
+  end
+
+  describe '#version_bump' do
+    subject(:version) { build(:ai_catalog_item_version, version: '1.2.3') }
+
+    it 'returns nil if version is nil' do
+      version.version = nil
+
+      expect(version.version_bump(:major)).to be_nil
+    end
+
+    it 'can return major version bunp' do
+      expect(version.version_bump(:major)).to eq('2.0.0')
+    end
+
+    it 'can return minor version bunp' do
+      expect(version.version_bump(:minor)).to eq('1.3.0')
+    end
+
+    it 'can return patch version bunp' do
+      expect(version.version_bump(:patch)).to eq('1.2.4')
+    end
+
+    it 'raises an error if bump level is unknown' do
+      expect { version.version_bump(:foo) }.to raise_error(ArgumentError, 'unknown bump_level: foo')
     end
   end
 
@@ -66,6 +191,30 @@ RSpec.describe Ai::Catalog::ItemVersion, feature_category: :workflow_catalog do
 
     it 'returns false when release_date is present' do
       expect(build(:ai_catalog_item_version, release_date: Time.zone.now)).not_to be_draft
+    end
+  end
+
+  describe '#respond_to?' do
+    subject(:version) { build_stubbed(:ai_catalog_item_version) }
+
+    context 'when method starts with "def_"' do
+      it 'returns true' do
+        expect(version.respond_to?(:def_system_prompt)).to be(true)
+      end
+    end
+
+    context 'when method does not start with "def_"' do
+      it 'returns false' do
+        expect(version.respond_to?(:unknown_method)).to be(false)
+      end
+    end
+  end
+
+  describe '#method_missing' do
+    subject(:version) { build_stubbed(:ai_catalog_item_version) }
+
+    it 'provides access to top level definition attributes' do
+      expect(version.def_system_prompt).to eq('Talk like a pirate!')
     end
   end
 end

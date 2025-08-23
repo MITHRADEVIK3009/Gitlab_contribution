@@ -5,10 +5,6 @@ module WorkItems
     class UpdateService < BaseService
       include Gitlab::InternalEventsTracking
 
-      FeatureNotAvailableError = ServiceResponse.error(
-        message: 'This feature is currently behind a feature flag, and it is not available.'
-      )
-
       NotAuthorizedError = ServiceResponse.error(
         message: "You don't have permission to update a lifecycle for this namespace."
       )
@@ -26,7 +22,6 @@ module WorkItems
       end
 
       def execute
-        return FeatureNotAvailableError unless feature_available?
         return NotAuthorizedError unless authorized?
         return InvalidLifecycleTypeError if invalid_lifecycle_type?
         return LifecycleUpdateForbiddenError if lifecycle_update_forbidden?
@@ -50,8 +45,10 @@ module WorkItems
             validate_status_removal_constraints
             update_lifecycle_status_positions!
             lifecycle.assign_attributes(default_statuses_for_lifecycle(@processed_statuses, params))
-            lifecycle.validate!
           end
+
+          lifecycle.assign_attributes(params.slice(:name))
+          lifecycle.validate!
 
           lifecycle.updated_by = current_user if lifecycle.changed?
           lifecycle.save! if lifecycle.changed?
@@ -70,11 +67,11 @@ module WorkItems
           validate_status_removal_constraints
 
           statuses = @processed_statuses
-          default_statuses = default_statuses_for_lifecycle(statuses, params)
+          default_statuses = default_statuses_for_lifecycle(statuses, params, force_resolve: true)
 
           ::WorkItems::Statuses::Custom::Lifecycle.create!(
             namespace: group,
-            name: lifecycle.name,
+            name: params[:name] || lifecycle.name,
             work_item_types: lifecycle.work_item_types,
             statuses: statuses,
             default_open_status: default_statuses[:default_open_status],

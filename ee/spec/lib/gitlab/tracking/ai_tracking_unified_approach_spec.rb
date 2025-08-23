@@ -98,6 +98,16 @@ RSpec.describe Gitlab::Tracking::AiTracking, feature_category: :value_stream_man
       end
     end
 
+    describe 'deprecated events' do
+      events = %w[code_suggestions_requested code_suggestion_direct_access_token_refresh]
+
+      events.each do |e|
+        it "declares `#{e} as deprecated" do
+          expect(described_class.deprecated_event?(e)).to be_truthy
+        end
+      end
+    end
+
     %w[code_suggestion_shown_in_ide code_suggestion_accepted_in_ide code_suggestion_rejected_in_ide].each do |e|
       context "for `#{e}` event" do
         let(:event_name) { e }
@@ -186,6 +196,50 @@ RSpec.describe Gitlab::Tracking::AiTracking, feature_category: :value_stream_man
             pipeline_id: pipeline.id,
             merge_request_id: merge_request.id
           }.to_json
+        }
+      end
+
+      it_behaves_like 'standard ai usage event tracking'
+    end
+
+    context 'for `create_agent_platform_session` event' do
+      let(:event_name) { 'create_agent_platform_session' }
+
+      let(:expected_pg_attributes) do
+        {
+          user_id: current_user.id,
+          event: event_name,
+          extras: {}
+        }
+      end
+
+      let(:expected_ch_attributes) do
+        {
+          user_id: current_user.id,
+          event: Ai::UsageEvent.events[event_name],
+          extras: {}.to_json
+        }
+      end
+
+      it_behaves_like 'standard ai usage event tracking'
+    end
+
+    context 'for `start_agent_platform_session` event' do
+      let(:event_name) { 'start_agent_platform_session' }
+
+      let(:expected_pg_attributes) do
+        {
+          user_id: current_user.id,
+          event: event_name,
+          extras: {}
+        }
+      end
+
+      let(:expected_ch_attributes) do
+        {
+          user_id: current_user.id,
+          event: Ai::UsageEvent.events[event_name],
+          extras: {}.to_json
         }
       end
 

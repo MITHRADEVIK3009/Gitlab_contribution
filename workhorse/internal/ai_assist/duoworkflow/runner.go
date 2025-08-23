@@ -2,9 +2,11 @@ package duoworkflow
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"sync"
 
 	pb "gitlab.com/gitlab-org/modelops/applied-ml/code-suggestions/ai-assist/clients/gopb/contract"
 
@@ -31,6 +33,7 @@ type websocketConn interface {
 type workflowStream interface {
 	Send(*pb.ClientEvent) error
 	Recv() (*pb.Action, error)
+	CloseSend() error
 }
 
 type runner struct {
@@ -39,6 +42,29 @@ type runner struct {
 	originalReq *http.Request
 	conn        websocketConn
 	wf          workflowStream
+	client      *Client
+	sendMu      sync.Mutex
+}
+
+func newRunner(conn websocketConn, rails *api.API, r *http.Request, cfg *api.DuoWorkflow) (*runner, error) {
+	client, err := NewClient(cfg.ServiceURI, cfg.Headers, cfg.Secure)
+	if err != nil {
+		return nil, fmt.Errorf("failed to initialize client: %v", err)
+	}
+
+	wf, err := client.ExecuteWorkflow(r.Context())
+	if err != nil {
+		return nil, fmt.Errorf("failed to initialize stream: %v", err)
+	}
+
+	return &runner{
+		rails:       rails,
+		token:       cfg.Headers["x-gitlab-oauth-token"],
+		originalReq: r,
+		conn:        conn,
+		wf:          wf,
+		client:      client,
+	}, nil
 }
 
 func (r *runner) Execute(ctx context.Context) error {
@@ -75,6 +101,13 @@ func (r *runner) Execute(ctx context.Context) error {
 	return <-errCh
 }
 
+func (r *runner) Close() error {
+	r.sendMu.Lock()
+	defer r.sendMu.Unlock()
+
+	return errors.Join(r.wf.CloseSend(), r.client.Close())
+}
+
 func (r *runner) handleWebSocketMessage() error {
 	_, message, err := r.conn.ReadMessage()
 	if err != nil {
@@ -86,7 +119,7 @@ func (r *runner) handleWebSocketMessage() error {
 		return fmt.Errorf("handleWebSocketMessage: failed to unmarshal a WS message: %v", err)
 	}
 
-	if err = r.wf.Send(response); err != nil {
+	if err = r.threadSafeSend(response); err != nil {
 		if err == io.EOF {
 			// ignore EOF to let Recv() fail and return a meaningful message
 			return nil
@@ -113,7 +146,7 @@ func (r *runner) handleAgentAction(ctx context.Context, action *pb.Action) error
 			return fmt.Errorf("handleAgentAction: failed to perform API call: %v", err)
 		}
 
-		if err := r.wf.Send(event); err != nil {
+		if err := r.threadSafeSend(event); err != nil {
 			return fmt.Errorf("handleAgentAction: failed to send gRPC message: %v", err)
 		}
 	default:
@@ -128,4 +161,10 @@ func (r *runner) handleAgentAction(ctx context.Context, action *pb.Action) error
 	}
 
 	return nil
+}
+
+func (r *runner) threadSafeSend(event *pb.ClientEvent) error {
+	r.sendMu.Lock()
+	defer r.sendMu.Unlock()
+	return r.wf.Send(event)
 }

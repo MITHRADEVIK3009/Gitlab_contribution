@@ -10,6 +10,7 @@ import AuditEvent from 'ee/compliance_violations/components/audit_event.vue';
 import ViolationSection from 'ee/compliance_violations/components/violation_section.vue';
 import SystemNote from '~/work_items/components/notes/system_note.vue';
 import FixSuggestionSection from 'ee/compliance_violations/components/fix_suggestion_section.vue';
+import RelatedIssues from 'ee/compliance_violations/components/related_issues.vue';
 import { ComplianceViolationStatusDropdown } from 'ee/vue_shared/compliance';
 import complianceViolationQuery from 'ee/compliance_violations/graphql/compliance_violation.query.graphql';
 import updateProjectComplianceViolation from 'ee/compliance_violations/graphql/mutations/update_project_compliance_violation.mutation.graphql';
@@ -49,6 +50,19 @@ describe('ComplianceViolationDetailsApp', () => {
             },
           },
         },
+        issues: {
+          nodes: [
+            {
+              id: '1',
+              iid: '1',
+              reference: '#1',
+              referencePath: 'gitlab-org/gitlab-test#1',
+              state: 'opened',
+              title: 'Test',
+              webUrl: 'https://localhost:3000/gitlab/org/gitlab-test/-/issues/1',
+            },
+          ],
+        },
         project: {
           id: 'gid://gitlab/Project/2',
           nameWithNamespace: 'GitLab.org / GitLab Test',
@@ -60,11 +74,13 @@ describe('ComplianceViolationDetailsApp', () => {
           id: 'gid://gitlab/AuditEvents::ProjectAuditEvent/467',
           eventName: 'merge_request_merged',
           targetId: '2',
+          targetType: 'MergeRequest',
           details: '{}',
           ipAddress: '123.1.1.9',
           entityPath: 'gitlab-org/gitlab-test',
           entityId: '2',
           entityType: 'Project',
+          createdAt: '2023-01-01T00:00:00Z',
           author: {
             id: 'gid://gitlab/User/1',
             name: 'John Doe',
@@ -231,6 +247,7 @@ describe('ComplianceViolationDetailsApp', () => {
   const findAuditEvent = () => wrapper.findComponent(AuditEvent);
   const findViolationSection = () => wrapper.findComponent(ViolationSection);
   const findFixSuggestionSection = () => wrapper.findComponent(FixSuggestionSection);
+  const findRelatedIssues = () => wrapper.findComponent(RelatedIssues);
   const findErrorMessage = () => wrapper.findComponent(GlAlert);
   const findSystemNotes = () => wrapper.findAllComponents(SystemNote);
   const findActivitySection = () => wrapper.find('.issuable-discussion');
@@ -280,6 +297,7 @@ describe('ComplianceViolationDetailsApp', () => {
     beforeEach(async () => {
       createComponent();
       await waitForPromises();
+      await nextTick();
     });
 
     it('does not show loading icon', () => {
@@ -304,7 +322,7 @@ describe('ComplianceViolationDetailsApp', () => {
       });
     });
 
-    it('displays the project location with link', () => {
+    it('displays the project with link', () => {
       const { project } = mockComplianceViolation;
       const projectLink = wrapper.findByTestId('compliance-violation-location-link');
       expect(projectLink.exists()).toBe(true);
@@ -332,6 +350,12 @@ describe('ComplianceViolationDetailsApp', () => {
       );
     });
 
+    it('renders the related issues section', () => {
+      const relatedIssuesComponent = findRelatedIssues();
+      expect(relatedIssuesComponent.exists()).toBe(true);
+      expect(relatedIssuesComponent.props('issues')).toEqual(mockComplianceViolation.issues.nodes);
+    });
+
     describe('when violation has an audit event', () => {
       it('renders the audit event component with correct props', () => {
         const auditEventComponent = findAuditEvent();
@@ -346,6 +370,7 @@ describe('ComplianceViolationDetailsApp', () => {
           mockQueryHandler: jest.fn().mockResolvedValue(mockDataWithoutAuditEvent),
         });
         await waitForPromises();
+        await nextTick();
 
         const auditEventComponent = findAuditEvent();
         expect(auditEventComponent.exists()).toBe(false);
@@ -455,6 +480,7 @@ describe('ComplianceViolationDetailsApp', () => {
     beforeEach(async () => {
       createComponent();
       await waitForPromises();
+      await nextTick();
     });
 
     it('calls mutation when status is changed', async () => {
@@ -491,6 +517,7 @@ describe('ComplianceViolationDetailsApp', () => {
         wrapper.vm.$toast = mockToast;
 
         await waitForPromises();
+        await nextTick();
       });
 
       it('shows error toast when mutation fails', async () => {

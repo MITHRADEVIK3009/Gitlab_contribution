@@ -355,6 +355,14 @@ RSpec.configure do |config|
       # New personal homepage is still a WIP and not functional.
       stub_feature_flags(personal_homepage: false)
 
+      # New global topbar is still a WIP and not functional.
+      stub_feature_flags(global_topbar: false)
+
+      # New paneled view is still a WIP and not functional.
+      stub_feature_flags(paneled_view: false)
+
+      # Handle dynamic partitions creation
+      stub_feature_flags(disallow_database_ddl_feature_flags: false)
     else
       unstub_all_feature_flags
     end
@@ -556,6 +564,16 @@ RSpec.configure do |config|
     # data loader class in the context.
     Gitlab::CloudConnector::Configuration.data_loader_class = Gitlab::CloudConnector::DataModel::YamlDataLoader
   end
+
+  # Force markdown editor for all feature tests to avoid issues with rich text editor default
+  # Tests can override this by adding :allow_rich_text_editor_for_new_users tag
+  config.before(:each, type: :feature) do
+    # Skip the override if the test specifically wants rich text editor
+    next if RSpec.current_example.metadata[:allow_rich_text_editor_for_new_users]
+
+    # Set default editor preference for new users in tests to not set (value derived from local storage)
+    allow_any_instance_of(UserPreference).to receive(:text_editor_type).and_return(0) # not_set
+  end
 end
 
 # Disabled because it's causing N+1 queries.
@@ -624,12 +642,12 @@ module UsersInternalAllowExclusiveLease
     end
   end
 
-  # TODO: Until https://gitlab.com/gitlab-org/gitlab/-/issues/442780 is resolved we're creating internal users in the
+  # TODO: Until https://gitlab.com/groups/gitlab-org/-/epics/18745 is resolved we're creating internal users in the
   # first organization as a temporary workaround. Many specs lack an organization in the database, causing foreign key
   # constraint violations when creating internal users. We're not seeding organizations before all specs for
   # performance.
   def create_unique_internal(scope, username, email_pattern, &creation_block)
-    Organizations::Organization.first || FactoryBot.create(:organization)
+    FactoryBot.create(:common_organization)
 
     super
   end

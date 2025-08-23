@@ -2,11 +2,11 @@
 
 require 'spec_helper'
 
-RSpec.describe 'getting an AI catalog item', feature_category: :workflow_catalog do
+RSpec.describe 'getting an AI catalog item', :with_current_organization, feature_category: :workflow_catalog do
   include GraphqlHelpers
 
   let_it_be(:project) { create(:project) }
-  let_it_be(:catalog_item) { create(:ai_catalog_item, :with_version, project: project, public: true) }
+  let_it_be_with_reload(:catalog_item) { create(:ai_catalog_item, project: project, public: true) }
 
   let(:latest_version) { catalog_item.latest_version }
   let(:data) { graphql_data_at(:ai_catalog_item) }
@@ -19,10 +19,25 @@ RSpec.describe 'getting an AI catalog item', feature_category: :workflow_catalog
         id
         updatedAt
         createdAt
-        publishedAt
+        releasedAt
+        released
         versionName
+        ... on AiCatalogFlowVersion {
+          steps {
+            nodes {
+              agent {
+                name
+              }
+            }
+          }
+        }
         ... on AiCatalogAgentVersion {
           systemPrompt
+          tools {
+            nodes {
+              id
+            }
+          }
           userPrompt
         }
       }
@@ -69,8 +84,16 @@ RSpec.describe 'getting an AI catalog item', feature_category: :workflow_catalog
                 'id' => latest_version.to_global_id.to_s,
                 'systemPrompt' => latest_version.definition['system_prompt'],
                 'userPrompt' => latest_version.definition['user_prompt'],
+                'tools' => {
+                  'nodes' => match_array(
+                    latest_version.definition['tools'].map do |id|
+                      a_graphql_entity_for(Ai::Catalog::BuiltInTool.find(id))
+                    end
+                  )
+                },
                 'updatedAt' => latest_version.updated_at.iso8601,
-                'publishedAt' => latest_version.release_date&.iso8601,
+                'releasedAt' => latest_version.release_date&.iso8601,
+                'released' => latest_version.released?,
                 'versionName' => latest_version.human_version,
                 'createdAt' => latest_version.created_at.iso8601
               )
@@ -121,7 +144,7 @@ RSpec.describe 'getting an AI catalog item', feature_category: :workflow_catalog
   end
 
   context 'with a private catalog item' do
-    let_it_be(:catalog_item) { create(:ai_catalog_item, :with_version, project: project) }
+    let_it_be(:catalog_item) { create(:ai_catalog_item, project: project) }
 
     context 'when developer' do
       let(:current_user) do
@@ -152,5 +175,33 @@ RSpec.describe 'getting an AI catalog item', feature_category: :workflow_catalog
         'latestVersion' => a_graphql_entity_for(latest_version)
       )
     )
+  end
+
+  context 'when item is a flow' do
+    let_it_be(:flow) { create(:ai_catalog_flow, project: project, public: true) }
+    let(:params) { { id: flow.to_global_id } }
+
+    it 'resolves flow steps agents' do
+      create(:ai_catalog_flow_version, item: flow, definition: {
+        triggers: [],
+        steps: [
+          { agent_id: catalog_item.id, current_version_id: catalog_item.latest_version.id, pinned_version_prefix: nil }
+        ]
+      })
+
+      post_graphql(query, current_user: nil)
+
+      expect(graphql_data_at(:ai_catalog_item, :latest_version, :steps, :nodes)).to include(a_hash_including(
+        'agent' => { 'name' => catalog_item.name }
+      ))
+    end
+  end
+
+  context 'when item belongs to another organization' do
+    before do
+      catalog_item.update!(organization: create(:organization), project: nil)
+    end
+
+    it_behaves_like 'an unsuccessful query'
   end
 end

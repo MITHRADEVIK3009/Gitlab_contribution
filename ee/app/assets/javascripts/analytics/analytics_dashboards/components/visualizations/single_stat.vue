@@ -1,5 +1,5 @@
 <script>
-import { GlSingleStat } from '@gitlab/ui/dist/charts';
+import { GlSingleStat } from '@gitlab/ui/src/charts';
 import { humanizeDisplayUnit, calculateDecimalPlaces } from './utils';
 
 export default {
@@ -38,13 +38,6 @@ export default {
       } = this;
       return humanizeDisplayUnit({ data, unit });
     },
-  },
-  mounted() {
-    const { tooltip } = this.options;
-
-    if (tooltip) {
-      this.$emit('showTooltip', tooltip);
-    }
   },
 };
 </script>

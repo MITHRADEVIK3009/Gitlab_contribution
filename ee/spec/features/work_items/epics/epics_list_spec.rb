@@ -169,7 +169,8 @@ RSpec.describe 'epics list', :js, feature_category: :portfolio_management do
           end
         end
 
-        it 'applies label to multiple epics from bulk editing sidebar', :aggregate_failures do
+        it 'applies label to multiple epics from bulk editing sidebar', :aggregate_failures,
+          quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/556089' do
           # TODO: remove threshold after epic-work item sync
           # issue: https://gitlab.com/gitlab-org/gitlab/-/issues/438295
           allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(175)
@@ -187,7 +188,9 @@ RSpec.describe 'epics list', :js, feature_category: :portfolio_management do
             end
 
             page.within('aside.right-sidebar') do
-              click_button('Select labels', match: :first)
+              page.within('fieldset', text: 'Add labels') do
+                click_button('Select labels')
+              end
 
               list_item = find('.gl-new-dropdown-item', match: :first)
               expect(list_item).to have_text(bug_label.title)

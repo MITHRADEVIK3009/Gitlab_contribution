@@ -14,7 +14,9 @@ module EE
         super
 
         remove_requested_changes
+
         update_approvers_for_source_branch_merge_requests
+
         update_approvers_for_target_branch_merge_requests
 
         reset_approvals_for_merge_requests(push.ref, push.newrev)

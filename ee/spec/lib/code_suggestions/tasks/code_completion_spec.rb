@@ -7,6 +7,8 @@ RSpec.describe CodeSuggestions::Tasks::CodeCompletion, feature_category: :code_s
 
   let(:endpoint_path) { 'v2/code/completions' }
 
+  let(:expected_unit_primitive_name) { :complete_code }
+
   let(:current_file) do
     {
       'file_name' => 'test.py',
@@ -465,7 +467,7 @@ RSpec.describe CodeSuggestions::Tasks::CodeCompletion, feature_category: :code_s
           }
         end
 
-        let(:expected_feature_name) { :self_hosted_models }
+        let(:expected_feature_name) { :code_suggestions }
       end
     end
 
@@ -483,10 +485,35 @@ RSpec.describe CodeSuggestions::Tasks::CodeCompletion, feature_category: :code_s
         expect(task.feature_disabled?).to eq(true)
       end
     end
+
+    context 'when code_completions is vendored' do
+      let_it_be(:ai_feature_setting) do
+        create(:ai_feature_setting, :code_completions, provider: :vendored)
+      end
+
+      it_behaves_like 'code suggestion task' do
+        let(:expected_body) do
+          {
+            "current_file" => {
+              "file_name" => "test.py",
+              "content_above_cursor" => "sor",
+              "content_below_cursor" => "som"
+            },
+            "telemetry" => [],
+            "stream" => false,
+            "model_provider" => "gitlab",
+            "model_name" => ""
+          }
+        end
+
+        let(:expected_feature_name) { :code_suggestions }
+      end
+    end
   end
 
   describe 'when amazon q is connected' do
     let_it_be(:add_on_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_amazon_q) }
+    let(:expected_unit_primitive_name) { :amazon_q_integration }
 
     before do
       stub_licensed_features(amazon_q: true)

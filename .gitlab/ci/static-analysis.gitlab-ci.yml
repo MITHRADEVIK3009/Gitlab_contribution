@@ -16,7 +16,7 @@ update-static-analysis-cache:
   extends:
     - .static-analysis-base
     - .rubocop-job-cache-push
-    - .shared:rules:update-cache
+    - .caching:rules:update-master-based-caches
   stage: prepare
   script:
     # Silence cop offenses for rules with "grace period".
@@ -29,16 +29,15 @@ static-analysis:
     - .static-analysis-base
     - .static-analysis-cache
     - .static-analysis:rules:static-analysis
+  needs:
+    - job: cache:ruby-gems
+      optional: true
+    - job: cache:node-modules
+      optional: true
   parallel: 2
   script:
-    - |
-      function static_analysis() {
-        yarn_install_script
-        fail_on_warnings scripts/static-analysis
-      }
-
-      run_with_custom_exit_code static_analysis
-
+    - yarn_install_script
+    - fail_on_warnings scripts/static-analysis
 
 static-verification-with-database:
   extends:
@@ -77,32 +76,23 @@ generate-apollo-graphql-schema:
   variables:
     USE_BUNDLE_INSTALL: "false"
     ESLINT_CODE_QUALITY_REPORT: "gl-code-quality-report.json"
+  before_script:
+    - !reference [.default-before_script, before_script]
+    - yarn_install_script
 
 eslint-changed-files:
   extends:
     - .eslint-base
     - .frontend:rules:eslint-changed-files
   script:
-    - |
-      function eslint_script() {
-        yarn_install_script
-        ./tooling/ci/changed_files.rb eslint
-      }
-
-      run_with_custom_exit_code eslint_script
+    - ./tooling/ci/changed_files.rb eslint
 
 eslint:
   extends:
     - .eslint-base
     - .frontend:rules:eslint-default
   script:
-    - |
-      function eslint_script() {
-        yarn_install_script
-        yarn run lint:eslint:all --format gitlab
-      }
-
-      run_with_custom_exit_code eslint_script
+    - yarn run lint:eslint:all --format gitlab
   artifacts:
     reports:
       codequality: gl-code-quality-report.json
@@ -115,19 +105,17 @@ eslint-docs:
   variables:
     USE_BUNDLE_INSTALL: "false"
   script:
-    - |
-      function eslint_docs_script() {
-        yarn_install_script
-        scripts/frontend/lint_docs_links.mjs
-      }
-
-      run_with_custom_exit_code eslint_docs_script
+    - yarn_install_script
+    - scripts/frontend/lint_docs_links.mjs
 
 haml-lint:
   extends:
     - .static-analysis-base
     - .ruby-cache
     - .static-analysis:rules:haml-lint
+  needs:
+    - job: cache:ruby-gems
+      optional: true
   script:
     - bundle exec haml-lint --parallel
   artifacts:
@@ -156,7 +144,7 @@ rubocop:
         unset CI_SLACK_WEBHOOK_URL
         fail_on_warnings bundle exec rake rubocop:check:graceful
       else
-        select_existing_files < "${RSPEC_CHANGED_FILES_PATH}" > "${RUBOCOP_TARGET_FILES}"
+        select_existing_files < "${GLCI_PREDICTIVE_CHANGED_FILES_PATH}" > "${RUBOCOP_TARGET_FILES}"
         # Skip running RuboCop if there's no target files
         if [ -s "${RUBOCOP_TARGET_FILES}" ]; then
           fail_on_warnings bundle exec rubocop --parallel --force-exclusion $(cat ${RUBOCOP_TARGET_FILES})
@@ -194,7 +182,9 @@ rubocop:docs-site:
 
 rails-next-dependency-check:
   stage: lint
-  needs: []
+  needs:
+    - job: cache:ruby-gems
+      optional: true
   extends:
     - .ruby-cache
     - .rails:rules:rails-next-dependency-check
@@ -268,7 +258,9 @@ audit-event-types-verify:
     - .default-before_script
     - .audit-event-types:rules:audit-event-types-verify
   stage: lint
-  needs: []
+  needs:
+    - job: cache:ruby-gems
+      optional: true
   script:
     - bundle exec rake gitlab:audit_event_types:check_docs
 
@@ -281,7 +273,9 @@ custom-roles-verify:
     - .default-before_script
     - .custom-roles:rules:custom-roles-verify
   stage: lint
-  needs: []
+  needs:
+    - job: cache:ruby-gems
+      optional: true
   script:
     - bundle exec rake gitlab:custom_roles:check_docs
 
@@ -294,7 +288,9 @@ ci-job-token-policies-verify:
     - .default-before_script
     - .ci-job-token-policies:rules:ci-job-token-policies-verify
   stage: lint
-  needs: []
+  needs:
+    - job: cache:ruby-gems
+      optional: true
   script:
     - bundle exec rake ci:job_tokens:check_policies
 

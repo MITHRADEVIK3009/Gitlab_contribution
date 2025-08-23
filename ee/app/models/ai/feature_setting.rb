@@ -3,6 +3,7 @@
 module Ai
   class FeatureSetting < ApplicationRecord
     include ::Ai::FeatureConfigurable
+    include ::Ai::ModelSelection::Concerns::GitlabDefaultModelParams
 
     self.table_name = "ai_feature_settings"
 
@@ -24,10 +25,16 @@ module Ai
       resolve_vulnerability: 11,
       summarize_review: 12,
       glab_ask_git_command: 13,
-      duo_chat_summarize_comments: 14
+      duo_chat_summarize_comments: 14,
+      review_merge_request: 15,
+      duo_agent_platform: 16
     }.freeze
 
     FEATURES = STABLE_FEATURES.merge(FLAGGED_FEATURES)
+
+    FEATURES_UNDER_FLAGS = {
+      duo_agent_platform: :agent_platform_model_selection
+    }.freeze
 
     belongs_to :self_hosted_model, foreign_key: :ai_self_hosted_model_id, inverse_of: :feature_settings
 
@@ -43,8 +50,9 @@ module Ai
     enum :provider, {
       disabled: 0,
       vendored: 1,
-      self_hosted: 2
-    }, default: :vendored
+      self_hosted: 2,
+      unassigned: 3
+    }, default: :unassigned
 
     enum :feature, STABLE_FEATURES.merge(FLAGGED_FEATURES)
 
@@ -60,13 +68,13 @@ module Ai
       def provider_titles
         {
           disabled: s_('AdminAiPoweredFeatures|Disabled'),
-          vendored: s_('AdminAiPoweredFeatures|AI vendor'),
+          vendored: s_('AdminAiPoweredFeatures|GitLab AI vendor model'),
           self_hosted: s_('AdminAiPoweredFeatures|Self-hosted model')
         }.with_indifferent_access.freeze
       end
 
       def allowed_features
-        allowed_features = STABLE_FEATURES
+        allowed_features = STABLE_FEATURES.dup
 
         if ::Ai::TestingTermsAcceptance.has_accepted?
           # FLAGGED_FEATURES are in beta status. We must ensure the GitLab Testing Terms
@@ -76,11 +84,19 @@ module Ai
         end
 
         if ::License.current&.premium?
-          allowed_features.except!(
+          allowed_features = allowed_features.except(
             :duo_chat_explain_vulnerability,
             :resolve_vulnerability
           )
         end
+
+        # rubocop: disable Gitlab/FeatureFlagKeyDynamic -- The whole goal of this method is to dynamically filter out disabled features
+        disabled_features = FEATURES_UNDER_FLAGS.filter_map do |feature, flag|
+          feature if ::Feature.disabled?(flag, :instance)
+        end
+        # rubocop: enable Gitlab/FeatureFlagKeyDynamic
+
+        allowed_features = allowed_features.except(*disabled_features)
 
         allowed_features.stringify_keys
       end
@@ -113,6 +129,8 @@ module Ai
     end
 
     def base_url
+      return Gitlab::AiGateway.cloud_connector_url if vendored?
+
       Gitlab::AiGateway.url if self_hosted?
     end
 
@@ -143,6 +161,7 @@ module Ai
     end
 
     def model_metadata_params
+      return params_as_if_gitlab_default_model(feature) if vendored?
       return unless ready_for_request?
 
       {
@@ -155,6 +174,7 @@ module Ai
     end
 
     def model_request_params
+      return params_as_if_gitlab_default_model(feature) if vendored?
       return unless ready_for_request?
 
       {

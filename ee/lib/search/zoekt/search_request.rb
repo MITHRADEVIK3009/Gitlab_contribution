@@ -3,8 +3,9 @@
 module Search
   module Zoekt
     class SearchRequest
-      def initialize(query:, **options)
+      def initialize(current_user:, query:, **options)
         @query = query
+        @current_user = current_user
         @options = options
       end
 
@@ -17,12 +18,42 @@ module Search
           max_file_match_results: options.fetch(:max_file_match_results, 5),
           max_line_match_window: options.fetch(:max_line_match_window, 500),
           max_line_match_results: options.fetch(:max_line_match_results, 10),
-          max_line_match_results_per_file: options.fetch(:max_line_match_results_per_file, 3),
-          forward_to: build_node_queries_from_targets
+          max_line_match_results_per_file: max_line_match_results_per_file,
+          forward_to: use_traversal_id_queries? ? build_node_queries : build_node_queries_from_targets
         }
       end
 
+      def search_level
+        @search_level ||= if options[:project_id].present?
+                            :project
+                          elsif options[:group_id].present?
+                            :group
+                          else
+                            :global
+                          end
+      end
+
       private
+
+      def max_line_match_results_per_file
+        options[:max_line_match_results_per_file] || Search::Zoekt::MultiMatch::DEFAULT_REQUESTED_CHUNK_SIZE
+      end
+
+      def build_node_queries
+        builder_options = {
+          current_user: current_user,
+          search_level: search_level,
+          group_id: options[:group_id],
+          project_id: options[:project_id],
+          filters: options[:filters]
+        }
+
+        nodes.map do |node|
+          CodeQueryBuilder.build(query: query, options: builder_options).tap do |payload|
+            payload[:endpoint] = node.search_base_url
+          end
+        end
+      end
 
       def build_node_queries_from_targets
         raise ArgumentError, 'No targets specified for the search request' unless options[:targets].present?
@@ -37,7 +68,37 @@ module Search
         end
       end
 
-      attr_reader :query, :options
+      def nodes
+        @nodes ||= if search_level == :global
+                     ::Search::Zoekt::Node.online
+                   else
+                     enabled_namespace = root_ancestor&.zoekt_enabled_namespace
+
+                     if enabled_namespace.blank?
+                       raise ArgumentError, "No enabled namespace found for root ancestor: #{root_ancestor.inspect}"
+                     end
+
+                     enabled_namespace.nodes.online.tap do |n|
+                       if n.empty?
+                         raise ArgumentError, "No online nodes found for namespace: #{enabled_namespace.inspect}"
+                       end
+                     end
+                   end
+      end
+
+      def root_ancestor
+        @root_ancestor ||= if search_level == :group
+                             ::Group.find(options[:group_id]).root_ancestor
+                           elsif search_level == :project
+                             ::Project.find(options[:project_id]).root_ancestor
+                           end
+      end
+
+      def use_traversal_id_queries?
+        ::Search::Zoekt.use_traversal_id_queries?(current_user)
+      end
+
+      attr_reader :query, :current_user, :options
     end
   end
 end

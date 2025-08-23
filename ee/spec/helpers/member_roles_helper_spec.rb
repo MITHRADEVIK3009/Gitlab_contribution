@@ -24,6 +24,16 @@ RSpec.describe MemberRolesHelper, feature_category: :permissions do
     end
   end
 
+  shared_examples 'does not have sign_in_restrictions_settings_path' do
+    it { is_expected.not_to have_key(:sign_in_restrictions_settings_path) }
+  end
+
+  shared_examples 'has sign_in_restrictions_settings_path' do
+    let_it_be(:expected_path) { '/admin/application_settings/general#js-signin-settings' }
+
+    it { is_expected.to include(sign_in_restrictions_settings_path: expected_path) }
+  end
+
   describe '#member_roles_data' do
     context 'when on self-managed' do
       subject(:data) { helper.member_roles_data }
@@ -35,6 +45,7 @@ RSpec.describe MemberRolesHelper, feature_category: :permissions do
         expect(data[:group_full_path]).to be_nil
         expect(data[:group_id]).to be_nil
         expect(data[:current_user_email]).to eq user.notification_email_or_default
+        expect(data[:is_saas]).to eq('false')
       end
 
       context 'with admin member role rights' do
@@ -53,6 +64,15 @@ RSpec.describe MemberRolesHelper, feature_category: :permissions do
           expect(data[:ldap_users_path]).to eq '/admin/users?filter=ldap_sync'
         end
 
+        context 'when license does not have custom roles feature' do
+          before do
+            stub_licensed_features(custom_roles: false)
+          end
+
+          it_behaves_like 'no LDAP data'
+          it { is_expected.not_to have_key(:new_role_path) }
+        end
+
         context 'when user cannot manage ldap admin links' do
           before do
             allow(helper).to receive(:can?).with(user, :manage_ldap_admin_links).and_return(false)
@@ -68,6 +88,66 @@ RSpec.describe MemberRolesHelper, feature_category: :permissions do
 
           it_behaves_like 'no LDAP data'
         end
+
+        context 'when custom admin roles feature flag is disabled' do
+          before do
+            stub_feature_flags(custom_admin_roles: false)
+          end
+
+          it_behaves_like 'no LDAP data'
+        end
+
+        context 'when all security recommendations are applied' do
+          before do
+            allow(Gitlab::CurrentSettings).to receive_messages(admin_mode: true,
+              require_admin_two_factor_authentication: true)
+            allow(MemberRole).to receive(:admin).and_return([build_stubbed(:member_role, :admin)])
+            stub_licensed_features(custom_roles: true)
+            stub_feature_flags(custom_admin_roles: true)
+          end
+
+          it_behaves_like 'does not have sign_in_restrictions_settings_path'
+
+          context 'when admin mode is disabled' do
+            before do
+              allow(Gitlab::CurrentSettings).to receive(:admin_mode).and_return(false)
+            end
+
+            it_behaves_like 'has sign_in_restrictions_settings_path'
+          end
+
+          context 'when require administrators to enable 2FA is disabled' do
+            before do
+              allow(Gitlab::CurrentSettings).to receive(:require_admin_two_factor_authentication).and_return(false)
+            end
+
+            it_behaves_like 'has sign_in_restrictions_settings_path'
+          end
+
+          context 'when there are no admin member roles' do
+            before do
+              allow(MemberRole).to receive(:admin).and_return([])
+            end
+
+            it_behaves_like 'does not have sign_in_restrictions_settings_path'
+          end
+
+          context 'when the license does not have custom roles feature' do
+            before do
+              stub_licensed_features(custom_roles: false)
+            end
+
+            it_behaves_like 'does not have sign_in_restrictions_settings_path'
+          end
+
+          context 'when the custom admin roles feature flag is disabled' do
+            before do
+              stub_feature_flags(custom_admin_roles: false)
+            end
+
+            it_behaves_like 'does not have sign_in_restrictions_settings_path'
+          end
+        end
       end
     end
 
@@ -76,12 +156,14 @@ RSpec.describe MemberRolesHelper, feature_category: :permissions do
         subject(:data) { helper.member_roles_data(source) }
 
         it_behaves_like 'no LDAP data'
+        it_behaves_like 'does not have sign_in_restrictions_settings_path'
 
         it 'matches the expected data' do
           expect(data[:new_role_path]).to be_nil
           expect(data[:group_full_path]).to eq source.full_path
           expect(data[:group_id]).to eq source.id
           expect(data[:current_user_email]).to eq user.notification_email_or_default
+          expect(data[:is_saas]).to eq('true')
         end
 
         context 'with admin member role rights' do
@@ -91,11 +173,21 @@ RSpec.describe MemberRolesHelper, feature_category: :permissions do
             allow(Gitlab.config.ldap).to receive(:enabled).and_return(true)
           end
 
+          it_behaves_like 'does not have sign_in_restrictions_settings_path'
+
           it 'matches the expected data' do
             expect(data[:new_role_path]).to eq new_group_settings_roles_and_permission_path(source)
             expect(data[:group_full_path]).to eq source.full_path
             expect(data[:group_id]).to eq source.id
             expect(data[:current_user_email]).to eq user.notification_email_or_default
+          end
+
+          context 'when group license does not have custom roles features' do
+            before do
+              allow(root_group).to receive(:custom_roles_enabled?).and_return(false)
+            end
+
+            it { is_expected.not_to have_key(:new_role_path) }
           end
         end
       end
@@ -145,34 +237,104 @@ RSpec.describe MemberRolesHelper, feature_category: :permissions do
   end
 
   describe '#member_role_edit_path' do
+    let_it_be(:regular_role) { build_stubbed(:member_role, id: 5, namespace: root_group) }
+    let_it_be(:admin_role) { build_stubbed(:member_role, :admin, id: 5) }
+    let_it_be(:standard_role) do
+      role_string = +'GUEST'
+      group = root_group
+      role_string.define_singleton_method(:namespace) { group }
+      role_string
+    end
+
+    let(:role) { regular_role }
+
+    subject { helper.member_role_edit_path(role) }
+
     context 'when on self-managed' do
-      subject { helper.member_role_edit_path(role) }
+      context 'for regular custom role' do
+        it { is_expected.to eq(edit_admin_application_settings_roles_and_permission_path(role)) }
+      end
 
-      let_it_be(:role) { build_stubbed(:member_role, id: 5) }
+      context 'for admin custom role' do
+        let(:role) { admin_role }
 
-      it { is_expected.to eq(edit_admin_application_settings_roles_and_permission_path(role)) }
+        it { is_expected.to eq(edit_admin_application_settings_roles_and_permission_path(role)) }
+      end
+
+      context 'for static role' do
+        let(:role) { standard_role }
+
+        it { is_expected.to eq(edit_admin_application_settings_roles_and_permission_path(role)) }
+      end
     end
 
     context 'when on Saas', :saas do
-      subject { helper.member_role_edit_path(role) }
+      context 'for regular custom role' do
+        it { is_expected.to eq(edit_group_settings_roles_and_permission_path(source, role)) }
+      end
 
-      let_it_be(:role) { build_stubbed(:member_role, id: 5, namespace: source) }
+      context 'for admin custom role' do
+        let(:role) { admin_role }
 
-      it { is_expected.to eq(edit_group_settings_roles_and_permission_path(source, role)) }
+        it { is_expected.to eq(edit_admin_application_settings_roles_and_permission_path(role)) }
+      end
+
+      context 'for static role' do
+        let(:role) { standard_role }
+
+        it { is_expected.to eq(edit_group_settings_roles_and_permission_path(source, role)) }
+      end
     end
   end
 
   describe '#member_role_details_path' do
-    subject { helper.member_role_details_path(role) }
+    subject(:role_path) { helper.member_role_details_path(role) }
 
-    let_it_be(:role) { build_stubbed(:member_role, id: 5, namespace: root_group) }
+    let_it_be(:regular_role) { build_stubbed(:member_role, id: 5, namespace: root_group) }
+    let_it_be(:admin_role) { build_stubbed(:member_role, :admin, id: 5, namespace: source) }
+    let_it_be(:standard_role) do
+      role_string = +'GUEST'
+      group = root_group
+      role_string.define_singleton_method(:namespace) { group }
+      role_string
+    end
+
+    let(:role) { regular_role }
 
     context 'when on self-managed' do
-      it { is_expected.to eq(admin_application_settings_roles_and_permission_path(role)) }
+      context 'for regular custom role' do
+        it { is_expected.to eq(admin_application_settings_roles_and_permission_path(role)) }
+      end
+
+      context 'for admin custom role' do
+        let(:role) { admin_role }
+
+        it { is_expected.to eq(admin_application_settings_roles_and_permission_path(role)) }
+      end
+
+      context 'for static role' do
+        let(:role) { standard_role }
+
+        it { is_expected.to eq(admin_application_settings_roles_and_permission_path(role)) }
+      end
     end
 
     context 'when on Saas', :saas do
-      it { is_expected.to eq(group_settings_roles_and_permission_path(root_group, role)) }
+      context 'for regular custom role' do
+        it { is_expected.to eq(group_settings_roles_and_permission_path(root_group, role)) }
+      end
+
+      context 'for admin custom role' do
+        let(:role) { admin_role }
+
+        it { is_expected.to eq(admin_application_settings_roles_and_permission_path(role)) }
+      end
+
+      context 'for static role' do
+        let(:role) { standard_role }
+
+        it { is_expected.to eq(group_settings_roles_and_permission_path(root_group, role)) }
+      end
     end
   end
 end

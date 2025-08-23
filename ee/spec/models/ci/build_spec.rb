@@ -34,6 +34,10 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
     }
   end
 
+  before do
+    stub_feature_flags(ci_validate_config_options: false)
+  end
+
   it_behaves_like 'has secrets', :ci_build
 
   it_behaves_like 'a deployable job in EE' do
@@ -83,6 +87,7 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
 
   describe 'associations' do
     it { is_expected.to have_many(:security_scans).class_name('Security::Scan').with_foreign_key(:build_id) }
+    it { is_expected.to have_many(:security_report_artifacts).class_name('Ci::JobArtifact') }
     it { is_expected.to have_one(:dast_site_profiles_build).class_name('Dast::SiteProfilesBuild').with_foreign_key(:ci_build_id) }
     it { is_expected.to have_one(:dast_site_profile).class_name('DastSiteProfile').through(:dast_site_profiles_build) }
     it { is_expected.to have_one(:dast_scanner_profiles_build).class_name('Dast::ScannerProfilesBuild').with_foreign_key(:ci_build_id) }
@@ -369,6 +374,28 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
 
     context 'when build does not have a security report' do
       it { is_expected.to be false }
+    end
+  end
+
+  describe '#security_job?' do
+    subject { job.security_job? }
+
+    context 'when build does not publish artifacts reports' do
+      it { is_expected.to be false }
+    end
+
+    context 'when build publishes artifacts reports' do
+      context 'when build has multiple security report artifact' do
+        let(:job) { create(:ci_build, :sast, pipeline: pipeline) }
+
+        it { is_expected.to be true }
+      end
+
+      context 'when build has no security report artifacts' do
+        let(:job) { create(:ci_build, :coverage_report_cobertura, pipeline: pipeline) }
+
+        it { is_expected.to be false }
+      end
     end
   end
 
@@ -914,7 +941,7 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
       end
 
       it 'does not track unused providers' do
-        unused_providers = (Gitlab::Ci::Config::Entry::Secret::SUPPORTED_PROVIDERS - [:akeyless]) - [provider]
+        unused_providers = Gitlab::Ci::Config::Entry::Secret::SUPPORTED_PROVIDERS - [provider]
         unused_providers.each do |unused_provider|
           expect(::Gitlab::UsageDataCounters::HLLRedisCounter).not_to receive(:track_event).with("i_ci_secrets_management_#{unused_provider}_build_created")
         end
@@ -932,7 +959,7 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
         stub_licensed_features(ci_secrets_management: false)
       end
 
-      (Gitlab::Ci::Config::Entry::Secret::SUPPORTED_PROVIDERS - [:akeyless, :gitlab_secrets_manager]).each do |provider|
+      (Gitlab::Ci::Config::Entry::Secret::SUPPORTED_PROVIDERS - [:gitlab_secrets_manager]).each do |provider|
         context "when using #{provider}" do
           let(:valid_secret) { valid_secret_configs.fetch(provider) }
           let(:ci_build) { build(:ci_build, secrets: valid_secret, ci_stage: stage) }
@@ -948,7 +975,7 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
       end
 
       context 'when there are secrets defined' do
-        (Gitlab::Ci::Config::Entry::Secret::SUPPORTED_PROVIDERS - [:akeyless, :gitlab_secrets_manager]).each do |provider|
+        (Gitlab::Ci::Config::Entry::Secret::SUPPORTED_PROVIDERS - [:gitlab_secrets_manager]).each do |provider|
           context "when using #{provider}" do
             let(:valid_secret) { valid_secret_configs.fetch(provider) }
 
@@ -974,7 +1001,7 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
           let(:valid_secret) { valid_secret_configs.values.inject(:merge) }
 
           let(:ci_build) { build(:ci_build, secrets: valid_secret, user: user, ci_stage: stage) }
-          let(:supported_providers_with_tracking) { Gitlab::Ci::Config::Entry::Secret::SUPPORTED_PROVIDERS - [:akeyless, :gitlab_secrets_manager] }
+          let(:supported_providers_with_tracking) { Gitlab::Ci::Config::Entry::Secret::SUPPORTED_PROVIDERS - [:gitlab_secrets_manager] }
 
           it 'tracks RedisHLL event with user_id on all providers' do
             supported_providers_with_tracking.each do |provider|
@@ -1060,7 +1087,7 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
       let(:ci_build) { build(:ci_build, user: user, ci_stage: stage) }
 
       context 'on create' do
-        (Gitlab::Ci::Config::Entry::Secret::SUPPORTED_PROVIDERS - [:akeyless]).each do |provider|
+        Gitlab::Ci::Config::Entry::Secret::SUPPORTED_PROVIDERS.each do |provider|
           it_behaves_like 'not tracking usage for provider', provider: provider
         end
       end
@@ -1262,6 +1289,82 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
       it "doesn't increment license management metrics" do
         expect { create_ci_build }
           .not_to increment_usage_metrics(*metrics)
+      end
+    end
+  end
+
+  describe 'JobSecurityScanCompletedEvent publishing' do
+    let(:build) { create(:ci_build, :running, pipeline: pipeline) }
+
+    context 'when build is a security job' do
+      before do
+        allow(build).to receive(:security_job?).and_return(true)
+      end
+
+      context "when actions aren't complete statuses" do
+        where(:transition_method, :transition_description) do
+          [
+            [:process, 'created'],
+            [:enqueue, 'pending'],
+            [:run, 'running']
+          ]
+        end
+
+        with_them do
+          context "when transitioning to #{params[:transition_description]}" do
+            it 'does not publish the JobSecurityScanCompletedEvent' do
+              expect(::Gitlab::EventStore).not_to receive(:publish)
+
+              build.public_send(transition_method)
+            end
+          end
+        end
+      end
+
+      context "when actions are complete statuses" do
+        where(:transition_method, :transition_description) do
+          [
+            [:success, 'success'],
+            [:drop, 'failed'],
+            [:cancel, 'canceled']
+          ]
+        end
+
+        with_them do
+          context "when transitioning to #{params[:transition_description]}" do
+            it 'publishes JobSecurityScanCompletedEvent' do
+              expect(::Gitlab::EventStore).to receive(:publish) do |event|
+                expect(event).to be_an_instance_of(::Ci::JobSecurityScanCompletedEvent)
+                expect(event.data).to eq({ "job_id" => build.id })
+              end
+              build.public_send(transition_method)
+            end
+          end
+        end
+      end
+    end
+
+    context 'when build is not a security job' do
+      before do
+        allow(build).to receive(:security_job?).and_return(false)
+      end
+
+      where(:transition_method, :transition_description) do
+        [
+          [:success, 'success'],
+          [:drop, 'failed'],
+          [:cancel, 'canceled']
+        ]
+      end
+
+      with_them do
+        context "when transitioning to #{params[:transition_description]}" do
+          it 'does not publish the JobSecurityScanCompletedEvent' do
+            expect(::Gitlab::EventStore).not_to receive(:publish)
+
+            build.public_send(transition_method)
+          end
+        end
       end
     end
   end

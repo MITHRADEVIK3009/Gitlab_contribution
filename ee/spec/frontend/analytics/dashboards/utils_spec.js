@@ -13,6 +13,7 @@ import {
   generateSkeletonTableData,
   isMetricInTimePeriods,
   generateMetricComparisons,
+  sanitizeSparklineData,
   generateSparklineCharts,
   mergeTableData,
   hasTrailingDecimalZero,
@@ -66,6 +67,7 @@ describe('Analytics Dashboards utils', () => {
     { units: UNITS.PER_DAY, suffix: '/d' },
     { units: UNITS.DAYS, suffix: ' d' },
     { units: UNITS.PERCENT, suffix: '%' },
+    { units: UNITS.MINUTES, suffix: ' m' },
   ])('formatMetric(*, $units)', ({ units, suffix }) => {
     it.each`
       value      | result
@@ -102,7 +104,7 @@ describe('Analytics Dashboards utils', () => {
     it('returns blank row data for each metric', () => {
       const tableData = generateSkeletonTableData();
       tableData.forEach((data) =>
-        expect(Object.keys(data)).toEqual(['invertTrendColor', 'metric', 'valueLimit']),
+        expect(Object.keys(data)).toEqual(['trendStyle', 'metric', 'valueLimit']),
       );
     });
 
@@ -153,6 +155,21 @@ describe('Analytics Dashboards utils', () => {
           twoMonthsAgo: expect.any(Object),
         });
       });
+    });
+  });
+
+  describe('sanitizeSparklineData', () => {
+    it.each`
+      input        | output
+      ${null}      | ${0}
+      ${undefined} | ${0}
+      ${'-'}       | ${null}
+      ${0}         | ${0}
+      ${0.1}       | ${0.1}
+      ${0.01}      | ${0}
+      ${0.09}      | ${0.1}
+    `('for input $input, outputs $output', ({ input, output }) => {
+      expect(sanitizeSparklineData(input)).toEqual(output);
     });
   });
 

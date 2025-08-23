@@ -13,8 +13,18 @@ module Ai
     DUO_PRO_ADD_ON_CACHE_KEY = 'user-%{user_id}-code-suggestions-add-on-cache'
     # refers to add-ons listed in GitlabSubscriptions::AddOn::DUO_ADD_ONS
     DUO_ADD_ONS_CACHE_KEY = 'user-%{user_id}-duo-add-ons-cache'
-    AMAZON_Q_FEATURES = [:duo_chat, :code_suggestions, :troubleshoot_job, :explain_vulnerability,
-      :resolve_vulnerability, :summarize_comments].freeze
+    AMAZON_Q_FEATURES = [
+      :code_suggestions,
+      :duo_chat,
+      :explain_vulnerability,
+      :generate_commit_message,
+      :glab_ask_git_command,
+      :resolve_vulnerability,
+      :review_merge_request,
+      :summarize_comments,
+      :troubleshoot_job,
+      :generate_description
+    ].freeze
 
     Response = Struct.new(:allowed?, :namespace_ids, :enablement_type, :authorized_by_duo_core, keyword_init: true)
 
@@ -27,6 +37,17 @@ module Ai
             .pluck('subscription_add_on_purchases.namespace_id') # rubocop: disable Database/AvoidUsingPluckWithoutLimit -- limited to a single user's purchases
             .uniq
         end
+      end
+
+      # Returns namespace IDs where user has Duo Core
+      # access through namespace-level settings.
+      # We currently provide an alternative pathway to Duo Core features beyond add-on purchase
+      # assignments, enabling organizations
+      # to grant Duo Core access at the namespace level
+      # without requiring individual user purchases.
+      def duo_core_ids_via_namespace_settings
+        groups = groups_with_duo_core_enabled
+        groups.present? ? groups.ids : []
       end
 
       def duo_addons_cache_key_formatted
@@ -51,7 +72,7 @@ module Ai
           ['users', id, BILLABLE_DUO_PRO_ROOT_GROUP_IDS_CACHE_KEY],
           expires_in: BILLABLE_DUO_PRO_ROOT_GROUP_IDS_CACHE_PERIOD
         ) do
-          group_ids_from_project_authorizaton = Project.where(id: project_authorizations.non_guests.select(:project_id))
+          group_ids_from_project_authorizaton = Project.id_in(project_authorizations.non_guests.select(:project_id))
             .pluck(:namespace_id)
           group_ids_from_memberships = GroupMember.with_user(self).active.non_guests.pluck(:source_id)
           group_ids_from_linked_groups = GroupGroupLink.non_guests
@@ -107,12 +128,16 @@ module Ai
 
         # If the user doesn't have access through Duo add-ons
         # and the service isn't free, they don't have access
-        return denied_response unless service.free_access?
+        return denied_response unless service_free_access?(service)
 
         check_free_access(feature_data, licensed_feature)
       end
 
       private
+
+      def service_free_access?(service)
+        service.cut_off_date.nil? || service.cut_off_date&.future?
+      end
 
       def check_add_on_purchases(service)
         # NOTE: We are passing `nil` as the resource to avoid filtering by namespace.
@@ -183,7 +208,7 @@ module Ai
       end
 
       def groups_with_duo_core_enabled
-        Namespace.where(id: billable_gitlab_duo_pro_root_group_ids)
+        Namespace.id_in(billable_gitlab_duo_pro_root_group_ids)
           .namespace_settings_with_duo_core_features_enabled
       end
 

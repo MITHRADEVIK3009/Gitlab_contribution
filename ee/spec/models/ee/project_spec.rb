@@ -3,6 +3,7 @@
 require 'spec_helper'
 
 RSpec.describe Project, feature_category: :groups_and_projects do
+  include AdminModeHelper
   include ProjectForksHelper
   include ::EE::GeoHelpers
   include ::ProjectHelpers
@@ -22,6 +23,8 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     it { is_expected.to delegate_method(:security_policy_management_project).to(:security_orchestration_policy_configuration) }
     it { is_expected.to delegate_method(:auto_duo_code_review_enabled).to(:project_setting) }
     it { is_expected.to delegate_method(:auto_duo_code_review_enabled=).to(:project_setting).with_arguments(true) }
+    it { is_expected.to delegate_method(:duo_remote_flows_enabled).to(:project_setting) }
+    it { is_expected.to delegate_method(:duo_remote_flows_enabled=).to(:project_setting).with_arguments(true) }
 
     it { is_expected.to have_one(:import_state).class_name('ProjectImportState') }
     it { is_expected.to have_one(:wiki_repository).class_name('Projects::WikiRepository').inverse_of(:project) }
@@ -95,7 +98,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
 
     it { is_expected.to have_one(:analytics_dashboards_pointer) }
     it { is_expected.to have_one(:analytics_dashboards_configuration_project) }
-    it { is_expected.to have_many(:targeting_dashboards_pointers).class_name('Analytics::DashboardsPointer') }
+    it { is_expected.to have_many(:targeting_dashboards_pointers).class_name('Analytics::Dashboards::DashboardsPointer') }
     it { is_expected.to have_many(:targeting_dashboards_pointer_projects).through(:targeting_dashboards_pointers).source(:project) }
 
     it { is_expected.to have_many(:custom_software_licenses) }
@@ -114,6 +117,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     it { is_expected.to have_many(:workspace_agentk_states).class_name('RemoteDevelopment::WorkspaceAgentkState') }
 
     it { is_expected.to have_many(:configured_ai_catalog_items).class_name('Ai::Catalog::ItemConsumer') }
+    it { is_expected.to have_many(:ai_flow_triggers).class_name('Ai::FlowTrigger') }
 
     include_examples 'ci_cd_settings delegation' do
       let(:attributes_with_prefix) do
@@ -133,6 +137,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
           'id_token_sub_claim_components' => 'ci_',
           'delete_pipelines_in_seconds' => 'ci_',
           'job_token_scope_enabled' => 'ci_outbound_',
+          'display_pipeline_variables' => 'ci_',
           # EE only
           'auto_rollback_enabled' => '',
           'merge_pipelines_enabled' => '',
@@ -239,34 +244,6 @@ RSpec.describe Project, feature_category: :groups_and_projects do
             jira_integration_licensed && jira_integration_active && jira_enforcement_licensed
           )
         end
-      end
-    end
-
-    describe '#work_item_status_feature_available?' do
-      subject { project.work_item_status_feature_available? }
-
-      context 'when work_item_status licensed feature is enabled' do
-        before do
-          stub_licensed_features(work_item_status: true)
-        end
-
-        it { is_expected.to be true }
-      end
-
-      context 'when work_item_status licensed feature is disabled' do
-        before do
-          stub_licensed_features(work_item_status: false)
-        end
-
-        it { is_expected.to be false }
-      end
-
-      context 'when work_item_status_feature_flag is disabled' do
-        before do
-          stub_feature_flags(work_item_status_feature_flag: false)
-        end
-
-        it { is_expected.to be false }
       end
     end
 
@@ -1277,11 +1254,12 @@ RSpec.describe Project, feature_category: :groups_and_projects do
   end
 
   describe '#push_rule' do
-    let(:project) { create(:project, push_rule: create(:push_rule)) }
+    subject(:project_push_rule) { project.reload_push_rule }
 
-    subject(:push_rule) { project.reload_push_rule }
+    let_it_be(:project) { create(:project) }
+    let_it_be(:push_rule) { create(:push_rule, project: project) }
 
-    it { is_expected.not_to be_nil }
+    it { is_expected.to eq(push_rule) }
 
     context 'push rules unlicensed' do
       before do
@@ -1289,6 +1267,32 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       end
 
       it { is_expected.to be_nil }
+    end
+
+    context 'when project has multiple push rules' do
+      let!(:duplicated_push_rule) { build(:push_rule, project: project).tap { |p| p.save!(validate: false) } }
+
+      context 'when push_rule_ordered_by_id feature flag is disabled' do
+        before do
+          stub_feature_flags(push_rule_ordered_by_id: false)
+        end
+
+        it 'returns a push rule without guaranteed order' do
+          is_expected.to be_in([push_rule, duplicated_push_rule])
+        end
+      end
+
+      context 'when push_rule_ordered_by_id feature flag is enabled' do
+        before do
+          stub_feature_flags(push_rule_ordered_by_id: true)
+        end
+
+        it 'returns the push rule with the lowest ID' do
+          is_expected.to eq(push_rule)
+
+          expect(project.push_rule.id).to be < duplicated_push_rule.id
+        end
+      end
     end
   end
 
@@ -1996,9 +2000,11 @@ RSpec.describe Project, feature_category: :groups_and_projects do
 
   describe '#feature_available?' do
     let(:namespace) { build(:namespace) }
-    let(:plan_license) { nil }
     let(:project) { build(:project, namespace: namespace) }
+    let(:group) { build(:group) }
+    let(:group_project) { build(:project, namespace: group) }
     let(:user) { build(:user) }
+    let(:plan_license) { nil }
 
     subject { project.feature_available?(feature, user) }
 
@@ -2026,8 +2032,20 @@ RSpec.describe Project, feature_category: :groups_and_projects do
                   allow(namespace).to receive(:actual_plan) { plan_license }
                 end
 
-                it 'returns true' do
-                  is_expected.to eq(true)
+                context 'with group namespace' do
+                  let(:namespace) { group }
+                  let(:project) { group_project }
+
+                  it 'returns true' do
+                    is_expected.to eq(true)
+                  end
+                end
+
+                context 'with user namespace' do
+                  it 'respects group-only feature restrictions' do
+                    expected = ::GitlabSubscriptions::Features::GROUP_ONLY_LICENSED_FEATURES.include?(feature_sym) ? false : true
+                    is_expected.to eq(expected)
+                  end
                 end
               end
 
@@ -2040,8 +2058,20 @@ RSpec.describe Project, feature_category: :groups_and_projects do
                   allow(project).to receive(:public?) { true }
                 end
 
-                it 'returns true' do
-                  is_expected.to eq(true)
+                context 'with group namespace' do
+                  let(:namespace) { group }
+                  let(:project) { group_project }
+
+                  it 'returns true' do
+                    is_expected.to eq(true)
+                  end
+                end
+
+                context 'with user namespace' do
+                  it 'respects group-only feature restrictions' do
+                    expected = ::GitlabSubscriptions::Features::GROUP_ONLY_LICENSED_FEATURES.include?(feature_sym) ? false : true
+                    is_expected.to eq(expected)
+                  end
                 end
               end
 
@@ -2050,8 +2080,19 @@ RSpec.describe Project, feature_category: :groups_and_projects do
                   let(:allowed_on_global_license) { true }
                   let(:plan_license) { build(:bronze_plan) }
 
-                  it 'returns false' do
-                    is_expected.to eq(false)
+                  context 'with group namespace' do
+                    let(:namespace) { group }
+                    let(:project) { group_project }
+
+                    it 'returns false' do
+                      is_expected.to eq(false)
+                    end
+                  end
+
+                  context 'with user namespace' do
+                    it 'returns false' do
+                      is_expected.to eq(false)
+                    end
                   end
                 end
               end
@@ -2060,8 +2101,19 @@ RSpec.describe Project, feature_category: :groups_and_projects do
                 let(:allowed_on_global_license) { false }
                 let(:plan_license) { build(:ultimate_plan) }
 
-                it 'returns false' do
-                  is_expected.to eq(false)
+                context 'with group namespace' do
+                  let(:namespace) { group }
+                  let(:project) { group_project }
+
+                  it 'returns false' do
+                    is_expected.to eq(false)
+                  end
+                end
+
+                context 'with user namespace' do
+                  it 'returns false' do
+                    is_expected.to eq(false)
+                  end
                 end
               end
             end
@@ -2073,16 +2125,39 @@ RSpec.describe Project, feature_category: :groups_and_projects do
             context 'allowed by Global License' do
               let(:allowed_on_global_license) { true }
 
-              it 'returns true' do
-                is_expected.to eq(true)
+              context 'with group namespace' do
+                let(:namespace) { group }
+                let(:project) { group_project }
+
+                it 'returns true' do
+                  is_expected.to eq(true)
+                end
+              end
+
+              context 'with user namespace' do
+                it 'respects group-only feature restrictions' do
+                  expected = ::GitlabSubscriptions::Features::GROUP_ONLY_LICENSED_FEATURES.include?(feature_sym) ? false : true
+                  is_expected.to eq(expected)
+                end
               end
             end
 
             context 'not allowed by Global License' do
               let(:allowed_on_global_license) { false }
 
-              it 'returns false' do
-                is_expected.to eq(false)
+              context 'with group namespace' do
+                let(:namespace) { group }
+                let(:project) { group_project }
+
+                it 'returns false' do
+                  is_expected.to eq(false)
+                end
+              end
+
+              context 'with user namespace' do
+                it 'returns false' do
+                  is_expected.to eq(false)
+                end
               end
             end
           end
@@ -5334,37 +5409,61 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     let(:namespace) { create(:group, parent: parent) }
     let!(:duo_add_on) { create(:gitlab_subscription_add_on, :duo_enterprise) }
 
-    context "duo_feature enabled" do
+    context "on saas instance" do
       before do
-        allow(project.project_setting).to receive(:duo_features_enabled?).and_return(true)
+        allow(Gitlab).to receive(:com?).and_return(true)
       end
 
-      context "duo_enterprise purchased" do
+      context "duo_feature enabled" do
         before do
-          create(:gitlab_subscription_add_on_purchase,
-            namespace: parent,
-            add_on: duo_add_on)
+          allow(project.project_setting).to receive(:duo_features_enabled?).and_return(true)
         end
 
-        it 'enables duo_enterprise_features_available?' do
-          expect(project).to be_duo_enterprise_features_available
+        context "duo_enterprise purchased" do
+          before do
+            create(:gitlab_subscription_add_on_purchase,
+              namespace: parent,
+              add_on: duo_add_on)
+          end
+
+          it 'enables duo_enterprise_features_available?' do
+            expect(project).to be_duo_enterprise_features_available
+          end
+        end
+
+        context "duo_enterprise not purchased" do
+          it 'disables duo_enterprise_features_available?' do
+            expect(project).not_to be_duo_enterprise_features_available
+          end
         end
       end
 
-      context "duo_enterprise not purchased" do
+      context "duo_feature not enabled" do
+        before do
+          allow(project.project_setting).to receive(:duo_features_enabled?).and_return(false)
+        end
+
         it 'disables duo_enterprise_features_available?' do
           expect(project).not_to be_duo_enterprise_features_available
         end
       end
     end
 
-    context "duo_feature not enabled" do
-      before do
-        allow(project.project_setting).to receive(:duo_features_enabled?).and_return(false)
-      end
+    context "on self-managed instance" do
+      context "duo_feature enabled" do
+        before do
+          allow(project.project_setting).to receive(:duo_features_enabled?).and_return(true)
+        end
 
-      it 'disables duo_enterprise_features_available?' do
-        expect(project).not_to be_duo_enterprise_features_available
+        context "duo_enterprise purchased" do
+          before do
+            create(:gitlab_subscription_add_on_purchase, :self_managed, add_on: duo_add_on)
+          end
+
+          it 'enables duo_enterprise_features_available?' do
+            expect(project).to be_duo_enterprise_features_available
+          end
+        end
       end
     end
   end
@@ -5497,6 +5596,91 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       result = described_class.order_by_id_list(nil)
 
       expect(result).to match_array(described_class.all)
+    end
+  end
+
+  describe '#update_security_inventory_filters' do
+    let_it_be(:project) { create(:project) }
+    let_it_be(:inventory_filter) { create(:security_inventory_filters, project: project) }
+    let(:old_name) { project.name }
+    let(:new_name) { "New Project Name" }
+
+    subject(:update_name) { project.update!(name: new_name) }
+
+    it 'updates Security::InventoryFilter with new name' do
+      expect { update_name }.to change { inventory_filter.reload.project_name }.from(old_name).to(new_name)
+    end
+  end
+
+  describe '.public_or_visible_to_user' do
+    let_it_be(:user) { create(:user) }
+    let_it_be(:role) { create(:admin_member_role, :read_admin_projects, user: user) }
+
+    let_it_be(:private_authorized_project) { create(:project, :private, creator: user) }
+    let_it_be(:private_unauthorized_project) { create(:project, :private) } # project the user is not a member of
+    let_it_be(:internal_project) { create(:project, :internal) }
+    let_it_be(:public_project) { create(:project, :public) }
+
+    subject(:projects) { described_class.all.public_or_visible_to_user(user) }
+
+    before do
+      stub_licensed_features(custom_roles: true)
+      enable_admin_mode!(user)
+    end
+
+    it 'returns all projects' do
+      expect(projects).to match_array(
+        [private_authorized_project, private_unauthorized_project, internal_project, public_project]
+      )
+    end
+  end
+
+  describe 'auto_duo_code_review_enabled cascading' do
+    let_it_be(:group) { create(:group) }
+    let_it_be(:project) { create(:project, group: group) }
+
+    context 'with application setting enabled' do
+      before do
+        stub_application_setting(auto_duo_code_review_enabled: true)
+      end
+
+      it 'inherits from application setting' do
+        expect(project.auto_duo_code_review_enabled).to be_truthy
+      end
+
+      context 'when group overrides to false' do
+        before do
+          group.namespace_settings.update!(auto_duo_code_review_enabled: false)
+        end
+
+        it 'uses group setting' do
+          expect(project.reload.auto_duo_code_review_enabled).to be_falsey
+        end
+      end
+    end
+
+    context 'with cascading hierarchy' do
+      let_it_be(:parent_group) { create(:group) }
+      let_it_be(:child_group) { create(:group, parent: parent_group) }
+      let_it_be(:project) { create(:project, group: child_group) }
+
+      before do
+        parent_group.namespace_settings.update!(auto_duo_code_review_enabled: true)
+      end
+
+      it 'inherits from parent group' do
+        expect(project.auto_duo_code_review_enabled).to be_truthy
+      end
+
+      context 'when child group overrides' do
+        before do
+          child_group.namespace_settings.update!(auto_duo_code_review_enabled: false)
+        end
+
+        it 'uses child group setting' do
+          expect(project.reload.auto_duo_code_review_enabled).to be_falsey
+        end
+      end
     end
   end
 end

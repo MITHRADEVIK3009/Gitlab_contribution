@@ -2,10 +2,10 @@ import Vue from 'vue';
 import VueApollo from 'vue-apollo';
 // eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
-import MockAdapter from 'axios-mock-adapter';
 import { shallowMount } from '@vue/test-utils';
-import axios from '~/lib/utils/axios_utils';
-import { HTTP_STATUS_OK, HTTP_STATUS_NOT_FOUND } from '~/lib/utils/http_status';
+import { GlAlert } from '@gitlab/ui';
+import * as Sentry from '~/sentry/sentry_browser_wrapper';
+import ChartSkeletonLoader from '~/vue_shared/components/resizable_chart/skeleton_loader.vue';
 import waitForPromises from 'helpers/wait_for_promises';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import { createdAfter, createdBefore } from 'jest/analytics/cycle_analytics/mock_data';
@@ -13,14 +13,12 @@ import DurationChartLoader from 'ee/analytics/cycle_analytics/components/duratio
 import StageChart from 'ee/analytics/cycle_analytics/components/duration_charts/stage_chart.vue';
 import StageScatterChart from 'ee/analytics/cycle_analytics/components/duration_charts/stage_scatter_chart.vue';
 import OverviewChart from 'ee/analytics/cycle_analytics/components/duration_charts/overview_chart.vue';
+import getValueStreamStageAverageDurationsQuery from 'ee/analytics/cycle_analytics/graphql/queries/get_value_stream_stage_average_durations.query.graphql';
 import getValueStreamStageMetricsQuery from 'ee/analytics/cycle_analytics/graphql/queries/get_value_stream_stage_metrics.query.graphql';
-import { createAlert } from '~/alert';
 import {
   allowedStages as stages,
-  transformedDurationData,
-  durationOverviewChartPlottableData,
-  endpoints,
   valueStreams,
+  averageDurationsStageQueryResponses,
   mockProjectValueStreamStageMetricsResponse,
   mockGroupValueStreamStageMetricsResponse,
   mockValueStreamStageMetricsNoDataResponse,
@@ -31,21 +29,20 @@ import {
 Vue.use(Vuex);
 Vue.use(VueApollo);
 
-jest.mock('~/alert');
+jest.mock('~/sentry/sentry_browser_wrapper');
 
 describe('DurationChartLoader', () => {
   let wrapper;
-  let mock;
+  let store;
+  let averageDurationsQueryHandler;
   let valueStreamStageMetricsQueryHandler;
 
   const [valueStream] = valueStreams;
   const [selectedStage] = stages;
   const namespacePath = 'fake/group/path';
-  const namespaceRestApiRequestPath = 'fake/group/rest-api-path';
   const namespace = {
     name: 'GitLab Org',
     path: namespacePath,
-    restApiRequestPath: namespaceRestApiRequestPath,
   };
 
   const cycleAnalyticsRequestParams = {
@@ -59,6 +56,7 @@ describe('DurationChartLoader', () => {
   };
 
   const gqlTransformedFilters = {
+    projectIds: null,
     authorUsername: null,
     assigneeUsernames: null,
     milestoneTitle: null,
@@ -77,13 +75,8 @@ describe('DurationChartLoader', () => {
     ...gqlTransformedFilters,
   });
 
-  const createWrapper = ({
-    isOverviewStageSelected = true,
-    isProjectNamespace = false,
-    features = {},
-    valueStreamStageMetricsResponseHandler,
-  } = {}) => {
-    const store = new Vuex.Store({
+  const createStore = ({ isOverviewStageSelected, isProjectNamespace }) =>
+    new Vuex.Store({
       state: {
         selectedStage,
         createdAfter,
@@ -97,7 +90,6 @@ describe('DurationChartLoader', () => {
         isOverviewStageSelected: () => isOverviewStageSelected,
         activeStages: () => stages,
         cycleAnalyticsRequestParams: () => cycleAnalyticsRequestParams,
-        namespaceRestApiRequestPath: () => namespaceRestApiRequestPath,
         currentValueStreamId: () => valueStream.id,
         isProjectNamespace: () => isProjectNamespace,
       },
@@ -109,9 +101,31 @@ describe('DurationChartLoader', () => {
       },
     });
 
+  const createWrapper = ({
+    isOverviewStageSelected = true,
+    isProjectNamespace = false,
+    features = {},
+    averageDurationsResponseHandler = null,
+    valueStreamStageMetricsResponseHandler = null,
+  } = {}) => {
+    averageDurationsQueryHandler =
+      averageDurationsResponseHandler ||
+      jest
+        .fn()
+        .mockResolvedValueOnce(averageDurationsStageQueryResponses[0])
+        .mockResolvedValueOnce(averageDurationsStageQueryResponses[1])
+        .mockResolvedValueOnce(averageDurationsStageQueryResponses[2]);
+
+    valueStreamStageMetricsQueryHandler =
+      valueStreamStageMetricsResponseHandler ||
+      jest.fn().mockResolvedValue(mockGroupValueStreamStageMetricsResponse);
+
     const apolloProvider = createMockApollo([
-      [getValueStreamStageMetricsQuery, valueStreamStageMetricsResponseHandler],
+      [getValueStreamStageAverageDurationsQuery, averageDurationsQueryHandler],
+      [getValueStreamStageMetricsQuery, valueStreamStageMetricsQueryHandler],
     ]);
+
+    store = createStore({ isOverviewStageSelected, isProjectNamespace });
 
     wrapper = shallowMount(DurationChartLoader, {
       store,
@@ -121,52 +135,20 @@ describe('DurationChartLoader', () => {
     return waitForPromises();
   };
 
+  const findLoader = () => wrapper.findComponent(ChartSkeletonLoader);
+  const findAlert = () => wrapper.findComponent(GlAlert);
   const findOverviewChart = () => wrapper.findComponent(OverviewChart);
   const findStageChart = () => wrapper.findComponent(StageChart);
   const findStageScatterChart = () => wrapper.findComponent(StageScatterChart);
 
-  const mockApiData = () => {
-    // The first 2 stages have different duration values,
-    // all subsequent requests should get the same data
-    mock
-      .onGet(endpoints.durationData)
-      .replyOnce(HTTP_STATUS_OK, transformedDurationData[0].data)
-      .onGet(endpoints.durationData)
-      .replyOnce(HTTP_STATUS_OK, transformedDurationData[1].data)
-      .onGet(endpoints.durationData)
-      .reply(HTTP_STATUS_OK, transformedDurationData[2].data);
-  };
-
-  const stagesRestApiRequests = stages.map((stage) =>
-    expect.objectContaining({
-      url: `/${namespaceRestApiRequestPath}/-/analytics/value_stream_analytics/value_streams/1/stages/${stage.id}/average_duration_chart`,
-      params: cycleAnalyticsRequestParams,
-    }),
-  );
-
-  beforeEach(() => {
-    mock = new MockAdapter(axios);
-  });
-
-  afterEach(() => {
-    mock.restore();
-  });
-
   describe('fetches chart data', () => {
     describe('default', () => {
       beforeEach(() => {
-        valueStreamStageMetricsQueryHandler = jest
-          .fn()
-          .mockResolvedValue(mockGroupValueStreamStageMetricsResponse);
-        mockApiData();
-
-        return createWrapper({
-          valueStreamStageMetricsResponseHandler: valueStreamStageMetricsQueryHandler,
-        });
+        return createWrapper();
       });
 
       it('fetches overview chart data', () => {
-        expect(mock.history.get).toEqual(stagesRestApiRequests);
+        expect(averageDurationsQueryHandler).toHaveBeenCalledTimes(stages.length);
       });
 
       it('does not fetch stage scatter chart data', () => {
@@ -182,12 +164,9 @@ describe('DurationChartLoader', () => {
       'individual stage selected and isProjectNamespace=$isProjectNamespace',
       ({ isProjectNamespace, singlePageResponse, paginatedResponse }) => {
         beforeEach(() => {
-          valueStreamStageMetricsQueryHandler = jest.fn().mockResolvedValue(singlePageResponse);
-          mockApiData();
-
           return createWrapper({
             isOverviewStageSelected: false,
-            valueStreamStageMetricsResponseHandler: valueStreamStageMetricsQueryHandler,
+            valueStreamStageMetricsResponseHandler: jest.fn().mockResolvedValue(singlePageResponse),
             isProjectNamespace,
           });
         });
@@ -200,21 +179,18 @@ describe('DurationChartLoader', () => {
         });
 
         it('does not fetch overview chart data', () => {
-          expect(mock.history.get).toHaveLength(0);
+          expect(averageDurationsQueryHandler).not.toHaveBeenCalled();
         });
 
         describe('with additional page of data', () => {
           beforeEach(() => {
-            valueStreamStageMetricsQueryHandler = jest
-              .fn()
-              .mockResolvedValueOnce(paginatedResponse)
-              .mockResolvedValueOnce(singlePageResponse);
-            mockApiData();
-
             return createWrapper({
               isOverviewStageSelected: false,
-              valueStreamStageMetricsResponseHandler: valueStreamStageMetricsQueryHandler,
               isProjectNamespace,
+              valueStreamStageMetricsResponseHandler: jest
+                .fn()
+                .mockResolvedValueOnce(paginatedResponse)
+                .mockResolvedValueOnce(singlePageResponse),
             });
           });
 
@@ -236,7 +212,7 @@ describe('DurationChartLoader', () => {
           const [, newStage] = stages;
 
           beforeEach(async () => {
-            wrapper.vm.$store.commit('setSelectedStage', newStage);
+            store.commit('setSelectedStage', newStage);
 
             await waitForPromises();
           });
@@ -250,7 +226,7 @@ describe('DurationChartLoader', () => {
           });
 
           it('does not fetch overview chart data', () => {
-            expect(mock.history.get).toHaveLength(0);
+            expect(averageDurationsQueryHandler).not.toHaveBeenCalled();
           });
         });
       },
@@ -264,46 +240,33 @@ describe('DurationChartLoader', () => {
       });
 
       it('shows the loading state', () => {
-        expect(findOverviewChart().props('isLoading')).toBe(true);
+        expect(findLoader().exists()).toBe(true);
       });
     });
 
     describe('when error is thrown', () => {
       beforeEach(() => {
-        mock.onGet(endpoints.durationData).reply(HTTP_STATUS_NOT_FOUND);
-        return createWrapper();
+        return createWrapper({
+          averageDurationsResponseHandler: jest.fn().mockRejectedValue(new Error('oopsies')),
+        });
       });
 
       it('shows the error message', () => {
-        expect(findOverviewChart().props('errorMessage')).toBe(
-          'Request failed with status code 404',
-        );
-      });
-    });
-
-    describe('no data', () => {
-      beforeEach(() => {
-        mock.onGet(endpoints.durationData).reply(HTTP_STATUS_OK, []);
-        return createWrapper();
+        expect(findAlert().text()).toBe('oopsies');
       });
 
-      it('shows an empty chart', () => {
-        expect(findOverviewChart().props('plottableData')).toEqual([]);
+      it('logs the error to sentry', () => {
+        expect(Sentry.captureException).toHaveBeenCalled();
       });
     });
 
     describe('with data', () => {
       beforeEach(() => {
-        mockApiData();
         return createWrapper();
       });
 
       it('shows the chart with the plottable data', () => {
-        expect(findOverviewChart().props()).toMatchObject({
-          isLoading: false,
-          errorMessage: '',
-          plottableData: expect.arrayContaining(durationOverviewChartPlottableData),
-        });
+        expect(findOverviewChart().props().plottableData).toMatchSnapshot();
       });
 
       it('does not show the stage chart', () => {
@@ -326,7 +289,7 @@ describe('DurationChartLoader', () => {
       });
 
       it('shows the loading state', () => {
-        expect(findStageScatterChart().props('isLoading')).toBe(true);
+        expect(findLoader().exists()).toBe(true);
       });
     });
 
@@ -340,32 +303,35 @@ describe('DurationChartLoader', () => {
         });
       });
 
-      it('renders an alert', () => {
-        expect(createAlert).toHaveBeenCalledWith({
-          message: 'There was an error while fetching data for the stage time chart.',
-          error,
-          captureError: true,
-        });
-      });
-
       it('passes error message to chart', () => {
-        expect(findStageScatterChart().props('errorMessage')).toBe('Something went wrong');
+        expect(findAlert().text()).toBe('Something went wrong');
       });
 
-      it('does not show chart in loading state', () => {
-        expect(findStageScatterChart().props('isLoading')).toBe(false);
+      it('does not show loading state', () => {
+        expect(findLoader().exists()).toBe(false);
+      });
+
+      it('logs the error to sentry', () => {
+        expect(Sentry.captureException).toHaveBeenCalled();
+      });
+
+      describe('when selected stage is changed', () => {
+        const [, newStage] = stages;
+
+        beforeEach(() => {
+          store.commit('setSelectedStage', newStage);
+        });
+
+        it('clears the error alert', () => {
+          expect(findAlert().exists()).toBe(false);
+        });
       });
     });
 
     describe('with data', () => {
       beforeEach(() => {
-        valueStreamStageMetricsQueryHandler = jest
-          .fn()
-          .mockResolvedValue(mockGroupValueStreamStageMetricsResponse);
-
         return createWrapper({
           isOverviewStageSelected: false,
-          valueStreamStageMetricsResponseHandler: valueStreamStageMetricsQueryHandler,
         });
       });
 
@@ -377,7 +343,6 @@ describe('DurationChartLoader', () => {
             ['2025-04-29T04:47:24Z', '58606000'],
             ['2025-04-29T05:09:00Z', '668182000'],
           ]),
-          isLoading: false,
           startDate: new Date('2018-12-15'),
           endDate: new Date('2019-01-14'),
         });
@@ -391,33 +356,50 @@ describe('DurationChartLoader', () => {
         expect(findStageChart().exists()).toBe(false);
       });
 
-      describe('additional page of data', () => {
-        beforeEach(() => {
-          valueStreamStageMetricsQueryHandler = jest
-            .fn()
-            .mockResolvedValueOnce(mockGroupValueStreamStageMetricsPaginatedResponse)
-            .mockResolvedValueOnce(mockGroupValueStreamStageMetricsResponse);
+      describe('multiple pages of data', () => {
+        let resolveFirstPage;
+        let resolveSecondPage;
 
+        beforeEach(() => {
           return createWrapper({
             isOverviewStageSelected: false,
-            valueStreamStageMetricsResponseHandler: valueStreamStageMetricsQueryHandler,
+            valueStreamStageMetricsResponseHandler: jest
+              .fn()
+              .mockResolvedValueOnce(
+                new Promise((resolve) => {
+                  resolveFirstPage = resolve;
+                }),
+              )
+              .mockResolvedValueOnce(
+                new Promise((resolve) => {
+                  resolveSecondPage = resolve;
+                }),
+              ),
           });
         });
 
-        it('shows the chart with plottable data from all pages', () => {
-          expect(findStageScatterChart().props()).toMatchObject({
-            stageTitle: selectedStage.title,
-            issuableType: 'Issue',
-            plottableData: expect.arrayContaining([
-              ['2025-04-13T04:33:20Z', '719706000'],
-              ['2025-04-16T16:28:27Z', '1019305000'],
-              ['2025-04-29T04:47:24Z', '58606000'],
-              ['2025-04-29T05:09:00Z', '668182000'],
-            ]),
-            isLoading: false,
-            startDate: new Date('2018-12-15'),
-            endDate: new Date('2019-01-14'),
-          });
+        it('renders the first page of data before lazy loading subsequent pages', async () => {
+          expect(findLoader().exists()).toBe(true);
+          expect(findStageScatterChart().exists()).toBe(false);
+
+          resolveFirstPage(mockGroupValueStreamStageMetricsPaginatedResponse);
+          await waitForPromises();
+
+          expect(findLoader().exists()).toBe(false);
+          expect(findStageScatterChart().props().plottableData).toEqual([
+            ['2025-04-13T04:33:20Z', '719706000'],
+            ['2025-04-16T16:28:27Z', '1019305000'],
+          ]);
+
+          resolveSecondPage(mockGroupValueStreamStageMetricsResponse);
+          await waitForPromises();
+
+          expect(findStageScatterChart().props().plottableData).toEqual([
+            ['2025-04-13T04:33:20Z', '719706000'],
+            ['2025-04-16T16:28:27Z', '1019305000'],
+            ['2025-04-29T04:47:24Z', '58606000'],
+            ['2025-04-29T05:09:00Z', '668182000'],
+          ]);
         });
       });
     });
@@ -436,7 +418,6 @@ describe('DurationChartLoader', () => {
         expect(findStageScatterChart().props()).toMatchObject({
           stageTitle: selectedStage.title,
           plottableData: [],
-          isLoading: false,
         });
       });
 
@@ -453,29 +434,23 @@ describe('DurationChartLoader', () => {
   describe('`vsaStageTimeScatterChart` feature flag is disabled', () => {
     describe('fetches chart data', () => {
       beforeEach(() => {
-        valueStreamStageMetricsQueryHandler = jest
-          .fn()
-          .mockResolvedValue(mockGroupValueStreamStageMetricsResponse);
-
-        mockApiData();
         return createWrapper({
-          valueStreamStageMetricsResponseHandler: valueStreamStageMetricsQueryHandler,
           features: { vsaStageTimeScatterChart: false },
         });
       });
 
       it('when the component is created', () => {
-        expect(mock.history.get).toEqual(stagesRestApiRequests);
+        expect(averageDurationsQueryHandler).toHaveBeenCalledTimes(stages.length);
         expect(valueStreamStageMetricsQueryHandler).not.toHaveBeenCalled();
       });
 
       it('when the selectedStage changes', async () => {
         const [, newStage] = stages;
-        wrapper.vm.$store.commit('setSelectedStage', newStage);
+        store.commit('setSelectedStage', newStage);
 
         await waitForPromises();
 
-        expect(mock.history.get).toEqual([...stagesRestApiRequests, ...stagesRestApiRequests]);
+        expect(averageDurationsQueryHandler).toHaveBeenCalledTimes(stages.length);
         expect(valueStreamStageMetricsQueryHandler).not.toHaveBeenCalled();
       });
     });
@@ -490,43 +465,30 @@ describe('DurationChartLoader', () => {
         });
 
         it('shows the loading state', () => {
-          expect(findStageChart().props('isLoading')).toBe(true);
+          expect(findLoader().exists()).toBe(true);
         });
       });
 
       describe('when error is thrown', () => {
         beforeEach(() => {
-          mock.onGet(endpoints.durationData).reply(HTTP_STATUS_NOT_FOUND);
           return createWrapper({
             isOverviewStageSelected: false,
             features: { vsaStageTimeScatterChart: false },
+            averageDurationsResponseHandler: jest.fn().mockRejectedValue(new Error('oopsies')),
           });
         });
 
         it('shows the error message', () => {
-          expect(findStageChart().props('errorMessage')).toBe(
-            'Request failed with status code 404',
-          );
-        });
-      });
-
-      describe('no data', () => {
-        beforeEach(() => {
-          mock.onGet(endpoints.durationData).reply(HTTP_STATUS_OK, []);
-          return createWrapper({
-            isOverviewStageSelected: false,
-            features: { vsaStageTimeScatterChart: false },
-          });
+          expect(findAlert().text()).toBe('oopsies');
         });
 
-        it('shows an empty chart', () => {
-          expect(findStageChart().props('plottableData')).toEqual([]);
+        it('logs the error to sentry', () => {
+          expect(Sentry.captureException).toHaveBeenCalled();
         });
       });
 
       describe('with data', () => {
         beforeEach(() => {
-          mockApiData();
           return createWrapper({
             isOverviewStageSelected: false,
             features: { vsaStageTimeScatterChart: false },
@@ -534,15 +496,8 @@ describe('DurationChartLoader', () => {
         });
 
         it('shows the chart with the plottable data', () => {
-          expect(findStageChart().props()).toMatchObject({
-            stageTitle: selectedStage.title,
-            isLoading: false,
-            errorMessage: '',
-            plottableData: expect.arrayContaining([
-              ['2019-01-01', 1134000],
-              ['2019-01-02', 2321000],
-            ]),
-          });
+          expect(findStageChart().props().stageTitle).toBe(selectedStage.title);
+          expect(findStageChart().props().plottableData).toMatchSnapshot();
         });
 
         it('does not show the overview chart', () => {

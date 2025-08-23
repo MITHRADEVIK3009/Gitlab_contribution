@@ -42,7 +42,8 @@ module EE
           additional_details: {
             remove: "user_access",
             as: member.human_access_labeled,
-            member_id: member.id
+            member_id: member.id,
+            member_role_id: member.member_role_id
           }
         }
 
@@ -149,9 +150,12 @@ module EE
       end
 
       def destroy_user_group_member_roles(member)
-        return unless member.source.is_a?(Group)
-        return unless ::Feature.enabled?(:cache_user_group_member_roles, member.source.root_ancestor)
-        return unless member.member_role_id
+        group = member.source
+
+        return unless group.is_a?(Group)
+
+        return unless member.member_role_id ||
+          Authz::UserGroupMemberRole.for_user_in_group_and_shared_groups(member.user, group).exists?
 
         ::Authz::UserGroupMemberRoles::DestroyForGroupWorker.perform_async(member.user_id, member.source_id)
       end

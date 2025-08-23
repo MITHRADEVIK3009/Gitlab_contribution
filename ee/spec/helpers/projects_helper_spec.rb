@@ -344,6 +344,7 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
           has_jira_vulnerabilities_integration_enabled: 'true',
           empty_state_svg_path: start_with('/assets/illustrations/empty-state/empty-secure-md'),
           operational_configuration_path: new_project_security_policy_path(project),
+          project_security_vulnerabilities_path: helper.project_security_vulnerability_report_index_path(project),
           security_dashboard_empty_svg_path: start_with('/assets/illustrations/empty-state/empty-secure-md'),
           project: { id: project.id, name: project.name },
           project_full_path: project.full_path,
@@ -378,6 +379,7 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
           empty_state_svg_path: start_with('/assets/illustrations/empty-state/empty-secure-md'),
           operational_configuration_path: new_project_security_policy_path(project),
           security_dashboard_empty_svg_path: start_with('/assets/illustrations/empty-state/empty-secure-md'),
+          project_security_vulnerabilities_path: helper.project_security_vulnerability_report_index_path(project),
           new_project_pipeline_path: "/#{project.full_path}/-/pipelines/new",
           scanners: [{
             id: scanner.id,
@@ -397,7 +399,8 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
             critical: 'true',
             exceeded: 'false',
             full: 'false'
-          }
+          },
+          validity_checks_enabled: 'false'
         }
       end
 
@@ -483,6 +486,34 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
           end
 
           it { is_expected.to match(base_values.merge(sbom_pipeline_values, pipeline_values)) }
+        end
+      end
+
+      context 'with validity checks configuration' do
+        context 'when project has validity checks enabled' do
+          before do
+            security_setting = instance_double(ProjectSecuritySetting, validity_checks_enabled: true)
+            allow(project).to receive(:security_setting).and_return(security_setting)
+          end
+
+          it { is_expected.to include(validity_checks_enabled: 'true') }
+        end
+
+        context 'when project has validity checks disabled' do
+          before do
+            security_setting = instance_double(ProjectSecuritySetting, validity_checks_enabled: false)
+            allow(project).to receive(:security_setting).and_return(security_setting)
+          end
+
+          it { is_expected.to include(validity_checks_enabled: 'false') }
+        end
+
+        context 'when project has no security setting' do
+          before do
+            allow(project).to receive(:security_setting).and_return(nil)
+          end
+
+          it { is_expected.to include(validity_checks_enabled: 'false') }
         end
       end
     end
@@ -672,7 +703,10 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
   describe '#gitlab_duo_settings_data' do
     let(:user) { instance_double(User, can_admin_all_resources?: false) }
     let(:expected_data) do
-      { duoFeaturesEnabled: true, licensedAiFeaturesAvailable: false, duoFeaturesLocked: false }
+      { duoFeaturesEnabled: true,
+        licensedAiFeaturesAvailable: false,
+        duoFeaturesLocked: false,
+        initialDuoFlowEnabled: false }
     end
 
     subject(:data) { helper.gitlab_duo_settings_data(project) }
@@ -745,44 +779,6 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
         project_id: project.id,
         status_checks_path: expose_path(api_v4_projects_external_status_checks_path(id: project.id))
       })
-    end
-  end
-
-  describe '#project_compliance_framework_app_data' do
-    let_it_be(:group) { create(:group) }
-    let_it_be(:project) { create(:project, group: group) }
-
-    let(:can_edit) { false }
-
-    subject(:data) { helper.project_compliance_framework_app_data(project, can_edit) }
-
-    before do
-      allow(helper).to receive(:image_path).and_return('#empty_state_svg_path')
-    end
-
-    context 'when the user cannot edit' do
-      let(:can_edit) { false }
-
-      it 'returns the correct data' do
-        expect(data).to eq({
-          group_name: group.name,
-          group_path: group_path(group),
-          empty_state_svg_path: '#empty_state_svg_path'
-        })
-      end
-    end
-
-    context 'when the user can edit' do
-      let(:can_edit) { true }
-
-      it 'includes the framework edit path' do
-        expect(data).to eq({
-          group_name: group.name,
-          group_path: group_path(group),
-          empty_state_svg_path: '#empty_state_svg_path',
-          add_framework_path: "#{edit_group_path(group)}#js-compliance-frameworks-settings"
-        })
-      end
     end
   end
 

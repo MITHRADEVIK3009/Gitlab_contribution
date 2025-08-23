@@ -30,6 +30,10 @@ module Gitlab
           list_of_available_models
         end
 
+        def available_model_names
+          list_of_available_models.map { |model| model_name_converter(model) }
+        end
+
         private
 
         def model_matching_hash
@@ -43,7 +47,7 @@ module Gitlab
         strong_memoize_attr :list_of_available_models
 
         def model_name_converter(model_class)
-          ::Gitlab::Utils::ClassNameConverter.new(model_class).string_representation
+          ::Gitlab::Utils.param_key(model_class)
         end
       end
     end

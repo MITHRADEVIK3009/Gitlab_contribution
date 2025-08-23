@@ -89,16 +89,18 @@ export const useServiceAccounts = defineStore('serviceAccounts', {
         this.busy = false;
       }
     },
-    async editServiceAccount(url, values, isGroup) {
+    async editServiceAccount(url, values) {
       this.busy = true;
       this.clearAlert();
 
       try {
         const href = joinPaths(url, `${this.serviceAccount.id}`);
-        if (isGroup) {
-          await axios.patch(href, values);
+        const { email, ...valuesWithoutEmail } = values;
+
+        if (email == null) {
+          await axios.patch(href, valuesWithoutEmail);
         } else {
-          await axios.put(href, values);
+          await axios.patch(href, values);
         }
 
         this.alert = createAlert({

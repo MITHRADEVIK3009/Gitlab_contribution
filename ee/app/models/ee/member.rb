@@ -75,6 +75,8 @@ module EE
         .includes(:user)
         .order(:user_id, :invite_email)
       end
+
+      scope :order_access_level_desc, -> { order(access_level: :desc) }
     end
 
     class_methods do
@@ -186,8 +188,23 @@ module EE
       end
     end
 
+    def group_scim_identity
+      return unless group&.saml_provider
+
+      if user.group_scim_identities.loaded?
+        user.group_scim_identities.detect { |i| i.group_id == group.id }
+      else
+        user.group_scim_identities.find_by(group_id: group.id)
+      end
+    end
+
     def prevent_role_assignement?(_current_user, _params)
       false
+    end
+
+    def update_user_group_member_roles(old_values_map: nil)
+      ::Authz::UserGroupMemberRoles::UpdateForGroupMemberService
+        .new(self, old_values_map: old_values_map).execute
     end
 
     private
@@ -296,6 +313,20 @@ module EE
         data = ::Gitlab::HookData::GroupMemberBuilder.new(self).build(event)
         source.execute_hooks(data, :member_hooks)
       end
+    end
+
+    override :after_accept_invite
+    def after_accept_invite
+      super
+
+      update_user_group_member_roles
+    end
+
+    override :after_accept_request
+    def after_accept_request
+      super
+
+      update_user_group_member_roles
     end
   end
 end

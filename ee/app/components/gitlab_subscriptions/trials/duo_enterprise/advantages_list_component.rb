@@ -4,22 +4,9 @@ module GitlabSubscriptions
   module Trials
     module DuoEnterprise
       class AdvantagesListComponent < ViewComponent::Base
-        def call
-          render(GitlabSubscriptions::TrialAdvantagesComponent.new) do |c|
-            c.with_header do
-              s_('DuoEnterpriseTrial|GitLab Duo Enterprise is your end-to-end AI ' \
-                'partner for faster, more secure software development.')
-            end
-
-            c.with_advantages(advantages)
-
-            c.with_footer do
-              s_('DuoEnterpriseTrial|GitLab Duo Enterprise is only available for purchase for Ultimate customers.')
-            end
-          end
-        end
-
         private
+
+        delegate :sprite_icon, to: :helpers
 
         def advantages
           [

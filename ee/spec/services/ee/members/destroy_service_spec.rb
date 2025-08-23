@@ -7,6 +7,7 @@ RSpec.describe Members::DestroyService, feature_category: :groups_and_projects d
   let(:current_user) { create(:user) }
   let(:member_user) { create(:user) }
   let(:member) { group.members.find_by(user_id: member_user.id) }
+  let(:member_role) { nil }
 
   before do
     group.add_owner(current_user)
@@ -16,7 +17,13 @@ RSpec.describe Members::DestroyService, feature_category: :groups_and_projects d
   shared_examples_for 'logs an audit event' do
     specify do
       expect(::Gitlab::Audit::Auditor).to receive(:audit).with(
-        hash_including(name: "member_destroyed")
+        hash_including(
+          name: "member_destroyed",
+          additional_details: hash_including(
+            remove: "user_access",
+            member_role_id: member_role&.id
+          )
+        )
       ).and_call_original
 
       expect { event }.to change { AuditEvent.count }.by(1)
@@ -319,15 +326,20 @@ RSpec.describe Members::DestroyService, feature_category: :groups_and_projects d
       let_it_be(:member_role) { create(:member_role, namespace: group) }
 
       shared_examples 'does not enqueue a DestroyForGroupWorker job' do
-        it 'does not enqueue a ::Authz::UserGroupMemberRoles::DestroyForGroupWorker job' do
+        specify do
           expect(::Authz::UserGroupMemberRoles::DestroyForGroupWorker).not_to receive(:perform_async)
 
           destroy_service.execute(member)
         end
       end
 
-      context 'when membership has no member role assigned' do
-        it_behaves_like 'does not enqueue a DestroyForGroupWorker job'
+      shared_examples 'enqueues a DestroyForGroupWorker job' do
+        specify do
+          expect(::Authz::UserGroupMemberRoles::DestroyForGroupWorker)
+            .to receive(:perform_async).with(member.user_id, member.source_id)
+
+          destroy_service.execute(member)
+        end
       end
 
       context 'when membership has a member role assigned' do
@@ -335,28 +347,29 @@ RSpec.describe Members::DestroyService, feature_category: :groups_and_projects d
           member.update!(member_role: member_role)
         end
 
-        it 'enqueues a ::Authz::UserGroupMemberRoles::DestroyForGroupWorker job' do
-          allow(::Authz::UserGroupMemberRoles::DestroyForGroupWorker).to receive(:perform_async)
-
-          destroy_service.execute(member)
-
-          expect(::Authz::UserGroupMemberRoles::DestroyForGroupWorker)
-            .to have_received(:perform_async).with(member.user_id, member.source_id)
+        it_behaves_like 'logs an audit event' do
+          let(:event) { subject.execute(member) }
         end
 
-        context 'when feature flag is disabled' do
-          before do
-            stub_feature_flags(cache_user_group_member_roles: false)
-          end
-
-          it_behaves_like 'does not enqueue a DestroyForGroupWorker job'
-        end
+        it_behaves_like 'enqueues a DestroyForGroupWorker job'
 
         context 'with project membership' do
           let_it_be(:project) { create(:project, group: group) }
           let(:member) { create(:project_member, :developer, user: member_user, project: project) }
 
           it_behaves_like 'does not enqueue a DestroyForGroupWorker job'
+        end
+      end
+
+      context 'when membership has no member role assigned' do
+        it_behaves_like 'does not enqueue a DestroyForGroupWorker job'
+
+        context 'when Authz::UserGroupMemberRole records exists for the user through member.source' do
+          before do
+            create(:user_group_member_role, user: member.user, shared_with_group: member.source)
+          end
+
+          it_behaves_like 'enqueues a DestroyForGroupWorker job'
         end
       end
     end

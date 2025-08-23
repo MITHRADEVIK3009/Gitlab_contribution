@@ -8,14 +8,10 @@ describe('GlqlActions', () => {
 
   const findDropdown = () => wrapper.findComponent(GlDisclosureDropdown);
 
-  const createComponent = (props = {}, provide = {}) => {
+  const createComponent = (props = {}) => {
     wrapper = mountExtended(GlqlActions, {
       propsData: {
         ...props,
-      },
-      provide: {
-        queryKey: 'test-key',
-        ...provide,
       },
     });
   };
@@ -28,8 +24,7 @@ describe('GlqlActions', () => {
     expect(findDropdown().exists()).toBe(true);
   });
 
-  it('sets correct tooltip and text for dropdown', () => {
-    expect(findDropdown().attributes('title')).toBe('Embedded view options');
+  it('sets correct text for dropdown', () => {
     expect(findDropdown().props('toggleText')).toBe('Embedded view options');
   });
 

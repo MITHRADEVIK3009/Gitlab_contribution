@@ -370,4 +370,126 @@ RSpec.describe Search::Zoekt, feature_category: :global_search do
 
     it { is_expected.to eq('tmp/tests/gitlab-zoekt/bin/gitlab-zoekt') }
   end
+
+  describe '.traversal_id_searchable?' do
+    let(:min_version) { described_class::MIN_SCHEMA_VERSION_FOR_TRAVERSAL_ID_SEARCH }
+
+    before do
+      Rails.cache.clear
+    end
+
+    it 'returns true when minimum_schema_version is greater than or equal to required minimum' do
+      allow(::Search::Zoekt::Repository).to receive(:minimum_schema_version).and_return(min_version)
+      expect(described_class.traversal_id_searchable?).to be true
+    end
+
+    it 'returns false when minimum_schema_version is less than required minimum' do
+      allow(::Search::Zoekt::Repository).to receive(:minimum_schema_version).and_return(min_version - 1)
+      expect(described_class.traversal_id_searchable?).to be false
+    end
+
+    it 'caches the result' do
+      allow(::Search::Zoekt::Repository).to receive(:minimum_schema_version).and_return(min_version)
+      expect(Rails.cache).to receive(:fetch).with('zoekt_traversal_id_searchable',
+        expires_in: 30.minutes).and_call_original
+      described_class.traversal_id_searchable?
+    end
+  end
+
+  describe '.use_traversal_id_queries?' do
+    let(:min_version) { described_class::MIN_SCHEMA_VERSION_FOR_TRAVERSAL_ID_SEARCH }
+    let(:returned_min_version) { min_version }
+    let(:user) { build(:user) }
+
+    before do
+      Rails.cache.clear
+      allow(::Search::Zoekt::Repository).to receive(:minimum_schema_version).and_return(returned_min_version)
+    end
+
+    context 'when feature flag is disabled' do
+      before do
+        stub_feature_flags(zoekt_traversal_id_queries: false)
+      end
+
+      it 'returns false regardless of schema version' do
+        expect(described_class.use_traversal_id_queries?(user)).to be false
+      end
+    end
+
+    context 'when feature flag is enabled' do
+      before do
+        stub_feature_flags(zoekt_traversal_id_queries: true)
+      end
+
+      it 'returns true if minimum_schema_version is sufficient' do
+        expect(described_class.use_traversal_id_queries?(user)).to be true
+      end
+
+      context 'when minimum schema version is insufficient' do
+        let(:returned_min_version) { min_version - 1 }
+
+        it 'returns false' do
+          expect(described_class.use_traversal_id_queries?(user)).to be false
+        end
+      end
+    end
+  end
+
+  describe '.missing_repo?' do
+    let(:repo_exists) { true }
+    let(:empty_repo) { false }
+
+    subject { described_class.missing_repo?(project) }
+
+    before do
+      allow(project).to receive_messages(repo_exists?: repo_exists, empty_repo?: empty_repo)
+    end
+
+    context 'when repository does not exist' do
+      let(:repo_exists) { false }
+      let(:empty_repo) { true }
+
+      it { is_expected.to be true }
+    end
+
+    context 'when repository exists' do
+      context 'and is empty' do
+        let(:empty_repo) { true }
+
+        it { is_expected.to be true }
+      end
+
+      context 'and is not empty' do
+        it { is_expected.to be false }
+      end
+    end
+  end
+
+  describe '.should_create_indexing_task?' do
+    subject { described_class.should_create_indexing_task?(project) }
+
+    before do
+      allow(described_class).to receive(:missing_repo?).with(project).and_return(missing_repo)
+    end
+
+    context 'when repo is not missing' do
+      let(:missing_repo) { false }
+
+      it { is_expected.to be true }
+    end
+
+    context 'when repo is missing' do
+      let(:missing_repo) { true }
+
+      it { is_expected.to be true }
+
+      context 'and zoekt_index_empty_repos feature flag is disabled' do
+        before do
+          stub_feature_flags(zoekt_index_empty_repos: false)
+        end
+
+        it { is_expected.to be false }
+      end
+    end
+  end
 end

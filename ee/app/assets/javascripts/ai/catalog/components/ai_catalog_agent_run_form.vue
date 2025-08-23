@@ -3,6 +3,7 @@ import { uniqueId } from 'lodash';
 import { GlButton, GlForm, GlFormFields, GlFormTextarea } from '@gitlab/ui';
 import { s__ } from '~/locale';
 import { MAX_LENGTH_PROMPT } from 'ee/ai/catalog/constants';
+import { AI_CATALOG_AGENTS_ROUTE } from '../router/constants';
 import { createFieldValidators } from '../utils';
 import AiCatalogFormButtons from './ai_catalog_form_buttons.vue';
 
@@ -30,7 +31,7 @@ export default {
   data() {
     return {
       formValues: {
-        userPrompt: this.aiCatalogAgent.versions?.nodes?.[0]?.userPrompt,
+        userPrompt: this.aiCatalogAgent.latestVersion?.userPrompt,
       },
     };
   },
@@ -58,6 +59,7 @@ export default {
       },
     },
   },
+  indexRoute: AI_CATALOG_AGENTS_ROUTE,
 };
 </script>
 
@@ -82,17 +84,17 @@ export default {
         />
       </template>
     </gl-form-fields>
-    <ai-catalog-form-buttons :is-disabled="isSubmitting">
+    <ai-catalog-form-buttons :is-disabled="isSubmitting" :index-route="$options.indexRoute">
       <gl-button
-        class="js-no-auto-disable"
+        class="js-no-auto-disable gl-w-full sm:gl-w-auto"
         type="submit"
         variant="confirm"
         category="primary"
         data-testid="agent-run-form-submit-button"
+        icon="play"
         :loading="isSubmitting"
       >
-        <!-- eslint-disable-next-line @gitlab/vue-require-i18n-strings -->
-        {{ s__('AICatalog|Run') }} (Coming soon)
+        {{ s__('AICatalog|Run') }}
       </gl-button>
     </ai-catalog-form-buttons>
   </gl-form>

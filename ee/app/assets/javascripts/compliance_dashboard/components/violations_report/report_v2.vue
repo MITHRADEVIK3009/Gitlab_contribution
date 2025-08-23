@@ -139,15 +139,13 @@ export default {
       if (!details) return null;
       if (typeof details === 'string') {
         try {
-          // The ruby backend is currently just giving us details.to_s instead of details.to_json
-          // This is a temporary measure until the backend output is corrected.
-          // Until then we'll resort to matching on the custom message inside the hash's string representation.
-          const match = details.match(/:custom_message=>"([^"\\]*(\\.[^"\\]*)*)"/);
-          return match ? match[1] : null;
+          const parsed = JSON.parse(details);
+          return parsed.custom_message || null;
         } catch (error) {
           return null;
         }
       }
+
       return null;
     },
     getAuditEventTitle(auditEvent) {
@@ -178,21 +176,12 @@ export default {
       return this.$options.i18n.auditEventUnknownAuthor;
     },
     getComplianceControlTitle(control) {
-      if (!control || !control.name) {
-        return '';
+      if (!control || !control.name || control.name === '') {
+        return this.$options.i18n.invalidControl;
       }
 
       const statusInfo = statusesInfo[control.name];
-      if (
-        statusInfo &&
-        statusInfo.fixes &&
-        statusInfo.fixes.length > 0 &&
-        statusInfo.fixes[0].linkTitle
-      ) {
-        return statusInfo.fixes[0].linkTitle;
-      }
-
-      return control.name;
+      return statusInfo?.title || control.name;
     },
   },
   apollo: {
@@ -271,6 +260,7 @@ export default {
     auditEventGeneric: s__('ComplianceReport|Generic Audit event'),
     auditEventAuthor: s__('ComplianceReport|By %{name}'),
     auditEventUnknownAuthor: s__('ComplianceReport|Unknown author'),
+    invalidControl: s__('ComplianceReport|Invalid control'),
   },
 };
 </script>
@@ -309,6 +299,7 @@ export default {
         </div>
         <compliance-framework-badge
           v-if="
+            item.complianceControl &&
             item.complianceControl.complianceRequirement &&
             item.complianceControl.complianceRequirement.framework
           "

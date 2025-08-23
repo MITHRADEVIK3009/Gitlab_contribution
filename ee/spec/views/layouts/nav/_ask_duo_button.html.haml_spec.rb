@@ -27,18 +27,6 @@ RSpec.describe 'layouts/nav/_ask_duo_button', feature_category: :duo_chat do
       expect(rendered).to have_selector('.js-tanuki-bot-chat-toggle[aria-label="GitLab Duo Chat"]')
     end
 
-    context 'when duo_workflow_workhorse feature flag is disabled' do
-      before do
-        stub_feature_flags(duo_workflow_workhorse: false)
-      end
-
-      it 'renders the Duo Chat and Duo Agentic Chat button with correct aria-label' do
-        render
-
-        expect(rendered).to have_selector('.js-tanuki-bot-chat-toggle[aria-label="GitLab Duo Chat"]')
-      end
-    end
-
     context 'when duo agentic chat is not available' do
       before do
         allow(user).to receive(:can?).with(:access_duo_agentic_chat, project).and_return(false)
@@ -52,6 +40,23 @@ RSpec.describe 'layouts/nav/_ask_duo_button', feature_category: :duo_chat do
     end
 
     context 'with hotspot_duo_chat_during_trial experiment' do
+      context 'with tracking' do
+        let(:experiment) { instance_double(ApplicationExperiment) }
+
+        before do
+          allow(view)
+            .to receive(:experiment)
+            .with(:hotspot_duo_chat_during_trial, actor: user)
+            .and_return(experiment)
+        end
+
+        it 'creates assignment event' do
+          expect(experiment).to receive(:track).with(:assignment, namespace: group)
+
+          render
+        end
+      end
+
       context 'when control' do
         before do
           stub_experiments(hotspot_duo_chat_during_trial: :control)

@@ -2,11 +2,12 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Groups > Billing', :js, :saas, feature_category: :subscription_management do
+RSpec.describe 'Groups > Billing', :js, :saas, :with_organization_url_helpers, feature_category: :subscription_management do
   include StubRequests
   include SubscriptionPortalHelpers
 
   let_it_be(:user) { create(:user) }
+  let(:current_organization) { user.organization }
   let_it_be(:auditor) { create(:auditor) }
   let_it_be(:group) { create(:group, owners: user, guests: auditor) }
   let_it_be(:bronze_plan) { create(:bronze_plan) }
@@ -22,7 +23,6 @@ RSpec.describe 'Groups > Billing', :js, :saas, feature_category: :subscription_m
   before do
     stub_signing_key
     stub_application_setting(check_namespace_plan: true)
-    stub_get_billing_account_details
 
     sign_in(user)
   end

@@ -59,19 +59,12 @@ RSpec.describe Gitlab::HookData::IssueBuilder, feature_category: :webhooks do
     end
 
     context "when current status exists" do
-      let_it_be_with_reload(:issue) { create(:work_item) }
+      let_it_be(:group) { create(:group) }
+      let_it_be_with_reload(:issue) { create(:work_item, namespace: group) }
 
       context "when the licence is disabled" do
         before do
           stub_licensed_features(work_item_status: false)
-        end
-
-        it { is_expected.not_to include(:status) }
-      end
-
-      context "when the feature flag is disabled" do
-        before do
-          stub_feature_flags(work_item_status_feature_flag: false)
         end
 
         it { is_expected.not_to include(:status) }
@@ -86,7 +79,7 @@ RSpec.describe Gitlab::HookData::IssueBuilder, feature_category: :webhooks do
       end
 
       context "when status with callback is nil" do
-        let_it_be_with_reload(:issue) { create(:incident) }
+        let_it_be_with_reload(:issue) { create(:incident, namespace: group) }
 
         it { is_expected.not_to include(:status) }
       end

@@ -62,6 +62,8 @@ RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_
       let(:container_params) { { namespace_id: group.id } }
 
       it 'has correct attributes in checkpoint records' do
+        expect(::Gitlab::Llm::StageCheck).to receive(:available?).with(group, :agentic_chat).and_return(true)
+
         post api(path, user), params: params
 
         expect(response).to have_gitlab_http_status(:created)
@@ -75,6 +77,18 @@ RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_
           params: params.merge(thread_ts: later_thread_ts, parent_ts: thread_ts)
 
         expect(response).to have_gitlab_http_status(:created)
+      end
+
+      it "fails when creating a checkpoint for another user's remote execution workflow" do
+        other_user = create(:user, maintainer_of: project)
+        other_workflow = create(:duo_workflows_workflow, user: other_user, project: project, environment: :web,
+          workflow_definition: :convert_to_gitlab_ci)
+        checkpoint_path = "/ai/duo_workflows/workflows/#{other_workflow.id}/checkpoints"
+
+        post api(checkpoint_path, oauth_access_token: ai_workflows_oauth_token),
+          params: params.merge(thread_ts: later_thread_ts, parent_ts: thread_ts)
+
+        expect(response).to have_gitlab_http_status(:not_found)
       end
     end
 
@@ -156,6 +170,8 @@ RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_
       let(:container_params) { { namespace_id: group.id } }
 
       it 'allows updating a workflow' do
+        expect(::Gitlab::Llm::StageCheck).to receive(:available?).with(group, :agentic_chat).and_return(true)
+
         post api(path, user), params: params
 
         expect(response).to have_gitlab_http_status(:success)
@@ -222,6 +238,17 @@ RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_
             expect(response).to have_gitlab_http_status(:created)
           end.to change { workflow.events.count }.by(1)
         end
+
+        it "fails when creating an event for another user's remote execution workflow" do
+          other_user = create(:user, maintainer_of: project)
+          other_workflow = create(:duo_workflows_workflow, user: other_user, project: project, environment: :web,
+            workflow_definition: :convert_to_gitlab_ci)
+          event_path = "/ai/duo_workflows/workflows/#{other_workflow.id}/events"
+
+          post api(event_path, oauth_access_token: ai_workflows_oauth_token), params: params
+
+          expect(response).to have_gitlab_http_status(:not_found)
+        end
       end
 
       context 'when correlation_id is provided' do
@@ -241,6 +268,8 @@ RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_
         let(:container_params) { { namespace_id: group.id } }
 
         it 'allows updating a workflow' do
+          expect(::Gitlab::Llm::StageCheck).to receive(:available?).with(group, :agentic_chat).and_return(true)
+
           post api(path, user), params: params
 
           created_event = Ai::DuoWorkflows::Event.last
@@ -390,7 +419,7 @@ RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_
     before do
       allow(Gitlab::AiGateway)
         .to receive(:public_headers)
-        .with(user: user, service_name: :duo_workflow)
+        .with(user: user, ai_feature_name: :duo_workflow, service_name: :duo_workflow_execute_workflow)
         .and_return({ 'x-gitlab-enabled-feature-flags' => 'test-feature' })
     end
 
@@ -431,7 +460,7 @@ RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_
 
       before do
         allow(Gitlab::AiGateway).to receive(:public_headers)
-          .with(user: service_account, service_name: :duo_workflow)
+          .with(user: service_account, ai_feature_name: :duo_workflow, service_name: :duo_workflow_execute_workflow)
           .and_return({})
       end
 

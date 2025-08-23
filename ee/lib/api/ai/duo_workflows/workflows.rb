@@ -84,7 +84,7 @@ module API
 
           def duo_workflow_token
             duo_workflow_token_result = ::Ai::DuoWorkflow::DuoWorkflowService::Client.new(
-              duo_workflow_service_url: Gitlab::DuoWorkflow::Client.url,
+              duo_workflow_service_url: Gitlab::DuoWorkflow::Client.url(user: current_user),
               current_user: current_user,
               secure: Gitlab::DuoWorkflow::Client.secure?
             ).generate_token
@@ -116,9 +116,9 @@ module API
             optional :workflow_definition, type: String, desc: 'workflow type based on its capability',
               documentation: { example: 'software_developer' }
             optional :allow_agent_to_request_user, type: Boolean,
-              desc: 'When this is enabled Duo Workflow may stop to ask the user questions before proceeding. ' \
-                'When it is disabled Duo Workflow will always just run through the workflow without ever asking ' \
-                'for user input. Defaults to true.',
+              desc: 'When this is enabled Duo Agent Platform may stop to ask the user questions before proceeding. ' \
+                'When it is disabled Duo Agent Platform will always just run through the workflow without ever ' \
+                'asking for user input. Defaults to true.',
               documentation: { example: true }
             optional :image, type: String, desc: 'Container image to use for running the workflow in CI pipeline.',
               documentation: { example: 'registry.gitlab.com/gitlab-org/duo-workflow/custom-image:latest' }
@@ -136,7 +136,7 @@ module API
         namespace :ai do
           namespace :duo_workflows do
             resources :direct_access do
-              desc 'Connection details for accessing Duo Workflow Service directly' do
+              desc 'Connection details for accessing Duo Agent Platform Service directly' do
                 detail 'This feature is experimental.'
                 success code: 201
                 failure [
@@ -168,7 +168,7 @@ module API
                     token_expires_at: oauth_token.expires_at
                   },
                   duo_workflow_service: {
-                    base_url: Gitlab::DuoWorkflow::Client.url,
+                    base_url: Gitlab::DuoWorkflow::Client.url(user: current_user),
                     token: workflow_token[:token],
                     token_expires_at: workflow_token[:expires_at],
                     headers: Gitlab::DuoWorkflow::Client.headers(user: current_user),
@@ -187,8 +187,6 @@ module API
             end
 
             get :ws do
-              forbidden! if Feature.disabled?(:duo_workflow_workhorse, current_user)
-
               authorize_feature_flag!
 
               require_gitlab_workhorse!
@@ -198,15 +196,28 @@ module API
 
               push_feature_flags
 
-              headers = Gitlab::DuoWorkflow::Client.cloud_connector_headers(user: current_user).merge(
-                'x-gitlab-oauth-token' => gitlab_oauth_token.plaintext_token,
-                'x-gitlab-unidirectional-streaming' => 'enabled'
-              )
+              if Feature.enabled?(:agent_platform_model_selection) # rubocop:disable Gitlab/FeatureFlagWithoutActor -- This is an instance level feature flag
+                duo_agent_platform_setting = ::Ai::FeatureSetting.find_by_feature(:duo_agent_platform)
+
+                model_metadata_headers = Gitlab::Llm::AiGateway::AgentPlatform::ModelMetadata.new(
+                  feature_setting: duo_agent_platform_setting
+                ).execute || {}
+
+                headers = Gitlab::DuoWorkflow::Client.cloud_connector_headers(user: current_user).merge(
+                  'x-gitlab-oauth-token' => gitlab_oauth_token.plaintext_token,
+                  'x-gitlab-unidirectional-streaming' => 'enabled'
+                ).merge(model_metadata_headers)
+              else
+                headers = Gitlab::DuoWorkflow::Client.cloud_connector_headers(user: current_user).merge(
+                  'x-gitlab-oauth-token' => gitlab_oauth_token.plaintext_token,
+                  'x-gitlab-unidirectional-streaming' => 'enabled'
+                )
+              end
 
               {
                 DuoWorkflow: {
                   Headers: headers,
-                  ServiceURI: Gitlab::DuoWorkflow::Client.url,
+                  ServiceURI: Gitlab::DuoWorkflow::Client.url(user: current_user),
                   Secure: Gitlab::DuoWorkflow::Client.secure?
                 }
               }

@@ -3,10 +3,15 @@
 module CodeSuggestions
   module ModelDetails
     class CodeCompletion < Base
+      include ::Ai::ModelSelection::Concerns::GitlabDefaultModelParams
+
       FEATURE_SETTING_NAME = 'code_completions'
 
       def initialize(current_user:, root_namespace: nil)
-        super(current_user: current_user, feature_setting_name: FEATURE_SETTING_NAME, root_namespace: root_namespace)
+        super(
+          current_user: current_user, feature_setting_name: FEATURE_SETTING_NAME,
+          unit_primitive_name: :complete_code, root_namespace: root_namespace
+        )
       end
 
       # Returns model details for using direct connection in the IDE.
@@ -21,6 +26,7 @@ module CodeSuggestions
       def current_model
         # if self-hosted, the model details are provided by the client
         return {} if self_hosted?
+        return params_as_if_gitlab_default_model(FEATURE_SETTING_NAME) if vendored?
 
         return vertex_codestral_2501_model_details if code_completion_opt_out_fireworks?
 

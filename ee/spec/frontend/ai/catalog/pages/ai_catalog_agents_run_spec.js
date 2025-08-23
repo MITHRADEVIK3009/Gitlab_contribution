@@ -1,41 +1,42 @@
-import VueApollo from 'vue-apollo';
 import Vue from 'vue';
+import VueApollo from 'vue-apollo';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
-import createMockApollo from 'helpers/mock_apollo_helper';
-
 import PageHeading from '~/vue_shared/components/page_heading.vue';
 import AiCatalogAgentsRun from 'ee/ai/catalog/pages/ai_catalog_agents_run.vue';
 import AiCatalogAgentRunForm from 'ee/ai/catalog/components/ai_catalog_agent_run_form.vue';
-import aiCatalogAgentQuery from 'ee/ai/catalog/graphql/queries/ai_catalog_agent.query.graphql';
-import { mockAgent, mockCatalogItemResponse } from '../mock_data';
+import executeAiCatalogAgent from 'ee/ai/catalog/graphql/mutations/execute_ai_catalog_agent.mutation.graphql';
+import createMockApollo from 'helpers/mock_apollo_helper';
+import waitForPromises from 'helpers/wait_for_promises';
+import { mockAgent, mockExecuteAgentResponse } from '../mock_data';
 
 Vue.use(VueApollo);
 
 describe('AiCatalogAgentsRun', () => {
   let wrapper;
-  let mockApollo;
 
-  const agentId = '1';
-
-  const mockRouter = {
-    back: jest.fn(),
+  const defaultProps = {
+    aiCatalogAgent: mockAgent,
   };
   const mockToast = {
     show: jest.fn(),
   };
 
-  const mockCatalogItemQueryHandler = jest.fn().mockResolvedValue(mockCatalogItemResponse);
+  const executeAiCatalogAgentSuccessHandler = jest.fn().mockResolvedValue(mockExecuteAgentResponse);
+  const executeAiCatalogAgentErrorHandler = jest.fn().mockRejectedValue();
 
-  const createComponent = () => {
-    mockApollo = createMockApollo([[aiCatalogAgentQuery, mockCatalogItemQueryHandler]]);
+  const createComponent = ({
+    executeAiCatalogAgentMutationHandler = executeAiCatalogAgentSuccessHandler,
+  } = {}) => {
+    const apolloProvider = createMockApollo([
+      [executeAiCatalogAgent, executeAiCatalogAgentMutationHandler],
+    ]);
 
     wrapper = shallowMountExtended(AiCatalogAgentsRun, {
-      apolloProvider: mockApollo,
+      apolloProvider,
+      propsData: {
+        ...defaultProps,
+      },
       mocks: {
-        $route: {
-          params: { id: agentId },
-        },
-        $router: mockRouter,
         $toast: mockToast,
       },
     });
@@ -44,8 +45,13 @@ describe('AiCatalogAgentsRun', () => {
   const findPageHeading = () => wrapper.findComponent(PageHeading);
   const findRunForm = () => wrapper.findComponent(AiCatalogAgentRunForm);
 
-  beforeEach(async () => {
-    await createComponent();
+  const submitForm = async () => {
+    findRunForm().vm.$emit('submit', { userPrompt: 'prompt' });
+    await waitForPromises();
+  };
+
+  beforeEach(() => {
+    createComponent();
   });
 
   afterEach(() => {
@@ -60,11 +66,30 @@ describe('AiCatalogAgentsRun', () => {
     expect(findRunForm().exists()).toBe(true);
   });
 
-  it('shows toast with prompt on form submit', () => {
-    const mockPrompt = 'Mock prompt';
+  describe('on form submit', () => {
+    it('executes mutation', async () => {
+      await submitForm();
 
-    findRunForm().vm.$emit('submit', { userPrompt: mockPrompt });
+      expect(executeAiCatalogAgentSuccessHandler).toHaveBeenCalledWith({
+        input: { agentId: mockAgent.id },
+      });
+    });
 
-    expect(mockToast.show).toHaveBeenCalledWith(mockPrompt);
+    it('shows success toast', async () => {
+      await submitForm();
+
+      expect(mockToast.show).toHaveBeenCalledWith('Agent executed successfully.');
+    });
+
+    describe('when something goes wrong', () => {
+      it('shows failure toast', async () => {
+        createComponent({
+          executeAiCatalogAgentMutationHandler: executeAiCatalogAgentErrorHandler,
+        });
+        await submitForm();
+
+        expect(mockToast.show).toHaveBeenCalledWith('Failed to execute agent.');
+      });
+    });
   });
 });

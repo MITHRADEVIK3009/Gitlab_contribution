@@ -52,7 +52,11 @@ module Sbom
     scope :order_by_spdx_identifier, ->(direction, depth: 1) do
       order(Gitlab::Pagination::Keyset::Order.build(
         0.upto(depth).map do |index|
-          sql = Arel.sql("(licenses#>'{#{index},spdx_identifier}')::text")
+          sql = Arel.sql(
+            "COALESCE((licenses -> #{index} ->> 'spdx_identifier'), " \
+              "(licenses -> #{index} ->> 'name')) COLLATE \"C\""
+          )
+
           Gitlab::Pagination::Keyset::ColumnOrderDefinition.new(
             attribute_name: "spdx_identifier_#{index}",
             order_expression: direction == "desc" ? sql.desc : sql.asc,
@@ -244,8 +248,7 @@ module Sbom
         blob_path: input_file_blob_path,
         path: input_file_path,
         top_level: top_level?,
-        ancestors: ancestors,
-        has_dependency_paths: has_dependency_paths?
+        ancestors: ancestors
       }
     end
 

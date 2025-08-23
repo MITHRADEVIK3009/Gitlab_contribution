@@ -17,8 +17,6 @@ module EE
       include UsageStatistics
       include IterationEventable
 
-      belongs_to :iteration, foreign_key: 'sprint_id', inverse_of: :merge_requests
-
       has_many :approvers, as: :target, dependent: :delete_all # rubocop:disable Cop/ActiveRecordDependent -- legacy usage
       has_many :approver_users, through: :approvers, source: :user
       has_many :approver_groups, as: :target, dependent: :delete_all # rubocop:disable Cop/ActiveRecordDependent -- legacy usage
@@ -92,6 +90,8 @@ module EE
         'Security::ScanResultPolicyViolation', inverse_of: :merge_request
 
       has_many :merge_request_stage_events, class_name: 'Analytics::CycleAnalytics::MergeRequestStageEvent'
+      has_many :approval_policy_merge_request_bypass_events,
+        class_name: 'Security::ApprovalPolicyMergeRequestBypassEvent', inverse_of: :merge_request
 
       # WIP v2 approval rules as part of https://gitlab.com/groups/gitlab-org/-/epics/12955
       has_many :v2_approval_rules_merge_requests, class_name: 'MergeRequests::ApprovalRulesMergeRequest',
@@ -372,7 +372,11 @@ module EE
     end
 
     def has_container_scanning_reports?
-      !!diff_head_pipeline&.complete_or_manual_and_has_reports?(::Ci::JobArtifact.of_report_type(:container_scanning))
+      if ::Feature.enabled?(:show_child_security_reports_in_mr_widget, project)
+        !!diff_head_pipeline&.complete_or_manual? && pipeline_has_report_in_self_or_descendants?(:container_scanning)
+      else
+        !!diff_head_pipeline&.complete_or_manual_and_has_reports?(::Ci::JobArtifact.of_report_type(:container_scanning))
+      end
     end
 
     def compare_container_scanning_reports(current_user)
@@ -450,11 +454,10 @@ module EE
       return if merged?
 
       project_rules = target_project.approval_rules.report_approver.includes(:users, :groups)
-      feature_enabled = ::Feature.enabled?(:policy_mergability_check, project)
 
       project_rules.find_each do |project_rule|
         project_rule.apply_report_approver_rules_to(self) do |rule_attributes|
-          rule_attributes[:approvals_required] = 0 if feature_enabled && project_rule.from_scan_result_policy?
+          rule_attributes[:approvals_required] = 0 if project_rule.from_scan_result_policy?
         end
       end
     end
@@ -693,7 +696,22 @@ module EE
         .note_starting_with(Security::ScanResultPolicies::PolicyViolationComment::MESSAGE_HEADER).first
     end
 
+    def approval_rules_editable_by?(user)
+      return unless user
+
+      user.can_admin_all_resources? ||
+        (project.can_override_approvers? &&
+         (assigned_or_authored_by_with_access?(user) ||
+          project.team.member?(user, ::Gitlab::Access::MAINTAINER)))
+    end
+
     private
+
+    def assigned_or_authored_by_with_access?(user)
+      assignee_or_author?(user) &&
+        (project.member?(user) ||
+         project.project_feature.merge_requests_access_level == ::Featurable::PUBLIC)
+    end
 
     def security_comparison?(service_class)
       service_class == ::Ci::CompareSecurityReportsService

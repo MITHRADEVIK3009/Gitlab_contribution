@@ -2,7 +2,6 @@ import { GlBreadcrumb } from '@gitlab/ui';
 import { shallowMount } from '@vue/test-utils';
 import DuoAgentsPlatformBreadcrumbs from 'ee/ai/duo_agents_platform/router/duo_agents_platform_breadcrumbs.vue';
 import {
-  AGENTS_PLATFORM_INDEX_ROUTE,
   AGENTS_PLATFORM_SHOW_ROUTE,
   AGENTS_PLATFORM_NEW_ROUTE,
 } from 'ee/ai/duo_agents_platform/router/constants';
@@ -23,17 +22,18 @@ describe('DuoAgentsPlatformBreadcrumbs', () => {
     ],
   };
 
-  const createWrapper = (props = {}, routeOptions = {}) => {
+  const createWrapper = (routeOptions = { matched: [], params: {} }) => {
     wrapper = shallowMount(DuoAgentsPlatformBreadcrumbs, {
       propsData: {
         ...defaultProps,
-        ...props,
       },
       mocks: {
         $route: {
-          name: AGENTS_PLATFORM_INDEX_ROUTE,
-          params: {},
-          ...routeOptions,
+          path: '/agent-sessions',
+          matched: routeOptions.matched,
+          params: {
+            ...routeOptions.params,
+          },
         },
       },
       stubs: {
@@ -59,112 +59,63 @@ describe('DuoAgentsPlatformBreadcrumbs', () => {
     });
   });
 
-  describe('breadcrumb items on index route', () => {
+  describe.each`
+    expectedText        | path                               | matched                                                                                                                                                                 | params
+    ${'Agent sessions'} | ${'/agent-sessions'}               | ${[{ path: '/agent-sessions', meta: { text: 'Agent sessions' } }]}                                                                                                      | ${{}}
+    ${'New'}            | ${'/agent-sessions/new'}           | ${[{ path: '/agent-sessions', meta: { text: 'Agent sessions' } }, { path: '/agent-sessions/new', name: AGENTS_PLATFORM_NEW_ROUTE, meta: { text: 'New' }, parent: {} }]} | ${{}}
+    ${'4'}              | ${'/agent-sessions/4'}             | ${[{ path: '/agent-sessions', meta: { text: 'Agent sessions' } }, { path: '/agent-sessions/:id', name: AGENTS_PLATFORM_SHOW_ROUTE, parent: {} }]}                       | ${{ id: 4 }}
+    ${'Agent sessions'} | ${'/unknown-scope/agent-sessions'} | ${[{ path: '/unknown-scope/agent-sessions', meta: { text: 'Agent sessions' } }]}                                                                                        | ${{}}
+  `('breadcrumbs generation', ({ expectedText, matched, path, params }) => {
     beforeEach(() => {
-      createWrapper({}, { name: AGENTS_PLATFORM_INDEX_ROUTE });
-    });
-
-    it('includes current page as last item without link', () => {
-      const items = getBreadcrumbItems();
-
-      expect(items[items.length - 1]).toEqual({
-        text: 'Agent sessions',
-        to: undefined,
+      createWrapper({
+        matched,
+        params,
       });
     });
 
-    it('has correct number of items', () => {
+    it(`displays the correct number of breadcrumb items for ${path}`, () => {
       const items = getBreadcrumbItems();
-      expect(items).toHaveLength(4); // 2 static routes + Automate + Agent Sessions
+      // static routes + Automate + Agent Sessions + dynamic routes
+      const totalLength = 3 + matched.length;
+
+      expect(items).toHaveLength(totalLength);
+      expect(items[totalLength - 1].text).toBe(expectedText);
     });
   });
 
-  describe('breadcrumb items on new route', () => {
-    beforeEach(() => {
-      createWrapper(
-        {},
-        {
-          name: AGENTS_PLATFORM_NEW_ROUTE,
-        },
-      );
-    });
-
-    it('includes root route with Vue router navigation', () => {
-      const items = getBreadcrumbItems();
-      expect(items[2].text).toBe('Automate');
-      expect(items[2].to.name).toBe(AGENTS_PLATFORM_INDEX_ROUTE);
-
-      expect(items[3].text).toBe('Agent sessions');
-      expect(items[3].to.name).toBe(AGENTS_PLATFORM_INDEX_ROUTE);
-    });
-
-    it('includes new page as last item without link', () => {
-      const items = getBreadcrumbItems();
-
-      expect(items[items.length - 1]).toEqual({
-        text: 'New',
-        to: undefined,
+  describe('when matched route has a parent', () => {
+    it('returns a to object with name', () => {
+      createWrapper({
+        matched: [
+          { path: '/agent-sessions', meta: { text: 'Agent sessions' } },
+          {
+            path: '/agent-sessions/new',
+            name: AGENTS_PLATFORM_NEW_ROUTE,
+            meta: { text: 'New' },
+            parent: {},
+          },
+        ],
+        params: {},
       });
+
+      const items = getBreadcrumbItems();
+      const newRouteItem = items.find((item) => item.text === 'New');
+
+      expect(newRouteItem.to).toEqual({ name: AGENTS_PLATFORM_NEW_ROUTE });
     });
   });
 
-  describe('breadcrumb items on show route', () => {
-    beforeEach(() => {
-      createWrapper(
-        {},
-        {
-          name: AGENTS_PLATFORM_SHOW_ROUTE,
-          params: { id: 'test-agent-id' },
-        },
-      );
-    });
-
-    it('includes root route with Vue router navigation', () => {
-      const items = getBreadcrumbItems();
-
-      expect(items[2].text).toBe('Automate');
-      expect(items[2].to.name).toBe(AGENTS_PLATFORM_INDEX_ROUTE);
-
-      expect(items[3].text).toBe('Agent sessions');
-      expect(items[3].to.name).toBe(AGENTS_PLATFORM_INDEX_ROUTE);
-    });
-
-    it('includes current agent page as last item without link', () => {
-      const items = getBreadcrumbItems();
-
-      expect(items[items.length - 1]).toEqual({
-        text: 'test-agent-id',
-        to: undefined,
+  describe('when matched route does not have a parent', () => {
+    it('returns a to object with path', () => {
+      createWrapper({
+        matched: [{ path: '/agent-sessions', meta: { text: 'Agent sessions' } }],
+        params: {},
       });
-    });
 
-    it('has correct number of items', () => {
       const items = getBreadcrumbItems();
-      expect(items).toHaveLength(5); // 2 static routes + root route + current agent
-    });
-  });
+      const agentSessionsItem = items.find((item) => item.text === 'Agent sessions');
 
-  describe('Show route without ID', () => {
-    beforeEach(() => {
-      createWrapper(
-        {},
-        {
-          name: AGENTS_PLATFORM_SHOW_ROUTE,
-          params: {},
-        },
-      );
-    });
-
-    it('does not include agent route', () => {
-      const items = getBreadcrumbItems();
-
-      expect(items).toHaveLength(4); // 2 static routes + root routes + sh
-
-      expect(items[2].text).toBe('Automate');
-      expect(items[2].to.name).toBe(AGENTS_PLATFORM_INDEX_ROUTE);
-
-      expect(items[3].text).toBe('Agent sessions');
-      expect(items[3].to.name).toBe(AGENTS_PLATFORM_INDEX_ROUTE);
+      expect(agentSessionsItem.to).toEqual({ path: '/agent-sessions' });
     });
   });
 });

@@ -34,6 +34,7 @@ module EE
         include ::Ai::Model
 
         has_many :security_scans, class_name: 'Security::Scan', foreign_key: :build_id
+        has_many :security_report_artifacts, ->(build) { in_partition(build).security_reports }, class_name: 'Ci::JobArtifact'
 
         has_one :dast_site_profiles_build, class_name: 'Dast::SiteProfilesBuild', foreign_key: :ci_build_id
         has_one :dast_site_profile, class_name: 'DastSiteProfile', through: :dast_site_profiles_build, disable_joins: true
@@ -71,6 +72,23 @@ module EE
           after_transition any => [:success, :failed, :canceled] do |build|
             build.run_after_commit do
               ::Ci::Minutes::UpdateBuildMinutesService.new(build.project, nil).execute(build)
+            end
+          end
+
+          after_transition any => ::Ci::Build.completed_with_manual_statuses do |build|
+            build.run_after_commit do
+              ::Security::InitializeSecurityScansService.execute(build)
+            end
+          end
+
+          after_transition any => ::Ci::Build.completed_statuses do |build|
+            if ::Feature.enabled?(:ingest_sec_reports_when_sec_jobs_completed, build.project) &&
+                build.security_job?
+              build.run_after_commit do
+                ::Gitlab::EventStore.publish(
+                  ::Ci::JobSecurityScanCompletedEvent.new(data: { job_id: build.id })
+                )
+              end
             end
           end
         end
@@ -203,7 +221,18 @@ module EE
       end
       strong_memoize_attr :pages
 
+      def security_job?
+        return false unless publishes_artifacts_reports?
+
+        ::EE::Enums::Ci::JobArtifact.security_report_and_cyclonedx_report_file_types.intersect?(reports_file_types)
+      end
+      strong_memoize_attr :security_job?
+
       private
+
+      def reports_file_types
+        reports_definitions&.keys&.map(&:to_s)
+      end
 
       def expand_pages_variables
         pages_config

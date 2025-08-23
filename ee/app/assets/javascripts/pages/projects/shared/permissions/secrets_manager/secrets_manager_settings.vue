@@ -1,6 +1,7 @@
 <script>
-import { GlToggle } from '@gitlab/ui';
+import { GlLink, GlToggle } from '@gitlab/ui';
 import { s__ } from '~/locale';
+import { helpPagePath } from '~/helpers/help_page_helper';
 import {
   ACTION_ENABLE_SECRET_MANAGER,
   SECRET_MANAGER_STATUS_ACTIVE,
@@ -16,6 +17,7 @@ export const POLL_INTERVAL = 2000;
 export default {
   name: 'SecretsManagerSettings',
   components: {
+    GlLink,
     GlToggle,
     PermissionsSettings,
   },
@@ -40,7 +42,7 @@ export default {
   data() {
     return {
       action: null,
-      hasError: false,
+      errorMessage: '',
       secretManagerStatus: SECRET_MANAGER_STATUS_INACTIVE,
     };
   },
@@ -65,9 +67,11 @@ export default {
 
         return newStatus;
       },
-      error() {
+      error(e) {
         this.$apollo.queries.secretManagerStatus.stopPolling(POLL_INTERVAL);
-        this.hasError = true;
+        this.errorMessage =
+          e.graphQLErrors?.[0]?.message ||
+          s__('Secrets|An error occurred while fetching the Secret manager status.');
 
         if (this.isEnablingSecretsManager) {
           this.secretManagerStatus = SECRET_MANAGER_STATUS_INACTIVE;
@@ -93,17 +97,26 @@ export default {
       return this.secretManagerStatus === SECRET_MANAGER_STATUS_PROVISIONING;
     },
     isToggleDisabled() {
+      // Note: The logic for disabling the secret manager settings toggle is a work in progress
+      // as discussed in this issue https://gitlab.com/gitlab-org/gitlab/-/issues/479992#note_2062593578
       return (
-        this.isLoading || this.isProvisioning || this.isActive || !this.canManageSecretsManager
+        this.isLoading ||
+        this.isProvisioning ||
+        this.isActive ||
+        this.hasError ||
+        !this.canManageSecretsManager
       );
     },
     isToggleLoading() {
       return this.isLoading || this.isProvisioning;
     },
+    hasError() {
+      return this.errorMessage.length > 0;
+    },
   },
   methods: {
     async enableProjectSecretsManager() {
-      this.hasError = false;
+      this.errorMessage = '';
       try {
         const {
           data: {
@@ -123,7 +136,8 @@ export default {
         this.secretManagerStatus = projectSecretsManager?.status || SECRET_MANAGER_STATUS_INACTIVE;
         this.$apollo.queries.secretManagerStatus.startPolling(POLL_INTERVAL);
       } catch (error) {
-        this.hasError = true;
+        this.errorMessage =
+          error?.message || s__('Secrets|An error occurred while enabling the Secrets Manager.');
       }
     },
     onToggleSecretManager() {
@@ -133,6 +147,7 @@ export default {
       }
     },
   },
+  LEARN_MORE_LINK: helpPagePath('ci/secrets/secrets_manager/_index'),
 };
 </script>
 
@@ -147,6 +162,9 @@ export default {
           'Secrets|Enable the Secrets Manager to securely store and manage sensitive information for this project.',
         )
       }}
+      <gl-link :href="$options.LEARN_MORE_LINK">
+        {{ __('Learn more.') }}
+      </gl-link>
     </p>
     <gl-toggle
       :value="isActive"
@@ -159,7 +177,7 @@ export default {
       @change="onToggleSecretManager"
     />
     <p v-if="hasError" class="gl-mt-2 gl-text-danger" data-testid="secret-manager-error">
-      {{ __('Something went wrong. Please try again.') }}
+      {{ errorMessage }}
     </p>
     <permissions-settings v-if="isActive" :can-manage-secrets-manager="canManageSecretsManager" />
   </div>

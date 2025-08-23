@@ -49,7 +49,7 @@ module EE
             request.env.fetch('omniauth.params', {}).deep_symbolize_keys,
             session['user_return_to'],
             user,
-            onboarding_first_step_path
+            onboarding_first_step_path(user)
           ).execute
         clear_memoization(:onboarding_status_presenter) # clear since registration_type is now set
 
@@ -108,6 +108,8 @@ module EE
       if new_user && restricted_country?(request.env['HTTP_CF_IPCOUNTRY']) && ::Feature.enabled?(
         :restrict_sso_login_for_pipl_compliance, :instance)
 
+        return new_user if allow_invited_user?
+
         # This logger statement can be deleted while we are deleting feature flag
         ::Gitlab::AppLogger.info("Gitlab Signup via SSO failed for Region: #{request.env['HTTP_CF_IPCOUNTRY']}")
 
@@ -141,7 +143,6 @@ module EE
     end
 
     def session_not_on_or_after_attribute
-      return unless ::Feature.enabled?(:saml_timeout_supplied_by_idp_override, :instance)
       return unless saml_response.present? # response object can be nil in case authentication fails
 
       saml_response.session_expires_at
@@ -149,6 +150,19 @@ module EE
 
     def valid_gitlab_initiated_saml_request?
       ::Gitlab::Auth::Saml::OriginValidator.new(session).gitlab_initiated?(saml_response)
+    end
+
+    def allow_invited_user?
+      member_id = session[:originating_member_id]
+      return unless member_id
+
+      member = ::Member.find_by_id(member_id)
+
+      invite_root_namespace = member&.source&.root_ancestor
+
+      return false unless invite_root_namespace
+
+      invite_root_namespace.paid? || invite_root_namespace.trial?
     end
   end
 end

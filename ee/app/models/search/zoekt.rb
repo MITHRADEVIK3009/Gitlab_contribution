@@ -4,6 +4,9 @@ module Search
   module Zoekt
     EXPIRED_SUBSCRIPTION_GRACE_PERIOD = 30.days
     MAX_INDICES_PER_REPLICA = 10
+    MIN_SCHEMA_VERSION_FOR_TRAVERSAL_ID_SEARCH = 2531
+    TRAVERSAL_ID_CHECK_CACHE_KEY = 'zoekt_traversal_id_searchable'
+    TRAVERSAL_ID_CHECK_CACHE_PERIOD = 30.minutes
 
     class << self
       include Gitlab::Utils::StrongMemoize
@@ -48,6 +51,19 @@ module Search
         user.enabled_zoekt?
       end
 
+      def use_traversal_id_queries?(user)
+        Feature.enabled?(:zoekt_ast_search_payload, user) &&
+          Feature.enabled?(:zoekt_traversal_id_queries, user) &&
+          traversal_id_searchable?
+      end
+
+      def traversal_id_searchable?
+        Rails.cache.fetch(TRAVERSAL_ID_CHECK_CACHE_KEY, expires_in: TRAVERSAL_ID_CHECK_CACHE_PERIOD) do
+          min_version = ::Search::Zoekt::Repository.minimum_schema_version.to_i
+          min_version >= MIN_SCHEMA_VERSION_FOR_TRAVERSAL_ID_SEARCH
+        end
+      end
+
       def index_async(project_id)
         return false unless licensed_and_indexing_enabled?
 
@@ -84,6 +100,16 @@ module Search
 
       def bin_path
         Gitlab.config.zoekt.bin_path
+      end
+
+      def missing_repo?(project)
+        !project.repo_exists? || project.empty_repo?
+      end
+
+      def should_create_indexing_task?(project)
+        return true unless missing_repo?(project)
+
+        Feature.enabled?(:zoekt_index_empty_repos, Feature.current_request)
       end
 
       private

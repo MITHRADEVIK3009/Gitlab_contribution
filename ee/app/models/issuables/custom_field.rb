@@ -9,7 +9,7 @@ module Issuables
     MAX_ACTIVE_FIELDS_PER_TYPE = 10
     MAX_SELECT_OPTIONS = 50
 
-    enum :field_type, { single_select: 0, multi_select: 1, number: 2, text: 3 }, prefix: true
+    enum :field_type, { single_select: 0, multi_select: 1, number: 2, text: 3, date: 4 }, prefix: true
 
     belongs_to :namespace
     belongs_to :created_by, class_name: 'User', optional: true
@@ -43,6 +43,10 @@ module Issuables
     scope :of_field_type, ->(field_type) { where(field_type: field_type) }
 
     class << self
+      def find_by_case_insensitive_name(name)
+        find_by('LOWER(name) = ?', name.downcase)
+      end
+
       def without_any_work_item_types
         where_not_exists(associated_work_item_type_relation)
       end

@@ -61,6 +61,22 @@ RSpec.describe Ai::FeatureSetting, feature_category: :"self-hosted_models" do
           let(:expected_params_for_request) { nil }
         end
       end
+
+      context 'when feature setting is vendored' do
+        it_behaves_like 'configurable AI features resolves model info correctly' do
+          let(:feature_setting) { create(:ai_feature_setting, provider: :vendored, feature: :duo_chat) }
+          let(:expected_params_as_if_gitlab_default_model) do
+            {
+              provider: 'gitlab',
+              identifier: '',
+              feature_setting: 'duo_chat'
+            }
+          end
+
+          let(:expected_params_for_metadata) { expected_params_as_if_gitlab_default_model }
+          let(:expected_params_for_request) { expected_params_as_if_gitlab_default_model }
+        end
+      end
     end
   end
 
@@ -74,7 +90,7 @@ RSpec.describe Ai::FeatureSetting, feature_category: :"self-hosted_models" do
   context 'when feature setting is vendored' do
     let(:feature_setting) { build(:ai_feature_setting, provider: :vendored) }
 
-    it { expect(feature_setting.provider_title).to eq('AI vendor') }
+    it { expect(feature_setting.provider_title).to eq('GitLab AI vendor model') }
   end
 
   context 'when feature setting is disabled' do
@@ -146,14 +162,12 @@ RSpec.describe Ai::FeatureSetting, feature_category: :"self-hosted_models" do
     let_it_be(:feature_flagged_features) { Ai::FeatureSetting::FLAGGED_FEATURES.dup.stringify_keys }
 
     before do
-      allow(::Ai::TestingTermsAcceptance).to receive(:has_accepted?).and_return(true)
+      # Set testing terms to false by default to make sure we catch
+      # undesirable mutations https://gitlab.com/gitlab-org/gitlab/-/issues/560746
+      allow(::Ai::TestingTermsAcceptance).to receive(:has_accepted?).and_return(false)
     end
 
     context 'when GitLab testing terms have not been accepted' do
-      before do
-        allow(::Ai::TestingTermsAcceptance).to receive(:has_accepted?).and_return(false)
-      end
-
       it 'returns only stable features' do
         expect(described_class.allowed_features).to eq(stable_features)
       end
@@ -164,6 +178,10 @@ RSpec.describe Ai::FeatureSetting, feature_category: :"self-hosted_models" do
     end
 
     context 'when GitLab testing terms have been accepted' do
+      before do
+        allow(::Ai::TestingTermsAcceptance).to receive(:has_accepted?).and_return(true)
+      end
+
       it 'returns both stable and flagged features' do
         expect(described_class.allowed_features).to eq(stable_features.merge(feature_flagged_features))
       end
@@ -174,20 +192,77 @@ RSpec.describe Ai::FeatureSetting, feature_category: :"self-hosted_models" do
         allow(::License).to receive(:current).and_return(instance_double(License, premium?: true))
       end
 
-      it 'excludes restricted features for premium users' do
-        expected_features = stable_features.merge(feature_flagged_features)
-        expected_features.except!(
-          'duo_chat_explain_vulnerability',
-          'resolve_vulnerability'
-        )
+      context 'when GitLab testing terms have been accepted' do
+        before do
+          allow(::Ai::TestingTermsAcceptance).to receive(:has_accepted?).and_return(true)
+        end
 
-        expect(described_class.allowed_features).to eq(expected_features)
+        it 'excludes restricted features for premium users' do
+          expected_features = stable_features.merge(feature_flagged_features)
+          expected_features.except!(
+            'duo_chat_explain_vulnerability',
+            'resolve_vulnerability'
+          )
+
+          expect(described_class.allowed_features).to eq(expected_features)
+        end
+      end
+
+      context 'when GitLab testing terms have not been accepted' do
+        it 'returns only stable features' do
+          expect(described_class.allowed_features).to eq(stable_features)
+        end
+
+        it 'does not include flagged features' do
+          expect(described_class.allowed_features.keys).not_to include(*feature_flagged_features.keys)
+        end
+      end
+    end
+
+    context 'when features are controlled by feature flags' do
+      before do
+        allow(::Ai::TestingTermsAcceptance).to receive(:has_accepted?).and_return(true)
+      end
+
+      context 'when `agent_platform_model_selection` feature flag is disabled' do
+        before do
+          stub_feature_flags(agent_platform_model_selection: false)
+        end
+
+        it 'does not include duo_agent_platform' do
+          expect(described_class.allowed_features.keys).not_to include('duo_agent_platform')
+        end
+      end
+
+      context 'when `agent_platform_model_selection` feature flag is enabled' do
+        it 'includes duo_agent_platform when its flag is enabled' do
+          expect(described_class.allowed_features.keys).to include('duo_agent_platform')
+        end
+      end
+
+      context 'when premium license restrictions also apply' do
+        before do
+          allow(::License).to receive(:current).and_return(instance_double(License, premium?: true))
+          stub_feature_flags(agent_platform_model_selection: false)
+        end
+
+        it 'applies both feature flag and license restrictions' do
+          expected_features = stable_features.merge(feature_flagged_features)
+          expected_features.except!(
+            'duo_chat_explain_vulnerability', # excluded by premium license
+            'resolve_vulnerability', # excluded by premium license
+            'duo_agent_platform' # excluded by disabled feature flag
+          )
+
+          expect(described_class.allowed_features).to eq(expected_features)
+        end
       end
     end
   end
 
   describe '#base_url' do
     let(:url) { "http://localhost:5000" }
+    let(:cloud_connector_url) { "http://staging.cloud.gitlab.com/ai" }
 
     it 'returns Gitlab::AiGateway.url for self hosted features' do
       expect(Gitlab::AiGateway).to receive(:url).and_return(url)
@@ -195,8 +270,10 @@ RSpec.describe Ai::FeatureSetting, feature_category: :"self-hosted_models" do
       expect(build(:ai_feature_setting, provider: :self_hosted).base_url).to eq(url)
     end
 
-    it 'returns `nil` for vendored features' do
-      expect(build(:ai_feature_setting, provider: :vendored).base_url).to be_nil
+    it 'returns `Gitlab::AiGateway.cloud_connector_url` for vendored features' do
+      expect(Gitlab::AiGateway).to receive(:cloud_connector_url).and_return(cloud_connector_url)
+
+      expect(build(:ai_feature_setting, provider: :vendored).base_url).to eq(cloud_connector_url)
     end
 
     it 'returns `nil` for disabled features' do
@@ -348,7 +425,9 @@ RSpec.describe Ai::FeatureSetting, feature_category: :"self-hosted_models" do
           resolve_vulnerability: 11,
           summarize_review: 12,
           glab_ask_git_command: 13,
-          duo_chat_summarize_comments: 14
+          duo_chat_summarize_comments: 14,
+          review_merge_request: 15,
+          duo_agent_platform: 16
         }.freeze)
       end
 
@@ -358,7 +437,7 @@ RSpec.describe Ai::FeatureSetting, feature_category: :"self-hosted_models" do
     describe 'feature metadata completeness' do
       # certain features are added in feature_metadata.yml for use in
       # model switching, and they may not be available in self-hosted Duo yet.
-      let(:features_only_for_model_switching) { %w[review_merge_request] }
+      let(:features_only_for_model_switching) { %w[] }
 
       it 'includes all features defined in feature_metadata.yml', :aggregate_failures do
         metadata_features = ::Ai::FeatureConfigurable::FEATURE_METADATA.keys
@@ -416,6 +495,9 @@ RSpec.describe Ai::FeatureSetting, feature_category: :"self-hosted_models" do
     it 'returns the feature' do
       expect(described_class.unit_primitive_to_feature_name_map).to eq(
         {
+          "agent_action" => "duo_agent_platform",
+          "agent_context" => "duo_agent_platform",
+          "agent_workflow" => "duo_agent_platform",
           "complete_code" => "code_completions",
           "code_suggestions" => "code_completions",
           "generate_code" => "code_generations",

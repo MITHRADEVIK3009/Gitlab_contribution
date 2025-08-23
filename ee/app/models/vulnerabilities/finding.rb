@@ -8,8 +8,6 @@ module Vulnerabilities
     include ::VulnerabilityFindingHelpers
     include EachBatch
 
-    ignore_column :project_fingerprint, remove_with: '18.0', remove_after: '2025-04-21'
-
     # https://gitlab.com/groups/gitlab-org/-/epics/3148
     # https://gitlab.com/gitlab-org/gitlab/-/issues/214563#note_370782508 is why the table names are not renamed
     self.table_name = 'vulnerability_occurrences'
@@ -168,6 +166,7 @@ module Vulnerabilities
     scope :eager_load_comparison_entities, -> { includes(:scanner, :primary_identifier) }
     scope :by_primary_identifiers, ->(identifier_ids) { where(primary_identifier: identifier_ids) }
     scope :by_latest_pipeline, ->(pipeline_id) { where(latest_pipeline_id: pipeline_id) }
+    scope :with_project, -> { includes(:project) }
 
     scope :all_preloaded, -> do
       preload(:scanner, :identifiers, :feedbacks, project: [:namespace, :project_feature])
@@ -351,19 +350,16 @@ module Vulnerabilities
       metadata['identifiers'].find { |hash| hash['type'] == 'gitleaks_rule_id' }&.dig('value')
     end
 
+    def token_value
+      metadata['raw_source_code_extract']
+    end
+
     def cve_enrichment
       return unless cve_value
 
       PackageMetadata::CveEnrichment.find_by(cve: cve_value)
     end
     strong_memoize_attr :cve_enrichment
-
-    def advisory
-      return unless cve_value
-
-      PackageMetadata::Advisory.find_by(cve: cve_value)
-    end
-    strong_memoize_attr :advisory
 
     def build_evidence_request(data)
       return if data.nil?

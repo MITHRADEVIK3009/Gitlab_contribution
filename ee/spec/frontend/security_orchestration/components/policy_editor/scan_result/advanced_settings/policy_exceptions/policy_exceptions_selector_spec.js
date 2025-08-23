@@ -10,7 +10,6 @@ describe('PolicyExceptionsSelector', () => {
       provide: {
         glFeatures: {
           securityPoliciesBypassOptionsGroupRoles: true,
-          securityPoliciesBypassOptionsTokensAccounts: true,
           ...glFeatures,
         },
       },
@@ -26,7 +25,7 @@ describe('PolicyExceptionsSelector', () => {
     });
 
     it('renders policy exceptions options', () => {
-      expect(findPolicyExceptionSelectors()).toHaveLength(5);
+      expect(findPolicyExceptionSelectors()).toHaveLength(6);
     });
 
     it('selects policy exceptions option', () => {
@@ -49,33 +48,6 @@ describe('PolicyExceptionsSelector', () => {
       expect(headers.at(0).text()).toBe('Service Account');
       expect(headers.at(1).text()).toBe('Access Token');
       expect(headers.at(2).text()).toBe('Source Branch Patterns');
-    });
-
-    it('renders partial options list when securityPoliciesBypassOptionsTokensAccounts is disabled', () => {
-      createComponent({
-        glFeatures: {
-          securityPoliciesBypassOptionsTokensAccounts: false,
-        },
-      });
-
-      const headers = findHeaders();
-      expect(findPolicyExceptionSelectors()).toHaveLength(3);
-      expect(headers.at(0).text()).toBe('Roles');
-      expect(headers.at(1).text()).toBe('Groups');
-      expect(headers.at(2).text()).toBe('Source Branch Patterns');
-    });
-
-    it('renders only branch patterns option when other two flags are disabled', () => {
-      createComponent({
-        glFeatures: {
-          securityPoliciesBypassOptionsTokensAccounts: false,
-          securityPoliciesBypassOptionsGroupRoles: false,
-        },
-      });
-
-      const headers = findHeaders();
-      expect(findPolicyExceptionSelectors()).toHaveLength(1);
-      expect(headers.at(0).text()).toBe('Source Branch Patterns');
     });
   });
 });

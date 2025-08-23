@@ -9,7 +9,7 @@ export default {
   components: {
     RunAgentFlowForm,
   },
-  inject: ['projectId', 'duoAgentsInvokePath'],
+  inject: ['projectId', 'projectPath', 'duoAgentsInvokePath'],
   computed: {
     castProjectId() {
       return Number(this.projectId);
@@ -38,7 +38,7 @@ export default {
 </script>
 <template>
   <div class="gl-my-10">
-    <h1 class="gl-font-size-h1 gl-mb-0">
+    <h1 class="gl-heading-1 gl-mb-0">
       {{ s__('DuoAgentsPlatform|Start an agent session') }}
     </h1>
     <div class="gl-mt-6">
@@ -46,6 +46,7 @@ export default {
         :default-agent-flow-type="$options.defaultAgentFlowType"
         :duo-agents-invoke-path="duoAgentsInvokePath"
         :project-id="castProjectId"
+        :project-path="projectPath"
         :flows="$options.flows"
         @agent-flow-started="handleAgentFlowStarted"
       />

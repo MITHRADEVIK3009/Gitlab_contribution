@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'getting AI catalog items', feature_category: :workflow_catalog do
+RSpec.describe 'getting AI catalog items', :with_current_organization, feature_category: :workflow_catalog do
   include GraphqlHelpers
 
   let_it_be(:project) { create(:project) }
@@ -72,8 +72,7 @@ RSpec.describe 'getting AI catalog items', feature_category: :workflow_catalog d
 
     post_graphql(query, current_user: nil) # Warm up
 
-    create(:ai_catalog_item_version, item: catalog_item_1)
-    create(:ai_catalog_item_version, item: catalog_item_2)
+    expect(graphql_data_at(:ai_catalog_items, :nodes, :versions, :nodes).size).to eq(2)
 
     control_count = ActiveRecord::QueryRecorder.new do
       post_graphql(query, current_user: nil)
@@ -109,6 +108,40 @@ RSpec.describe 'getting AI catalog items', feature_category: :workflow_catalog d
         post_graphql(query, current_user: current_user)
 
         expect(nodes).to contain_exactly(a_graphql_entity_for(agent_type_item))
+      end
+    end
+  end
+
+  it 'returns only items in the current organization' do
+    item = create(:ai_catalog_item, public: true, organization: current_organization)
+    create(:ai_catalog_item, public: true, organization: create(:organization))
+
+    post_graphql(query, current_user: nil)
+
+    expect(nodes).to contain_exactly(a_graphql_entity_for(item))
+  end
+
+  describe 'search argument' do
+    let_it_be(:issue_label_agent) { create(:ai_catalog_agent, name: 'Autotriager', project: project, public: true) }
+    let_it_be(:mr_review_flow) { create(:ai_catalog_flow, description: 'MR reviewer', project: project, public: true) }
+
+    context 'when matches part of an item name' do
+      let(:args) { { search: 'triage' } }
+
+      it 'returns the matching items' do
+        post_graphql(query, current_user: current_user)
+
+        expect(nodes).to contain_exactly(a_graphql_entity_for(issue_label_agent))
+      end
+    end
+
+    context 'when matches part of an item description' do
+      let(:args) { { search: 'review' } }
+
+      it 'returns the matching items' do
+        post_graphql(query, current_user: current_user)
+
+        expect(nodes).to contain_exactly(a_graphql_entity_for(mr_review_flow))
       end
     end
   end

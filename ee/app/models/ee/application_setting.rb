@@ -43,7 +43,12 @@ module EE
         zoekt_rollout_retry_interval: [:text, { default: ::Search::Zoekt::Settings::DEFAULT_ROLLOUT_RETRY_INTERVAL }],
         zoekt_lost_node_threshold: [:text, { default: ::Search::Zoekt::Settings::DEFAULT_LOST_NODE_THRESHOLD }]
 
-      jsonb_accessor :code_creation, disabled_direct_code_suggestions: [:boolean, { default: false }]
+      jsonb_accessor :code_creation,
+        disabled_direct_code_suggestions: [:boolean, { default: false }],
+        model_prompt_cache_enabled: [:boolean, { default: true }],
+        lock_model_prompt_cache_enabled: [:boolean, { default: false }]
+
+      validates :code_creation, json_schema: { filename: "application_setting_code_creation" }
 
       jsonb_accessor :duo_workflow, duo_workflow_oauth_application_id: [:integer]
 
@@ -360,6 +365,8 @@ module EE
         allow_nil: false,
         inclusion: { in: [true, false], message: N_('must be a boolean value') }
 
+      validates :auto_duo_code_review_enabled, inclusion: { in: [true, false] }
+
       after_commit :update_personal_access_tokens_lifetime, if: :saved_change_to_max_personal_access_token_lifetime?
       after_commit :trigger_clickhouse_for_analytics_enabled_event
     end
@@ -434,6 +441,13 @@ module EE
           virtual_registries_endpoints_api_limit: [:integer, { default: 1000 }]
         )
       end
+    end
+
+    def auto_duo_code_review_settings_available?
+      return false unless ::Feature.enabled?(:cascading_auto_duo_code_review_settings, :instance)
+
+      duo_features_enabled &&
+        ::GitlabSubscriptions::AddOnPurchase.for_active_add_ons(:duo_enterprise, resource: :instance).any?
     end
 
     def allowed_integrations_raw=(value)

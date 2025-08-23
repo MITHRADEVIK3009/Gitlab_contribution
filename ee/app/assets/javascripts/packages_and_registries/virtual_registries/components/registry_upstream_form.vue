@@ -13,7 +13,7 @@ export default {
     GlButton,
   },
   inject: {
-    registryPath: {
+    upstreamPath: {
       default: '',
     },
   },
@@ -71,9 +71,11 @@ export default {
         description: this.upstream.description ? this.upstream.description : '',
         username: this.upstream.username ? this.upstream.username : '',
         password: '',
-        cacheValidityHours: this.upstream.cacheValidityHours
-          ? this.upstream.cacheValidityHours
-          : 24,
+        // `0` is a valid value for cacheValidityHours
+        cacheValidityHours:
+          typeof this.upstream.cacheValidityHours === 'number'
+            ? this.upstream.cacheValidityHours
+            : 24,
       },
       showValidation: false,
     };
@@ -195,7 +197,7 @@ export default {
         {{ saveButtonText }}
       </gl-button>
       <gl-button
-        :href="registryPath"
+        :href="upstreamPath"
         data-testid="cancel-button"
         category="secondary"
         @click="cancel"

@@ -8,7 +8,7 @@ module Mutations
           graphql_name 'AiCatalogAgentUpdate'
 
           field :item,
-            ::Types::Ai::Catalog::ItemInterface,
+            ::Types::Ai::Catalog::AgentType,
             null: true,
             description: 'Agent that was updated.'
 
@@ -26,11 +26,20 @@ module Mutations
 
           argument :public, GraphQL::Types::Boolean,
             required: false,
-            description: 'Whether the item is publicly visible in the catalog.'
+            description: 'Whether the agent is publicly visible in the catalog.'
+
+          argument :release, GraphQL::Types::Boolean,
+            required: false,
+            description: 'Whether to release the latest version of the agent.'
 
           argument :system_prompt, GraphQL::Types::String,
             required: false,
             description: 'System prompt for the agent.'
+
+          argument :tools, [::Types::GlobalIDType[::Ai::Catalog::BuiltInTool]],
+            required: false,
+            loads: Types::Ai::Catalog::BuiltInToolType,
+            description: 'List of GitLab tools enabled for the agent.'
 
           argument :user_prompt, GraphQL::Types::String,
             required: false,
@@ -39,9 +48,8 @@ module Mutations
           authorize :admin_ai_catalog_item
 
           def resolve(args)
-            agent = authorized_find!(id: args[:id])
-
-            params = args.slice(:name, :description, :public, :system_prompt, :user_prompt).merge(agent: agent)
+            agent = authorized_find!(id: args.delete(:id))
+            params = args.merge(agent: agent)
 
             result = ::Ai::Catalog::Agents::UpdateService.new(
               project: agent.project,
@@ -49,8 +57,8 @@ module Mutations
               params: params
             ).execute
 
-            item = result.payload
-            item.reset unless result.success?
+            item = result.payload[:item]
+            item.reset
 
             {
               item: item,

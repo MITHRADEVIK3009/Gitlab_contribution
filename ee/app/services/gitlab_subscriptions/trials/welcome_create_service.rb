@@ -3,6 +3,11 @@
 module GitlabSubscriptions
   module Trials
     class WelcomeCreateService
+      include Gitlab::Experiment::Dsl
+
+      EXPERIMENT_SAAS_TRIAL_PRODUCT_INTERACTION = 'Experiment - SaaS Trial'
+      private_constant :EXPERIMENT_SAAS_TRIAL_PRODUCT_INTERACTION
+
       include Gitlab::Allowable
 
       def initialize(params:, user:, namespace_id: nil, project_id: nil, lead_created: false)
@@ -45,7 +50,7 @@ module GitlabSubscriptions
       attr_reader :user, :params, :namespace, :project, :namespace_id, :project_id, :lead_created
 
       def create_group
-        name = ActionController::Base.helpers.sanitize(params[:group_name])
+        name = ActionController::Base.helpers.sanitize(params[:group_name], tags: [])
         group_params = {
           name: name,
           path: Namespace.clean_path(name.parameterize),
@@ -55,15 +60,20 @@ module GitlabSubscriptions
         response = Groups::CreateService.new(user, group_params).execute
         namespace = response[:group]
 
-        # We need to stick to the primary database in order to allow the following request
-        # fetch the namespace from an up-to-date replica or a primary database.
-        ::Namespace.sticking.stick(:namespace, namespace.id) if response.success?
+        if response.success?
+          ::Onboarding::Progress.onboard(namespace)
+
+          # We need to stick to the primary database in order to allow the following request
+          # fetch the namespace from an up-to-date replica or a primary database.
+          ::Namespace.sticking.stick(:namespace, namespace.id)
+        end
+
         namespace
       end
 
       def create_project
         project_params = {
-          name: ActionController::Base.helpers.sanitize(params[:project_name]),
+          name: ActionController::Base.helpers.sanitize(params[:project_name], tags: []),
           namespace_id: namespace.id,
           organization_id: namespace.organization_id
         }
@@ -76,21 +86,19 @@ module GitlabSubscriptions
       end
 
       def submit_trial
-        result = GitlabSubscriptions::Trials::ApplyTrialService.new(uid: user.id,
-          trial_user_information: trial_params).execute
-        result[:add_on_purchase]
+        GitlabSubscriptions::Trials::ApplyTrialWorker.perform_async(user.id, trial_params.deep_stringify_keys)
       end
 
       def setup_trial
+        experiment(:lightweight_trial_registration_redesign, actor: user).track(:assignment, namespace: namespace)
+
         @lead_created = submit_lead.success? unless lead_created
 
         return error unless lead_created
 
-        add_on_purchase = submit_trial
+        submit_trial
 
-        return error unless add_on_purchase.present?
-
-        success(add_on_purchase)
+        success
       end
 
       def trial_params
@@ -101,7 +109,7 @@ module GitlabSubscriptions
         }
 
         params.slice(*::Onboarding::StatusPresenter::GLM_PARAMS, :namespace_id)
-              .merge(gl_com_params, namespace_params).to_h.symbolize_keys
+          .merge(gl_com_params).merge(namespace_params).to_h.symbolize_keys
       end
 
       def lead_params
@@ -111,7 +119,8 @@ module GitlabSubscriptions
           setup_for_company: false,
           skip_email_confirmation: true,
           gitlab_com_trial: true,
-          provider: 'gitlab'
+          provider: 'gitlab',
+          product_interaction: EXPERIMENT_SAAS_TRIAL_PRODUCT_INTERACTION
         }
 
         params.slice(
@@ -122,8 +131,8 @@ module GitlabSubscriptions
 
       def model_errors
         {
-          group: namespace.try(:errors).try(:full_messages),
-          project: project.try(:errors).try(:full_messages)
+          group_name: namespace.try(:errors).try(:full_messages).try(:to_sentence),
+          project_name: project.try(:errors).try(:full_messages).try(:to_sentence)
         }.select { |_m, e| e.present? }
       end
 
@@ -153,10 +162,10 @@ module GitlabSubscriptions
         )
       end
 
-      def success(add_on_purchase)
+      def success
         ServiceResponse.success(
           message: 'Trial applied',
-          payload: { namespace_id: namespace.id, add_on_purchase: add_on_purchase }
+          payload: { namespace: namespace, project: project }
         )
       end
     end

@@ -5,7 +5,6 @@ module Gitlab
     class Organization
       attr_reader :params, :user, :headers
 
-      SESSION_KEY = :organization_id
       HTTP_HEADER = 'X-GitLab-Organization-ID'
 
       def initialize(params: {}, headers: nil, user: nil)
@@ -36,7 +35,7 @@ module Gitlab
       def from_user
         return unless user
 
-        ::Organizations::Organization.with_user(user).first
+        user.organization
       end
 
       def from_group_params

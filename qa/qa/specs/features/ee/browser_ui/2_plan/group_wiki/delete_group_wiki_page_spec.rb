@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Plan', product_group: :knowledge do
+  RSpec.describe 'Plan', feature_category: :wiki do
     describe 'Testing group wiki' do
       let(:initial_wiki) { create(:group_wiki_page) }
 
@@ -9,8 +9,9 @@ module QA
         Flow::Login.sign_in
       end
 
-      it 'can delete a group wiki page',
-        testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/374707' do
+      it(
+        'can delete a group wiki page',
+        testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/374707') do
         initial_wiki.visit!
 
         EE::Page::Group::Wiki::Show.perform(&:click_edit)

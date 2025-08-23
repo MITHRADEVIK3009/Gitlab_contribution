@@ -24,6 +24,28 @@ RSpec.describe PushRule, :saas, feature_category: :source_code_management do
   end
 
   describe "Validations" do
+    subject { build(:push_rule) }
+
+    context 'uniqueness' do
+      it { is_expected.to validate_uniqueness_of(:project_id).allow_nil.on(:create) }
+
+      it 'prevents creating duplicate push rules for the same project' do
+        create(:push_rule, project: project)
+
+        duplicate_rule = build(:push_rule, project: project)
+
+        expect(duplicate_rule).not_to be_valid
+        expect(duplicate_rule.errors[:project_id]).to include('has already been taken')
+      end
+
+      it 'allows multiple push rules with nil project_id' do
+        create(:push_rule, project: nil)
+        duplicate_rule = build(:push_rule, project: nil)
+
+        expect(duplicate_rule).to be_valid
+      end
+    end
+
     it 'validates RE2 regex syntax' do
       push_rule = build(:push_rule, branch_name_regex: '(ee|ce).*\1')
 
@@ -195,7 +217,10 @@ RSpec.describe PushRule, :saas, feature_category: :source_code_management do
     let(:push_rule_second) { create(:push_rule) }
 
     it 'memoizes the right push rules' do
-      expect(described_class).to receive(:global).twice.and_return(global_push_rule)
+      finder_double = instance_double(PushRuleFinder, execute: global_push_rule)
+
+      allow(PushRuleFinder).to receive(:new).and_return(finder_double)
+
       expect(global_push_rule).to receive(:public_send).with(:commit_committer_check).and_return(false)
       expect(global_push_rule).to receive(:public_send).with(:reject_unsigned_commits).and_return(true)
 

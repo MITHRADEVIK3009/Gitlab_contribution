@@ -249,6 +249,124 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
     end
   end
 
+  describe '.by_milestone_state' do
+    subject(:by_milestone_state) { described_class.by_milestone_state(query_hash: query_hash, options: options) }
+
+    # milestone_state_filters holds [:upcoming, :started, :not_upcoming, :not_started]
+    context 'when milestone_state_filters options are empty' do
+      let(:options) { {} }
+
+      it_behaves_like 'does not modify the query_hash'
+    end
+
+    context 'when options[:milestone_state_filters] contains :upcoming' do
+      let(:options) { { milestone_state_filters: [:upcoming] } }
+
+      it 'adds the upcoming milestone filter to query_hash' do
+        expected_filter = [{
+          bool: {
+            _name: "filters:milestone_state_upcoming",
+            must: [
+              { term: { milestone_state: "active" } },
+              { range: { milestone_start_date: { gt: "now/d" } } }
+            ]
+          }
+        }]
+
+        expect(by_milestone_state.dig(:query, :bool, :filter)).to eq(expected_filter)
+        expect(by_milestone_state.dig(:query, :bool, :must)).to be_empty
+        expect(by_milestone_state.dig(:query, :bool, :must_not)).to be_empty
+        expect(by_milestone_state.dig(:query, :bool, :should)).to be_empty
+      end
+    end
+
+    context 'when options[:milestone_state_filters] contains :not_started' do
+      let(:options) { { milestone_state_filters: [:not_started] } }
+
+      it 'adds the not_started milestone filter to query_hash' do
+        expected_filter = [{
+          bool: {
+            _name: "filters:milestone_state_not_started",
+            must: [
+              { term: { milestone_state: "active" } },
+              { range: { milestone_start_date: { gt: "now/d" } } }
+            ]
+          }
+        }]
+
+        expect(by_milestone_state.dig(:query, :bool, :filter)).to eq(expected_filter)
+        expect(by_milestone_state.dig(:query, :bool, :must)).to be_empty
+        expect(by_milestone_state.dig(:query, :bool, :must_not)).to be_empty
+        expect(by_milestone_state.dig(:query, :bool, :should)).to be_empty
+      end
+    end
+
+    context 'when options[:milestone_state_filters] contains :not_upcoming' do
+      let(:options) { { milestone_state_filters: [:not_upcoming] } }
+
+      it 'adds the not_upcoming milestone filter to query_hash' do
+        expected_filter = [{
+          bool: {
+            _name: "filters:milestone_state_not_upcoming",
+            must: [
+              { term: { milestone_state: "active" } },
+              { range: { milestone_start_date: { lte: "now/d" } } }
+            ]
+          }
+        }]
+
+        expect(by_milestone_state.dig(:query, :bool, :filter)).to eq(expected_filter)
+        expect(by_milestone_state.dig(:query, :bool, :must)).to be_empty
+        expect(by_milestone_state.dig(:query, :bool, :must_not)).to be_empty
+        expect(by_milestone_state.dig(:query, :bool, :should)).to be_empty
+      end
+    end
+
+    context 'when options[:milestone_state_filters] contains :started' do
+      let(:options) { { milestone_state_filters: [:started] } }
+
+      it 'adds the started milestone filter to query_hash' do
+        expected_filter = [{
+          bool: {
+            _name: "filters:milestone_state_started",
+            must: [
+              { term: { milestone_state: "active" } },
+              {
+                bool: {
+                  should: [
+                    { range: { milestone_start_date: { lte: "now/d" } } },
+                    { bool: { must_not: { exists: { field: "milestone_start_date" } } } }
+                  ]
+                }
+              },
+              {
+                bool: {
+                  should: [
+                    { range: { milestone_due_date: { gte: "now/d" } } },
+                    { bool: { must_not: { exists: { field: "milestone_due_date" } } } }
+                  ]
+                }
+              }
+            ],
+            must_not: {
+              bool: {
+                must: [
+                  { bool: { must_not: { exists: { field: "milestone_start_date" } } } },
+                  { bool: { must_not: { exists: { field: "milestone_due_date" } } } }
+                ]
+              }
+            }
+          }
+        }]
+
+        expect(by_milestone_state.dig(:query, :bool, :filter)).to eq(expected_filter)
+        expect(by_milestone_state.dig(:query, :bool, :must)).to be_empty
+        expect(by_milestone_state.dig(:query, :bool, :must_not)).to be_empty
+        expect(by_milestone_state.dig(:query, :bool, :should)).to be_empty
+      end
+    end
+  end
+
   describe '.by_author' do
     let_it_be(:included_user) { user }
     let_it_be(:excluded_user) { create(:user) }
@@ -915,6 +1033,32 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
       it 'raises an error' do
         expect { by_search_level_and_group_membership }.to raise_error(ArgumentError)
       end
+    end
+
+    context 'when read_cross_project is not allowed for user' do
+      let(:fixtures_path) { 'ee/spec/fixtures/search/elastic/filters/by_search_level_and_group_membership' }
+      let(:expected_query) do
+        json = File.read(Rails.root.join(fixtures_path, fixture_file))
+        # the traversal_id for the group the user has access to
+        json.gsub!('__NAMESPACE_ANCESTRY__', namespace_ancestry) if defined?(namespace_ancestry)
+        # the project for the project the user has access to
+        json.gsub!('PROJECT_ID', project_id) if defined?(project_id)
+        # group search: the traversal_id for the searched group
+        json.gsub!('SEARCHED_GROUP', searched_group) if defined?(searched_group)
+        # project search: the project_id for the searched project
+        json.gsub!('SEARCHED_PROJECT', searched_project) if defined?(searched_project)
+        ::Gitlab::Json.parse(json).deep_symbolize_keys
+      end
+
+      let_it_be(:user) { create(:user) }
+      let(:fixture_file) { 'global_search_user_no_read_cross_project.json' }
+
+      before do
+        allow(Ability).to receive(:allowed?).and_call_original
+        allow(Ability).to receive(:allowed?).with(user, :read_cross_project).and_return(false)
+      end
+
+      it { is_expected.to eq(expected_query) }
     end
 
     context 'when user.can_read_all_resources? is true' do
@@ -2907,11 +3051,18 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
       described_class.by_search_level_and_membership(query_hash: query_hash, options: options)
     end
 
+    before do
+      # ensure the memoized value doesn't pollute tests
+      described_class.clear_memoization(:groups_for_user)
+    end
+
     let(:fixtures_path) { 'ee/spec/fixtures/search/elastic/filters/by_search_level_and_membership' }
     let(:expected_query) do
       json = File.read(Rails.root.join(fixtures_path, fixture_file))
       # the traversal_id for the group the user has access to
-      json.gsub!('NAMESPACE_ANCESTRY', namespace_ancestry) if defined?(namespace_ancestry)
+      json.gsub!('__NAMESPACE_ANCESTRY__', namespace_ancestry) if defined?(namespace_ancestry)
+      # the traversal_id for the shared group the user has access to
+      json.gsub!('__SHARED_NAMESPACE_ANCESTRY__', shared_namespace_ancestry) if defined?(shared_namespace_ancestry)
       # the project for the project the user has access to
       json.gsub!('PROJECT_ID', project_id.to_s) if defined?(project_id)
       # group search: the traversal_id for the searched group
@@ -2956,6 +3107,18 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
       context 'when user has no access' do
         let_it_be(:user) { create(:user) }
         let(:fixture_file) { 'global_search_user_no_access.json' }
+
+        it { is_expected.to eq(expected_query) }
+      end
+
+      context 'when read_cross_project is not allowed for user' do
+        let_it_be(:user) { create(:user) }
+        let(:fixture_file) { 'global_search_user_no_read_cross_project.json' }
+
+        before do
+          allow(Ability).to receive(:allowed?).and_call_original
+          allow(Ability).to receive(:allowed?).with(user, :read_cross_project).and_return(false)
+        end
 
         it { is_expected.to eq(expected_query) }
       end
@@ -3019,6 +3182,19 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
 
           let(:namespace_ancestry) { group.elastic_namespace_ancestry }
           let(:fixture_file) { 'global_search_user_access_to_group_with_custom_role.json' }
+
+          it { is_expected.to eq(expected_query) }
+        end
+
+        context 'in group when access is shared through another group' do
+          let_it_be(:group_shared) { create(:group, :private, reporters: user) }
+          let(:shared_namespace_ancestry) { group_shared.elastic_namespace_ancestry }
+          let(:namespace_ancestry) { group.elastic_namespace_ancestry }
+          let(:fixture_file) { 'global_search_user_access_to_group_with_shared_group.json' }
+
+          before_all do
+            create(:group_group_link, :reporter, shared_group: group, shared_with_group: group_shared)
+          end
 
           it { is_expected.to eq(expected_query) }
         end
@@ -3153,6 +3329,19 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
           it { is_expected.to eq(expected_query) }
         end
 
+        context 'in group when access is shared through another group' do
+          let_it_be(:group_shared) { create(:group, :private, reporters: user) }
+          let(:shared_namespace_ancestry) { group_shared.elastic_namespace_ancestry }
+          let(:namespace_ancestry) { group.elastic_namespace_ancestry }
+          let(:fixture_file) { 'group_search_user_access_to_group_with_shared_group.json' }
+
+          before_all do
+            create(:group_group_link, :reporter, shared_group: group, shared_with_group: group_shared)
+          end
+
+          it { is_expected.to eq(expected_query) }
+        end
+
         context 'in project when access is shared through another group' do
           let(:fixture_file) { 'group_search_user_access_to_project_with_shared_group.json' }
           let_it_be(:group_shared) { create(:group, :private, reporters: user) }
@@ -3261,6 +3450,18 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
 
           let(:namespace_ancestry) { project.namespace.elastic_namespace_ancestry }
           let(:fixture_file) { 'project_search_user_access_to_group_with_custom_role.json' }
+
+          it { is_expected.to eq(expected_query) }
+        end
+
+        context 'in group when access is shared through another group' do
+          let_it_be(:group_shared) { create(:group, :private, reporters: user) }
+          let(:namespace_ancestry) { project.group.elastic_namespace_ancestry }
+          let(:fixture_file) { 'project_search_user_access_to_group_with_shared_group.json' }
+
+          before_all do
+            create(:group_group_link, :reporter, shared_group: group, shared_with_group: group_shared)
+          end
 
           it { is_expected.to eq(expected_query) }
         end
@@ -3838,6 +4039,404 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
           bool: {
             _name: 'filters:none_weight',
             must_not: { exists: { field: 'weight' } }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+  end
+
+  describe '.by_health_status' do
+    subject(:by_health_status) { described_class.by_health_status(query_hash: query_hash, options: options) }
+
+    context 'when all health_status options are empty' do
+      let(:options) { {} }
+
+      it_behaves_like 'does not modify the query_hash'
+    end
+
+    context 'when options[:health_status] is provided' do
+      let(:options) { { health_status: [1] } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            must: {
+              terms: {
+                _name: 'filters:health_status',
+                health_status: [1]
+              }
+            }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when options[:not_health_status] is provided' do
+      let(:options) { { not_health_status: [2] } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            must_not: {
+              terms: {
+                _name: 'filters:not_health_status',
+                health_status: [2]
+              }
+            }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when options[:any_health_status] is provided' do
+      let(:options) { { any_health_status: true } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:any_health_status',
+            must: { exists: { field: 'health_status' } }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when options[:none_health_status] is provided' do
+      let(:options) { { none_health_status: true } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:none_health_status',
+            must_not: { exists: { field: 'health_status' } }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+  end
+
+  describe '.by_closed_at' do
+    subject(:by_closed_at) { described_class.by_closed_at(query_hash: query_hash, options: options) }
+
+    context 'when all closed_at options are empty' do
+      let(:options) { {} }
+
+      it_behaves_like 'does not modify the query_hash'
+    end
+
+    context 'when options[:closed_after] is provided' do
+      let(:options) { { closed_after: '2025-01-01T00:00:00Z' } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:closed_after',
+            must: {
+              range: {
+                'closed_at' => {
+                  gte: '2025-01-01T00:00:00Z'
+                }
+              }
+            }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when options[:closed_before] is provided' do
+      let(:options) { { closed_before: '2025-12-31T23:59:59Z' } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:closed_before',
+            must: {
+              range: {
+                'closed_at' => {
+                  lte: '2025-12-31T23:59:59Z'
+                }
+              }
+            }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when both options[:closed_after] and options[:closed_before] are provided' do
+      let(:options) { { closed_after: '2025-01-01T00:00:00Z', closed_before: '2025-12-31T23:59:59Z' } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:closed_after',
+            must: {
+              range: {
+                'closed_at' => {
+                  gte: '2025-01-01T00:00:00Z'
+                }
+              }
+            }
+          }
+        }, {
+          bool: {
+            _name: 'filters:closed_before',
+            must: {
+              range: {
+                'closed_at' => {
+                  lte: '2025-12-31T23:59:59Z'
+                }
+              }
+            }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+  end
+
+  describe '.by_created_at' do
+    subject(:by_created_at) { described_class.by_created_at(query_hash: query_hash, options: options) }
+
+    context 'when all created_at options are empty' do
+      let(:options) { {} }
+
+      it_behaves_like 'does not modify the query_hash'
+    end
+
+    context 'when options[:created_after] is provided' do
+      let(:options) { { created_after: '2025-01-01T00:00:00Z' } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:created_after',
+            must: {
+              range: {
+                'created_at' => {
+                  gte: '2025-01-01T00:00:00Z'
+                }
+              }
+            }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when options[:created_before] is provided' do
+      let(:options) { { created_before: '2025-12-31T23:59:59Z' } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:created_before',
+            must: {
+              range: {
+                'created_at' => {
+                  lte: '2025-12-31T23:59:59Z'
+                }
+              }
+            }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when both options[:created_after] and options[:created_before] are provided' do
+      let(:options) { { created_after: '2025-01-01T00:00:00Z', created_before: '2025-12-31T23:59:59Z' } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:created_after',
+            must: {
+              range: {
+                'created_at' => {
+                  gte: '2025-01-01T00:00:00Z'
+                }
+              }
+            }
+          }
+        }, {
+          bool: {
+            _name: 'filters:created_before',
+            must: {
+              range: {
+                'created_at' => {
+                  lte: '2025-12-31T23:59:59Z'
+                }
+              }
+            }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+  end
+
+  describe '.by_updated_at' do
+    subject(:by_updated_at) { described_class.by_updated_at(query_hash: query_hash, options: options) }
+
+    context 'when all updated_at options are empty' do
+      let(:options) { {} }
+
+      it_behaves_like 'does not modify the query_hash'
+    end
+
+    context 'when options[:updated_after] is provided' do
+      let(:options) { { updated_after: '2025-01-01T00:00:00Z' } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:updated_after',
+            must: {
+              range: {
+                'updated_at' => {
+                  gte: '2025-01-01T00:00:00Z'
+                }
+              }
+            }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when options[:updated_before] is provided' do
+      let(:options) { { updated_before: '2025-12-31T23:59:59Z' } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:updated_before',
+            must: {
+              range: {
+                'updated_at' => {
+                  lte: '2025-12-31T23:59:59Z'
+                }
+              }
+            }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when both options[:updated_after] and options[:updated_before] are provided' do
+      let(:options) { { updated_after: '2025-01-01T00:00:00Z', updated_before: '2025-12-31T23:59:59Z' } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:updated_after',
+            must: {
+              range: {
+                'updated_at' => {
+                  gte: '2025-01-01T00:00:00Z'
+                }
+              }
+            }
+          }
+        }, {
+          bool: {
+            _name: 'filters:updated_before',
+            must: {
+              range: {
+                'updated_at' => {
+                  lte: '2025-12-31T23:59:59Z'
+                }
+              }
+            }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+  end
+
+  describe '.by_due_date' do
+    subject(:by_due_date) { described_class.by_due_date(query_hash: query_hash, options: options) }
+
+    context 'when all due_date options are empty' do
+      let(:options) { {} }
+
+      it_behaves_like 'does not modify the query_hash'
+    end
+
+    context 'when options[:due_after] is provided' do
+      let(:options) { { due_after: '2025-01-01T00:00:00Z' } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:due_after',
+            must: {
+              range: {
+                'due_date' => {
+                  gte: '2025-01-01T00:00:00Z'
+                }
+              }
+            }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when options[:due_before] is provided' do
+      let(:options) { { due_before: '2025-12-31T23:59:59Z' } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:due_before',
+            must: {
+              range: {
+                'due_date' => {
+                  lte: '2025-12-31T23:59:59Z'
+                }
+              }
+            }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when both options[:due_after] and options[:due_before] are provided' do
+      let(:options) { { due_after: '2025-01-01T00:00:00Z', due_before: '2025-12-31T23:59:59Z' } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:due_after',
+            must: {
+              range: {
+                'due_date' => {
+                  gte: '2025-01-01T00:00:00Z'
+                }
+              }
+            }
+          }
+        }, {
+          bool: {
+            _name: 'filters:due_before',
+            must: {
+              range: {
+                'due_date' => {
+                  lte: '2025-12-31T23:59:59Z'
+                }
+              }
+            }
           }
         }]
       end

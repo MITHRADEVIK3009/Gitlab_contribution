@@ -13,17 +13,19 @@ RSpec.describe Namespaces::FreeUserCapHelper, feature_category: :seat_cost_manag
   end
 
   describe '#over_limit_body_secondary_text' do
+    let(:trial_duration) { 30 }
+
     it 'has expected text' do
-      result = helper.over_limit_body_secondary_text('_trial_url_', '_upgrade_url_')
+      result = helper.over_limit_body_secondary_text('_trial_url_', '_upgrade_url_', trial_duration)
 
       expect(result).to have_text(s_('FreeUserCap|To remove the'))
-      expect(result).to have_text(s_('FreeUserCap|start a free 60-day trial'))
+      expect(result).to have_text(s_('FreeUserCap|start a free 30-day trial'))
       expect(result).to have_text(s_('FreeUserCap|You can also'))
     end
 
     context 'with html tags' do
       it 'has html tags' do
-        result = helper.over_limit_body_secondary_text('_trial_url_', '_upgrade_url_')
+        result = helper.over_limit_body_secondary_text('_trial_url_', '_upgrade_url_', trial_duration)
 
         expect(result).to include('<a')
         expect(result).to include('</a>')
@@ -32,7 +34,7 @@ RSpec.describe Namespaces::FreeUserCapHelper, feature_category: :seat_cost_manag
 
     context 'without html tags' do
       it 'has no html tags' do
-        result = helper.over_limit_body_secondary_text('_trial_url_', '_upgrade_url_', html_tags: false)
+        result = helper.over_limit_body_secondary_text('_trial_url_', '_upgrade_url_', trial_duration, html_tags: false)
 
         expect(result).not_to include('<a')
         expect(result).not_to include('</a>')

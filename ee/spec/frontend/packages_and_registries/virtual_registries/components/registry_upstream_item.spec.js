@@ -1,4 +1,3 @@
-import { nextTick } from 'vue';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import RegistryUpstreamItem from 'ee/packages_and_registries/virtual_registries/components/registry_upstream_item.vue';
 
@@ -10,12 +9,17 @@ const defaultProps = {
     name: 'Upstream title',
     description: 'Upstream description',
     url: 'http://maven.org/test',
-    cacheValidityHours: 24,
-    position: 1,
+    cacheValidityHours: 0,
     cacheSize: '100 MB',
-    canClearCache: true,
     editPath: 'http://maven.org/test/edit',
     artifactCount: 100,
+    registryUpstreams: [
+      {
+        __typename: 'MavenRegistryUpstream',
+        id: 'gid://gitlab/VirtualRegistries::Packages::Maven::RegistryUpstream/6',
+        position: 1,
+      },
+    ],
     warning: {
       text: 'Example warning text',
     },
@@ -94,6 +98,13 @@ describe('RegistryUpstreamItem', () => {
       expect(findReorderDownButton().props('disabled')).toBe(true);
     });
 
+    it('does not render reorder buttons if `glAbilities.updateVirtualRegistry` is false', () => {
+      createComponent({ provide: { glAbilities: { updateVirtualRegistry: false } } });
+
+      expect(findReorderUpButton().exists()).toBe(false);
+      expect(findReorderDownButton().exists()).toBe(false);
+    });
+
     it('renders the upstream name', () => {
       expect(findUpstreamName().text()).toBe(defaultProps.upstream.name);
     });
@@ -135,21 +146,21 @@ describe('RegistryUpstreamItem', () => {
       expect(findWarningBadge().exists()).toBe(false);
     });
 
-    it('renders the clear cache button if canClearCache is true', () => {
+    it('renders the clear cache button if `glAbilities.updateVirtualRegistry` is true', () => {
       expect(findClearCacheButton().exists()).toBe(true);
     });
 
-    it('does not render the clear cache button if canClearCache is false', () => {
-      createComponent({ props: { upstream: { ...defaultProps.upstream, canClearCache: false } } });
+    it('does not render the clear cache button if `glAbilities.updateVirtualRegistry` is false', () => {
+      createComponent({ provide: { glAbilities: { updateVirtualRegistry: false } } });
       expect(findClearCacheButton().exists()).toBe(false);
     });
 
-    it('renders the edit button if canEdit is true and editPath is provided', () => {
+    it('renders the edit button if `glAbilities.updateVirtualRegistry` is true and editPath is provided', () => {
       expect(findEditButton().exists()).toBe(true);
       expect(findEditButton().attributes('href')).toBe('path/1/edit');
     });
 
-    it('does not render the edit button if canEdit is false', () => {
+    it('does not render the edit button if `glAbilities.updateVirtualRegistry` is false', () => {
       createComponent({ provide: { glAbilities: { updateVirtualRegistry: false } } });
       expect(findEditButton().exists()).toBe(false);
     });
@@ -169,30 +180,26 @@ describe('RegistryUpstreamItem', () => {
       createComponent();
     });
 
-    it('emits reorderUp when reorder up button is clicked', async () => {
+    it('emits reorderUp when reorder up button is clicked', () => {
       findReorderUpButton().vm.$emit('click');
-      await nextTick();
       expect(Boolean(wrapper.emitted('reorderUpstream'))).toBe(true);
-      expect(wrapper.emitted('reorderUpstream')[0]).toEqual(['up', defaultProps.upstream.id]);
+      expect(wrapper.emitted('reorderUpstream')[0]).toEqual(['up', defaultProps.upstream]);
     });
 
-    it('emits reorderDown when reorder down button is clicked', async () => {
+    it('emits reorderDown when reorder down button is clicked', () => {
       findReorderDownButton().vm.$emit('click');
-      await nextTick();
       expect(Boolean(wrapper.emitted('reorderUpstream'))).toBe(true);
-      expect(wrapper.emitted('reorderUpstream')[0]).toEqual(['down', defaultProps.upstream.id]);
+      expect(wrapper.emitted('reorderUpstream')[0]).toEqual(['down', defaultProps.upstream]);
     });
 
-    it('emits clearCache when clear cache button is clicked', async () => {
+    it('emits clearCache when clear cache button is clicked', () => {
       findClearCacheButton().vm.$emit('click');
-      await nextTick();
       expect(Boolean(wrapper.emitted('clearCache'))).toBe(true);
-      expect(wrapper.emitted('clearCache')[0]).toEqual([defaultProps.upstream.id]);
+      expect(wrapper.emitted('clearCache')[0]).toEqual([defaultProps.upstream]);
     });
 
-    it('emits deleteUpstream when delete button is clicked', async () => {
+    it('emits deleteUpstream when delete button is clicked', () => {
       findDeleteButton().vm.$emit('click');
-      await nextTick();
       expect(Boolean(wrapper.emitted('deleteUpstream'))).toBe(true);
       expect(wrapper.emitted('deleteUpstream')[0]).toEqual([defaultProps.upstream.id]);
     });

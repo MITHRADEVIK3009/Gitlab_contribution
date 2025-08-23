@@ -67,27 +67,25 @@ RSpec.describe PostReceiveService, feature_category: :team_planning do
   end
 
   shared_examples 'post_receive_service actions' do
+    it 'enqueues a PostReceiveWorker worker job with gitaly_context' do
+      expect(Repositories::PostReceiveWorker).to receive(:perform_async)
+        .with(gl_repository, identifier, changes, {
+          'secret_push_protection' => { 'skip_all' => true }
+        }, { 'gitaly_context' => gitaly_context })
+
+      subject
+    end
+
     context 'when rename_post_receive_worker feature flag is disabled' do
       before do
         stub_feature_flags(rename_post_receive_worker: false)
       end
 
-      it 'enqueues a PostReceive worker job' do
+      it 'enqueues a PostReceive worker job with gitaly_context' do
         expect(PostReceive).to receive(:perform_async)
           .with(gl_repository, identifier, changes, {
             'secret_push_protection' => { 'skip_all' => true }
-          })
-
-        subject
-      end
-    end
-
-    context 'when rename_post_receive_worker feature flag is enabled' do
-      it 'enqueues a PostReceiveWorker worker job' do
-        expect(Repositories::PostReceiveWorker).to receive(:perform_async)
-          .with(gl_repository, identifier, changes, {
-            'secret_push_protection' => { 'skip_all' => true }
-          })
+          }, { 'gitaly_context' => gitaly_context })
 
         subject
       end
@@ -101,7 +99,7 @@ RSpec.describe PostReceiveService, feature_category: :team_planning do
           .with(gl_repository, identifier, changes, {
             'secret_push_protection' => { 'skip_all' => true },
             'ci' => { 'skip' => true }
-          })
+          }, { 'gitaly_context' => gitaly_context })
 
         subject
       end
@@ -113,7 +111,7 @@ RSpec.describe PostReceiveService, feature_category: :team_planning do
           expect(Repositories::PostReceiveWorker).to receive(:perform_async)
             .with(gl_repository, identifier, changes, {
               'ci' => { 'skip' => true }
-            })
+            }, { 'gitaly_context' => gitaly_context })
 
           subject
         end

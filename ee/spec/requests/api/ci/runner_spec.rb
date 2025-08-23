@@ -10,6 +10,10 @@ RSpec.describe API::Ci::Runner, feature_category: :runner do
   let_it_be(:runner) { create(:ci_runner, :project, projects: [project]) }
 
   describe '/api/v4/jobs', feature_category: :continuous_integration do
+    before do
+      stub_feature_flags(ci_validate_config_options: false)
+    end
+
     include Ci::JobTokenScopeHelpers
 
     let_it_be(:pipeline) { create(:ci_pipeline, project: project, ref: ref) }
@@ -222,18 +226,16 @@ RSpec.describe API::Ci::Runner, feature_category: :runner do
 
       context 'with missing artifacts file', :aggregate_failures do
         let(:job_without_artifacts) do
-          create(:ci_build, :success, ref: ref, pipeline: pipeline, user: user, project: project)
+          create(:ci_build, :running, ref: ref, pipeline: pipeline, user: user, project: project)
         end
 
-        it 'returns not_found and does not audit' do
+        it 'returns not_found and does not audit artifact download' do
           expect(::Ci::ArtifactDownloadAuditor).not_to receive(:new)
           expect(::Gitlab::Audit::Auditor).not_to receive(:audit)
+            .with(hash_including(name: 'job_artifact_downloaded'))
 
-          # Use bearer to avoid HTTP 401 unauthorized response
-          pat = create :personal_access_token, user: user, scopes: %w[api]
-          bearer = { 'Authorization' => "Bearer #{pat.token}" }
-
-          get api("/jobs/#{job_without_artifacts.id}/artifacts"), headers: bearer
+          get api("/jobs/#{job_without_artifacts.id}/artifacts"),
+            params: { token: job_without_artifacts.token }
 
           expect(response).to have_gitlab_http_status(:not_found)
         end

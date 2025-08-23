@@ -1253,7 +1253,7 @@ RSpec.describe ProjectsController, feature_category: :groups_and_projects do
     it 'does not mark project for deletion because of error' do
       message = 'Error'
 
-      expect(::Projects::MarkForDeletionService).to receive_message_chain(:new, :execute).and_return({ status: :error, message: message })
+      expect(::Projects::MarkForDeletionService).to receive_message_chain(:new, :execute).and_return(ServiceResponse.error(message: message))
 
       delete :destroy, params: { namespace_id: project.namespace, id: project }
 
@@ -1278,14 +1278,15 @@ RSpec.describe ProjectsController, feature_category: :groups_and_projects do
       end
 
       context 'when permanently_delete param is not set' do
-        it 'does nothing' do
+        it 'redirects to edit page' do
           expect(ProjectDestroyWorker).not_to receive(:perform_async)
 
           delete :destroy, params: { namespace_id: project.namespace, id: project }
 
           expect(project.reload.pending_delete).to eq(false)
-          expect(response).to have_gitlab_http_status(:found)
-          expect(response).to redirect_to(project_path(project))
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(response).to render_template(:edit)
+          expect(flash[:alert]).to include('Project has been already marked for deletion')
         end
       end
     end
@@ -1324,7 +1325,7 @@ RSpec.describe ProjectsController, feature_category: :groups_and_projects do
       it 'does not mark project for deletion because of error' do
         message = 'Error'
 
-        expect(::Projects::MarkForDeletionService).to receive_message_chain(:new, :execute).and_return({ status: :error, message: message })
+        expect(::Projects::MarkForDeletionService).to receive_message_chain(:new, :execute).and_return(ServiceResponse.error(message: message))
 
         delete :destroy, params: { namespace_id: project.namespace, id: project }
 
@@ -1349,14 +1350,15 @@ RSpec.describe ProjectsController, feature_category: :groups_and_projects do
         end
 
         context 'when permanently_delete param is not set' do
-          it 'does nothing' do
+          it 'redirects to edit page' do
             expect(ProjectDestroyWorker).not_to receive(:perform_async)
 
             delete :destroy, params: { namespace_id: project.namespace, id: project }
 
             expect(project.reload.pending_delete).to eq(false)
-            expect(response).to have_gitlab_http_status(:found)
-            expect(response).to redirect_to(project_path(project))
+            expect(response).to have_gitlab_http_status(:ok)
+            expect(response).to render_template(:edit)
+            expect(flash[:alert]).to include('Project has been already marked for deletion')
           end
         end
       end
@@ -1387,7 +1389,7 @@ RSpec.describe ProjectsController, feature_category: :groups_and_projects do
 
     it 'does not restore project because of error' do
       message = 'Error'
-      expect(::Projects::RestoreService).to receive_message_chain(:new, :execute).and_return({ status: :error, message: message })
+      expect(::Projects::RestoreService).to receive_message_chain(:new, :execute).and_return(ServiceResponse.error(message: message))
 
       post :restore, params: { namespace_id: project.namespace, project_id: project }
 
@@ -1541,17 +1543,38 @@ RSpec.describe ProjectsController, feature_category: :groups_and_projects do
     end
 
     it 'uses gitaly pagination' do
-      expected_params = ActionController::Parameters.new(ref: '123456', per_page: 100).permit!
+      branch_params = ActionController::Parameters.new(ref: '123456', per_page: 100, sort: 'updated_desc').permit!
+      tag_params = ActionController::Parameters.new(ref: '123456', per_page: 100).permit!
 
-      expect_next_instance_of(BranchesFinder, project.repository, expected_params) do |finder|
+      expect_next_instance_of(BranchesFinder, project.repository, branch_params) do |finder|
         expect(finder).to receive(:execute).with(gitaly_pagination: true).and_call_original
       end
 
-      expect_next_instance_of(TagsFinder, project.repository, expected_params) do |finder|
+      expect_next_instance_of(TagsFinder, project.repository, tag_params) do |finder|
         expect(finder).to receive(:execute).with(gitaly_pagination: true).and_call_original
       end
 
       get :refs, params: { namespace_id: project.namespace, id: project, ref: "123456" }
+    end
+
+    it 'defaults to updated_desc sorting for branches when no sort parameter provided' do
+      branch_params = ActionController::Parameters.new(per_page: 100, sort: 'updated_desc').permit!
+
+      expect_next_instance_of(BranchesFinder, project.repository, branch_params) do |finder|
+        expect(finder).to receive(:execute).with(gitaly_pagination: true).and_call_original
+      end
+
+      get :refs, params: { namespace_id: project.namespace, id: project }
+    end
+
+    it 'honors explicit sort parameter for branches' do
+      explicit_params = ActionController::Parameters.new(per_page: 100, sort: 'name').permit!
+
+      expect_next_instance_of(BranchesFinder, project.repository, explicit_params) do |finder|
+        expect(finder).to receive(:execute).with(gitaly_pagination: true).and_call_original
+      end
+
+      get :refs, params: { namespace_id: project.namespace, id: project, sort: 'name' }
     end
 
     context 'when gitaly is unavailable' do

@@ -1,25 +1,35 @@
 import { shallowMount } from '@vue/test-utils';
 import Vue, { nextTick } from 'vue';
-// eslint-disable-next-line no-restricted-imports
-import Vuex from 'vuex';
-import { BULK_ACTIONS, GEO_TROUBLESHOOTING_LINK } from 'ee/geo_replicable/constants';
+import VueApollo from 'vue-apollo';
+import {
+  ACTION_TYPES,
+  BULK_ACTIONS,
+  GEO_TROUBLESHOOTING_LINK,
+  DEFAULT_PAGE_SIZE,
+} from 'ee/geo_replicable/constants';
 import GeoFeedbackBanner from 'ee/geo_replicable/components/geo_feedback_banner.vue';
 import GeoReplicableApp from 'ee/geo_replicable/components/app.vue';
 import GeoReplicable from 'ee/geo_replicable/components/geo_replicable.vue';
 import GeoList from 'ee/geo_shared/list/components/geo_list.vue';
-import GeoReplicableFilterBar from 'ee/geo_replicable/components/geo_replicable_filter_bar.vue';
 import GeoListTopBar from 'ee/geo_shared/list/components/geo_list_top_bar.vue';
-import initStore from 'ee/geo_replicable/store';
+import replicableTypeUpdateMutation from 'ee/geo_shared/graphql/replicable_type_update_mutation.graphql';
+import replicableTypeBulkUpdateMutation from 'ee/geo_shared/graphql/replicable_type_bulk_update_mutation.graphql';
+import buildReplicableTypeQuery from 'ee/geo_replicable/graphql/replicable_type_query_builder';
 import { processFilters } from 'ee/geo_replicable/filters';
 import { TEST_HOST } from 'spec/test_constants';
+import createMockApollo from 'helpers/mock_apollo_helper';
+import waitForPromises from 'helpers/wait_for_promises';
 import setWindowLocation from 'helpers/set_window_location_helper';
+import { createAlert } from '~/alert';
+import toast from '~/vue_shared/plugins/global_toast';
 import { setUrlParams, visitUrl } from '~/lib/utils/url_utility';
 import {
   MOCK_BASIC_GRAPHQL_DATA,
-  MOCK_REPLICABLE_TYPE,
-  MOCK_GRAPHQL_REGISTRY,
+  MOCK_REPLICABLE_CLASS,
   MOCK_REPLICABLE_TYPE_FILTER,
   MOCK_REPLICATION_STATUS_FILTER,
+  MOCK_VERIFICATION_STATUS_FILTER,
+  MOCK_GRAPHQL_PAGINATION_DATA,
 } from '../mock_data';
 
 const MOCK_FILTERS = { foo: 'bar' };
@@ -27,7 +37,10 @@ const MOCK_PROCESSED_FILTERS = { query: MOCK_FILTERS, url: { href: 'mock-url/par
 const MOCK_UPDATED_URL = 'mock-url/params?foo=bar';
 
 const MOCK_BASE_LOCATION = `${TEST_HOST}/admin/geo/sites/2/replication/${MOCK_REPLICABLE_TYPE_FILTER.value}`;
-const MOCK_LOCATION_WITH_FILTERS = `${MOCK_BASE_LOCATION}?${MOCK_REPLICATION_STATUS_FILTER.type}=${MOCK_REPLICATION_STATUS_FILTER.value.data}`;
+const MOCK_REPLICATION_STATUS_QUERY = `${MOCK_REPLICATION_STATUS_FILTER.type}=${MOCK_REPLICATION_STATUS_FILTER.value.data}`;
+const MOCK_VERIFICATION_STATUS_QUERY = `${MOCK_VERIFICATION_STATUS_FILTER.type}=${MOCK_VERIFICATION_STATUS_FILTER.value.data}`;
+
+const MOCK_LOCATION_WITH_FILTERS = `${MOCK_BASE_LOCATION}?${MOCK_REPLICATION_STATUS_QUERY}&${MOCK_VERIFICATION_STATUS_QUERY}`;
 
 jest.mock('~/lib/utils/url_utility', () => ({
   ...jest.requireActual('~/lib/utils/url_utility'),
@@ -40,14 +53,18 @@ jest.mock('ee/geo_replicable/filters', () => ({
   processFilters: jest.fn(() => MOCK_PROCESSED_FILTERS),
 }));
 
-Vue.use(Vuex);
+jest.mock('~/alert');
+jest.mock('~/vue_shared/plugins/global_toast');
+
+Vue.use(VueApollo);
 
 describe('GeoReplicableApp', () => {
   let wrapper;
-  let store;
 
   const defaultProvide = {
     itemTitle: 'Test Item',
+    siteName: 'Test Site',
+    replicableClass: MOCK_REPLICABLE_CLASS,
   };
 
   const MOCK_EMPTY_STATE = {
@@ -59,17 +76,72 @@ describe('GeoReplicableApp', () => {
     hasFilters: false,
   };
 
-  const createStore = (options) => {
-    store = initStore({ replicableType: MOCK_REPLICABLE_TYPE, ...options });
-    jest.spyOn(store, 'dispatch').mockImplementation();
-  };
+  const query = buildReplicableTypeQuery(
+    defaultProvide.replicableClass.graphqlFieldName,
+    defaultProvide.replicableClass.verificationEnabled,
+  );
 
-  const createComponent = ({ featureFlags = {} } = {}) => {
+  const MOCK_QUERY_HANDLER_WITH_DATA = jest.fn().mockResolvedValue({
+    data: {
+      geoNode: {
+        [defaultProvide.replicableClass.graphqlFieldName]: {
+          nodes: MOCK_BASIC_GRAPHQL_DATA,
+          count: MOCK_BASIC_GRAPHQL_DATA.length,
+          pageInfo: MOCK_GRAPHQL_PAGINATION_DATA,
+        },
+      },
+    },
+  });
+
+  const MOCK_QUERY_HANDLER_WITHOUT_DATA = jest.fn().mockResolvedValue({
+    data: {
+      geoNode: {
+        [defaultProvide.replicableClass.graphqlFieldName]: {
+          nodes: [],
+          count: 0,
+          pageInfo: {},
+        },
+      },
+    },
+  });
+
+  const MOCK_SINGLE_MUTATION_HANDLER = jest.fn().mockResolvedValue({
+    data: {
+      geoRegistriesUpdate: {
+        errors: [],
+      },
+    },
+  });
+
+  const MOCK_BULK_MUTATION_HANDLER = jest.fn().mockResolvedValue({
+    data: {
+      geoRegistriesBulkUpdate: {
+        errors: [],
+      },
+    },
+  });
+
+  const createComponent = ({
+    provide,
+    handler,
+    singleMutationHandler,
+    bulkMutationHandler,
+  } = {}) => {
+    const apolloQueryHandler = handler || MOCK_QUERY_HANDLER_WITH_DATA;
+    const apolloSingleMutationHandler = singleMutationHandler || MOCK_SINGLE_MUTATION_HANDLER;
+    const apolloBulkMutationHandler = bulkMutationHandler || MOCK_BULK_MUTATION_HANDLER;
+
+    const apolloProvider = createMockApollo([
+      [query, apolloQueryHandler],
+      [replicableTypeUpdateMutation, apolloSingleMutationHandler],
+      [replicableTypeBulkUpdateMutation, apolloBulkMutationHandler],
+    ]);
+
     wrapper = shallowMount(GeoReplicableApp, {
-      store,
+      apolloProvider,
       provide: {
         ...defaultProvide,
-        glFeatures: { ...featureFlags },
+        ...provide,
       },
     });
   };
@@ -77,125 +149,141 @@ describe('GeoReplicableApp', () => {
   const findGeoReplicableContainer = () => wrapper.find('.geo-replicable-container');
   const findGeoReplicable = () => findGeoReplicableContainer().findComponent(GeoReplicable);
   const findGeoList = () => findGeoReplicableContainer().findComponent(GeoList);
-  const findGeoReplicableFilterBar = () =>
-    findGeoReplicableContainer().findComponent(GeoReplicableFilterBar);
   const findGeoListTopBar = () => findGeoReplicableContainer().findComponent(GeoListTopBar);
   const findGeoFeedbackBanner = () => wrapper.findComponent(GeoFeedbackBanner);
 
-  describe.each`
-    isLoading | replicableItems
-    ${false}  | ${MOCK_BASIC_GRAPHQL_DATA}
-    ${false}  | ${[]}
-    ${true}   | ${MOCK_BASIC_GRAPHQL_DATA}
-    ${true}   | ${[]}
-  `(`template`, ({ isLoading, replicableItems }) => {
+  beforeEach(() => {
+    setWindowLocation(MOCK_BASE_LOCATION);
+  });
+
+  describe('loading state', () => {
     beforeEach(() => {
-      createStore({ graphqlFieldName: MOCK_GRAPHQL_REGISTRY });
       createComponent();
     });
 
-    describe(`when isLoading is ${isLoading} and ${replicableItems.length ? 'does' : 'does not'} have replicableItems`, () => {
-      beforeEach(() => {
-        store.state.isLoading = isLoading;
-        store.state.replicableItems = replicableItems;
+    it('when isLoading is true renders GeoList with loading state true and GeoReplicable in default slot', () => {
+      expect(findGeoList().props()).toStrictEqual({
+        isLoading: true,
+        hasItems: false,
+        emptyState: MOCK_EMPTY_STATE,
+      });
+
+      expect(findGeoReplicable().exists()).toBe(true);
+    });
+  });
+
+  describe.each`
+    hasItems | handler                            | expectedPagination
+    ${true}  | ${MOCK_QUERY_HANDLER_WITH_DATA}    | ${{ ...MOCK_GRAPHQL_PAGINATION_DATA, count: MOCK_BASIC_GRAPHQL_DATA.length }}
+    ${false} | ${MOCK_QUERY_HANDLER_WITHOUT_DATA} | ${{ count: 0 }}
+  `('GeoList state', ({ hasItems, handler, expectedPagination }) => {
+    describe(`${hasItems ? 'does' : 'does not'} have replicableItems`, () => {
+      beforeEach(async () => {
+        createComponent({ handler });
+
+        await waitForPromises();
       });
 
       it('renders GeoList with the correct params', () => {
         expect(findGeoList().props()).toStrictEqual({
-          isLoading,
-          hasItems: Boolean(replicableItems.length),
+          isLoading: false,
+          hasItems,
           emptyState: MOCK_EMPTY_STATE,
         });
       });
 
-      it('renders GeoReplicable in the default slot of GeoList always', () => {
+      it('renders GeoReplicable in the default slot of GeoList always with correct pageInfo props', () => {
         expect(findGeoReplicable().exists()).toBe(true);
+        expect(findGeoReplicable().props('pageInfo')).toStrictEqual(expectedPagination);
+      });
+    });
+  });
+
+  describe('error handling', () => {
+    it('displays error message when Apollo query fails', async () => {
+      const errorMessage = new Error('GraphQL Error');
+      const handler = jest.fn().mockRejectedValue(errorMessage);
+      createComponent({ handler });
+
+      await waitForPromises();
+
+      expect(createAlert).toHaveBeenCalledWith({
+        message:
+          'There was an error fetching the Test Item. The GraphQL API call to the secondary may have failed.',
+        captureError: true,
+        error: errorMessage,
       });
     });
   });
 
   describe.each`
-    geoReplicablesFilteredListView | hasFilters | mockLocation                  | statusFilter
-    ${false}                       | ${false}   | ${MOCK_BASE_LOCATION}         | ${null}
-    ${false}                       | ${true}    | ${MOCK_BASE_LOCATION}         | ${'test-filter'}
-    ${true}                        | ${false}   | ${MOCK_BASE_LOCATION}         | ${undefined}
-    ${true}                        | ${true}    | ${MOCK_LOCATION_WITH_FILTERS} | ${undefined}
-  `(
-    'empty state property',
-    ({ geoReplicablesFilteredListView, hasFilters, mockLocation, statusFilter }) => {
-      describe(`when feature geoReplicablesFilteredListView is set to ${geoReplicablesFilteredListView}`, () => {
-        describe(`when filters are ${hasFilters}`, () => {
-          beforeEach(() => {
-            setWindowLocation(mockLocation);
+    hasFilters | mockLocation
+    ${false}   | ${MOCK_BASE_LOCATION}
+    ${true}    | ${MOCK_LOCATION_WITH_FILTERS}
+  `('empty state property', ({ hasFilters, mockLocation }) => {
+    describe(`when filters are ${hasFilters}`, () => {
+      beforeEach(async () => {
+        setWindowLocation(mockLocation);
 
-            createStore();
-            createComponent({ featureFlags: { geoReplicablesFilteredListView } });
+        createComponent({ handler: MOCK_QUERY_HANDLER_WITHOUT_DATA });
 
-            store.state.statusFilter = statusFilter;
-            store.state.replicableItems = [];
-          });
+        await waitForPromises();
+      });
 
-          it('renders GeoList with correct empty state prop', () => {
-            expect(findGeoList().props('emptyState')).toStrictEqual({
-              ...MOCK_EMPTY_STATE,
-              hasFilters,
-            });
-          });
+      it('renders GeoList with correct empty state prop', () => {
+        expect(findGeoList().props('emptyState')).toStrictEqual({
+          ...MOCK_EMPTY_STATE,
+          hasFilters,
         });
       });
-    },
-  );
+    });
+  });
 
   describe('filter bar', () => {
-    describe('when feature geoReplicablesFilteredListView is disabled', () => {
+    describe('when no query is present', () => {
       beforeEach(() => {
-        createStore();
-        createComponent({ featureFlags: { geoReplicablesFilteredListView: false } });
+        setWindowLocation(MOCK_BASE_LOCATION);
+
+        createComponent();
       });
 
-      it('renders filter bar', () => {
-        expect(findGeoReplicableFilterBar().exists()).toBe(true);
-      });
-
-      it('does not render top bar', () => {
-        expect(findGeoListTopBar().exists()).toBe(false);
+      it('renders top bar with correct listbox item and no search filters', () => {
+        expect(findGeoListTopBar().props('activeListboxItem')).toBe(
+          MOCK_REPLICABLE_TYPE_FILTER.value,
+        );
+        expect(findGeoListTopBar().props('activeFilteredSearchFilters')).toStrictEqual([]);
       });
     });
 
-    describe('when feature geoReplicablesFilteredListView is enabled', () => {
-      describe('when no query is present', () => {
-        beforeEach(() => {
-          setWindowLocation(MOCK_BASE_LOCATION);
-
-          createStore();
-          createComponent({ featureFlags: { geoReplicablesFilteredListView: true } });
-        });
-
-        it('does not render filter bar', () => {
-          expect(findGeoReplicableFilterBar().exists()).toBe(false);
-        });
-
-        it('renders top bar with correct listbox item and no search filters', () => {
-          expect(findGeoListTopBar().props('activeListboxItem')).toBe(
-            MOCK_REPLICABLE_TYPE_FILTER.value,
-          );
-          expect(findGeoListTopBar().props('activeFilteredSearchFilters')).toStrictEqual([]);
-        });
-      });
-
-      describe('when query is present', () => {
+    describe('when query is present', () => {
+      describe('when verification is enabled', () => {
         beforeEach(() => {
           setWindowLocation(MOCK_LOCATION_WITH_FILTERS);
 
-          createStore();
-          createComponent({ featureFlags: { geoReplicablesFilteredListView: true } });
+          createComponent();
         });
 
-        it('does not render filter bar', () => {
-          expect(findGeoReplicableFilterBar().exists()).toBe(false);
+        it('renders top bar with correct listbox item and search filters including verification status', () => {
+          expect(findGeoListTopBar().props('activeListboxItem')).toBe(
+            MOCK_REPLICABLE_TYPE_FILTER.value,
+          );
+          expect(findGeoListTopBar().props('activeFilteredSearchFilters')).toStrictEqual([
+            MOCK_REPLICATION_STATUS_FILTER,
+            MOCK_VERIFICATION_STATUS_FILTER,
+          ]);
+        });
+      });
+
+      describe('when verification is disabled', () => {
+        beforeEach(() => {
+          setWindowLocation(MOCK_LOCATION_WITH_FILTERS);
+
+          createComponent({
+            provide: { replicableClass: { ...MOCK_REPLICABLE_CLASS, verificationEnabled: false } },
+          });
         });
 
-        it('renders top bar with correct listbox item and search filters', () => {
+        it('renders top bar with correct listbox item and search filters excluding verification status', () => {
           expect(findGeoListTopBar().props('activeListboxItem')).toBe(
             MOCK_REPLICABLE_TYPE_FILTER.value,
           );
@@ -208,14 +296,11 @@ describe('GeoReplicableApp', () => {
   });
 
   describe('bulk actions', () => {
-    beforeEach(() => {
-      createStore();
-      createComponent({ featureFlags: { geoReplicablesFilteredListView: true } });
-    });
-
     describe('with no replicable items', () => {
-      beforeEach(() => {
-        store.state.replicableItems = [];
+      beforeEach(async () => {
+        createComponent({ handler: MOCK_QUERY_HANDLER_WITHOUT_DATA });
+
+        await waitForPromises();
       });
 
       it('renders top bar with showActions=false', () => {
@@ -224,8 +309,10 @@ describe('GeoReplicableApp', () => {
     });
 
     describe('with replicable items', () => {
-      beforeEach(() => {
-        store.state.replicableItems = MOCK_BASIC_GRAPHQL_DATA;
+      beforeEach(async () => {
+        createComponent({ handler: MOCK_QUERY_HANDLER_WITH_DATA });
+
+        await waitForPromises();
       });
 
       it('renders top bar with showActions=true and correct actions', () => {
@@ -233,13 +320,41 @@ describe('GeoReplicableApp', () => {
         expect(findGeoListTopBar().props('bulkActions')).toStrictEqual(BULK_ACTIONS);
       });
 
-      it('when top bar emits @bulkAction, initiateAllReplicableAction is called with correct action', async () => {
+      it('when top bar emits @bulkAction, bulk action mutation is called with correct action, emits a toast and calls refetch', async () => {
         findGeoListTopBar().vm.$emit('bulkAction', BULK_ACTIONS[0].action);
         await nextTick();
 
-        expect(store.dispatch).toHaveBeenCalledWith('initiateAllReplicableAction', {
-          action: BULK_ACTIONS[0].action,
+        expect(MOCK_BULK_MUTATION_HANDLER).toHaveBeenCalledWith({
+          action: BULK_ACTIONS[0].action.toUpperCase(),
+          registryClass: MOCK_REPLICABLE_CLASS.graphqlMutationRegistryClass,
         });
+
+        await waitForPromises();
+
+        expect(toast).toHaveBeenCalledWith('Scheduled all Test Item for resync.');
+        expect(MOCK_QUERY_HANDLER_WITH_DATA).toHaveBeenCalledTimes(2);
+      });
+    });
+
+    describe('when bulk action fails', () => {
+      beforeEach(async () => {
+        const errorMutationHandler = jest.fn().mockRejectedValue(new Error('GraphQL Error'));
+        createComponent({ bulkMutationHandler: errorMutationHandler });
+
+        await waitForPromises();
+      });
+
+      it('when top bar emits @bulkAction, createAlert is called and not toast', async () => {
+        findGeoListTopBar().vm.$emit('bulkAction', BULK_ACTIONS[0].action);
+        await waitForPromises();
+
+        expect(createAlert).toHaveBeenCalledWith({
+          message: 'There was an error scheduling resync for all Test Item.',
+          error: expect.any(Error),
+          captureError: true,
+        });
+
+        expect(toast).not.toHaveBeenCalled();
       });
     });
   });
@@ -254,12 +369,59 @@ describe('GeoReplicableApp', () => {
     });
   });
 
+  describe('page title', () => {
+    beforeEach(() => {
+      createComponent();
+    });
+
+    it('passes the correct title and description to the topbar', () => {
+      expect(findGeoListTopBar().props('pageHeadingTitle')).toBe('Geo Replication - Test Site');
+      expect(findGeoListTopBar().props('pageHeadingDescription')).toBe(
+        'Review replication status, and resynchronize and reverify items with the primary site.',
+      );
+    });
+  });
+
+  describe.each`
+    count   | expectedText
+    ${null} | ${null}
+    ${0}    | ${null}
+    ${1}    | ${'1 Registry'}
+    ${500}  | ${'500 Registries'}
+    ${1000} | ${'1000 Registries'}
+    ${1001} | ${'1000+ Registries'}
+    ${5000} | ${'1000+ Registries'}
+  `('list count when count is $count', ({ count, expectedText }) => {
+    const MOCK_QUERY_HANDLER_WITH_COUNT = jest.fn().mockResolvedValue({
+      data: {
+        geoNode: {
+          [defaultProvide.replicableClass.graphqlFieldName]: {
+            nodes: MOCK_BASIC_GRAPHQL_DATA,
+            count,
+            pageInfo: MOCK_GRAPHQL_PAGINATION_DATA,
+          },
+        },
+      },
+    });
+
+    beforeEach(async () => {
+      createComponent({
+        handler: MOCK_QUERY_HANDLER_WITH_COUNT,
+      });
+
+      await waitForPromises();
+    });
+
+    it(`passes ${expectedText} as the listCountText prop to the topBar`, () => {
+      expect(findGeoListTopBar().props('listCountText')).toBe(expectedText);
+    });
+  });
+
   describe('handleListboxChange', () => {
     beforeEach(() => {
       setWindowLocation(MOCK_LOCATION_WITH_FILTERS);
 
-      createStore();
-      createComponent({ featureFlags: { geoReplicablesFilteredListView: true } });
+      createComponent();
     });
 
     it('preserves filters while updating the replicable type before calling processFilters and visitUrl', () => {
@@ -270,6 +432,10 @@ describe('GeoReplicableApp', () => {
       expect(processFilters).toHaveBeenCalledWith([
         { type: MOCK_REPLICABLE_TYPE_FILTER.type, value: MOCK_NEW_REPLICABLE_TYPE },
         { type: MOCK_REPLICATION_STATUS_FILTER.type, value: MOCK_REPLICATION_STATUS_FILTER.value },
+        {
+          type: MOCK_VERIFICATION_STATUS_FILTER.type,
+          value: MOCK_VERIFICATION_STATUS_FILTER.value,
+        },
       ]);
       expect(setUrlParams).toHaveBeenCalledWith(
         MOCK_PROCESSED_FILTERS.query,
@@ -282,8 +448,7 @@ describe('GeoReplicableApp', () => {
 
   describe('handleSearch', () => {
     beforeEach(() => {
-      createStore();
-      createComponent({ featureFlags: { geoReplicablesFilteredListView: true } });
+      createComponent();
     });
 
     it('processes filters and calls visitUrl', () => {
@@ -299,14 +464,102 @@ describe('GeoReplicableApp', () => {
     });
   });
 
-  describe('onCreate', () => {
-    beforeEach(() => {
-      createStore();
-      createComponent();
+  describe('handleNextPage', () => {
+    beforeEach(async () => {
+      createComponent({ handler: MOCK_QUERY_HANDLER_WITH_DATA });
+
+      await waitForPromises();
     });
 
-    it('calls fetchReplicableItems', () => {
-      expect(store.dispatch).toHaveBeenCalledWith('fetchReplicableItems');
+    it('calls Apollo query with updated cursor', async () => {
+      findGeoReplicable().vm.$emit('next', 'test_item');
+      await nextTick();
+
+      expect(MOCK_QUERY_HANDLER_WITH_DATA).toHaveBeenCalledWith(
+        expect.objectContaining({
+          before: '',
+          after: 'test_item',
+          first: DEFAULT_PAGE_SIZE,
+          last: null,
+        }),
+      );
+    });
+  });
+
+  describe('handlePrevPage', () => {
+    beforeEach(async () => {
+      createComponent({ handler: MOCK_QUERY_HANDLER_WITH_DATA });
+
+      await waitForPromises();
+    });
+
+    it('calls Apollo query with updated cursor', async () => {
+      findGeoReplicable().vm.$emit('prev', 'test_item');
+      await nextTick();
+
+      expect(MOCK_QUERY_HANDLER_WITH_DATA).toHaveBeenCalledWith(
+        expect.objectContaining({
+          before: 'test_item',
+          after: '',
+          first: null,
+          last: DEFAULT_PAGE_SIZE,
+        }),
+      );
+    });
+  });
+
+  describe('handleSingleAction', () => {
+    describe('when single action is successful', () => {
+      beforeEach(async () => {
+        createComponent();
+
+        await waitForPromises();
+      });
+
+      it('properly calls the single action mutation, toast and refetch', async () => {
+        findGeoReplicable().vm.$emit('actionClicked', {
+          action: ACTION_TYPES.RESYNC,
+          name: 'TestRegistry/1',
+          registryId: '123',
+        });
+        await nextTick();
+
+        expect(MOCK_SINGLE_MUTATION_HANDLER).toHaveBeenCalledWith({
+          action: ACTION_TYPES.RESYNC.toUpperCase(),
+          registryId: '123',
+        });
+
+        await waitForPromises();
+
+        expect(toast).toHaveBeenCalledWith('Scheduled TestRegistry/1 for resync.');
+        expect(MOCK_QUERY_HANDLER_WITH_DATA).toHaveBeenCalledTimes(2);
+      });
+    });
+
+    describe('when single action is not successful', () => {
+      beforeEach(async () => {
+        const errorMutationHandler = jest.fn().mockRejectedValue(new Error('GraphQL Error'));
+        createComponent({ singleMutationHandler: errorMutationHandler });
+
+        await waitForPromises();
+      });
+
+      it('calls createAlert and not toast', async () => {
+        findGeoReplicable().vm.$emit('actionClicked', {
+          action: ACTION_TYPES.RESYNC,
+          name: 'TestRegistry/1',
+          registryId: '123',
+        });
+        await waitForPromises();
+
+        expect(createAlert).toHaveBeenCalledWith({
+          message: 'There was an error scheduling TestRegistry/1 for resync.',
+          error: expect.any(Error),
+          captureError: true,
+        });
+
+        expect(toast).not.toHaveBeenCalled();
+      });
     });
   });
 });

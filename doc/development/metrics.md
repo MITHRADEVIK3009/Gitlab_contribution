@@ -1,7 +1,8 @@
 ---
-stage: Monitor
+stage: Analytics
 group: Platform Insights
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
+description: Metrics for monitoring operational health of systems and applications using OpenTelemetry.
 title: Metrics
 ---
 

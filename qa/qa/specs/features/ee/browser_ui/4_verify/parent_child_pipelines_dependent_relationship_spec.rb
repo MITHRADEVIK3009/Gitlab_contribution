@@ -3,7 +3,7 @@
 module QA
   # This test uses `needs:project` premium feature,
   # it can only be run against an EE instance with an active license
-  RSpec.describe 'Verify', product_group: :pipeline_execution do
+  RSpec.describe 'Verify', feature_category: :continuous_integration do
     describe 'Parent-child pipelines dependent relationship' do
       let!(:project) { create(:project, name: 'pipelines-dependent-relationship') }
       let!(:runner) do
@@ -57,7 +57,7 @@ module QA
               needs:
                 - project: #{project.path_with_namespace}
                   job: job1
-                  ref: main
+                  ref: #{project.default_branch}
                   artifacts: true
               script:
                 - cat output.txt

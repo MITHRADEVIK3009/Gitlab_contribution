@@ -8,7 +8,6 @@ RSpec.describe Analytics::AnalyticsDashboardsHelper, feature_category: :product_
   let_it_be_with_refind(:group) { create(:group) } # rubocop:disable RSpec/FactoryBot/AvoidCreate
   let_it_be_with_refind(:project) { create(:project, group: group) } # rubocop:disable RSpec/FactoryBot/AvoidCreate
   let_it_be(:user) { build_stubbed(:user) }
-  let_it_be(:group_pointer) { create(:analytics_dashboards_pointer, namespace: group, target_project: project) } # rubocop:disable RSpec/FactoryBot/AvoidCreate
   let_it_be(:add_on) { create(:gitlab_subscription_add_on, :product_analytics) } # rubocop:disable RSpec/FactoryBot/AvoidCreate
 
   let(:product_analytics_instrumentation_key) { '1234567890' }
@@ -50,23 +49,18 @@ RSpec.describe Analytics::AnalyticsDashboardsHelper, feature_category: :product_
           stub_feature_flags(product_analytics_features: feature_flag_enabled)
           stub_licensed_features(product_analytics: licensed_feature_enabled, scoped_labels: licensed_feature_enabled)
 
-          allow(helper).to receive(:can?).with(user, :read_product_analytics, project).and_return(user_has_permission)
+          allow(helper).to receive(:can?).with(user, :read_customizable_dashboards,
+            project).and_return(user_has_permission)
           allow(helper).to receive(:can?).with(user, :admin_project, project).and_return(user_can_admin_project)
         end
 
         subject(:data) { helper.analytics_dashboards_list_app_data(project) }
 
-        def expected_data(has_permission, pointer_project = project)
+        def expected_data(has_permission)
           {
             is_project: 'true',
             is_group: 'false',
             namespace_id: project.id,
-            dashboard_project: {
-              id: pointer_project.id,
-              full_path: pointer_project.full_path,
-              name: pointer_project.name,
-              default_branch: pointer_project.default_branch
-            }.to_json,
             can_configure_project_settings: user_can_admin_project.to_s,
             can_select_gitlab_managed_provider: 'false',
             managed_cluster_purchased: 'true',
@@ -109,14 +103,6 @@ RSpec.describe Analytics::AnalyticsDashboardsHelper, feature_category: :product_
           end
         end
 
-        context 'with a dashboard pointer' do
-          let_it_be(:pointer) { create(:analytics_dashboards_pointer, :project_based, project: project) } # rubocop:disable RSpec/FactoryBot/AvoidCreate
-
-          it 'returns the pointer target project in the expected data' do
-            expect(data).to eq(expected_data(false, pointer.target_project))
-          end
-        end
-
         context 'when ClickHouse is enabled for analytics', :saas do
           before do
             allow(Gitlab::ClickHouse).to receive(:enabled_for_analytics?).and_return(true)
@@ -139,7 +125,6 @@ RSpec.describe Analytics::AnalyticsDashboardsHelper, feature_category: :product_
           is_project: 'false',
           is_group: 'true',
           namespace_id: sub_group.id,
-          dashboard_project: nil,
           can_configure_project_settings: 'false',
           can_select_gitlab_managed_provider: 'false',
           managed_cluster_purchased: 'false',
@@ -184,7 +169,7 @@ RSpec.describe Analytics::AnalyticsDashboardsHelper, feature_category: :product_
 
       context 'when user does not have permission' do
         before do
-          allow(helper).to receive(:can?).with(user, :read_product_analytics, sub_group).and_return(false)
+          allow(helper).to receive(:can?).with(user, :read_customizable_dashboards, sub_group).and_return(false)
         end
 
         it 'returns the expected data' do
@@ -194,7 +179,7 @@ RSpec.describe Analytics::AnalyticsDashboardsHelper, feature_category: :product_
 
       context 'when user has permission' do
         before do
-          allow(helper).to receive(:can?).with(user, :read_product_analytics, sub_group).and_return(true)
+          allow(helper).to receive(:can?).with(user, :read_customizable_dashboards, sub_group).and_return(true)
         end
 
         it 'returns the expected data' do
@@ -221,12 +206,6 @@ RSpec.describe Analytics::AnalyticsDashboardsHelper, feature_category: :product_
           is_project: 'false',
           is_group: 'true',
           namespace_id: group.id,
-          dashboard_project: {
-            id: group_pointer.target_project.id,
-            full_path: group_pointer.target_project.full_path,
-            name: group_pointer.target_project.name,
-            default_branch: group_pointer.target_project.default_branch
-          }.to_json,
           can_configure_project_settings: 'false',
           can_select_gitlab_managed_provider: 'false',
           managed_cluster_purchased: 'false',
@@ -271,7 +250,7 @@ RSpec.describe Analytics::AnalyticsDashboardsHelper, feature_category: :product_
 
       context 'when user does not have permission' do
         before do
-          allow(helper).to receive(:can?).with(user, :read_product_analytics, group).and_return(false)
+          allow(helper).to receive(:can?).with(user, :read_customizable_dashboards, group).and_return(false)
         end
 
         it 'returns the expected data' do
@@ -281,7 +260,7 @@ RSpec.describe Analytics::AnalyticsDashboardsHelper, feature_category: :product_
 
       context 'when user has permission' do
         before do
-          allow(helper).to receive(:can?).with(user, :read_product_analytics, group).and_return(true)
+          allow(helper).to receive(:can?).with(user, :read_customizable_dashboards, group).and_return(true)
         end
 
         it 'returns the expected data' do
@@ -302,7 +281,7 @@ RSpec.describe Analytics::AnalyticsDashboardsHelper, feature_category: :product_
 
     describe 'tracking_key' do
       where(
-        :can_read_product_analytics,
+        :can_read_customizable_dashboards,
         :project_instrumentation_key,
         :expected
       ) do
@@ -316,12 +295,12 @@ RSpec.describe Analytics::AnalyticsDashboardsHelper, feature_category: :product_
           project.project_setting.update!(product_analytics_instrumentation_key: project_instrumentation_key)
 
           stub_application_setting(product_analytics_configurator_connection_string: 'https://configurator.example.com')
-          stub_application_setting(product_analytics_enabled: can_read_product_analytics)
-          stub_licensed_features(product_analytics: can_read_product_analytics)
-          stub_feature_flags(product_analytics_features: can_read_product_analytics)
+          stub_application_setting(product_analytics_enabled: can_read_customizable_dashboards)
+          stub_licensed_features(product_analytics: can_read_customizable_dashboards)
+          stub_feature_flags(product_analytics_features: can_read_customizable_dashboards)
           allow(helper).to receive(:can?)
-                       .with(user, :read_product_analytics, project)
-                       .and_return(can_read_product_analytics)
+                       .with(user, :read_customizable_dashboards, project)
+                       .and_return(can_read_customizable_dashboards)
           allow(helper).to receive(:can?).with(user, :admin_project, project).and_return(true)
         end
 
@@ -464,7 +443,7 @@ RSpec.describe Analytics::AnalyticsDashboardsHelper, feature_category: :product_
 
   describe '#analytics_project_settings_data' do
     where(
-      :can_read_product_analytics,
+      :can_read_customizable_dashboards,
       :project_instrumentation_key,
       :expected_tracking_key,
       :use_project_level
@@ -486,13 +465,13 @@ RSpec.describe Analytics::AnalyticsDashboardsHelper, feature_category: :product_
           cube_api_key: 'thisisasecretkey'
         )
 
-        stub_application_setting(product_analytics_enabled: can_read_product_analytics)
+        stub_application_setting(product_analytics_enabled: can_read_customizable_dashboards)
 
-        stub_licensed_features(product_analytics: can_read_product_analytics)
-        stub_feature_flags(product_analytics_features: can_read_product_analytics)
+        stub_licensed_features(product_analytics: can_read_customizable_dashboards)
+        stub_feature_flags(product_analytics_features: can_read_customizable_dashboards)
 
-        allow(helper).to receive(:can?).with(user, :read_product_analytics,
-          project).and_return(can_read_product_analytics)
+        allow(helper).to receive(:can?).with(user, :read_customizable_dashboards,
+          project).and_return(can_read_customizable_dashboards)
       end
 
       subject(:data) { helper.analytics_project_settings_data(project) }
@@ -501,8 +480,8 @@ RSpec.describe Analytics::AnalyticsDashboardsHelper, feature_category: :product_
         expected_collector = use_project_level ? 'https://project-collector.example.com' : 'https://new-collector.example.com'
 
         expect(data).to eq({
-          tracking_key: can_read_product_analytics ? expected_tracking_key : nil,
-          collector_host: can_read_product_analytics ? expected_collector : nil,
+          tracking_key: can_read_customizable_dashboards ? expected_tracking_key : nil,
+          collector_host: can_read_customizable_dashboards ? expected_collector : nil,
           dashboards_path: '/-/analytics/dashboards'
         })
       end

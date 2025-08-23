@@ -11,6 +11,7 @@ fragment ValueStreamStageMetrics on ValueStreamConnection {
       name
       metrics(
         timeframe: { start: $startDate, end: $endDate }
+        projectIds: $projectIds
         assigneeUsernames: $assigneeUsernames
         authorUsername: $authorUsername
         milestoneTitle: $milestoneTitle

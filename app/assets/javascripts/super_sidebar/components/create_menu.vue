@@ -1,33 +1,32 @@
 <script>
 import {
   GlDisclosureDropdown,
-  GlTooltipDirective,
   GlDisclosureDropdownGroup,
   GlDisclosureDropdownItem,
   GlLink,
+  GlTooltipDirective,
 } from '@gitlab/ui';
 import { isMetaClick } from '~/lib/utils/common_utils';
-import { visitUrl } from '~/lib/utils/url_utility';
 import InviteMembersTrigger from '~/invite_members/components/invite_members_trigger.vue';
-import { __, s__ } from '~/locale';
+import { __ } from '~/locale';
 import {
   TOP_NAV_INVITE_MEMBERS_COMPONENT,
   TRIGGER_ELEMENT_DISCLOSURE_DROPDOWN,
 } from '~/invite_members/constants';
 import {
   BASE_ALLOWED_CREATE_TYPES,
-  WORK_ITEM_TYPE_NAME_EPIC,
   CREATE_NEW_WORK_ITEM_MODAL,
-  NAME_TO_TEXT_LOWERCASE_MAP,
-  sprintfWorkItem,
+  CREATION_CONTEXT_SUPER_SIDEBAR,
+  WORK_ITEM_TYPE_NAME_EPIC,
 } from '~/work_items/constants';
-import { DROPDOWN_Y_OFFSET, IMPERSONATING_OFFSET } from '../constants';
+import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
+import { DROPDOWN_Y_OFFSET } from '../constants';
 
 // Left offset required for the dropdown to be aligned with the super sidebar
-const DROPDOWN_X_OFFSET_BASE = -177;
-const DROPDOWN_X_OFFSET_IMPERSONATING = DROPDOWN_X_OFFSET_BASE + IMPERSONATING_OFFSET;
+const DROPDOWN_X_OFFSET_BASE = -158;
 
 export default {
+  CREATION_CONTEXT_SUPER_SIDEBAR,
   components: {
     GlDisclosureDropdown,
     GlDisclosureDropdownGroup,
@@ -42,7 +41,8 @@ export default {
   i18n: {
     createNew: __('Create new…'),
   },
-  inject: ['isGroup', 'isImpersonating', 'fullPath', 'workItemPlanningViewEnabled'],
+  mixins: [glFeatureFlagsMixin()],
+  inject: ['isGroup', 'fullPath', 'workItemPlanningViewEnabled'],
   props: {
     groups: {
       type: Array,
@@ -52,10 +52,14 @@ export default {
   data() {
     return {
       dropdownOpen: false,
-      showCreateWorkItemModal: false,
+      isCreateWorkItemModalVisible: false,
+      loadCreateWorkItemModal: false,
     };
   },
   computed: {
+    superTopbarEnabled() {
+      return this.glFeatures.globalTopbar;
+    },
     allowedWorkItemTypes() {
       if (this.isGroup) {
         return [];
@@ -65,7 +69,7 @@ export default {
     dropdownOffset() {
       return {
         mainAxis: DROPDOWN_Y_OFFSET,
-        crossAxis: this.isImpersonating ? DROPDOWN_X_OFFSET_IMPERSONATING : DROPDOWN_X_OFFSET_BASE,
+        crossAxis: this.superTopbarEnabled ? -8 : DROPDOWN_X_OFFSET_BASE,
       };
     },
     preselectedWorkItemType() {
@@ -98,28 +102,8 @@ export default {
       // don't follow the link for normal clicks - open in modal
       event?.preventDefault?.();
 
-      this.showCreateWorkItemModal = true;
-    },
-    handleWorkItemCreated(workItem) {
-      // Triggering the toast at this component, because we want to lazy load the modal
-      // with `v-if` and by doing that the modal is destroyed before the toast
-      // from the modal component can be triggered
-
-      // Hide the modal first to prevent the component from being destroyed
-      // before we can capture the event data
-      this.showCreateWorkItemModal = false;
-
-      const workItemType = NAME_TO_TEXT_LOWERCASE_MAP[workItem?.workItemType?.name];
-      const message = sprintfWorkItem(s__('WorkItem|%{workItemType} created'), workItemType);
-
-      // Display the toast
-      this.$toast.show(message, {
-        autoHideDelay: 10000,
-        action: {
-          text: __('View details'),
-          onClick: () => visitUrl(workItem?.webUrl),
-        },
-      });
+      this.loadCreateWorkItemModal = true;
+      this.isCreateWorkItemModalVisible = true;
     },
   },
   toggleId: 'create-menu-toggle',
@@ -130,14 +114,16 @@ export default {
 
 <template>
   <gl-disclosure-dropdown
-    v-gl-tooltip:super-sidebar.bottom="dropdownOpen ? '' : $options.i18n.createNew"
+    v-gl-tooltip.bottom="dropdownOpen ? '' : $options.i18n.createNew"
     category="tertiary"
-    icon="plus"
+    :icon="superTopbarEnabled ? 'plus-square-o' : 'plus'"
     no-caret
     text-sr-only
     :toggle-text="$options.i18n.createNew"
     :toggle-id="$options.toggleId"
     :dropdown-offset="dropdownOffset"
+    class="super-sidebar-new-menu-dropdown"
+    :toggle-class="{ '!gl-rounded-lg': superTopbarEnabled }"
     data-testid="new-menu-toggle"
     @shown="dropdownOpen = true"
     @hidden="dropdownOpen = false"
@@ -177,17 +163,17 @@ export default {
       </template>
     </gl-disclosure-dropdown-group>
     <create-work-item-modal
-      v-if="showCreateWorkItemModal"
+      v-if="loadCreateWorkItemModal"
       :allowed-work-item-types="allowedWorkItemTypes"
       :always-show-work-item-type-select="!isGroup"
+      :creation-context="$options.CREATION_CONTEXT_SUPER_SIDEBAR"
       :full-path="fullPath"
       hide-button
       :is-group="isGroup"
       :preselected-work-item-type="preselectedWorkItemType"
-      visible
+      :visible="isCreateWorkItemModalVisible"
       data-testid="new-work-item-modal"
-      @hideModal="showCreateWorkItemModal = false"
-      @workItemCreated="handleWorkItemCreated"
+      @hideModal="isCreateWorkItemModalVisible = false"
     />
   </gl-disclosure-dropdown>
 </template>

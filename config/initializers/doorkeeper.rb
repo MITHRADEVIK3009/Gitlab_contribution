@@ -18,9 +18,7 @@ Doorkeeper.configure do
       # Ensure user is redirected to redirect_uri after login
       session[:user_return_to] = request.fullpath
 
-      root_namespace_id = request.query_parameters['root_namespace_id']
-
-      resolver = Gitlab::Auth::OAuth::OauthResourceOwnerRedirectResolver.new(root_namespace_id)
+      resolver = Gitlab::Auth::OAuth::OauthResourceOwnerRedirectResolver.new(request, session)
       redirect_to(resolver.resolve_redirect_url)
       nil
     end
@@ -103,9 +101,9 @@ Doorkeeper.configure do
   # Check out the wiki for more information on customization
   access_token_methods :from_access_token_param, :from_bearer_authorization, :from_bearer_param
 
-  hash_token_secrets using: '::Gitlab::DoorkeeperSecretStoring::Token::Pbkdf2Sha512', fallback: :plain
+  hash_token_secrets using: '::Gitlab::DoorkeeperSecretStoring::Pbkdf2Sha512', fallback: :plain
 
-  hash_application_secrets using: '::Gitlab::DoorkeeperSecretStoring::Secret::Pbkdf2Sha512', fallback: :plain
+  hash_application_secrets using: '::Gitlab::DoorkeeperSecretStoring::Pbkdf2Sha512', fallback: :plain
 
   # Specify what grant flows are enabled in array of Strings. The valid
   # strings and the flows they enable are:
@@ -207,4 +205,7 @@ Doorkeeper.configure do
       )
     end
   end
+
+  application_class "Authn::OauthApplication"
+  access_token_class "OauthAccessToken"
 end

@@ -12,6 +12,7 @@ module Search
       TRAVERSAL_IDS_FIELD = :traversal_ids
 
       class << self
+        include ::Gitlab::Utils::StrongMemoize
         include ::Elastic::Latest::QueryContext::Aware
         include Search::Elastic::Concerns::FilterUtils
         include Search::Elastic::Concerns::AuthorizationUtils
@@ -20,9 +21,11 @@ module Search
         def by_search_level_and_membership(query_hash:, options:)
           raise ArgumentError, 'search_level is required' unless options.key?(:search_level)
 
-          unless ALLOWED_SEARCH_LEVELS.include?(options[:search_level].to_sym)
-            raise ArgumentError, 'search_level invalid'
-          end
+          user = options[:current_user]
+          search_level = options[:search_level].to_sym
+          raise ArgumentError, 'search_level invalid' unless ALLOWED_SEARCH_LEVELS.include?(search_level)
+
+          return match_none_filter(query_hash) if cross_project_search_restricted_for_user?(user:, search_level:)
 
           query_hash = search_level_filter(query_hash: query_hash, options: options)
 
@@ -120,6 +123,186 @@ module Search
           end
         end
 
+        def by_closed_at(query_hash:, options:)
+          closed_after = options[:closed_after]
+          closed_before = options[:closed_before]
+
+          return query_hash unless closed_after || closed_before
+
+          context.name(:filters) do
+            if closed_after
+              add_filter(query_hash, :query, :bool, :filter) do
+                {
+                  bool: {
+                    _name: context.name(:closed_after),
+                    must: {
+                      range: {
+                        'closed_at' => {
+                          gte: closed_after
+                        }
+                      }
+                    }
+                  }
+                }
+              end
+            end
+
+            if closed_before
+              add_filter(query_hash, :query, :bool, :filter) do
+                {
+                  bool: {
+                    _name: context.name(:closed_before),
+                    must: {
+                      range: {
+                        'closed_at' => {
+                          lte: closed_before
+                        }
+                      }
+                    }
+                  }
+                }
+              end
+            end
+          end
+
+          query_hash
+        end
+
+        def by_created_at(query_hash:, options:)
+          created_after = options[:created_after]
+          created_before = options[:created_before]
+
+          return query_hash unless created_after || created_before
+
+          context.name(:filters) do
+            if created_after
+              add_filter(query_hash, :query, :bool, :filter) do
+                {
+                  bool: {
+                    _name: context.name(:created_after),
+                    must: {
+                      range: {
+                        'created_at' => {
+                          gte: created_after
+                        }
+                      }
+                    }
+                  }
+                }
+              end
+            end
+
+            if created_before
+              add_filter(query_hash, :query, :bool, :filter) do
+                {
+                  bool: {
+                    _name: context.name(:created_before),
+                    must: {
+                      range: {
+                        'created_at' => {
+                          lte: created_before
+                        }
+                      }
+                    }
+                  }
+                }
+              end
+            end
+          end
+
+          query_hash
+        end
+
+        def by_updated_at(query_hash:, options:)
+          updated_after = options[:updated_after]
+          updated_before = options[:updated_before]
+
+          return query_hash unless updated_after || updated_before
+
+          context.name(:filters) do
+            if updated_after
+              add_filter(query_hash, :query, :bool, :filter) do
+                {
+                  bool: {
+                    _name: context.name(:updated_after),
+                    must: {
+                      range: {
+                        'updated_at' => {
+                          gte: updated_after
+                        }
+                      }
+                    }
+                  }
+                }
+              end
+            end
+
+            if updated_before
+              add_filter(query_hash, :query, :bool, :filter) do
+                {
+                  bool: {
+                    _name: context.name(:updated_before),
+                    must: {
+                      range: {
+                        'updated_at' => {
+                          lte: updated_before
+                        }
+                      }
+                    }
+                  }
+                }
+              end
+            end
+          end
+
+          query_hash
+        end
+
+        def by_due_date(query_hash:, options:)
+          due_after = options[:due_after]
+          due_before = options[:due_before]
+
+          return query_hash unless due_after || due_before
+
+          context.name(:filters) do
+            if due_after
+              add_filter(query_hash, :query, :bool, :filter) do
+                {
+                  bool: {
+                    _name: context.name(:due_after),
+                    must: {
+                      range: {
+                        'due_date' => {
+                          gte: due_after
+                        }
+                      }
+                    }
+                  }
+                }
+              end
+            end
+
+            if due_before
+              add_filter(query_hash, :query, :bool, :filter) do
+                {
+                  bool: {
+                    _name: context.name(:due_before),
+                    must: {
+                      range: {
+                        'due_date' => {
+                          lte: due_before
+                        }
+                      }
+                    }
+                  }
+                }
+              end
+            end
+          end
+
+          query_hash
+        end
+
         def by_milestone(query_hash:, options:)
           # milestone_title filters and wildcard filters (any_milestones, none_milestones)
           # are mutually exclusive and should not be used together in the same query
@@ -180,6 +363,80 @@ module Search
                     must_not: { exists: { field: 'milestone_title' } }
                   }
                 }
+              end
+            end
+          end
+
+          query_hash
+        end
+
+        def by_milestone_state(query_hash:, options:)
+          # Unified milestone state filters holding an array of the following symbols
+          # :upcoming, :started, :not_upcoming, :not_started
+          milestone_state_filters = options[:milestone_state_filters]
+
+          return query_hash unless milestone_state_filters
+
+          context.name(:filters) do
+            milestone_state_filters.each do |filter_type|
+              base_query = {
+                bool: {
+                  _name: context.name("milestone_state_#{filter_type}"),
+                  must: [
+                    { term: { milestone_state: "active" } }
+                  ]
+                }
+              }
+
+              if filter_type == :upcoming || filter_type == :not_started
+                # Both follow the same patterns: active milestones with start_date > now
+                base_query[:bool][:must] << {
+                  range: { milestone_start_date: { gt: "now/d" } }
+                }
+              end
+
+              if filter_type == :started
+                # Active milestones that have started but not finished
+                # or that have started but have no due date
+                # or that have no start date but due date is in the future
+                base_query[:bool][:must].concat([
+                  {
+                    bool: {
+                      should: [
+                        { range: { milestone_start_date: { lte: "now/d" } } },
+                        { bool: { must_not: { exists: { field: "milestone_start_date" } } } }
+                      ]
+                    }
+                  },
+                  {
+                    bool: {
+                      should: [
+                        { range: { milestone_due_date: { gte: "now/d" } } },
+                        { bool: { must_not: { exists: { field: "milestone_due_date" } } } }
+                      ]
+                    }
+                  }
+                ])
+
+                base_query[:bool][:must_not] = {
+                  bool: {
+                    must: [
+                      { bool: { must_not: { exists: { field: "milestone_start_date" } } } },
+                      { bool: { must_not: { exists: { field: "milestone_due_date" } } } }
+                    ]
+                  }
+                }
+              end
+
+              if filter_type == :not_upcoming
+                # Active milestones that have already started (start_date <= now)
+                base_query[:bool][:must] << {
+                  range: { milestone_start_date: { lte: "now/d" } }
+                }
+              end
+
+              add_filter(query_hash, :query, :bool, :filter) do
+                base_query
               end
             end
           end
@@ -388,6 +645,71 @@ module Search
           end
         end
 
+        def by_health_status(query_hash:, options:)
+          health_status = options[:health_status]
+          not_health_status = options[:not_health_status]
+          none_health_status = options[:none_health_status]
+          any_health_status = options[:any_health_status]
+
+          return query_hash unless health_status || not_health_status || none_health_status || any_health_status
+
+          context.name(:filters) do
+            if health_status
+              add_filter(query_hash, :query, :bool, :filter) do
+                {
+                  bool: {
+                    must: {
+                      terms: {
+                        _name: context.name(:health_status),
+                        health_status: health_status
+                      }
+                    }
+                  }
+                }
+              end
+            end
+
+            if not_health_status
+              add_filter(query_hash, :query, :bool, :filter) do
+                {
+                  bool: {
+                    must_not: {
+                      terms: {
+                        _name: context.name(:not_health_status),
+                        health_status: not_health_status
+                      }
+                    }
+                  }
+                }
+              end
+            end
+
+            if none_health_status
+              add_filter(query_hash, :query, :bool, :filter) do
+                {
+                  bool: {
+                    _name: context.name(:none_health_status),
+                    must_not: { exists: { field: 'health_status' } }
+                  }
+                }
+              end
+            end
+
+            if any_health_status
+              add_filter(query_hash, :query, :bool, :filter) do
+                {
+                  bool: {
+                    _name: context.name(:any_health_status),
+                    must: { exists: { field: 'health_status' } }
+                  }
+                }
+              end
+            end
+          end
+
+          query_hash
+        end
+
         def by_state(query_hash:, options:)
           state = options[:state]
           return query_hash if state.blank? || state == 'all'
@@ -530,10 +852,12 @@ module Search
         def by_search_level_and_group_membership(query_hash:, options:)
           raise ArgumentError, 'search_level is required' unless options.key?(:search_level)
 
+          user = options[:current_user]
           search_level = options[:search_level].to_sym
           raise ArgumentError, 'search_level invalid' unless ALLOWED_SEARCH_LEVELS.include?(search_level)
 
-          user = options[:current_user]
+          return match_none_filter(query_hash) if cross_project_search_restricted_for_user?(user:, search_level:)
+
           query_hash = search_level_filter(query_hash: query_hash, options: options)
           return query_hash if user&.can_read_all_resources?
 
@@ -665,6 +989,18 @@ module Search
         end
 
         private
+
+        # users without read_cross_project permission may not perform global and group searches
+        # https://docs.gitlab.com/administration/settings/external_authorization/
+        def cross_project_search_restricted_for_user?(user:, search_level:)
+          [:global, :group].include?(search_level) && !Ability.allowed?(user, :read_cross_project)
+        end
+
+        def match_none_filter(query_hash)
+          add_filter(query_hash, :query, :bool, :filter) do
+            { match_none: {} }
+          end
+        end
 
         def group_ids_user_has_min_access_as(access_level:, user:, group_ids:)
           finder_params = { min_access_level: access_level }
@@ -1062,7 +1398,7 @@ module Search
             context.name(:filters, :level, search_level) do
               case search_level
               when :global
-                nil # no-op
+                nil
               when :group
                 raise ArgumentError, 'No group_ids provided for group level search' if namespace_ids.empty?
 
@@ -1181,7 +1517,7 @@ module Search
         end
 
         def add_group_membership_filters(membership_filters, user, options)
-          groups = ::Search::GroupsFinder.new(user: user).execute
+          groups = groups_for_user(user: user)
 
           return unless groups.exists?
 
@@ -1189,7 +1525,7 @@ module Search
           if features.empty?
             add_filter(membership_filters, :should) do
               traversal_id_field = options.fetch(:traversal_ids_prefix, TRAVERSAL_IDS_FIELD)
-              traversal_ids = groups.map(&:elastic_namespace_ancestry)
+              traversal_ids = get_traversal_ids_for_search_level(groups, options)
 
               ancestry_filter(traversal_ids, traversal_id_field: traversal_id_field)
             end
@@ -1209,23 +1545,19 @@ module Search
         def process_features_for_groups(membership_filters:, user:, groups:, features:, options:)
           user_abilities = ::Authz::Group.new(user, scope: groups).permitted
 
-          required_feature_access_levels = build_required_feature_access_levels(features)
-          group_ids_by_access_level = required_feature_access_levels.index_with do |level|
-            groups.by_min_access_level(user, level).pluck_primary_key
-          end
-
           features.each do |feature|
             access_levels = get_feature_access_levels(feature)
 
-            allowed_group_ids = group_ids_by_access_level[access_levels[:project]]
+            allowed_group_ids = groups_for_user(user: user,
+              min_access_level: access_levels[:project]).pluck_primary_key
             allowed_group_ids.concat(allowed_ids_by_ability(feature:, user_abilities:))
 
-            private_allowed_group_ids = if access_levels[:project] != access_levels[:private_project]
-                                          group_ids_by_access_level[access_levels[:private_project]] +
-                                            allowed_ids_by_ability(feature:, user_abilities:)
-                                        else
-                                          []
-                                        end
+            private_allowed_group_ids = []
+            if access_levels[:project] != access_levels[:private_project]
+              private_allowed_group_ids.concat(groups_for_user(user: user,
+                min_access_level: access_levels[:private_project]).pluck_primary_key)
+              private_allowed_group_ids.concat(allowed_ids_by_ability(feature:, user_abilities:))
+            end
 
             add_feature_access_filter_for_groups(
               membership_filters: membership_filters,
@@ -1421,7 +1753,7 @@ module Search
 
           required_feature_access_levels = build_required_feature_access_levels(features)
           project_ids_by_access_level = required_feature_access_levels.index_with do |level|
-            projects.public_or_visible_to_user(user, level).pluck_primary_key
+            projects.where_exists(user.authorizations_for_projects(min_access_level: level)).pluck_primary_key
           end
 
           features.each do |feature|

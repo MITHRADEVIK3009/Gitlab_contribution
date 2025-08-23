@@ -1939,18 +1939,13 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
 
     context 'when setting auto_duo_code_review_enabled' do
       let(:project_params) { { auto_duo_code_review_enabled: true } }
-      let_it_be(:duo_add_on) { create(:gitlab_subscription_add_on, :duo_enterprise) }
-      let_it_be(:purchase) do
-        create(:gitlab_subscription_add_on_purchase,
-          namespace: user.namespace,
-          add_on: duo_add_on,
-          expires_on: 1.day.ago)
-      end
 
       context 'when licence is available' do
         before do
           stub_licensed_features(review_merge_request: true)
-          purchase.update!(expires_on: 1.day.from_now)
+          allow_next_found_instance_of(Namespace) do |ns|
+            allow(ns).to receive(:has_active_add_on_purchase?).and_return(true)
+          end
         end
 
         it 'updates the value' do
@@ -1958,15 +1953,6 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
 
           expect(response).to have_gitlab_http_status(:ok)
           expect(json_response['auto_duo_code_review_enabled']).to eq true
-        end
-
-        context 'duo enterprise add on expired' do
-          it 'updates the value' do
-            expect { subject }.to change { project.reload.auto_duo_code_review_enabled }
-
-            expect(response).to have_gitlab_http_status(:ok)
-            expect(json_response['auto_duo_code_review_enabled']).to be_nil
-          end
         end
       end
 
@@ -1976,6 +1962,32 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
 
           expect(response).to have_gitlab_http_status(:ok)
           expect(json_response['auto_duo_code_review_enabled']).to be_nil
+        end
+      end
+    end
+
+    context 'when setting duo_remote_flows_enabled' do
+      let(:project_params) { { duo_remote_flows_enabled: true } }
+
+      context 'when licence is available' do
+        before do
+          stub_licensed_features(ai_workflows: true)
+        end
+
+        it 'updates the value' do
+          expect { subject }.to change { project.reload.duo_remote_flows_enabled }
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response['duo_remote_flows_enabled']).to eq true
+        end
+      end
+
+      context 'when licence is not available' do
+        it 'does not update the value' do
+          expect { subject }.not_to change { project.reload.duo_remote_flows_enabled }
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response['duo_remote_flows_enabled']).to be_nil
         end
       end
     end
@@ -2012,7 +2024,7 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
 
           context 'and the feature is not enabled' do
             before do
-              stub_feature_flags(use_web_based_commit_signing_enabled: false)
+              stub_feature_flags(configure_web_based_commit_signing: false)
             end
 
             it_behaves_like 'does not update the value'

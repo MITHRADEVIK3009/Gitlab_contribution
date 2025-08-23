@@ -1,3 +1,5 @@
+@use "sass:color";
+
 .branch-info .commit-icon {
   svg {
     top: 3px;
@@ -20,7 +22,7 @@
     font-family: inherit;
     left: $left;
     height: 100%;
-    border-right: 1px solid mix($input-border, $white);
+    border-right: 1px solid color.mix($input-border, $white);
     position: absolute;
     z-index: 1;
   }
@@ -73,7 +75,7 @@
 
   a.btn,
   button {
-    // See: https://gitlab.com/gitlab-org/gitlab-ui/-/issues/730
+    // See: https://gitlab.com/gitlab-org/gitlab-services/design.gitlab.com/-/issues/2569
     &:last-child > svg {
       margin-left: 0.25rem;
       margin-right: 0;

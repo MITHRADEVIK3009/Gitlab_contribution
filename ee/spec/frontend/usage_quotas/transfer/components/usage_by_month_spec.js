@@ -1,5 +1,5 @@
 import { GlSkeletonLoader } from '@gitlab/ui';
-import { GlAreaChart } from '@gitlab/ui/dist/charts';
+import { GlAreaChart } from '@gitlab/ui/src/charts';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 import UsageByMonth from 'ee/usage_quotas/transfer/components/usage_by_month.vue';
@@ -85,7 +85,8 @@ describe('UsageByMonth', () => {
       });
 
       it('displays title and value as human size', () => {
-        expect(findGlAreaChart().text()).toBe('Feb 2023 (Month)  6.2 GiB');
+        expect(findGlAreaChart().text()).toContain('Feb 2023 (Month)');
+        expect(findGlAreaChart().text()).toContain('6.2 GiB');
       });
     });
   });

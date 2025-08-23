@@ -18,7 +18,6 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
   describe 'associations' do
     subject { build_stubbed(:merge_request) }
 
-    it { is_expected.to belong_to(:iteration) }
     it { is_expected.to have_many(:approvals).dependent(:delete_all) }
     it { is_expected.to have_many(:approvers).dependent(:delete_all) }
     it { is_expected.to have_many(:approver_users).through(:approvers) }
@@ -26,6 +25,7 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
     it { is_expected.to have_many(:approved_by_users) }
     it { is_expected.to have_one(:merge_train_car) }
     it { is_expected.to have_many(:approval_rules) }
+    it { is_expected.to have_many(:approval_policy_merge_request_bypass_events) }
     it { is_expected.to have_many(:approval_merge_request_rule_sources).through(:approval_rules) }
     it { is_expected.to have_many(:approval_project_rules).through(:approval_merge_request_rule_sources) }
     it { is_expected.to have_many(:status_check_responses).class_name('MergeRequests::StatusCheckResponse').inverse_of(:merge_request) }
@@ -823,16 +823,16 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
   end
 
   describe '#enabled_reports' do
-    where(:report_type, :with_reports, :feature) do
-      :sast                | [:with_sast_reports]                                       | :sast
-      :container_scanning  | [:with_container_scanning_reports]                         | :container_scanning
-      :dast                | [:with_dast_reports]                                       | :dast
-      :dependency_scanning | [:with_dependency_scanning_reports]                        | :dependency_scanning
-      :dependency_scanning | [:with_cyclonedx_reports]                                  | :dependency_scanning
-      :license_scanning    | [:with_cyclonedx_reports]                                  | :license_scanning
-      :coverage_fuzzing    | [:with_coverage_fuzzing_reports]                           | :coverage_fuzzing
-      :secret_detection    | [:with_secret_detection_reports]                           | :secret_detection
-      :api_fuzzing         | [:with_api_fuzzing_reports]                                | :api_fuzzing
+    where(:report_type, :with_reports, :feature, :artifact_report) do
+      :sast                | [:with_sast_reports]                | :sast                | :sast_feature_branch
+      :container_scanning  | [:with_container_scanning_reports]  | :container_scanning  | :container_scanning_feature_branch
+      :dast                | [:with_dast_reports]                | :dast                | :dast_feature_branch
+      :dependency_scanning | [:with_dependency_scanning_reports] | :dependency_scanning | :dependency_scanning_feature_branch
+      :dependency_scanning | [:with_cyclonedx_reports]           | :dependency_scanning | :cyclonedx_with_matching_dependency_files
+      :license_scanning    | [:with_cyclonedx_reports]           | :license_scanning    | :license_scanning_feature_branch
+      :coverage_fuzzing    | [:with_coverage_fuzzing_reports]    | :coverage_fuzzing    | :coverage_fuzzing_report
+      :secret_detection    | [:with_secret_detection_reports]    | :secret_detection    | :secret_detection_feature_branch
+      :api_fuzzing         | [:with_api_fuzzing_reports]         | :api_fuzzing         | :api_fuzzing_report
     end
 
     with_them do
@@ -852,6 +852,30 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
         let(:merge_request) { create(:ee_merge_request, source_project: project) }
 
         it { is_expected.to be_falsy }
+
+        context "but the child pipeline has reports" do
+          let(:pipeline) { create(:ee_ci_pipeline, :success, sha: merge_request.diff_head_sha, merge_requests_as_head_pipeline: [merge_request]) }
+          let(:child_pipeline) { create(:ee_ci_pipeline, :success, child_of: pipeline) }
+          let!(:child_build) { create(:ee_ci_build, artifact_report, pipeline: child_pipeline) }
+
+          it 'returns true if report is supported for child pipelines' do
+            supported_report_types_for_child_pipelines = [:sast, :secret_detection, :container_scanning]
+
+            if supported_report_types_for_child_pipelines.include?(feature)
+              is_expected.to be_truthy
+            else
+              is_expected.to be_falsy
+            end
+          end
+
+          context 'with FF show_child_security_reports_in_mr_widget disabled' do
+            before do
+              stub_feature_flags(show_child_security_reports_in_mr_widget: false)
+            end
+
+            it { is_expected.to be_falsy }
+          end
+        end
       end
     end
   end
@@ -874,6 +898,37 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
       end
 
       it { is_expected.to eq(expected) }
+    end
+  end
+
+  shared_examples_for 'security reports in child pipelines' do |report_type|
+    context 'when the child pipeline has reports' do
+      let_it_be(:merge_request) { create(:ee_merge_request, source_project: project) }
+      let_it_be(:pipeline) { create(:ee_ci_pipeline, :success, sha: merge_request.diff_head_sha, merge_requests_as_head_pipeline: [merge_request]) }
+      let_it_be(:child_pipeline) { create(:ee_ci_pipeline, :success, child_of: pipeline) }
+      let_it_be(:child_build) { create(:ee_ci_build, report_type, pipeline: child_pipeline) }
+
+      context 'when the pipeline is still running' do
+        let_it_be(:pipeline) { create(:ee_ci_pipeline, :running, sha: merge_request.diff_head_sha, merge_requests_as_head_pipeline: [merge_request]) }
+
+        it 'returns false if head pipeline is running' do
+          expect(subject).to eq(false)
+        end
+      end
+
+      it 'returns true if head pipeline is finished' do
+        expect(subject).to eq(true)
+      end
+
+      context 'when FF show_child_security_reports_in_mr_widget is disabled' do
+        before do
+          stub_feature_flags(show_child_security_reports_in_mr_widget: false)
+        end
+
+        it 'returns false regardless of child pipeline reports' do
+          expect(subject).to eq(false)
+        end
+      end
     end
   end
 
@@ -965,6 +1020,8 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
 
       it { is_expected.to be_falsey }
     end
+
+    it_behaves_like "security reports in child pipelines", :container_scanning_feature_branch
   end
 
   describe '#has_dast_reports?' do
@@ -2058,19 +2115,6 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
 
       expect(merge_request.approval_rules.map { |rule| [rule.report_type, rule.approvals_required] })
         .to match_array([['license_scanning', 0], ['code_coverage', 2], ['scan_finding', 0], ['any_merge_request', 0]])
-    end
-
-    context 'with feature flag policy_mergability_check false' do
-      before do
-        stub_feature_flags(policy_mergability_check: false)
-      end
-
-      it 'does not reset any approval rules' do
-        subject
-
-        expect(merge_request.approval_rules.map { |rule| [rule.report_type, rule.approvals_required] })
-          .to match_array([['license_scanning', 2], ['code_coverage', 2], ['scan_finding', 2], ['any_merge_request', 2]])
-      end
     end
   end
 
@@ -3451,6 +3495,123 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
       it 'returns empty' do
         expect(merge_request.security_policies_with_branch_exceptions).to be_empty
       end
+    end
+  end
+
+  describe '#approval_rules_editable_by?' do
+    RSpec.shared_examples 'not editable by user' do
+      it 'is not editable by user' do
+        expect(editable).to be_falsey
+      end
+    end
+
+    RSpec.shared_examples 'editable by user' do
+      it 'is editable by user' do
+        expect(editable).to be_truthy
+      end
+    end
+
+    subject(:editable) { merge_request.approval_rules_editable_by?(user) }
+
+    context 'when the user can admin resources but otherwise not allowed' do
+      let(:user) { create(:user) }
+
+      before do
+        allow(user).to receive(:can_admin_all_resources?).and_return(true)
+      end
+
+      it_behaves_like 'editable by user'
+    end
+
+    context 'when user is set' do
+      let(:user) { merge_request.author }
+
+      context 'when project can override approvers' do
+        let(:project) { create(:project, :public, disable_overriding_approvers_per_merge_request: false) }
+
+        context 'when the merge request can be updated' do
+          context 'when the user is the assignee or author' do
+            context 'when the user is a project member' do
+              before do
+                project.add_developer(user)
+              end
+
+              it_behaves_like 'editable by user'
+            end
+
+            context 'when the project has public merge request access level' do
+              let(:project) { create(:project, :merge_requests_public) }
+
+              it_behaves_like 'editable by user'
+            end
+
+            context 'when user is not a project member' do
+              before do
+                merge_request.update!(author: create(:user))
+              end
+
+              context 'when the project only allows project members access' do
+                let(:project) { create(:project, :merge_requests_private) }
+
+                it_behaves_like 'not editable by user'
+              end
+            end
+          end
+
+          context 'when user is not the author or assignee' do
+            let(:user) { create(:user) }
+
+            context 'when the user is a maintainer' do
+              before do
+                project.add_maintainer(user)
+              end
+
+              it_behaves_like 'editable by user'
+            end
+
+            context 'when the user is a owner' do
+              before do
+                project.add_owner(user)
+              end
+
+              it_behaves_like 'editable by user'
+            end
+
+            context 'when the user is a developer' do
+              before do
+                project.add_developer(user)
+              end
+
+              it_behaves_like 'not editable by user'
+            end
+          end
+        end
+
+        context 'when the merge request can not be updated' do
+          let(:user) { create(:user) }
+
+          it_behaves_like 'not editable by user' do
+            before do
+              # Need to ensure MR is created before turning off the merge requests for the project
+              merge_request
+              project.project_feature.merge_requests_access_level = Featurable::DISABLED
+              project.save!
+            end
+          end
+        end
+      end
+
+      context 'when project can not override approvers' do
+        let(:project) { create(:project, disable_overriding_approvers_per_merge_request: true) }
+
+        it_behaves_like 'not editable by user'
+      end
+    end
+
+    context 'when user is nil' do
+      let(:user) { nil }
+
+      it_behaves_like 'not editable by user'
     end
   end
 end

@@ -72554,12 +72554,6 @@ msgstr ""
 msgid "WorkItem|Applying a template will replace the existing description. Any changes you have made will be lost."
 msgstr ""
 
-msgid "WorkItem|Apricot"
-msgstr ""
-
-msgid "WorkItem|Aqua"
-msgstr ""
-
 msgid "WorkItem|Archive %{itemName}"
 msgstr ""
 
@@ -72611,9 +72605,6 @@ msgstr ""
 msgid "WorkItem|Blocking"
 msgstr ""
 
-msgid "WorkItem|Blue"
-msgstr ""
-
 msgid "WorkItem|Cancel"
 msgstr ""
 
@@ -72657,9 +72648,6 @@ msgid "WorkItem|Closed default"
 msgstr ""
 
 msgid "WorkItem|Closing %{workItemType}"
-msgstr ""
-
-msgid "WorkItem|Coffee"
 msgstr ""
 
 msgid "WorkItem|Color"
@@ -72729,9 +72717,6 @@ msgid "WorkItem|Custom fields"
 msgstr ""
 
 msgid "WorkItem|Custom fields extend work items to track additional data. Fields will appear in alphanumeric order. All fields apply to all subgroups and projects."
-msgstr ""
-
-msgid "WorkItem|Dark red"
 msgstr ""
 
 msgid "WorkItem|Dates"
@@ -72830,9 +72815,6 @@ msgstr ""
 msgid "WorkItem|Fixed"
 msgstr ""
 
-msgid "WorkItem|Forest green"
-msgstr ""
-
 msgid "WorkItem|Group by"
 msgstr ""
 
@@ -72892,9 +72874,6 @@ msgstr ""
 msgid "WorkItem|Last updated %{timeago}"
 msgstr ""
 
-msgid "WorkItem|Lavender"
-msgstr ""
-
 msgid "WorkItem|Lifecycle name"
 msgstr ""
 
@@ -72905,9 +72884,6 @@ msgid "WorkItem|Lifecycles"
 msgstr ""
 
 msgid "WorkItem|Lifecycles contain statuses that are used together as an item is worked on. Each item type uses a single lifecycle."
-msgstr ""
-
-msgid "WorkItem|Light blue"
 msgstr ""
 
 msgid "WorkItem|Limited access"
@@ -72928,9 +72904,6 @@ msgstr ""
 msgid "WorkItem|Load more"
 msgstr ""
 
-msgid "WorkItem|Magenta"
-msgstr ""
-
 msgid "WorkItem|Make default for %{defaultState} issues"
 msgstr ""
 
@@ -72947,9 +72920,6 @@ msgid "WorkItem|Merged"
 msgstr ""
 
 msgid "WorkItem|Milestone"
-msgstr ""
-
-msgid "WorkItem|Mint green"
 msgstr ""
 
 msgid "WorkItem|More actions"
@@ -73107,9 +73077,6 @@ msgstr ""
 msgid "WorkItem|Participants"
 msgstr ""
 
-msgid "WorkItem|Pink"
-msgstr ""
-
 msgid "WorkItem|Please review the %{linkStart}contribution guidelines%{linkEnd} for this project."
 msgstr ""
 
@@ -73117,9 +73084,6 @@ msgid "WorkItem|Progress"
 msgstr ""
 
 msgid "WorkItem|Promoted to objective."
-msgstr ""
-
-msgid "WorkItem|Purple"
 msgstr ""
 
 msgid "WorkItem|Related to"
@@ -73150,9 +73114,6 @@ msgid "WorkItem|Reset template"
 msgstr ""
 
 msgid "WorkItem|Resources"
-msgstr ""
-
-msgid "WorkItem|Rose"
 msgstr ""
 
 msgid "WorkItem|Save and overwrite"
@@ -73357,9 +73318,6 @@ msgid "WorkItem|Task deleted"
 msgstr ""
 
 msgid "WorkItem|Task reverted"
-msgstr ""
-
-msgid "WorkItem|Teal"
 msgstr ""
 
 msgid "WorkItem|Test case"

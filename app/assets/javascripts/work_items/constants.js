@@ -192,7 +192,9 @@ export const VULNERABILITIES_ITEMS_ANCHOR = 'vulnerabilitiesitems';
 export const ISSUABLE_EPIC = 'issue-type-epic';
 
 export const EPIC_COLORS = (window.gon?.epic_colors || []).map((color) => {
-  return { [color.hex]: s__(`WorkItem|${color.name}`) };
+  return {
+    [color.hex]: sprintf(s__('WorkItem|%{colorName}'), { colorName: color.name }),
+  };
 });
 
 export const DEFAULT_EPIC_COLORS = '#1068bf';

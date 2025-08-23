@@ -1510,70 +1510,75 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
     end
 
     context 'unlink command' do
-      let_it_be(:unlink_target) { create(:issue, project: project) }
-      let(:content) { "/unlink #{unlink_target.to_reference(issue)}" }
-
-      subject(:unlink_issues) { service.execute(content, issue) }
+      subject(:unlink_issues) { service.execute(content, unlink_source) }
 
       shared_examples 'command applied successfully' do
         it 'executes command successfully' do
           expect { unlink_issues }.to change { IssueLink.count }.by(-1)
           result = unlink_issues
 
-          expect(result[2]).to eq("Removed linked item #{unlink_target.to_reference(issue)}.")
+          expect(result[2]).to eq("Removed linked item #{unlink_target.to_reference(unlink_source)}.")
 
-          expect(issue.notes.last.note).to eq("removed the relation with #{unlink_target.to_reference}")
-          expect(unlink_target.notes.last.note).to eq("removed the relation with #{issue.to_reference}")
+          expect(unlink_source.notes.last.note).to eq("removed the relation with #{unlink_target.to_reference}")
+          expect(unlink_target.notes.last.note).to eq("removed the relation with #{unlink_source.to_reference}")
 
-          source = defined?(unlink_source) ? unlink_source : issue
-          link = WorkItems::RelatedWorkItemLink.for_items(source, unlink_target).first
+          link = WorkItems::RelatedWorkItemLink.for_items(unlink_source, unlink_target).first
           expect(link).to be_nil
-          expect(issue.notes.last.note).to eq("removed the relation with #{unlink_target.to_reference}")
-          expect(unlink_target.notes.last.note).to eq("removed the relation with #{issue.to_reference}")
         end
       end
 
-      context 'when command includes blocking issue' do
-        before do
-          create(:issue_link, source: unlink_target, target: issue, link_type: 'blocks')
+      context 'when target is an issue' do
+        let_it_be(:unlink_source) { issue }
+        let_it_be(:unlink_target) { create(:issue, project: project) }
+        let(:content) { "/unlink #{unlink_target.to_reference(unlink_source)}" }
+
+        context 'when command includes blocking issue' do
+          before do
+            create(:issue_link, source: unlink_target, target: unlink_source, link_type: 'blocks')
+          end
+
+          it_behaves_like 'command applied successfully'
         end
 
-        it_behaves_like 'command applied successfully'
-      end
+        context 'when command includes blocked issue' do
+          before do
+            create(:issue_link, source: unlink_source, target: unlink_target, link_type: 'blocks')
+          end
 
-      context 'when command includes blocked issue' do
-        before do
-          create(:issue_link, source: issue, target: unlink_target, link_type: 'blocks')
+          it_behaves_like 'command applied successfully'
         end
 
-        it_behaves_like 'command applied successfully'
+        context 'when provided issue is not linked' do
+          it 'fails to execute command' do
+            expect { unlink_issues }.not_to change { IssueLink.count }
+            expect(unlink_issues[2]).to match(/No linked (issue|item) matches the provided parameter./)
+          end
+        end
       end
 
       context 'when target is not an issue' do
         let_it_be(:unlink_target) { create(:work_item, :epic_with_legacy_epic, namespace: group) }
         let_it_be(:unlink_source) { create(:work_item, :epic_with_legacy_epic, namespace: group) }
-        let_it_be(:related_epic_link) { create(:related_epic_link, source: unlink_source.sync_object, target: unlink_target.sync_object) }
+        let_it_be(:related_epic_link) do
+          create(:related_epic_link, :with_related_work_item_link,
+            source: unlink_source.sync_object,
+            target: unlink_target.sync_object)
+        end
+
         let(:content) { "/unlink #{unlink_target.sync_object.to_reference(unlink_source.sync_object)}" }
-        let(:link) { WorkItems::RelatedWorkItemLink.for_source_and_target(unlink_source, unlink_target).first }
 
         before do
           group.add_owner(current_user)
           stub_licensed_features(epics: true)
-          link
+          related_epic_link # Ensure the link is created
         end
 
-        it_behaves_like 'command applied successfully' do
-          it 'has a valid link before running the command' do
-            expect(link).to be_present
-          end
-        end
-      end
+        it 'executes command successfully and removes both links' do
+          expect { unlink_issues }.to change { WorkItems::RelatedWorkItemLink.count }.by(-1)
+            .and change { Epic::RelatedEpicLink.count }.by(-1)
 
-      context 'when provided issue is not linked' do
-        it 'fails to execute command' do
-          expect { unlink_issues }.not_to change { IssueLink.count }
-          message = unlink_issues[2]
-          expect(message).to match(/No linked (issue|item) matches the provided parameter./)
+          result = unlink_issues
+          expect(result[2]).to eq("Removed linked item #{unlink_target.sync_object.to_reference(unlink_source.sync_object)}.")
         end
       end
     end

@@ -25,11 +25,6 @@ module EE
 
         private
 
-        override :references
-        def references(extractor)
-          super + ::WorkItem.id_in(extractor.epics.map(&:issue_id))
-        end
-
         # This can be removed once every related_epic_link has the FK set to `issue_links` as we cascade
         # the deletion.
         # https://gitlab.com/gitlab-org/gitlab/-/issues/497768

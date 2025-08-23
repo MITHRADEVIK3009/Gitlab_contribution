@@ -72438,6 +72438,9 @@ msgstr ""
 msgid "WorkItem| %{workItemType}s closed"
 msgstr ""
 
+msgid "WorkItem|%{colorName}"
+msgstr ""
+
 msgid "WorkItem|%{count} more assignees"
 msgstr ""
 

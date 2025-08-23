@@ -48,7 +48,7 @@ module Gitlab
           if quick_action_target.is_a?(WorkItem) && issue.is_a?(WorkItem)
             # For work items, use the WorkItems::RelatedWorkItemLinks::DestroyService
             # which handles cascading deletion of Epic::RelatedEpicLink records
-            service = WorkItems::RelatedWorkItemLinks::DestroyService.new(
+            service = ::WorkItems::RelatedWorkItemLinks::DestroyService.new(
               quick_action_target,
               current_user,
               { item_ids: [issue.id] }

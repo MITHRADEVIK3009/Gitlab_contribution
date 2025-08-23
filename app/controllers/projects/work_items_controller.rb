@@ -17,6 +17,7 @@ class Projects::WorkItemsController < Projects::ApplicationController
     push_frontend_feature_flag(:work_item_planning_view, project&.group)
     push_force_frontend_feature_flag(:work_items_list_parent_filter,
       project&.work_items_list_parent_filter_feature_flag_enabled?)
+    gon.push(epic_colors: ::WorkItems::Color.available_colors)
   end
 
   before_action :check_search_rate_limit!, if: ->(c) do

@@ -118,11 +118,11 @@ module EE
       # Returns the created Note object
       def change_color_note(previous_color)
         color = noteable.color&.color
-        
+
         body = if previous_color
                  previous_color_name = color_hex_to_name(previous_color)
                  current_color_name = color_hex_to_name(color)
-                 
+
                  "changed color from #{previous_color_name} to #{current_color_name}"
                elsif noteable.color&.destroyed?
                  color_name = color_hex_to_name(color)
@@ -133,38 +133,6 @@ module EE
                end
 
         create_note(NoteSummary.new(noteable, project, author, body, action: 'color'))
-      end
-      
-      private
-      
-      # Converts HEX color to friendly name
-      # Returns a formatted HTML string with color chip and name
-      def color_hex_to_name(hex_color)
-        return '' unless hex_color
-        
-        # EPIC_COLORS is defined in app/assets/javascripts/work_items/constants.js
-        # This is a Ruby implementation of the same mapping
-        color_map = {
-          '#1068bf' => 'Blue',
-          '#217645' => 'Forest green',
-          '#c91c00' => 'Dark red',
-          '#9e5400' => 'Coffee',
-          '#694cc0' => 'Purple',
-          '#de198f' => 'Magenta',
-          '#2e90a5' => 'Teal',
-          '#55aafe' => 'Light blue',
-          '#4dd787' => 'Mint green',
-          '#f17763' => 'Rose',
-          '#f3ad5d' => 'Apricot',
-          '#b7a0fd' => 'Lavender',
-          '#fd8cd0' => 'Pink'
-        }
-        
-        normalized_hex = hex_color.downcase
-        friendly_name = color_map[normalized_hex] || normalized_hex
-        
-        # Return the HTML for the color chip followed by the friendly name
-%(<span style="background-color: #{normalized_hex};" class="gl-mr-1 gl-inline-block gl-h-5 gl-w-5 gl-rounded-base gl-border-solid gl-border-alpha-dark-24 gl-align-middle"></span><span class="gl-inline-block gl-align-middle">#{ERB::Util.html_escape(friendly_name)} (#{normalized_hex})</span>)
       end
 
       # Called when the reminder_frequency of a WorkItemProgress is changed
@@ -288,6 +256,26 @@ module EE
       end
 
       private
+
+      # Converts HEX color to friendly name
+      # Returns a formatted HTML string with color chip and name
+      def color_hex_to_name(hex_color)
+        return '' unless hex_color
+
+        color_map = begin
+          colors = YAML.safe_load_file(Rails.root.join("config/epic_colors.yml"))
+          colors.each_with_object({}) do |color, map|
+            map[color['hex'].downcase] = color['name']
+          end
+        end
+
+        normalized_hex = hex_color.to_s.downcase
+        friendly_name = color_map[normalized_hex] || normalized_hex
+
+        # Return the HTML for the color chip followed by the friendly name
+        %(<span data-color="#{normalized_hex}" class="gfm-color_chip"></span> \
+      #{ERB::Util.html_escape(friendly_name)} (#{normalized_hex}))
+      end
 
       def block_message(issuable_type, noteable_reference, type)
         "marked this #{issuable_type} as #{type} #{noteable_reference}"

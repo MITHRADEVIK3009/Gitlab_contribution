@@ -15,6 +15,15 @@ module WorkItems
 
     before_validation :set_namespace
 
+    def self.available_colors
+      @available_colors ||= YAML.safe_load_file(Rails.root.join("config/epic_colors.yml")).map do |color_data|
+        {
+          hex: color_data['hex'],
+          name: color_data['name']
+        }
+      end
+    end
+
     def text_color
       color.contrast
     end

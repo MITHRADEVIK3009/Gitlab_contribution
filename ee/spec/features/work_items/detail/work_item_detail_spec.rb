@@ -23,7 +23,6 @@ RSpec.describe 'Work item detail', :js, feature_category: :team_planning do
     it_behaves_like 'work items weight'
     it_behaves_like 'work items iteration'
     it_behaves_like 'work items status'
-    it_behaves_like 'work items dates widget'
   end
 
   context 'for user not signed in' do

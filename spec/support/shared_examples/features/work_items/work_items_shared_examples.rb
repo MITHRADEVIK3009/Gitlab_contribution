@@ -1247,7 +1247,7 @@ RSpec.shared_examples 'work items dates widget' do
         end
 
         # Save the changes
-        click_button 'Apply'
+        find_by_testid('apply-button').click
         wait_for_requests
 
         # Verify dates are displayed

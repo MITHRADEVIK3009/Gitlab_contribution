@@ -45,26 +45,32 @@ module Gitlab
           items.first
         end
         command :unlink do |issue|
-          source_work_item = respond_to?(:find_work_item) ? find_work_item(quick_action_target) : quick_action_target
-          target_work_item = respond_to?(:find_work_item) ? find_work_item(issue) : issue
+          if quick_action_target.is_a?(WorkItem) && issue.is_a?(WorkItem)
+            # For work items, use the WorkItems::RelatedWorkItemLinks::DestroyService
+            # which handles cascading deletion of Epic::RelatedEpicLink records
+            service = WorkItems::RelatedWorkItemLinks::DestroyService.new(
+              quick_action_target,
+              current_user,
+              { item_ids: [issue.id] }
+            )
+            result = service.execute
 
-          # Try to find and remove IssueLink first
-          link = IssueLink.for_items(source_work_item, target_work_item).first
-          call_link_service(proc { IssueLinks::DestroyService.new(link, current_user).execute }) if link
+            if result.success?
+              # The service handles the destruction and note creation
+            else
+              @execution_message[:unlink] = result.message || _('No linked issue matches the provided parameter.')
+            end
+          else
+            # For regular issues, use the existing IssueLinks::DestroyService
+            link = IssueLink.for_items(quick_action_target, issue).first
 
-          # Try to find and remove RelatedWorkItemLink
-          related_link = ::WorkItems::RelatedWorkItemLink.for_items(source_work_item, target_work_item).first
-          if related_link
-            call_link_service(proc do
-              ::WorkItems::RelatedWorkItemLinks::DestroyService.new(
-                source_work_item,
-                current_user,
-                { item_ids: [target_work_item.id] }
-              ).execute
-            end)
+            if link
+              user = current_user
+              call_link_service(proc { IssueLinks::DestroyService.new(link, user).execute })
+            else
+              @execution_message[:unlink] = _('No linked issue matches the provided parameter.')
+            end
           end
-
-          @execution_message[:unlink] = _('No linked item matches the provided parameter.') if !link && !related_link
         end
 
         private

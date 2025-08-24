@@ -49,7 +49,7 @@ module RemoteDevelopment
       hash => {
         status: Symbol => status,
         payload: (Hash | NilClass) => payload,
-        message: (String | NilClass) => message,
+        message: (String | Array | NilClass) => message,
         reason: (Symbol | NilClass)=> reason,
       }
 

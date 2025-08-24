@@ -60,7 +60,8 @@ module WorkItemsHelper
       group_id: group&.id,
       time_tracking_limit_to_hours: Gitlab::CurrentSettings.time_tracking_limit_to_hours.to_s,
       can_read_crm_contact: can?(current_user, :read_crm_contact, resource_parent.crm_group).to_s,
-      can_read_crm_organization: can?(current_user, :read_crm_organization, resource_parent.crm_group).to_s
+      can_read_crm_organization: can?(current_user, :read_crm_organization, resource_parent.crm_group).to_s,
+      max_attachment_size: number_to_human_size(Gitlab::CurrentSettings.max_attachment_size.megabytes)
     }
   end
 

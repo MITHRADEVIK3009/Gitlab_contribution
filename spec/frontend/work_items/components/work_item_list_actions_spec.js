@@ -32,7 +32,7 @@ describe('WorkItemsListActions component', () => {
         calendarPath: null,
         ...injectedProperties,
       },
-       propsData: {
+      propsData: {
         workItemCount,
         showImportExportButtons,
         ...props,
@@ -81,7 +81,7 @@ describe('WorkItemsListActions component', () => {
       });
 
       it('opens the export modal', () => {
-        findExportButton().trigger('click');
+        findExportButton().vm.$emit('click');
 
         expect(glModalDirective).toHaveBeenCalledWith('work-item-export-modal');
       });
@@ -97,15 +97,15 @@ describe('WorkItemsListActions component', () => {
         expect(findExportModal().exists()).toBe(false);
       });
     });
-  });
 
-  describe('when showImportExportButtons=false', () => {
-    beforeEach(() => {
-      wrapper = createComponent({ showImportExportButtons: false });
-    });
+    describe('when showImportExportButtons=false', () => {
+      beforeEach(() => {
+        wrapper = createComponent({ showImportExportButtons: false });
+      });
 
-    it('does not render the dropdown', () => {
-      expect(findDropdown().exists()).toBe(false);
+      it('does not render the dropdown', () => {
+        expect(findDropdown().exists()).toBe(false);
+      });
     });
   });
 
@@ -139,4 +139,3 @@ describe('WorkItemsListActions component', () => {
     });
   });
 });
-

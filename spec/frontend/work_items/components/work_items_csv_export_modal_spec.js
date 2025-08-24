@@ -33,6 +33,9 @@ describe('WorkItemsCsvExportModal', () => {
       },
       provide: {
         userExportEmail: 'admin@example.com',
+        glFeatures: {
+          workItemPlanningView: true,
+        },
         ...injectedProperties,
       },
       stubs: {

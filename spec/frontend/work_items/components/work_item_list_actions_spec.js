@@ -97,16 +97,6 @@ describe('WorkItemsListActions component', () => {
         expect(findExportModal().exists()).toBe(false);
       });
     });
-
-    describe('when showImportExportButtons=false', () => {
-      beforeEach(() => {
-        wrapper = createComponent({ showImportExportButtons: false });
-      });
-
-      it('does not render the dropdown', () => {
-        expect(findDropdown().exists()).toBe(false);
-      });
-    });
   });
 
   describe('subscribe dropdown options', () => {

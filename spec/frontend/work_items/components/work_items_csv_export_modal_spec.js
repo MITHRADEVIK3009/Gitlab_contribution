@@ -16,6 +16,7 @@ Vue.use(VueApollo);
 
 describe('WorkItemsCsvExportModal', () => {
   let wrapper;
+  const workItemCount = 10;
 
   function createComponent(options = {}) {
     const {
@@ -28,7 +29,7 @@ describe('WorkItemsCsvExportModal', () => {
       apolloProvider: createMockApollo([[workItemsCsvExportMutation, workItemsCsvExportHandler]]),
       propsData: {
         modalId: 'csv-export-modal',
-        workItemCount: 1,
+        workItemCount,
         ...props,
       },
       provide: {
@@ -91,8 +92,7 @@ describe('WorkItemsCsvExportModal', () => {
       });
 
       it('displays work item count text', () => {
-        wrapper = createComponent({ props: { workItemCount: 10 } });
-        expect(wrapper.text()).toContain('10 work items selected');
+        expect(wrapper.text()).toContain(`${workItemCount} work items selected`);
         expect(findIcon().exists()).toBe(true);
       });
     });
@@ -126,43 +126,20 @@ describe('WorkItemsCsvExportModal', () => {
 
       it('displays issue count text', () => {
         wrapper = createComponent({
-          props: { workItemCount: 10 },
           injectedProperties: {
             glFeatures: {
               workItemPlanningView: false,
             },
           },
         });
-        expect(wrapper.text()).toContain('10 issues selected');
+        expect(wrapper.text()).toContain(`${workItemCount} issues selected`);
         expect(findIcon().exists()).toBe(true);
       });
     });
   });
 
   describe('exportWorkItems', () => {
-    beforeEach(() => {
-      createAlert.mockClear();
-    });
-
     it('exports successfully', async () => {
-      const workItemsCsvExportHandler = jest.fn().mockResolvedValue(workItemsCsvExportResponse);
-      wrapper = createComponent({ workItemsCsvExportHandler });
-
-      const modal = findModal();
-      modal.vm.$emit('primary');
-
-      await waitForPromises();
-
-      expect(workItemsCsvExportHandler).toHaveBeenCalledWith({
-        input: {},
-      });
-      expect(createAlert).toHaveBeenCalledWith({
-        message: 'Your CSV export request has succeeded. The result will be emailed to email',
-        variant: 'success',
-      });
-    });
-
-    it('exports with query variables', async () => {
       const workItemsCsvExportHandler = jest.fn().mockResolvedValue(workItemsCsvExportResponse);
       const queryVariables = { projectPath: 'gitlab-org/gitlab', search: 'test' };
       wrapper = createComponent({
@@ -170,13 +147,16 @@ describe('WorkItemsCsvExportModal', () => {
         props: { queryVariables },
       });
 
-      const modal = findModal();
-      modal.vm.$emit('primary');
+      findModal().vm.$emit('primary');
 
       await waitForPromises();
 
       expect(workItemsCsvExportHandler).toHaveBeenCalledWith({
         input: queryVariables,
+      });
+      expect(createAlert).toHaveBeenCalledWith({
+        message: 'Your CSV export request has succeeded. The result will be emailed to email',
+        variant: 'success',
       });
     });
 
@@ -188,28 +168,26 @@ describe('WorkItemsCsvExportModal', () => {
       const workItemsCsvExportHandler = jest.fn().mockReturnValue(exportPromise);
       wrapper = createComponent({ workItemsCsvExportHandler });
 
-      const modal = findModal();
-      modal.vm.$emit('primary');
+      findModal().vm.$emit('primary');
 
       await nextTick();
 
-      expect(modal.props('actionPrimary').attributes.loading).toBe(true);
+      expect(findModal().props('actionPrimary').attributes.loading).toBe(true);
 
       resolveExport(workItemsCsvExportResponse);
       await waitForPromises();
 
-      expect(modal.props('actionPrimary').attributes.loading).toBe(false);
+      expect(findModal().props('actionPrimary').attributes.loading).toBe(false);
     });
 
-    describe('when workItemPlanningView is enabled', () => {
-      it('shows work items error message when export fails', async () => {
+    describe('when export fails', () => {
+      it('shows work items error message when workItemPlanningView is enabled', async () => {
         const workItemsCsvExportHandler = jest
           .fn()
           .mockRejectedValue(workItemsCsvExportFailureResponse);
         wrapper = createComponent({ workItemsCsvExportHandler });
 
-        const modal = findModal();
-        modal.vm.$emit('primary');
+        findModal().vm.$emit('primary');
 
         await waitForPromises();
 
@@ -217,10 +195,8 @@ describe('WorkItemsCsvExportModal', () => {
           message: 'An error occurred while exporting work items.',
         });
       });
-    });
 
-    describe('when workItemPlanningView is disabled', () => {
-      it('shows issues error message when export fails', async () => {
+      it('shows issues error message when workItemPlanningView is disabled', async () => {
         const workItemsCsvExportHandler = jest
           .fn()
           .mockRejectedValue(workItemsCsvExportFailureResponse);
@@ -233,8 +209,7 @@ describe('WorkItemsCsvExportModal', () => {
           },
         });
 
-        const modal = findModal();
-        modal.vm.$emit('primary');
+        findModal().vm.$emit('primary');
 
         await waitForPromises();
 

@@ -1,8 +1,8 @@
 <script>
 import {
   GlDisclosureDropdown,
-  GlDisclosureDropdownItem,
   GlDisclosureDropdownGroup,
+  GlDisclosureDropdownItem,
   GlModalDirective,
   GlTooltipDirective,
 } from '@gitlab/ui';
@@ -12,8 +12,8 @@ import WorkItemCsvExportModal from './work_items_csv_export_modal.vue';
 export default {
   exportModalId: 'work-item-export-modal',
   components: {
-    GlDisclosureDropdown,
     GlDisclosureDropdownItem,
+    GlDisclosureDropdown,
     GlDisclosureDropdownGroup,
     WorkItemCsvExportModal,
   },

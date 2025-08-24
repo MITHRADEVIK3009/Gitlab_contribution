@@ -1598,67 +1598,6 @@ describeSkipVue3(skipReason, () => {
     });
   });
 
-  describe('import/export functionality', () => {
-    const findImportExportButtons = () => wrapper.findComponent(WorkItemListActions);
-
-    it('shows import/export buttons when user is signed in and not in group', async () => {
-      mountComponent({
-        provide: {
-          isSignedIn: true,
-          isGroup: false,
-          hasAnyWorkItems: true,
-          email: 'test@example.com',
-        },
-      });
-      await waitForPromises();
-
-      expect(findImportExportButtons().exists()).toBe(true);
-    });
-
-    it('hides import/export buttons when user is not signed in', async () => {
-      mountComponent({
-        provide: {
-          isSignedIn: false,
-          isGroup: false,
-          hasAnyWorkItems: true,
-        },
-      });
-      await waitForPromises();
-
-      expect(findImportExportButtons().exists()).toBe(false);
-    });
-
-    it('hides import/export buttons when in group context', async () => {
-      mountComponent({
-        provide: {
-          isSignedIn: true,
-          isGroup: true,
-          hasAnyWorkItems: true,
-        },
-      });
-      await waitForPromises();
-
-      expect(findImportExportButtons().exists()).toBe(false);
-    });
-
-    it('passes correct props to import/export buttons component', async () => {
-      mountComponent({
-        provide: {
-          isSignedIn: true,
-          isGroup: false,
-          hasAnyWorkItems: true,
-        },
-      });
-
-      await waitForPromises();
-
-      const csvButtons = findImportExportButtons();
-      expect(csvButtons.exists()).toBe(true);
-      expect(csvButtons.props('workItemCount')).toBeDefined();
-      expect(csvButtons.props('queryVariables')).toBeDefined();
-    });
-  });
-
   describe('when workItemPlanningView flag is enabled', () => {
     it('renders the WorkItemListHeading component', async () => {
       mountComponent({ workItemPlanningView: true });

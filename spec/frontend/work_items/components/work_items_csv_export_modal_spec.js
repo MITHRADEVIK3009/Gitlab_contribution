@@ -55,32 +55,8 @@ describe('WorkItemsCsvExportModal', () => {
       wrapper = createComponent();
     });
 
-    it('displays the modal title "Export work items"', () => {
-      expect(findModal().props('title')).toBe('Export work items');
-    });
-
-    it('displays the primary button with title "Export work items"', () => {
-      expect(findModal().props('actionPrimary')).toMatchObject({
-        text: 'Export work items',
-        attributes: {
-          variant: 'confirm',
-          'data-testid': 'export-work-items-button',
-          'data-track-action': 'click_button',
-          'data-track-label': 'export_work_items_csv',
-        },
-      });
-    });
-
     it('displays the cancel button', () => {
       expect(findModal().props('actionCancel')).toEqual({ text: 'Cancel' });
-    });
-
-    describe('work item count info text', () => {
-      it('displays the info text when workItemCount is > 0', () => {
-        wrapper = createComponent({ props: { workItemCount: 10 } });
-        expect(wrapper.text()).toContain('10 work items selected');
-        expect(findIcon().exists()).toBe(true);
-      });
     });
 
     describe('email info text', () => {
@@ -92,6 +68,75 @@ describe('WorkItemsCsvExportModal', () => {
         );
       });
     });
+
+    describe('when workItemPlanningView is enabled', () => {
+      beforeEach(() => {
+        wrapper = createComponent();
+      });
+
+      it('displays the modal title "Export work items"', () => {
+        expect(findModal().props('title')).toBe('Export work items');
+      });
+
+      it('displays the primary button with title "Export work items"', () => {
+        expect(findModal().props('actionPrimary')).toMatchObject({
+          text: 'Export work items',
+          attributes: {
+            variant: 'confirm',
+            'data-testid': 'export-work-items-button',
+            'data-track-action': 'click_button',
+            'data-track-label': 'export_work_items_csv',
+          },
+        });
+      });
+
+      it('displays work item count text', () => {
+        wrapper = createComponent({ props: { workItemCount: 10 } });
+        expect(wrapper.text()).toContain('10 work items selected');
+        expect(findIcon().exists()).toBe(true);
+      });
+    });
+
+    describe('when workItemPlanningView is disabled', () => {
+      beforeEach(() => {
+        wrapper = createComponent({
+          injectedProperties: {
+            glFeatures: {
+              workItemPlanningView: false,
+            },
+          },
+        });
+      });
+
+      it('displays the modal title "Export issues"', () => {
+        expect(findModal().props('title')).toBe('Export issues');
+      });
+
+      it('displays the primary button with title "Export issues"', () => {
+        expect(findModal().props('actionPrimary')).toMatchObject({
+          text: 'Export issues',
+          attributes: {
+            variant: 'confirm',
+            'data-testid': 'export-work-items-button',
+            'data-track-action': 'click_button',
+            'data-track-label': 'export_work_items_csv',
+          },
+        });
+      });
+
+      it('displays issue count text', () => {
+        wrapper = createComponent({
+          props: { workItemCount: 10 },
+          injectedProperties: {
+            glFeatures: {
+              workItemPlanningView: false,
+            },
+          },
+        });
+        expect(wrapper.text()).toContain('10 issues selected');
+        expect(findIcon().exists()).toBe(true);
+      });
+    });
   });
 
   describe('exportWorkItems', () => {
@@ -99,7 +144,7 @@ describe('WorkItemsCsvExportModal', () => {
       createAlert.mockClear();
     });
 
-    it('exports work items successfully', async () => {
+    it('exports successfully', async () => {
       const workItemsCsvExportHandler = jest.fn().mockResolvedValue(workItemsCsvExportResponse);
       wrapper = createComponent({ workItemsCsvExportHandler });
 
@@ -117,7 +162,7 @@ describe('WorkItemsCsvExportModal', () => {
       });
     });
 
-    it('exports work items with query variables', async () => {
+    it('exports with query variables', async () => {
       const workItemsCsvExportHandler = jest.fn().mockResolvedValue(workItemsCsvExportResponse);
       const queryVariables = { projectPath: 'gitlab-org/gitlab', search: 'test' };
       wrapper = createComponent({
@@ -132,22 +177,6 @@ describe('WorkItemsCsvExportModal', () => {
 
       expect(workItemsCsvExportHandler).toHaveBeenCalledWith({
         input: queryVariables,
-      });
-    });
-
-    it('shows error alert when export fails', async () => {
-      const workItemsCsvExportHandler = jest
-        .fn()
-        .mockRejectedValue(workItemsCsvExportFailureResponse);
-      wrapper = createComponent({ workItemsCsvExportHandler });
-
-      const modal = findModal();
-      modal.vm.$emit('primary');
-
-      await waitForPromises();
-
-      expect(createAlert).toHaveBeenCalledWith({
-        message: 'An error occurred while exporting work items.',
       });
     });
 
@@ -170,6 +199,49 @@ describe('WorkItemsCsvExportModal', () => {
       await waitForPromises();
 
       expect(modal.props('actionPrimary').attributes.loading).toBe(false);
+    });
+
+    describe('when workItemPlanningView is enabled', () => {
+      it('shows work items error message when export fails', async () => {
+        const workItemsCsvExportHandler = jest
+          .fn()
+          .mockRejectedValue(workItemsCsvExportFailureResponse);
+        wrapper = createComponent({ workItemsCsvExportHandler });
+
+        const modal = findModal();
+        modal.vm.$emit('primary');
+
+        await waitForPromises();
+
+        expect(createAlert).toHaveBeenCalledWith({
+          message: 'An error occurred while exporting work items.',
+        });
+      });
+    });
+
+    describe('when workItemPlanningView is disabled', () => {
+      it('shows issues error message when export fails', async () => {
+        const workItemsCsvExportHandler = jest
+          .fn()
+          .mockRejectedValue(workItemsCsvExportFailureResponse);
+        wrapper = createComponent({
+          workItemsCsvExportHandler,
+          injectedProperties: {
+            glFeatures: {
+              workItemPlanningView: false,
+            },
+          },
+        });
+
+        const modal = findModal();
+        modal.vm.$emit('primary');
+
+        await waitForPromises();
+
+        expect(createAlert).toHaveBeenCalledWith({
+          message: 'An error occurred while exporting issues.',
+        });
+      });
     });
   });
 });

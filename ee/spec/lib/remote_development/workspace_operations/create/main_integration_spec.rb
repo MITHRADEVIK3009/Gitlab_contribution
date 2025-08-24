@@ -246,7 +246,7 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
 
         expect(response).to eq({
           status: :error,
-          message: "Devfile restrictions failed: No components present in devfile",
+          message: ["Devfile restrictions failed: No components present in devfile"],
           reason: :bad_request
         })
       end

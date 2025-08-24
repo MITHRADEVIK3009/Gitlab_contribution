@@ -65,7 +65,7 @@ RSpec.describe ::RemoteDevelopment::DevfileOperations::Main, feature_category: :
     it "returns failure" do
       expect(response).to eq({
         status: :error,
-        message: "Devfile restrictions failed: No components present in devfile",
+        message: ["Devfile restrictions failed: No components present in devfile"],
         reason: :bad_request
       })
     end
@@ -81,7 +81,7 @@ RSpec.describe ::RemoteDevelopment::DevfileOperations::Main, feature_category: :
         "Endpoint name 'gl-example-invalid-second-endpoint' of component 'example-invalid-second-component' " \
           "must not start with 'gl-'"
       err2 = "Event 'gl-example' of type 'preStart' must not start with 'gl-'"
-      expected_message = "Devfile restrictions failed: #{err1},  #{err2}"
+      expected_message = ["Devfile restrictions failed: #{err1}", "Devfile restrictions failed: #{err2}"]
 
       expect(response).to eq({
         status: :error,

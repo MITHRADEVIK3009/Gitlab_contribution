@@ -4,6 +4,7 @@ query groupsAutocomplete($search: String) {
       id
       name
       fullPath
+      fullName
       avatarUrl
     }
   }

@@ -149,7 +149,6 @@ export default {
         policyManifest = policyToYaml(this.policy, this.policy.type);
       } catch (error) {
         // If conversion fails, treat as not equal to avoid breaking updates
-        // If conversion fails, treat as not equal to avoid breaking updates
         return false;
       }
       return policyManifest === manifest && this.hasNewSplitView;

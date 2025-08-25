@@ -1,64 +1,86 @@
 # frozen_string_literal: true
 
-require 'yaml'
-require 'stringio'
-require 'benchmark'
+require 'spec_helper'
 
-module ReleaseHighlights
-  class Validator
-    attr_reader :errors, :file
+RSpec.describe ReleaseHighlights::Validator, feature_category: :activation do
+  let(:validator) { described_class.new(file: yaml_path) }
+  let(:yaml_path) { 'spec/fixtures/whats_new/valid.yml' }
+  let(:invalid_yaml_path) { 'spec/fixtures/whats_new/invalid.yml' }
 
-    def initialize(file:)
-      @file = file
-      @errors = []
+  describe '#valid?' do
+    subject { validator.valid? }
+
+    context 'with a valid file' do
+      it 'passes entries to entry validator and returns true' do
+        expect(ReleaseHighlights::Validator::Entry).to receive(:new).exactly(:twice).and_call_original
+        expect(subject).to be true
+        expect(validator.errors).to be_empty
+      end
     end
 
-    def valid?
-      time = Benchmark.realtime do
-        document = YAML.parse(File.read(file))
+    context 'with invalid file' do
+      let(:yaml_path) { invalid_yaml_path }
 
-        document.root.children.each do |entry|
-          entry = ReleaseHighlights::Validator::Entry.new(entry)
-          errors.push(entry.errors.full_messages) unless entry.valid?
-        end
+      it 'returns false and has errors' do
+        expect(subject).to be false
+        expect(validator.errors).not_to be_empty
       end
+    end
+  end
 
-      Rails.logger.info "[Profiler] Validation for #{file} took #{time.round(4)}s"
+  describe '.validate_all!' do
+    subject { described_class.validate_all! }
 
-      errors.none?
+    before do
+      allow(ReleaseHighlight).to receive(:file_paths).and_return(yaml_paths)
     end
 
-    def self.validate_all!(sample: nil)
-      @all_errors = []
+    context 'with valid files' do
+      let(:yaml_paths) { [yaml_path, yaml_path] }
 
-      files = ReleaseHighlight.file_paths
-      # Sampling step (non-invasive, reduces load)
-      files = files.sample(sample) if sample && sample < files.size
-
-      files.each do |file_path|
-        instance = new(file: file_path)
-        @all_errors.push([instance.errors, instance.file]) unless instance.valid?
-      end
-
-      @all_errors.none?
+      it { is_expected.to be true }
     end
 
-    def self.error_message
-      io = StringIO.new
+    context 'with an invalid file' do
+      let(:yaml_paths) { [invalid_yaml_path, yaml_path] }
 
-      @all_errors.each do |errors, file|
-        message = "Validation failed for #{file}"
-        line = -> { io.puts "-" * message.length }
+      it { is_expected.to be false }
+    end
+  end
 
-        line.call
-        io.puts message
-        line.call
+  describe '.error_message' do
+    subject do
+      described_class.validate_all!
+      described_class.error_message
+    end
 
-        errors.flatten.each { |error| io.puts "* #{error}" }
-        io.puts
+    before do
+      allow(ReleaseHighlight).to receive(:file_paths).and_return([yaml_path])
+    end
+
+    context 'with a valid file' do
+      it { is_expected.to be_empty }
+    end
+
+    context 'with an invalid file' do
+      let(:yaml_path) { invalid_yaml_path }
+
+      it 'returns a nice error message' do
+        expect(subject).to eq(<<-MESSAGE.strip_heredoc)
+         ---------------------------------------------------------
+         Validation failed for spec/fixtures/whats_new/invalid.yml
+         ---------------------------------------------------------
+         * Available in must be one of ["Free", "Premium", "Ultimate"] (line 6)
+
+        MESSAGE
       end
+    end
+  end
 
-      io.string
+  describe 'when validating all files' do
+    # Permit DNS requests to validate all URLs in the YAML files
+    it 'they should have no errors', :permit_dns do
+      expect(described_class.validate_all!).to be_truthy, described_class.error_message
     end
   end
 end

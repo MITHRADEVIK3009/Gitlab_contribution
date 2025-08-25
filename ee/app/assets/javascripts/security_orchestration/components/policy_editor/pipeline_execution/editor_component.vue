@@ -143,7 +143,6 @@ export default {
   methods: {
     areManifestsEqual(manifest) {
       // Catch errors to avoid breaking updates
-      // Catch errors to avoid breaking updates
       let policyManifest;
       try {
         policyManifest = policyToYaml(this.policy, this.policy.type);

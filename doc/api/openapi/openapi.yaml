@@ -1264,7 +1264,6 @@ paths:
                   example: "Hello GitLab team 👋"
                   description: |
                     The content of a note. Limited to 1,000,000 characters.
-                  # Question: Query or Body parameter (question for MR, not to be merged)
       responses:
         201:
           description: Note has been successfully created on given MergeRequest
@@ -1272,7 +1271,6 @@ paths:
             application/json:
               schema:
                 type: object
-                # Question: is there a specific API Entity that cna be used to document this response content?
         400:
           description: 400 Bad Request
           content:

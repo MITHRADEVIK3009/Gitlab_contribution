@@ -189,13 +189,8 @@ export default {
       <h2 class="gl-mb-4 gl-mt-0 gl-text-size-h1">{{ $options.i18n.activity }}</h2>
       <ul class="timeline main-notes-list notes">
         <template v-for="note in notesNodes">
-          <system-note v-if="note.system" :key="`${note.id}-system`" :note="note" />
-          <discussion-note
-            v-else
-            :key="`${note.id}-discussion`"
-            :note="note"
-            @noteDeleted="handleNoteDeleted"
-          />
+          <system-note v-if="note.system" :key="note.id" :note="note" />
+          <discussion-note v-else :key="note.id" :note="note" @noteDeleted="handleNoteDeleted" />
         </template>
       </ul>
     </section>

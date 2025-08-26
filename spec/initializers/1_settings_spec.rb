@@ -163,4 +163,40 @@ RSpec.describe '1_settings', feature_category: :shared do
       expect(Settings.ci_id_tokens.issuer_url).to eq('https://example.com')
     end
   end
+
+  describe 'cron jobs availability across editions' do
+    using RSpec::Parameterized::TableSyntax
+
+    subject(:cron_jobs) { Settings.cron_jobs }
+
+    where(:worker_name, :ee_cron_job) do
+      'adjourned_group_deletion_worker'                       | false
+      'adjourned_projects_deletion_cron_worker'               | false
+      'analytics_devops_adoption_create_all_snapshots_worker' | true
+    end
+
+    with_them do
+      context 'in Community Edition' do
+        before do
+          allow(Gitlab).to receive(:ee?).and_return(false)
+          load_settings
+        end
+
+        it { is_expected.to have_key(worker_name) }
+      end
+
+      if params[:ee_cron_job]
+        context 'in Enterprise Edition' do
+          before do
+            allow(Gitlab).to receive(:ee?).and_return(true)
+            load_settings
+          end
+
+          it 'includes cron job in EE' do
+            is_expected.to have_key(worker_name)
+          end
+        end
+      end
+    end
+  end
 end

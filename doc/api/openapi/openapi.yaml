@@ -125,6 +125,8 @@ tags:
   description: Operations related to metadata of the GitLab instance
 - name: ml_model_registry
   description: Operations related to Model registry
+- name: notes
+  description: Operations related to Notes API.
 - name: npm_packages
   description: Operations related to NPM packages
 - name: nuget_packages
@@ -1209,6 +1211,98 @@ paths:
         403:
           description: Forbidden
           content: {}
+  /projects/{id}/merge_requests/{merge_request_iid}/notes:
+    post:
+      tags: ["notes"]
+      operationId: postApiV4ProjectsIdMergeRequestsMergeRequestIidNotes
+      summary: Create new merge request note
+      description: |
+        Creates a new note for a single merge request.
+
+        Notes are not attached to specific lines in a merge request.
+        For other approaches with more granular control, see
+        [Post comment to commit](https://docs.gitlab.com/api/commits/#post-comment-to-commit) in the Commits API,
+        and [Create a new thread](https://docs.gitlab.com/api/discussions/#create-a-new-thread-in-the-merge-request-diff)
+        in the merge request diff in the Discussions API.
+      externalDocs:
+        description: See more in GitLab dev portal
+        url: https://docs.gitlab.com/api/notes/#create-new-merge-request-note
+      parameters:
+        - $ref: '#/components/parameters/ProjectIdOrPath'
+        - $ref: '#/components/parameters/MergeRequestIid'
+        - name: created_at
+          in: query
+          description: |
+            Date time string, ISO 8601 formatted. Example: 2016-03-11T03:45:40Z (requires administrator or project/group owner rights)
+          schema:
+            type: string
+            format: date-time
+            example: "2016-03-11T03:45:40Z"
+        - name: internal
+          in: query
+          description: The internal flag of a note. Default is false.
+          schema:
+            type: boolean
+            default: false
+        - name: merge_request_diff_head_sha
+          description: |
+            Required for the /merge [quick action](https://docs.gitlab.com/user/project/quick_actions/).
+            The SHA of the head commit, which ensures the merge request wasn’t updated after the API request was sent.
+          in: query
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - body
+              properties:
+                body:
+                  type: string
+                  example: "Hello GitLab team 👋"
+                  description: |
+                    The content of a note. Limited to 1,000,000 characters.
+                  # Question: Query or Body parameter (question for MR, not to be merged)
+      responses:
+        201:
+          description: Note has been successfully created on given MergeRequest
+          content:
+            application/json:
+              schema:
+                type: object
+                # Question: is there a specific API Entity that cna be used to document this response content?
+        400:
+          description: 400 Bad Request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: body is missing
+        401:
+          description: 401 Unauthorized
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: 401 Unauthorized
+        404:
+          description: 404 Not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: 404 Not found
   /admin/batched_background_migrations/{id}:
     get:
       tags:
@@ -2848,6 +2942,14 @@ paths:
           description: Job started successfully
 components:
   parameters:
+    MergeRequestIid:
+      name: merge_request_iid
+      in: path
+      description: The IID of a project merge request
+      required: true
+      example: 196792
+      schema:
+        type: integer
     ProjectIdOrPath:
       name: id
       in: path

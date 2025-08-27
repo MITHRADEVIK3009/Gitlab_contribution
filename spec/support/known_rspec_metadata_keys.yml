@@ -132,6 +132,7 @@
 - :skip_disconnect
 - :skip_freeze_time
 - :skip_html_escaped_tags_check
+- :slow
 - :snowplow
 - :snowplow_micro
 - :stackprof

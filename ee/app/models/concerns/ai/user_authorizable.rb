@@ -22,6 +22,7 @@ module Ai
       :resolve_vulnerability,
       :review_merge_request,
       :summarize_comments,
+      :summarize_new_merge_request,
       :troubleshoot_job,
       :generate_description
     ].freeze

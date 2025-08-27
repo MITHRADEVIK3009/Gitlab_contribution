@@ -40,6 +40,17 @@ RSpec.describe Gitlab::Llm::Utils::AiFeaturesCatalogue, feature_category: :ai_ab
     end
   end
 
+  describe '#with_amazon_q_service_class' do
+    it 'returns actions that have amazon_q_service_class defined' do
+      actions_with_amazon_q = described_class::LIST.select { |_, v| v[:amazon_q_service_class].present? }
+
+      expect(actions_with_amazon_q).not_to be_empty
+      actions_with_amazon_q.each_value do |completion|
+        expect(completion[:amazon_q_service_class]).not_to be_nil
+      end
+    end
+  end
+
   describe '#for_saas' do
     it 'returns Saas-only actions' do
       expect(described_class.for_saas.values.pluck(:self_managed))

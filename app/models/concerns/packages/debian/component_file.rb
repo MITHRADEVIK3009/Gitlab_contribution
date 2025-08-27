@@ -69,7 +69,10 @@ module Packages
 
         before_validation :update_size_from_file
 
+        
         def file_name
+          raise ArgumentError, "file_type cannot be nil for file_name" unless file_type
+
           case file_type
           when 'di_packages'
             'Packages'
@@ -78,7 +81,10 @@ module Packages
           end
         end
 
+       
         def relative_path
+          return nil unless file_type
+
           case file_type
           when 'packages'
             "#{component.name}/binary-#{architecture.name}/#{file_name}#{extension}"
@@ -86,6 +92,8 @@ module Packages
             "#{component.name}/source/#{file_name}#{extension}"
           when 'di_packages'
             "#{component.name}/debian-installer/binary-#{architecture.name}/#{file_name}#{extension}"
+          else
+            nil
           end
         end
 

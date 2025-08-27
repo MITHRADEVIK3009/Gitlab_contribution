@@ -25,7 +25,7 @@ export const defaultConfig = {
     'data-disable',
     'data-turbo',
   ],
-  ALLOW_DATA_ATTR: false,
+  ALLOWED_ATTR: ['data-name'],
   FORBID_TAGS: ['style', 'mstyle', 'form'],
   ALLOW_UNKNOWN_PROTOCOLS: true,
 };

@@ -221,7 +221,18 @@ export default {
         if (process.env.NODE_ENV !== 'production') {
           // eslint-disable-next-line no-console
           console.debug('Error converting policy to YAML in updateYamlEditorValue:', error);
+        } else {
+          Sentry.withScope(scope => {
+            scope.setTag('feature', 'policy-editor');
+            scope.setTag('action', policyToYaml');
+            scope.setContext('policyMeta', {
+              type: policy?.type ?? null, 
+              id: policy?.id ?? null, 
+            });
+            Sentry.captureException(error);
+          });
         }
+      }
         this.yamlEditorValue = this.yamlEditorValue || DEFAULT_PIPELINE_EXECUTION_POLICY;
       }
     },

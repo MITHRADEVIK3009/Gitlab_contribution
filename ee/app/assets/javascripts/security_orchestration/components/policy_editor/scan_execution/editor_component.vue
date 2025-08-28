@@ -174,7 +174,7 @@ export default {
         ? policyToYaml(this.existingPolicy, this.selectedPolicyType)
         : getPolicyYaml({ isGroup: isGroup(this.namespaceType) });
     } catch (error) {
-      // console.error('Error converting policy to YAML in data():', error);
+      
       yamlEditorValue = getPolicyYaml({ isGroup: isGroup(this.namespaceType) });
     }
 

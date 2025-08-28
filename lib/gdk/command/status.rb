@@ -20,12 +20,16 @@ module GDK
       end
 
       def prettify_line(line)
-        yellow_name = out.wrap_in_color('\1', GDK::Output::COLOR_CODE_YELLOW)
-
-        line
-          .gsub(%r{#{services_dir}/(\S+):}, "#{yellow_name}:")
-          .gsub('log: ', '')
-          .gsub(' run:', '')
+        if GDK.config.gdk.__debug
+          line.gsub(%r{#{services_dir}/(\S+):}) { out.wrap_in_color($1, GDK::Output::COLOR_CODE_YELLOW) + ':' }
+              .gsub('log: ', '')
+              .gsub(' run:', '')
+        else
+          service = line[%r{#{services_dir}/(\S+):}, 1]
+          time    = line[/(\d+)s/, 1]
+          state   = line.include?('down:') ? 'down' : 'up'
+          "#{state}: #{out.wrap_in_color(service, GDK::Output::COLOR_CODE_YELLOW)}: #{time}s"
+        end
       end
     end
   end

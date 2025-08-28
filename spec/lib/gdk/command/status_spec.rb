@@ -3,6 +3,32 @@
 RSpec.describe GDK::Command::Status do
   include ShelloutHelper
 
+  context 'when debug is true' do
+    before do
+      ENV['GDK_DEBUG'] = 'true'
+    end
+    it 'displays raw status output' do
+      expect(GDK::Output).to receive(:colorize?).and_return(false)
+
+      expect_runit_to_execute(command: 'status')
+
+      expect { subject.run }.to output(/run: redis: \(pid 16722\)/).to_stdout
+    end
+  end
+
+  context 'when debug is false' do
+    before do
+      ENV['GDK_DEBUG'] = 'false'
+    end
+    it 'displays simplified status output' do
+      expect(GDK::Output).to receive(:colorize?).and_return(false)
+
+      expect_runit_to_execute(command: 'status')
+
+      expect { subject.run }.to output(/up: redis: 89104s/).to_stdout
+    end
+  end
+
   context 'with no extra arguments' do
     context 'when rails_web.enabled is true' do
       it "displays 'GitLab available' message" do
@@ -11,7 +37,7 @@ RSpec.describe GDK::Command::Status do
 
         expect_runit_to_execute(command: 'status')
 
-        expect { subject.run }.to output(/run: redis: \(pid 16722\).+^=> GitLab available at/m).to_stdout
+        expect { subject.run }.to output(/up: redis:.+^=> GitLab available at/m).to_stdout
       end
     end
 

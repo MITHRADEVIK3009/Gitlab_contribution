@@ -70,5 +70,33 @@ RSpec.describe Llm::SummarizeNewMergeRequestService, :saas, feature_category: :c
 
       it { is_expected.to be_error.and have_attributes(message: eq(described_class::INVALID_MESSAGE)) }
     end
+
+    context 'when Amazon Q is connected' do
+      before do
+        allow(::Ai::AmazonQ).to receive(:connected?).and_return(true)
+      end
+
+      it 'calls perform_amazon_q_completion instead of scheduling worker' do
+        service = described_class.new(current_user, project, {})
+        expect(service).to receive(:perform_amazon_q_completion)
+        expect(service).not_to receive(:schedule_completion_worker)
+
+        service.execute
+      end
+    end
+
+    context 'when Amazon Q is not connected' do
+      before do
+        allow(::Ai::AmazonQ).to receive(:connected?).and_return(false)
+      end
+
+      it 'schedules completion worker instead of calling Amazon Q' do
+        service = described_class.new(current_user, project, {})
+        expect(service).to receive(:schedule_completion_worker)
+        expect(service).not_to receive(:perform_amazon_q_completion)
+
+        service.execute
+      end
+    end
   end
 end

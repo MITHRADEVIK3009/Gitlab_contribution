@@ -224,7 +224,7 @@ export default {
         } else {
           Sentry.withScope(scope => {
             scope.setTag('feature', 'policy-editor');
-            scope.setTag('action', policyToYaml');
+            scope.setTag('action', 'policyToYaml');
             scope.setContext('policyMeta', {
               type: policy?.type ?? null, 
               id: policy?.id ?? null, 

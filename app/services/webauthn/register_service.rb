@@ -2,9 +2,10 @@
 
 module Webauthn
   class RegisterService < BaseService
-    def initialize(user, params, challenge)
+    def initialize(user, params, challenge, first_factor: false)
       @user = user
       @params = params
+      @authentication_level = first_factor ? :first_factor : :second_factor
       @challenge = challenge
     end
 
@@ -20,7 +21,8 @@ module Webauthn
           public_key: webauthn_credential.public_key,
           counter: webauthn_credential.sign_count,
           name: @params[:name],
-          user: @user
+          user: @user,
+          authentication_level: @authentication_level
         )
       rescue JSON::ParserError
         registration.errors.add(:base, _('Your WebAuthn device did not send a valid JSON response.'))

@@ -72,6 +72,13 @@ export default {
   STATE_WAITING,
   WEBAUTHN_DOCUMENTATION_PATH,
   inject: ['initialError', 'passwordRequired', 'targetPath'],
+  props: {
+    isFirstFactor: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
+  },
   data() {
     return {
       csrfToken: csrf.token,
@@ -164,7 +171,7 @@ export default {
 
     <template v-else-if="isCurrentState($options.STATE_SUCCESS)">
       <p>{{ $options.I18N_STATUS_SUCCESS }}</p>
-      <gl-alert :dismissible="false" class="gl-mb-5">
+      <gl-alert v-if="!isFirstFactor" :dismissible="false" class="gl-mb-5">
         <gl-sprintf :message="$options.I18N_NOTICE">
           <template #link="{ content }">
             <gl-link :href="$options.WEBAUTHN_DOCUMENTATION_PATH" target="_blank">{{

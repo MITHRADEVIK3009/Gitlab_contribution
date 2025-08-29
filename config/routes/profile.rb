@@ -69,7 +69,7 @@ resource :profile, only: [] do
       end
     end
 
-    resources :passkeys, only: [:new]
+    resources :passkeys, only: [:new, :create]
 
     resources :usage_quotas, only: [:index]
   end

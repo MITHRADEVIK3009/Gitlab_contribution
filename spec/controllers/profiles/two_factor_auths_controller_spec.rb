@@ -464,7 +464,7 @@ RSpec.describe Profiles::TwoFactorAuthsController, feature_category: :system_acc
       create(:user, :two_factor_via_webauthn)
     end
 
-    let(:webauthn_id) { user.webauthn_registrations.first.id }
+    let(:webauthn_id) { user.second_factor_webauthn_registrations.first.id }
     let(:current_password) { user.password }
     let(:destroy_webauthn) do
       delete :destroy_webauthn, params: { id: webauthn_id, current_password: current_password }
@@ -475,11 +475,11 @@ RSpec.describe Profiles::TwoFactorAuthsController, feature_category: :system_acc
     end
 
     it 'destroys the webauthn device' do
-      count = user.webauthn_registrations.count
+      count = user.second_factor_webauthn_registrations.count
       go
 
       user.reload
-      expect(user.webauthn_registrations.count).to eq(count - 1)
+      expect(user.second_factor_webauthn_registrations.count).to eq(count - 1)
     end
 
     it 'redirects to the profile two factor authentication page' do

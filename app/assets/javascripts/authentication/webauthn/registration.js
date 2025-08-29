@@ -2,7 +2,7 @@ import Vue from 'vue';
 import WebAuthnRegistration from '~/authentication/webauthn/components/registration.vue';
 import { parseBoolean } from '~/lib/utils/common_utils';
 
-export const initWebAuthnRegistration = () => {
+export const initWebAuthnRegistration = (isFirstFactor = false) => {
   const el = document.querySelector('#js-device-registration');
 
   if (!el) {
@@ -16,7 +16,9 @@ export const initWebAuthnRegistration = () => {
     name: 'WebAuthnRegistrationRoot',
     provide: { initialError, passwordRequired: parseBoolean(passwordRequired), targetPath },
     render(h) {
-      return h(WebAuthnRegistration);
+      return h(WebAuthnRegistration, {
+        props: { isFirstFactor },
+      });
     },
   });
 };

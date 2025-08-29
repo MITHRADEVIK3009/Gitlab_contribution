@@ -16,12 +16,28 @@ RSpec.describe Profiles::PasskeysController, feature_category: :system_access do
       response
     end
 
-    it 'returns 200' do
-      is_expected.to have_gitlab_http_status(:ok)
+    context 'when the FF is OFF' do
+      before do
+        stub_feature_flags(passkeys: false)
+      end
+
+      it 'returns not_found' do
+        is_expected.to have_gitlab_http_status(:not_found)
+      end
     end
 
-    it 'renders new' do
-      is_expected.to render_template(:new)
+    context 'when the FF is ON' do
+      before do
+        stub_feature_flags(passkeys: true)
+      end
+
+      it 'returns 200' do
+        is_expected.to have_gitlab_http_status(:ok)
+      end
+
+      it 'renders new' do
+        is_expected.to render_template(:new)
+      end
     end
   end
 
@@ -37,29 +53,49 @@ RSpec.describe Profiles::PasskeysController, feature_category: :system_access do
       session[:creation_challenge] = challenge
     end
 
-    it "creates a new passkey and redirects to profile account" do
-      expect do
-        request
-      end.to change { user.passkeys.count }.by(1)
-
-      expect(response).to redirect_to(profile_account_path)
-      expect(flash[:notice]).to match(/Your Passkey was registered!/)
-      expect(session[:creation_challenge]).to be_nil
-    end
-
-    context "when fails to verify" do
+    context 'when the FF is OFF' do
       before do
-        session[:creation_challenge] = Base64.strict_encode64('invalid_challenge')
+        stub_feature_flags(passkeys: false)
       end
 
-      it "does not create a new passkey and renders new again" do
+      it 'does not create a new passkey and returns status not_found' do
         expect do
           request
         end.not_to change { user.passkeys.count }
 
-        expect(response).to render_template(:new)
-        expect(flash[:notice]).to match(/There was an error creating your Passkey/)
+        expect(response).to have_gitlab_http_status(:not_found)
+      end
+    end
+
+    context 'when the FF is ON' do
+      before do
+        stub_feature_flags(passkeys: true)
+      end
+
+      it "creates a new passkey and redirects to profile account" do
+        expect do
+          request
+        end.to change { user.passkeys.count }.by(1)
+
+        expect(response).to redirect_to(profile_account_path)
+        expect(flash[:notice]).to match(/Your Passkey was registered!/)
         expect(session[:creation_challenge]).to be_nil
+      end
+
+      context "when fails to verify" do
+        before do
+          session[:creation_challenge] = Base64.strict_encode64('invalid_challenge')
+        end
+
+        it "does not create a new passkey and renders new again" do
+          expect do
+            request
+          end.not_to change { user.passkeys.count }
+
+          expect(response).to render_template(:new)
+          expect(flash[:notice]).to match(/There was an error creating your Passkey/)
+          expect(session[:creation_challenge]).to be_nil
+        end
       end
     end
   end
@@ -69,13 +105,33 @@ RSpec.describe Profiles::PasskeysController, feature_category: :system_access do
 
     subject(:request) { delete :destroy, params: { id: passkey.id } }
 
-    it 'destroys the passkey and redirects to the profile account page' do
-      expect do
-        request
-      end.to change { user.passkeys.count }.by(-1)
+    context 'when the FF is OFF' do
+      before do
+        stub_feature_flags(passkeys: false)
+      end
 
-      expect(response).to redirect_to profile_account_path
-      expect(flash[:notice]).to match(/Your Passkey was removed/)
+      it 'does not destroy the passkey and returns status not_found' do
+        expect do
+          request
+        end.not_to change { user.passkeys.count }
+
+        expect(response).to have_gitlab_http_status(:not_found)
+      end
+    end
+
+    context 'when the FF is ON' do
+      before do
+        stub_feature_flags(passkeys: true)
+      end
+
+      it 'destroys the passkey and redirects to the profile account page' do
+        expect do
+          request
+        end.to change { user.passkeys.count }.by(-1)
+
+        expect(response).to redirect_to profile_account_path
+        expect(flash[:notice]).to match(/Your Passkey was removed/)
+      end
     end
   end
 end

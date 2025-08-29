@@ -2,6 +2,8 @@
 
 module Profiles
   class PasskeysController < Profiles::ApplicationController
+    before_action :check_feature_flag!
+
     def new
       setup_passkey_registration
     end
@@ -62,6 +64,10 @@ module Profiles
 
     def destroy_params
       params.permit(:id)
+    end
+
+    def check_feature_flag!
+      access_denied! unless Feature.enabled?(:passkeys, current_user)
     end
   end
 end

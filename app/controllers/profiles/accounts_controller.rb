@@ -39,7 +39,7 @@ class Profiles::AccountsController < Profiles::ApplicationController
   private
 
   def show_view_variables
-    {}
+    { passkeys: current_user.passkeys.load }
   end
 
   def find_identity(provider)

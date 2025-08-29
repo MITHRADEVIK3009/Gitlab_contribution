@@ -19,6 +19,35 @@
   - c.with_description do
     = _('Secure the way you log in into your account with primary methods of authentication.')
   - c.with_body do
+    - if passkeys.any?
+      = render ::Layouts::CrudComponent.new(_('Your authentication methods'),
+        icon: 'key',
+        count: passkeys.size,
+        options: { class: 'gl-mt-5' }) do |c|
+        - c.with_body do
+          .table-holder
+            %table.table.b-table.gl-table.b-table-stacked-md.-gl-mt-1.-gl-mb-2
+              %thead.gl-hidden.md:gl-table-header-group
+                %tr
+                  %th= _('Name')
+                  %th= _('Type')
+                  %th= _('Method')
+                  %th= _('Created')
+                  %th= _('Last Used')
+              %tbody
+                - passkeys.each do |passkey|
+                  %tr
+                    %td.align-middle{ data: { label: _('Name') } }
+                      = passkey.name
+                    %td.align-middle{ data: { label: _('Type') } }
+                      = _('Passkey')
+                    %td.align-middle{ data: { label: _('Method') } }
+                      = _('Passwordless sign in')
+                    %td.align-middle{ data: { label: _('Created') } }
+                      = passkey.created_at.to_date.to_fs(:db)
+                    %td.align-middle{ data: { label: _('Last Used') } }
+                      = passkey.created_at.to_date.to_fs(:db)
+
     = render ::Layouts::CrudComponent.new(_('Methods'),
       options: { class: 'gl-mt-5' }) do |c|
       - c.with_body do

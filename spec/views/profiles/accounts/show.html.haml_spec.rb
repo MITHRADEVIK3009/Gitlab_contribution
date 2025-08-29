@@ -3,12 +3,15 @@
 require 'spec_helper'
 
 RSpec.describe 'profiles/accounts/show', feature_category: :user_profile do
-  let_it_be(:user) { build_stubbed(:user) }
+  let_it_be(:user) { build_stubbed(:user, passkeys: build_stubbed_list(:passkey, 1)) }
+  let_it_be(:show_view_variables) { { passkeys: user.passkeys.load } }
 
   before do
     assign(:user, user)
     allow(view).to receive(:current_user).and_return(user)
   end
+
+  subject(:render_partial) { render(locals: show_view_variables) }
 
   context 'for account deletion' do
     context 'when user can delete profile' do
@@ -19,7 +22,7 @@ RSpec.describe 'profiles/accounts/show', feature_category: :user_profile do
           .with(user, :destroy_user, user)
           .and_return(true)
 
-        render
+        render_partial
       end
 
       it 'renders delete button' do
@@ -35,7 +38,7 @@ RSpec.describe 'profiles/accounts/show', feature_category: :user_profile do
           .with(user, :destroy_user, user)
           .and_return(false)
 
-        render
+        render_partial
       end
 
       it 'does not render delete button' do
@@ -55,7 +58,7 @@ RSpec.describe 'profiles/accounts/show', feature_category: :user_profile do
           .with(user, :destroy_user, user)
           .and_return(false)
 
-        render
+        render_partial
       end
 
       it 'does not render delete button' do
@@ -77,7 +80,7 @@ RSpec.describe 'profiles/accounts/show', feature_category: :user_profile do
           .with(user, :destroy_user, user)
           .and_return(true)
 
-        render
+        render_partial
       end
 
       it 'does not render delete button' do
@@ -109,7 +112,7 @@ RSpec.describe 'profiles/accounts/show', feature_category: :user_profile do
         before do
           stub_feature_flags(ui_for_organizations: false)
 
-          render
+          render_partial
         end
 
         it 'does not render delete button' do
@@ -130,7 +133,7 @@ RSpec.describe 'profiles/accounts/show', feature_category: :user_profile do
         before do
           stub_feature_flags(ui_for_organizations: true)
 
-          render
+          render_partial
         end
 
         it 'does not render delete button' do
@@ -154,7 +157,7 @@ RSpec.describe 'profiles/accounts/show', feature_category: :user_profile do
     let(:active_schedules) { [] }
 
     before do
-      render
+      render(locals: show_view_variables)
     end
 
     it 'renders the section' do
@@ -197,13 +200,13 @@ RSpec.describe 'profiles/accounts/show', feature_category: :user_profile do
       it 'avoids N+1 queries', :request_store do
         # Firstly, record how many PostgreSQL queries the endpoint will
         # make when it returns the records created above.
-        control = ActiveRecord::QueryRecorder.new { render }
+        control = ActiveRecord::QueryRecorder.new { render(locals: show_view_variables) }
 
         # Now create an additional scheduled pipeline record and ensure
         # that the API does not execute any more queries than before.
         create(:ci_pipeline_schedule, owner: user) # rubocop:disable RSpec/FactoryBot/AvoidCreate -- explained above
 
-        expect { render }.not_to exceed_query_limit(control)
+        expect { render(locals: show_view_variables) }.not_to exceed_query_limit(control)
       end
     end
   end

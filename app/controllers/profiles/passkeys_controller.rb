@@ -27,6 +27,12 @@ module Profiles
       session.delete(:creation_challenge)
     end
 
+    def destroy
+      current_user.passkeys.destroy(destroy_params[:id])
+
+      redirect_to profile_account_path, status: :found, notice: _("Your Passkey was removed.")
+    end
+
     private
 
     def setup_passkey_registration
@@ -52,6 +58,10 @@ module Profiles
 
     def device_registration_params
       params.require(:device_registration).permit(:device_response, :name)
+    end
+
+    def destroy_params
+      params.permit(:id)
     end
   end
 end

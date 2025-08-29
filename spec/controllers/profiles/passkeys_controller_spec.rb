@@ -63,4 +63,19 @@ RSpec.describe Profiles::PasskeysController, feature_category: :system_access do
       end
     end
   end
+
+  describe 'DELETE #destroy' do
+    let!(:passkey) { create(:passkey, user: user) }
+
+    subject(:request) { delete :destroy, params: { id: passkey.id } }
+
+    it 'destroys the passkey and redirects to the profile account page' do
+      expect do
+        request
+      end.to change { user.passkeys.count }.by(-1)
+
+      expect(response).to redirect_to profile_account_path
+      expect(flash[:notice]).to match(/Your Passkey was removed/)
+    end
+  end
 end

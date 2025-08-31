@@ -444,13 +444,14 @@ export default {
 
             <gl-popover
               v-if="invalidDevfile"
+              data-testid="gl-error-popover"
               triggers="click"
               :title="devfilePopoverErrorTitle"
               placement="bottom"
               target="devfile-error-link"
               show-close-button="true"
             >
-              <div class="gl-flex gl-flex-col">
+              <div class="gl-flex gl-flex-col" data-testid="gl-error-div">
                 <template v-if="devfileErrors.length === 1">
                   <p class="gl-mb-2">
                     {{ devfileErrors[0] }}

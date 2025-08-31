@@ -25,7 +25,9 @@ import { createAlert } from '~/alert';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import userWorkspacesTabListQuery from 'ee/workspaces/common/graphql/queries/user_workspaces_tab_list.query.graphql';
 import workspaceCreateMutation from 'ee/workspaces/user/graphql/mutations/workspace_create.mutation.graphql';
+import devfileValidateMutation from 'ee/workspaces/user/graphql/mutations/devfile_validate.mutation.graphql';
 import {
+  DEVFILE_VALIDATE_MUTATION_RESULT,
   GET_PROJECT_DETAILS_QUERY_RESULT,
   USER_WORKSPACES_TAB_LIST_QUERY_RESULT,
   WORKSPACE_CREATE_MUTATION_RESULT,
@@ -65,6 +67,7 @@ describe('workspaces/user/pages/create.vue', () => {
   };
   let wrapper;
   let workspaceCreateMutationHandler;
+  let devfileValidateMutationHandler;
   let mockApollo;
 
   const buildMockApollo = () => {
@@ -73,6 +76,11 @@ describe('workspaces/user/pages/create.vue', () => {
     mockApollo = createMockApollo([[workspaceCreateMutation, workspaceCreateMutationHandler]]);
   };
 
+  const buildMockApolloForDevfileValidation = () => {
+    devfileValidateMutationHandler = jest.fn();
+    devfileValidateMutationHandler.mockResolvedValue(DEVFILE_VALIDATE_MUTATION_RESULT);
+    mockApollo = createMockApollo([[devfileValidateMutation, devfileValidateMutationHandler]]);
+  };
   const readCachedWorkspaces = () => {
     const apolloClient = mockApollo.clients.defaultClient;
     const result = apolloClient.readQuery({
@@ -156,7 +164,7 @@ describe('workspaces/user/pages/create.vue', () => {
   const findDevfileField = () => wrapper.findByTestId('devfile');
   const findDevfileTitleText = () => findDevfileField().find('#devfile-selector-label').text();
   const findDevfileHelpIcon = () => findDevfileField().findComponent(HelpIcon);
-  const findDevfilePopover = () => {
+  const findDevfileLocationPopover = () => {
     const field = findDevfileField();
     const popover = field.findComponent(GlPopover);
     const popoverContent = popover.find('div.gl-flex.gl-flex-col').findAll('p');
@@ -169,7 +177,50 @@ describe('workspaces/user/pages/create.vue', () => {
     };
   };
   const findDevfileDropDown = () => findDevfileField().findComponent(DevfileListbox);
+  const findErrorPopover = () => wrapper.findByTestId('gl-error-popover');
+  const findDevfileErrorPopover = () => {
+    const popover = findErrorPopover();
+
+    if (!popover.exists()) {
+      return {
+        singleErrorPopoverText: '',
+        multipleErrorPopoverText: [],
+      };
+    }
+
+    const errorDiv = popover.find('div.gl-flex.gl-flex-col');
+
+    if (!errorDiv.exists()) {
+      return {
+        singleErrorPopoverText: '',
+        multipleErrorPopoverText: [],
+      };
+    }
+
+    const singleErrorContent = errorDiv.findAll('p');
+    const multipleErrorContent = errorDiv.findAll('ul');
+
+    const singleErrorText = singleErrorContent.length > 0 ? singleErrorContent.at(0).text() : '';
+
+    const multipleErrorArrayText = [];
+    if (multipleErrorContent.length > 0) {
+      const ul = multipleErrorContent.at(0);
+      const allErrors = ul.findAll('li');
+
+      for (let i = 0; i < allErrors.length; i += 1) {
+        multipleErrorArrayText.push(allErrors.at(i).text());
+      }
+    }
+
+    return {
+      singleErrorPopoverText: singleErrorText,
+      multipleErrorPopoverText: multipleErrorArrayText,
+    };
+  };
   const findDevfileHelpDrawer = () => findDevfileField().findComponent(DevfileHelpDrawer);
+  const selectDevfile = (devfilePath = '.devfile.yaml') => {
+    findDevfileDropDown().vm.$emit('input', devfilePath);
+  };
 
   const emitGetProjectDetailsQueryResult = ({
     clusterAgents = [],
@@ -344,7 +395,7 @@ describe('workspaces/user/pages/create.vue', () => {
     });
 
     it('renders popover', () => {
-      expect(findDevfilePopover()).toEqual({
+      expect(findDevfileLocationPopover()).toEqual({
         popoverTextParagraph1:
           'A devfile defines the development environment for a GitLab project. A workspace must have a valid devfile in the Git reference you use.',
         popoverTextParagraph2:
@@ -369,6 +420,71 @@ describe('workspaces/user/pages/create.vue', () => {
       expect(findWorkspaceVariables().props()).toMatchObject({
         variables: [],
         showValidations: false,
+      });
+    });
+
+    describe('when devfile validation is invalid', () => {
+      beforeEach(async () => {
+        // Set up Apollo with devfile validation mutation handler
+        buildMockApolloForDevfileValidation();
+        createWrapper();
+
+        await selectProject();
+        await emitGetProjectDetailsQueryResult({
+          clusterAgents: twoClusterAgentsFixture,
+        });
+        await selectClusterAgent();
+
+        // Mock fetchBlobContent since it's called in onDevfileSelected
+        wrapper.vm.fetchBlobContent = jest.fn().mockResolvedValue('some: yaml');
+      });
+
+      it('displays error popover with single error in devfile', async () => {
+        // Mock devfile validation to return single error
+        devfileValidateMutationHandler.mockResolvedValue({
+          data: {
+            devfileValidate: {
+              valid: false,
+              errors: ['Single error message'],
+            },
+          },
+        });
+
+        // Use selectDevfile helper which triggers the DevfileListbox
+        await selectDevfile();
+        await waitForPromises();
+
+        const errorPopoverData = findDevfileErrorPopover();
+
+        expect(errorPopoverData.singleErrorPopoverText).toBe('Single error message');
+        expect(errorPopoverData.multipleErrorPopoverText).toEqual([]);
+        expect(findCreateWorkspaceButton().props().disabled).toBe(true);
+      });
+
+      it('displays error popover with multiple errors in devfile', async () => {
+        // Mock devfile validation to return multiple errors
+        devfileValidateMutationHandler.mockResolvedValue({
+          data: {
+            devfileValidate: {
+              valid: false,
+              errors: ['gl-invalid-component', 'gl-invalid-container', 'gl-invalid-endpoint'],
+            },
+          },
+        });
+
+        // Use selectDevfile helper which triggers the DevfileListbox
+        await selectDevfile();
+        await waitForPromises();
+
+        const errorPopoverData = findDevfileErrorPopover();
+
+        expect(errorPopoverData.singleErrorPopoverText).toBe('');
+        expect(errorPopoverData.multipleErrorPopoverText).toEqual([
+          'gl-invalid-component',
+          'gl-invalid-container',
+          'gl-invalid-endpoint',
+        ]);
+        expect(findCreateWorkspaceButton().props().disabled).toBe(true);
       });
     });
 

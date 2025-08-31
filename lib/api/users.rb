@@ -296,7 +296,7 @@ module API
 
         user = find_user(params[:user_id])
 
-        not_found!('User') unless user
+        not_found!('User') unless user && can?(current_user, :read_user, user)
 
         avatar = user.avatar
         if avatar.file.nil?

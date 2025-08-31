@@ -1132,8 +1132,6 @@ RSpec.describe API::Users, :with_current_organization, :aggregate_failures, feat
 
   describe 'GET /users/:id_or_username/avatar' do
     let(:user_with_avatar) { create(:user, :with_avatar) }
-    let(:private_user) { create(:user, :with_avatar, private_profile: true) }
-    let(:banned_user) { create(:user, :with_avatar, state: 'banned') }
     let(:path) { "/users/#{user_with_avatar.id}/avatar" }
     let(:username_path) { "/users/#{user_with_avatar.username}/avatar" }
 
@@ -1159,6 +1157,7 @@ RSpec.describe API::Users, :with_current_organization, :aggregate_failures, feat
       end
 
       it 'retrieves avatar for private profile when user has permission' do
+        private_user = create(:user, :with_avatar, private_profile: true)
         get api("/users/#{private_user.id}/avatar", user)
         expect(response).to have_gitlab_http_status(:ok)
         expect(response.headers['Content-Disposition']).to include('attachment')

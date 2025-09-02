@@ -39,7 +39,7 @@ Linuxパッケージが信頼性の高い理由の1つは、いずれかのク�
 | [Go](#4-go)             | `1.22.x`        | GitLab 17.1以降では、Go 1.22以降が必要です。                                                                                                                                                                                                                                        |
 | [Git](#git)             | `2.47.x`        | GitLab 17.7以降では、Git 2.47.x以降が必要です。[Gitalyから提供されるGitバージョン](#git)を使用する必要があります。                                                                                                                                                   |
 | [Node.js](#5-node)      | `20.13.x`       | GitLab 17.0以降では、Node.js 20.13以降が必要です。                                                                                                                                                                                                                                  |
-| [PostgreSQL](#7-database) | `14.x`          | GitLab 17.0以降では、PostgreSQL 14以降が必要です。                                                                                                                                                                                                                                  |
+| [PostgreSQL](#7-database) | `16.x`          | GitLab 18.0以降では、PostgreSQL 16以降が必要です。                                                                                                                                                                                                                                  |
 
 ## GitLabディレクトリ構造
 
@@ -252,7 +252,7 @@ sudo adduser --disabled-login --gecos 'GitLab' git
 
 {{< alert type="note" >}}
 
-PostgreSQLのみがサポートされています。GitLab 17.0以降では、[PostgreSQL 14+が必要](requirements.md#postgresql)です。
+PostgreSQLのみがサポートされています。GitLab 18.0以降では、[PostgreSQL 16+が必要](requirements.md#postgresql)です。
 
 {{< /alert >}}
 
@@ -272,7 +272,7 @@ PostgreSQLのみがサポートされています。GitLab 17.0以降では、[P
    echo "deb [ signed-by=/etc/apt/keyrings/postgresql.asc ] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" |
         sudo tee /etc/apt/sources.list.d/pgdg.list
    sudo apt-get update
-   sudo apt-get -y install postgresql-14
+   sudo apt-get -y install postgresql-16
    ```
 
 1. インストールしているGitLabのバージョンでサポートされているPostgreSQLバージョンを確認します。

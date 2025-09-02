@@ -124,7 +124,7 @@ module WorkItems
     def accessible_groups_for_parent_filtering(group_ids)
       return [] unless current_user
 
-      groups = Group.with_ids(group_ids)
+      groups = Group.id_in(group_ids)
 
       # For simplicity, check if user has read access to each group
       # This could be optimized with a bulk permission check

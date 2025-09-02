@@ -587,10 +587,6 @@ class Group < Namespace
         )
     end
 
-    def with_ids(group_ids)
-      where(id: group_ids)
-    end
-
     private
 
     def public_to_user_arel(user)

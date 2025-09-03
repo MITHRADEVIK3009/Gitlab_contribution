@@ -256,7 +256,7 @@ export default {
       try {
         policyManifest = policyToYaml(this.policy, this.selectedPolicyType);
       } catch (error) {
-        // console.error('Error converting policy to YAML in areManifestsEqual:', error);
+
         return false;
       }
       return policyManifest === manifest && this.hasNewSplitView;

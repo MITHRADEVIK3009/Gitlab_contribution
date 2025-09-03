@@ -68,8 +68,16 @@ module WorkItems
                    end
 
       # When filtering by parent IDs, we need to ensure we can find children
-      # in both projects and groups, even if no explicit group parameter was passed
-      items = expand_items_for_parent_filtering(items) if should_include_group_items_for_parent_filtering?
+      # in both projects and groups, even if no explicit group parameter was passed.
+      # We expand the base scope to also include group-level work items that the user can
+      # access within the relevant groups. After expanding, we re-apply confidentiality
+      # filtering to the expanded scope to avoid leaking confidential rows via the
+      # expansion step. Finally, we anchor the query by joining through parent links,
+      # which maintains the index-friendly plan the tests assert on.
+      if should_include_group_items_for_parent_filtering?
+        items = expand_items_for_parent_filtering(items)
+        items = by_confidential(items)
+      end
 
       items.with_work_item_parent_ids(parent_ids)
     end

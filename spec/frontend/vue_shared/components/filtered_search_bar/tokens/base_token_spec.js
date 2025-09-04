@@ -384,9 +384,9 @@ describe('BaseToken', () => {
 
     describe('with no suggestions', () => {
       it.each`
-        data                       | expected
-        ${{ searchKey: 'search' }} | ${'No matches found'}
-        ${{ hasFetched: true }}    | ${'No suggestions found'}
+        data                                         | expected
+        ${{ searchKey: 'search', hasFetched: true }} | ${'No matches found'}
+        ${{ hasFetched: true }}                      | ${'No suggestions found'}
       `('shows $expected text', ({ data, expected }) => {
         wrapper = createComponent({
           props: {
@@ -453,6 +453,7 @@ describe('BaseToken', () => {
           config: mockLabelToken,
           suggestionsLoading: true,
         },
+        data: { isFetching: true, hasFetched: false },
         stubs: { Portal: true },
       });
 

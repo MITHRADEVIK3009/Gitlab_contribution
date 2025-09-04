@@ -213,5 +213,49 @@ RSpec.describe 'Using WebAuthn Devices for Authentication', :js, feature_categor
         end
       end
     end
+
+    describe 'when using passkeys for signing in' do
+      let(:user) { create(:user, webauthn_xid: WebAuthn.generate_user_id, otp_required_for_login: otp_required_for_login) }
+
+      let!(:authenticator) do
+        options = ::Selenium::WebDriver::VirtualAuthenticatorOptions.new
+        options.user_verification = true
+        options.user_verified = true
+        options.resident_key = true
+        page.driver.browser.add_virtual_authenticator(options)
+      end
+
+      after do
+        authenticator.remove!
+      end
+
+      it 'works correctly' do
+        gitlab_sign_in(user)
+
+        visit profile_account_path
+
+        click_on "Create Passkey"
+
+        fill_in "Nombre", with: "My new passkey"
+        expect(page).to have_content "Your device needs to be set up. Plug it in (if needed) and click on the button on the left."
+        click_on "Set up new device"
+        fill_in "Device name", with: "My new passkey"
+        click_on "Register device"
+        expect(page).to have_content "Your Passkey was registered!"
+
+        within("section", text: "Your Authentication methods") do
+          click_on "Delete"
+        end
+
+        within_modal do
+          expect(page).to have_text "Are you sure you want to delete this authentication method? This action cannot be undone."
+
+          click_on "Delete"
+        end
+
+        expect(page).to have_no_content "My new passkey"
+        expect(page).to have_text "Your Passkey was removed."
+      end
+    end
   end
 end

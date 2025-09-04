@@ -84,7 +84,8 @@ export default {
   },
   data() {
     return {
-      hasFetched: false, // use this to avoid flash of `No suggestions found` before fetching
+      hasFetched: false, // use this to avoid flash of `No suggestions found` before fetching, state when fetching has completed
+      isFetching: false, // state when actively waiting for response from fetch
       searchKey: '',
       selectedTokens: [],
       recentSuggestions: this.config.recentSuggestionsStorageKey
@@ -137,7 +138,6 @@ export default {
               !this.recentTokenIds.includes(this.valueIdentifier(tokenValue)) &&
               !this.preloadedTokenIds.includes(this.valueIdentifier(tokenValue)),
           );
-
       return this.applyMaxSuggestions(suggestions);
     },
     showDefaultSuggestions() {
@@ -191,8 +191,15 @@ export default {
     },
     suggestionsLoading: {
       handler(loading) {
+        // If marked as loading, assume that fetching is occuring
         if (loading) {
-          this.hasFetched = true;
+          this.isFetching = loading;
+        }
+        // else, see if this is end of the fetch and mark that
+        // fetching is over and we've ended fetching
+        else if (this.isFetching) {
+          this.isFetching = loading;
+          this.hasFetched = !loading;
         }
       },
     },
@@ -336,6 +343,7 @@ export default {
         :suggestions="preloadedSuggestions"
         :selections="selectedTokens"
       ></slot>
+      <gl-loading-icon v-if="!hasFetched" size="sm" />
       <template v-if="showAvailableSuggestions">
         <slot
           name="suggestions-list"
@@ -343,10 +351,7 @@ export default {
           :selections="selectedTokens"
         ></slot>
       </template>
-      <gl-loading-icon
-        v-else-if="suggestionsLoading || !showDefaultSuggestions || !showRecentSuggestions"
-        size="sm"
-      />
+
       <gl-dropdown-text v-else-if="showNoMatchesText">
         {{ __('No matches found') }}
       </gl-dropdown-text>

@@ -217,16 +217,11 @@ RSpec.describe 'Using WebAuthn Devices for Authentication', :js, feature_categor
     describe 'when using passkeys for signing in' do
       let(:user) { create(:user, webauthn_xid: WebAuthn.generate_user_id, otp_required_for_login: otp_required_for_login) }
 
-      let!(:authenticator) do
-        options = ::Selenium::WebDriver::VirtualAuthenticatorOptions.new
-        options.user_verification = true
-        options.user_verified = true
-        options.resident_key = true
-        page.driver.browser.add_virtual_authenticator(options)
-      end
+      let!(:webauthn_device) do
+        webauthn_device = FakeWebauthnDevice.new(page, name)
+        webauthn_device.respond_to_webauthn_registration
 
-      after do
-        authenticator.remove!
+        webauthn_device
       end
 
       it 'works correctly' do

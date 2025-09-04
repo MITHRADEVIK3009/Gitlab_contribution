@@ -10,6 +10,9 @@ Devise.setup do |config|
     user_scoped_strategies.delete :two_factor_backupable
     user_scoped_strategies.delete :two_factor_authenticatable
     user_scoped_strategies.unshift :combined_two_factor_authenticatable
+
+    manager.strategies.add(:passkey_strategy, Gitlab::Auth::Devise::Strategies::PasskeyStrategy)
+    user_scoped_strategies.unshift :passkey_strategy
   end
 
   # This is the default. This makes it explicit that Devise loads routes

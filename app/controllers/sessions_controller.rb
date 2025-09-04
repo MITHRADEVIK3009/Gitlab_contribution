@@ -62,6 +62,7 @@ class SessionsController < Devise::SessionsController
 
   def new
     set_minimum_password_length
+    set_passkey_authentication
 
     super
   end
@@ -350,6 +351,15 @@ class SessionsController < Devise::SessionsController
 
   # overridden by EE module
   def onboarding_status_tracking_label; end
+
+  def set_passkey_authentication
+    get_options = WebAuthn::Credential.options_for_get(
+      user_verification: 'required',
+      extensions: { appid: WebAuthn.configuration.origin }
+    )
+    session[:challenge] = get_options.challenge
+    gon.push(webauthn: { options: Gitlab::Json.dump(get_options) })
+  end
 end
 
 SessionsController.prepend_mod_with('SessionsController')

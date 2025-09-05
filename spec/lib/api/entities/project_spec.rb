@@ -122,44 +122,19 @@ RSpec.describe ::API::Entities::Project do
   end
 
   describe '.package_registry_access_level', feature_category: :package_registry do
-    context 'when access level is enabled' do
-      before do
-        project.project_feature.update!(package_registry_access_level: ProjectFeature::ENABLED)
-      end
-
-      it 'returns enabled' do
-        expect(json[:package_registry_access_level]).to eq('enabled')
-      end
+    where(:access_level, :expected_value) do
+      ProjectFeature::ENABLED  | 'enabled'
+      ProjectFeature::DISABLED | 'disabled'
+      ProjectFeature::PRIVATE  | 'private'
+      ProjectFeature::PUBLIC   | 'public'
     end
 
-    context 'when access level is disabled' do
+    with_them do
       before do
-        project.project_feature.update!(package_registry_access_level: ProjectFeature::DISABLED)
+        project.project_feature.update!(package_registry_access_level: access_level)
       end
 
-      it 'returns disabled' do
-        expect(json[:package_registry_access_level]).to eq('disabled')
-      end
-    end
-
-    context 'when access level is private' do
-      before do
-        project.project_feature.update!(package_registry_access_level: ProjectFeature::PRIVATE)
-      end
-
-      it 'returns private' do
-        expect(json[:package_registry_access_level]).to eq('private')
-      end
-    end
-
-    context 'when access level is public' do
-      before do
-        project.project_feature.update!(package_registry_access_level: ProjectFeature::PUBLIC)
-      end
-
-      it 'returns public' do
-        expect(json[:package_registry_access_level]).to eq('public')
-      end
+      it { expect(json[:package_registry_access_level]).to eq(expected_value) }
     end
   end
 end

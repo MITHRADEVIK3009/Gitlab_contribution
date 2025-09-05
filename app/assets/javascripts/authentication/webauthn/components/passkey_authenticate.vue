@@ -74,7 +74,7 @@ export default {
 
 <template>
   <div v-if="!fallbackMode" class="gl-text-center">
-    <template v-if="inProgress">
+    <template v-if="!inProgress">
       <gl-button variant="confirm" @click="authenticate">{{ __('Passkey') }}</gl-button>
     </template>
 

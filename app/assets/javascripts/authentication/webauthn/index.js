@@ -55,7 +55,7 @@ export const initWebauthnAuthenticate = () => {
   initVueWebauthnAuthenticate();
 };
 
-const initVueWebauthnPasskeyAuthenticate = () => {
+export const initVueWebauthnPasskeyAuthenticate = () => {
   const el = document.getElementById('js-passkey-authentication-webauthn');
 
   if (!el) {

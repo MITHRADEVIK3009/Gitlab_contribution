@@ -3,6 +3,7 @@ import $ from 'jquery';
 import { parseBoolean } from '~/lib/utils/common_utils';
 import WebAuthnAuthenticate from './authenticate';
 import WebAuthnAuthenticateVue from './components/authenticate.vue';
+import WebAuthnPasskeyAuthenticateVue from './components/passkey_authenticate.vue';
 
 const initLegacyWebauthnAuthenticate = () => {
   const el = $('#js-authenticate-token-2fa');

@@ -20,14 +20,6 @@ export default {
       type: String,
       required: true,
     },
-    renderRememberMe: {
-      type: Boolean,
-      required: true,
-    },
-    rememberMe: {
-      type: String,
-      required: true,
-    },
   },
   data() {
     return {
@@ -109,7 +101,6 @@ export default {
         >
           <input type="hidden" name="authenticity_token" :value="$options.csrf.token" />
           <input type="hidden" name="user[device_response]" :value="deviceResponse" />
-          <input v-if="renderRememberMe" type="hidden" name="user[remember_me]" :value="rememberMe" />
         </gl-form>
       </div>
 

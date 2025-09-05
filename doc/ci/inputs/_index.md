@@ -496,6 +496,56 @@ $[[ inputs.test | truncate(3,5) ]]
 
 Assuming the value of `inputs.test` is `0123456789`, then the output would be `34567`.
 
+#### `shellescape`
+
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/568289) in GitLab 18.x.
+
+{{< /history >}}
+
+Use `shellescape` to escape shell control and meta characters when input values are directly used in `script:`.
+
+Example:
+
+```yaml
+spec:
+  inputs:
+    test:
+      default: |
+        A string with single ' and double " quotes and   blanks
+---
+
+test-job:
+  script: printf '%s\n' $[[ inputs.test | shellescape ]]
+```
+
+The output would match exactly the default value given above:
+
+```console
+$ printf '>%s\n' A\ string\ with\ single\ \'\ and\ double\ \"\ quotes\ and\ \ \ blanks
+A string with single ' and double " quotes and   blanks
+```
+
+{< alert type="warning" >}}
+
+Not using `shellescape` can be a security risk if the input contains untrusted input:
+
+- contained shell code might get executed unless it is quoted correctly.
+- contained single or double quotes might be used to escape any surrounding quoting.
+- variable references may be used to get access to protected variables.
+- input redirection might be used to read local files with potentially sensitive data.
+- output redirection might be used to overwrite local files.
+- contained blanks are used by shell to split the string into multiple arguments.
+
+Escaping miht be unnecesarry if the
+
+- [`spec:input:type`](../yaml/_index.md#specinputstype) is `number` or `boolean`, which cannot contain problematic characters.
+- input value is validated with [`spec:input:regex`](../yaml/_index.md#specinputsregex) to prevent problematic input.
+- input value is from an otherwise trusted source.
+
+{{< /alert >}}
+
 ## Troubleshooting
 
 ### YAML syntax errors when using `inputs`
